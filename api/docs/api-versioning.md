@@ -1,14 +1,14 @@
 # Native API versioning and OpenAPI contract
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **`1.12.0`**,
-a MINOR release over the published 1.11.1 contract (ADR-0016): backward-compatible
-ingestion, metadata and review-reconciliation additions with no functional
-contract surface change (the contract change is release metadata only). Governing
-records: ADR-0089, ADR-0090 and ADR-0091. The preceding 1.11.1 PATCH release
-carried ingest review-recording and stale-review fixes plus release-metadata
-tooling; the 1.11.0 MINOR release carried the additive administrative surface for
-Release merge, featured-artist repair and storage volume detail:
+Versioning for release and contract metadata. The current candidate contract is **`1.13.0`**,
+a MINOR additive release over the published 1.12.0 contract (ADR-0016):
+the read-only inbound review/ingest diagnostics operation plus its schemas
+(ADR-0093). The preceding 1.12.0 release carried native CUE/metadata ingestion,
+review reconciliation and empty-directory cleanup (ADR-0089, ADR-0090, ADR-0091)
+with a metadata-only contract change; the 1.11.0 MINOR release carried the
+additive administrative surface for Release merge, featured-artist repair and
+storage volume detail:
 
 | 1.11.0 addition | ADR | Migration | Status |
 |---|---|---|---|
@@ -36,26 +36,28 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.12.0`
-- `ETag: "openapi-1.12.0"`
+- `X-Melodee-API-Version: 1.13.0`
+- `ETag: "openapi-1.13.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.12.0` |
+| Contract version | `1.13.0` |
 | URL major | `1` |
-| SHA-256 | 76cf84802120d6f33c807523c82bdf8dee860212b070397725aa5943ab821f37 |
-| Artifact bytes | 838,425 |
-| Paths / operations | 241 / 295 |
-| Administrative operations | 132 |
-| Schemas | 377 |
-| Source development revision | `9b54df9` (the revision embedded in the artifact; the release commit is created later by the repository server) |
+| SHA-256 | 878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1 |
+| Artifact bytes | 849,484 |
+| Paths / operations | 242 / 296 |
+| Administrative operations | 133 |
+| Schemas | 383 |
+| Source development revision | `aa9971f` (the revision embedded in the artifact; the release commit is created later by the repository server) |
 
-The 1.12.0 baseline is a MINOR release over the published 1.11.1 contract: the
-1.11.1 → 1.12.0 comparison is metadata-only — `functionalIdentical: true`, zero
-functional entries, three metadata changes. The machine-readable comparison
-against 1.11.1 is
-[openapi-diff-1.11.1-to-1.12.0.json](../design/evidence/implementation/openapi-diff-1.11.1-to-1.12.0.json).
+The 1.13.0 candidate is a MINOR additive contract over the published 1.12.0
+contract: one added operation (`GET /api/v1/admin/storage/inbound/reviews`) and
+six new schemas, nothing removed or redefined. The machine-readable comparison
+against 1.12.0 is
+[openapi-diff-1.12.0-to-1.13.0.json](../design/evidence/implementation/openapi-diff-1.12.0-to-1.13.0.json);
+the prior 1.12.0 comparison was metadata-only
+([1.11.1 → 1.12.0](../design/evidence/implementation/openapi-diff-1.11.1-to-1.12.0.json)).
 Production qualification remains a separate gate.
 
 Full provenance is recorded in
@@ -63,11 +65,12 @@ Full provenance is recorded in
 (`/healthz`, `/api/v1/capabilities`, `/api/v1/admin/metrics` and
 `melodee-api --version`) is the same Cargo package version.
 
-The release is published from the release tag `v1.12.0`: the container image on
-GHCR and the GitHub release are created from the release tag (see
-[release process](release-process.md)). Production qualification remains a
-separate gate. `openapi/v1/PROVENANCE.json` records the release provenance and
-the previous published 1.11.1 contract.
+The 1.13.0 contract is a release candidate; publication requires a separate
+owner-authorized release (tag, container images, GitHub release and lock update;
+see [release process](release-process.md)). The 1.12.0 release remains the last
+published version. Production qualification remains a separate gate.
+`openapi/v1/PROVENANCE.json` records the candidate provenance and the previous
+published 1.12.0 contract.
 
 ## Versioning rules
 
@@ -97,7 +100,8 @@ versions; they remain preserved in Git history, the changelog and
 SHA-256 `2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c`) was the
 first supported public API version; `1.8.0` through `1.11.0` are the published
 additive releases over it, `1.11.1` is the published PATCH release over 1.11.0,
-and `1.12.0` is the current MINOR release over 1.11.1.
+`1.12.0` is the published MINOR release over 1.11.1, and `1.13.0` is the current
+candidate MINOR release over 1.12.0.
 Clients pinned to a development-era revision must adopt the current artifact
 explicitly and must
 not auto-select the numerically highest version or add a permanent arbitrary

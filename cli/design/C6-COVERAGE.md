@@ -1,6 +1,6 @@
-# Administrative operation coverage — native API 1.7.0
+# Administrative operation coverage — native API 1.13.0
 
-Generated from `melodee admin coverage` against the pinned 1.7.0 artifact: **126** of **287** operations are administrative. Every row has a reviewed named command path; `admin api` is only the last-resort typed dispatch.
+Generated from `melodee admin coverage` against the pinned 1.13.0 artifact: **133** of **296** operations are administrative. Every row has a reviewed named command path; `admin api` is only the last-resort typed dispatch.
 
 | Operation | Method | Path | Scope | CLI command | Live | Limitations |
 |---|---|---|---|---|---|---|
@@ -85,12 +85,17 @@ Generated from `melodee admin coverage` against the pinned 1.7.0 artifact: **126
 | `adminResetProviderCircuit` | DELETE | `/api/v1/admin/providers/circuits/{host}` | `providers.write` | `admin providers reset HOST --yes` | verified (C6 live) | live-verified with a loopback allowlisted provider host; real provider-host qualification is external |
 | `adminQualityCalibration` | GET | `/api/v1/admin/quality/calibration` | `catalog.admin.read` | `admin catalog quality calibration` | verified (C6 live) |  |
 | `adminReassessQuality` | POST | `/api/v1/admin/quality/reassess` | `catalog.admin.write` | `admin catalog quality reassess` | verified (C6 live) |  |
+| `adminListReleaseMerges` | GET | `/api/v1/admin/release-merges` | `catalog.admin.read` | `admin catalog release merges ...` | mock-verified |  |
+| `adminGetReleaseMerge` | GET | `/api/v1/admin/release-merges/{merge_id}` | `catalog.admin.read` | `admin catalog release merge-show ID` | mock-verified |  |
 | `deleteAdminRelease` | DELETE | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin catalog release delete ID [--delete-tracks] --yes` | not exercised | permanent deletion; the optional cascade is explicit and shared Tracks are detached, not deleted |
 | `adminUpdateRelease` | PUT | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin catalog release update ID --revision N ... --yes` | not exercised |  |
 | `adminSetReleaseClassification` | PUT | `/api/v1/admin/releases/{release_id}/classification` | `catalog.admin.write` | `admin catalog release classify ID ... --yes` | verified (C6 live) |  |
+| `adminRepairReleaseFeatures` | POST | `/api/v1/admin/releases/{release_id}/feature-repair` | `catalog.admin.write` | `admin catalog release feature-repair ID --yes` | mock-verified | repairs featured-artist title normalization for one Release and records a journal entry per changed Track |
 | `adminReleaseLocks` | GET | `/api/v1/admin/releases/{release_id}/locks` | `catalog.admin.read` | `admin catalog release locks ID` | verified (C6 live) |  |
 | `adminReleaseReleaseLock` | DELETE | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin catalog release unlock ID FIELD` | verified (C6 live) |  |
 | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin catalog release lock ID FIELD ...` | verified (C6 live) |  |
+| `adminMergeRelease` | POST | `/api/v1/admin/releases/{release_id}/merge` | `catalog.admin.write` | `admin catalog release merge ID --target-release-id ID --preview-fingerprint HEX --reason ... --yes` | mock-verified | standalone Release merge requires the target Release and the preview fingerprint from a fresh preview; apply is audit-reasoned and journaled |
+| `adminPreviewReleaseMerge` | POST | `/api/v1/admin/releases/{release_id}/merge/preview` | `catalog.admin.write` | `admin catalog release merge-preview ID --target-release-id ID` | mock-verified | standalone Release merge requires the target Release and the preview fingerprint from a fresh preview; apply is audit-reasoned and journaled |
 | `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin reports missing-artist-artwork ...` | mock-verified |  |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin reports catalog` | verified (C6 live) |  |
 | `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin reports completeness` | not exercised |  |
@@ -114,7 +119,9 @@ Generated from `melodee admin coverage` against the pinned 1.7.0 artifact: **126
 | `adminQuarantineAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/quarantine` | — (interactive session) | `admin storage quarantine ASSET --yes` | verified (C6 live) |  |
 | `adminReleaseAssetQuarantine` | POST | `/api/v1/admin/storage/assets/{asset_id}/release-quarantine` | — (interactive session) | `admin storage release ASSET` | verified (C6 live) |  |
 | `adminBrowseInbound` | GET | `/api/v1/admin/storage/inbound` | — (interactive session) | `admin storage inbound --volume ...` | verified (C6 live) |  |
+| `adminBrowseInboundReviews` | GET | `/api/v1/admin/storage/inbound/reviews` | — (interactive session) | `admin storage inbound-reviews --volume ...` | mock-verified |  |
 | `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | — (interactive session) | `admin storage volumes` | verified (C6 live) |  |
+| `adminGetStorageVolumeDetail` | GET | `/api/v1/admin/storage/volumes/{volume_id}` | — (interactive session) | `admin storage show ID` | mock-verified |  |
 | `adminUpdateStorageVolume` | PUT | `/api/v1/admin/storage/volumes/{volume_id}` | — (interactive session) | `admin storage volume-update ID ... --yes` | verified (C6 live) |  |
 | `deleteAdminTrack` | DELETE | `/api/v1/admin/tracks/{track_id}` | `catalog.admin.write` | `admin catalog track delete ID --yes` | not exercised | permanent deletion; the optional cascade is explicit and shared Tracks are detached, not deleted |
 | `adminUpdateTrack` | PUT | `/api/v1/admin/tracks/{track_id}` | `catalog.admin.write` | `admin catalog track update ID --revision N [--title ...] --yes` | not exercised |  |
@@ -130,10 +137,3 @@ Generated from `melodee admin coverage` against the pinned 1.7.0 artifact: **126
 | `adminTrackQuality` | GET | `/api/v1/admin/tracks/{track_id}/quality` | `catalog.admin.read` | `admin catalog track quality ID` | verified (C6 live) |  |
 | `adminTrackTags` | GET | `/api/v1/admin/tracks/{track_id}/tags` | `catalog.admin.read` | `admin catalog track tags ID [--membership-id ID]` | not exercised |  |
 | `adminWriteTrackTags` | POST | `/api/v1/admin/tracks/{track_id}/tags/write` | `catalog.admin.write` | `admin catalog track write-tags ID --revision N [--membership-id ID] --yes` | not exercised |  |
-
-Notes:
-
-- The matrix is validated by the gate: every published administrative operation has a named CLI command path (no generic `admin api` fallback) and every row keeps the published scope. Rows whose scope is `— (interactive session)` are deliberately unreachable by an automation credential.
-- `verified (C6 live)` means positive exercise in the disposable live suite with synthetic fixtures at the recorded `v1.0.0` baseline; re-qualification against the 1.7.0 pin is pending. `mock-verified` means deterministic loopback mock coverage only (positive request shape, confirmation-before-request, and 403 scope/capability mapping), with no live exercise yet. `not exercised` means no positive test of either kind.
-- The nine operations added in `498505d` are mock-verified only: `adminGetConfiguration`, `adminGetDoctor`, both missing-artwork reports, review bulk-delete and the four Artist merge operations. The recorded live baseline predates them. Real-scale/provider/NAS/review-queue/Artist-merge qualification remains external.
-- `adminListNotifications`/`adminTestNotification` require `operations.read|write` plus the `admin_jobs` capability under the current authorization table.

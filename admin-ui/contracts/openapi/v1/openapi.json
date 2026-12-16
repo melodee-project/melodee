@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.12.0",
+    "version": "1.13.0",
     "summary": "Versioned native client API",
-    "description": "Melodee native API. Release 1.12.0: a MINOR release over the published 1.11.1 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0089, ADR-0090, ADR-0091. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+    "description": "Melodee native API. Release 1.13.0: a MINOR release over the published 1.12.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0093. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -3866,6 +3866,394 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "InboundReviewReasonCount": {
+        "type": "object",
+        "required": [
+          "reasonCode",
+          "count",
+          "missingFields"
+        ],
+        "properties": {
+          "reasonCode": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "missingFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "InboundIngestState": {
+        "type": "object",
+        "required": [
+          "sourcePath",
+          "signature",
+          "seenSignature",
+          "unchangedSinceLastAttempt",
+          "lastJobId",
+          "lastJobState",
+          "failureClass",
+          "reasonCode",
+          "lastScannedAtMs",
+          "lastJobUpdatedAtMs"
+        ],
+        "properties": {
+          "sourcePath": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "seenSignature": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unchangedSinceLastAttempt": {
+            "type": "boolean"
+          },
+          "lastJobId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "lastJobState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failureClass": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasonCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastScannedAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastJobUpdatedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "InboundLatestScan": {
+        "type": "object",
+        "required": [
+          "dropDirectory",
+          "jobId",
+          "state",
+          "failureClass",
+          "reasonCode",
+          "createdAtMs",
+          "completedAtMs",
+          "scannedAtMs",
+          "candidates",
+          "enqueued",
+          "deferred",
+          "skipped",
+          "removed",
+          "consumeFailed",
+          "emptyDirsRemoved",
+          "rootAudioFilesIgnored"
+        ],
+        "properties": {
+          "dropDirectory": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failureClass": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasonCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "completedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "scannedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "candidates": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "enqueued": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "deferred": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "skipped": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "removed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "consumeFailed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "emptyDirsRemoved": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "rootAudioFilesIgnored": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "InboundReviewEntry": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "openReviewCount",
+          "directOpenReviewCount",
+          "reasonCounts",
+          "ingestState"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "openReviewCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "directOpenReviewCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reasonCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboundReviewReasonCount"
+            }
+          },
+          "ingestState": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InboundIngestState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "InboundReviewItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "operationId",
+          "generation",
+          "subject",
+          "sourcePath",
+          "reasonCode",
+          "missingFields",
+          "state",
+          "createdAtMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "sourcePath": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "missingFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string"
+          },
+          "createdAtMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InboundReviewSummary": {
+        "type": "object",
+        "required": [
+          "volume",
+          "path",
+          "kind",
+          "openReviewCount",
+          "directOpenReviewCount",
+          "reasonCounts",
+          "entries",
+          "reviews",
+          "reviewsTruncated",
+          "ingestState",
+          "latestScan"
+        ],
+        "properties": {
+          "volume": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "openReviewCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "directOpenReviewCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reasonCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboundReviewReasonCount"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboundReviewEntry"
+            }
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboundReviewItem"
+            }
+          },
+          "reviewsTruncated": {
+            "type": "boolean"
+          },
+          "ingestState": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InboundIngestState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latestScan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InboundLatestScan"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -20362,6 +20750,95 @@
         }
       }
     },
+    "/api/v1/admin/storage/inbound/reviews": {
+      "get": {
+        "operationId": "adminBrowseInboundReviews",
+        "summary": "adminBrowseInboundReviews",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "volume",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          {
+            "name": "reviewLimit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inbound review and ingest diagnostics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundReviewSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/api/v1/auth/capabilities": {
       "get": {
         "operationId": "getAuthCapabilities",
@@ -33677,13 +34154,13 @@
   },
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
-    "sourceDevelopmentRevision": "9b54df9593f45e710b3fb7703e14a41c20fc0b74",
-    "contractVersion": "1.12.0",
+    "sourceDevelopmentRevision": "aa9971fbd706ce376ddf10e2ea33a4ca71c0cf0a",
+    "contractVersion": "1.13.0",
     "contractStatus": "release-baseline",
     "releaseBaseline": false,
     "releaseKind": "increment",
-    "previousArtifactVersion": "1.11.1",
-    "previousArtifactSha256": "6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa",
-    "note": "Release metadata regeneration for a MINOR release over 1.11.1. No path, operation, schema, authentication, authorization, pagination, error or streaming behavior was changed."
+    "previousArtifactVersion": "1.12.0",
+    "previousArtifactSha256": "76cf84802120d6f33c807523c82bdf8dee860212b070397725aa5943ab821f37",
+    "note": "Release metadata regeneration for a MINOR release over 1.12.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
   }
 }

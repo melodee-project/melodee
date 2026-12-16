@@ -56,6 +56,9 @@ export type StorageVolumeDetail = Schemas["StorageVolumeDetail"];
 export type StorageAsset = Schemas["StorageAssetInventoryItem"];
 export type StorageAssetPage = Schemas["StorageAssetInventoryPage"];
 export type InboundEntry = Schemas["InboundEntry"];
+export type InboundReviewSummary = Schemas["InboundReviewSummary"];
+export type InboundIngestState = Schemas["InboundIngestState"];
+export type InboundLatestScan = Schemas["InboundLatestScan"];
 export type MoveJobResult = Schemas["MoveJobResult"];
 export type MoveResult = Schemas["MoveResult"];
 

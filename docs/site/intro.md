@@ -3,14 +3,14 @@ title: Welcome to Melodee
 sidebar_label: Overview
 ---
 
-Melodee is an open-source, self-hosted music management and streaming system. This documentation describes the new Rust-based official distribution, not the original C# implementation. The current product and contract version is **1.12.0**.
+Melodee is an open-source, self-hosted music management and streaming system. This documentation describes the new Rust-based official distribution, not the original C# implementation. The current product and contract version is **1.13.0**.
 
 ## What is included
 
 The distribution coordinates the API, Admin UI, Auth UI, on-demand CLI, PostgreSQL and HTTPS edge as one product. Listener applications are independently installed. See [architecture](architecture.md) for component responsibilities.
 
 :::caution Release status
-The current documentation describes the **1.12.0 candidate** distribution. `versions.lock.json` status is `candidate`: all six images are pinned by immutable digest and the four first-party images are published to GHCR. Publication is not production qualification. Check [releases](/releases/) and the [installation guide](../installation.md) for actual availability, and read status (`design/STATUS.md` in the source repository) before deployment. Do not use an unqualified source checkout to upgrade an existing library.
+The current documentation describes the **1.13.0 candidate** distribution. `versions.lock.json` status is `candidate`: all six images are pinned by immutable digest and the four first-party images are published to GHCR. Publication is not production qualification. Check [releases](/releases/) and the [installation guide](../installation.md) for actual availability, and read status (`design/STATUS.md` in the source repository) before deployment. Do not use an unqualified source checkout to upgrade an existing library.
 :::
 
 ## Choose your path

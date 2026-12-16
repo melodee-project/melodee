@@ -1,12 +1,39 @@
 # Changelog
 
 This file records release history. The published baseline is `1.8.0` (tag
-`v1.8.0`); `1.11.1` is the current PATCH release over the published
-`1.11.0` contract. Earlier entries are retained as development-era
+`v1.8.0`); `1.12.0` is the current published MINOR release over `1.11.1`.
+Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
+
+## 1.13.0 — Inbound review and ingest diagnostics (2026-12-16)
+
+### Added
+
+- `GET /api/v1/admin/storage/inbound/reviews` (ADR-0093), a read-only
+  path-scoped diagnostics operation requiring both `admin_storage` and
+  `admin_catalog`. It accepts optional `path`, `limit` (1..=200 immediate
+  entries) and `reviewLimit` (1..=200 review items) and returns total/direct open
+  review counts, reason counts with missing-field sets, per-entry summaries, a
+  bounded review list, exact-path watcher/ingest state from
+  `auto_ingest_album_state` and the latest watcher scan job/audit summary.
+- Recorded review source paths are normalized against the selected volume inbound
+  root, with component-boundary matching; query paths reject absolute/traversal
+  input, absolute container paths are never returned, and unresolvable review
+  paths are ignored.
+
+### Changed
+
+- Native API contract advances additively from `1.12.0` to `1.13.0`: one new
+  administrative operation and six new schemas, with no removed or redefined
+  operation/field. API product version, Admin UI (`2026.12.7`) and CLI
+  (`2026.12.7`) pins advance; Auth UI stays `2026.12.1` with the new contract
+  vendored. No migration is required.
+- Release metadata generation now records that functional contract deltas are
+  defined by the checked-in contract comparison rather than claiming no
+  functional change occurred on additive releases.
 
 ### Fixed
 

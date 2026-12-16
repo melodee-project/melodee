@@ -9,8 +9,8 @@ database.
 is pending.** The device grant, passkeys, Google (controlled provider), account
 contacts, sessions, automation credentials, compatibility credentials, recovery
 and installation bootstrap have automated real-browser evidence recorded against
-the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.12.0` (SHA-256
-`76cf8480…`); its generated bindings, drift checks and the ordinary gate pass.
+the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.13.0` (SHA-256
+`878a2aee90ed…`); its generated bindings, drift checks and the ordinary gate pass.
 The next live run must re-qualify the browser suite against the current contract.
 No tagged application release is published; the candidate Auth UI image is
 pinned in the distribution lock and, with owner authorization, deployed to the
@@ -110,9 +110,9 @@ See [tests/integration/README.md](tests/integration/README.md).
 
 The authoritative OpenAPI artifact is vendored byte-for-byte at
 [`contracts/openapi/v1/openapi.json`](contracts/openapi/v1/openapi.json) from
-`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.12.0`,
+`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.13.0`,
 SHA-256
-`76cf84802120d6f33c807523c82bdf8dee860212b070397725aa5943ab821f37` (838,425
+`878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1` (849,484
 bytes). The
 generated bindings are in `src/api/schema.d.ts`. `npm run contract:check` verifies
 the digest, surface, required operations/schemas and generated output. The
@@ -121,7 +121,7 @@ version in [`release-metadata.json`](release-metadata.json).
 
 Observed upstream gaps are recorded in the historical
 [contracts/API-BASELINE.md](contracts/API-BASELINE.md) (the 1.0.1 banner lists
-what changed). The CLI now vendors the same `1.12.0` artifact. No route or field
+what changed). The CLI now vendors the same `1.13.0` artifact. No route or field
 is invented in this repository.
 
 ## Security model
@@ -190,7 +190,7 @@ Passkey verification is **virtual-authenticator only** in automated evidence.
 Physical security keys, platform biometrics, synchronized passkey providers,
 Android/iOS devices, protected-object recovery and hardware replacement are not
 qualified. Google is exercised against a controlled OpenID Connect fixture, not
-live Google. The CLI now vendors the same `1.12.0` contract; the device wire flow is proven with
+live Google. The CLI now vendors the same `1.13.0` contract; the device wire flow is proven with
 a deterministic native client.
 
 ## Documentation

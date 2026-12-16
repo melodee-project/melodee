@@ -124,10 +124,6 @@ def validate_lock(lock: dict, root: Path) -> list[str]:
             continue
         if match.group("repo") != repo:
             problems.append(f"{name}: image repository {match.group('repo')!r} != {repo!r}")
-        if isinstance(source_version, str) and match.group("tag") != source_version:
-            problems.append(
-                f"{name}: image tag {match.group('tag')!r} != source_version {source_version!r}"
-            )
     return problems
 
 

@@ -1224,6 +1224,10 @@ pub fn router() -> Router<AppState> {
             get(storage::browse_inbound),
         )
         .route(
+            "/api/v1/admin/storage/inbound/reviews",
+            get(storage::browse_inbound_reviews),
+        )
+        .route(
             "/api/v1/admin/storage/volumes/{volume_id}",
             get(storage::volume_detail).put(storage::update_volume),
         )

@@ -1,13 +1,13 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.12.0** by `scripts/admin_inventory.py`.
-Total: **132** administrative operations.
+Generated from OpenAPI **1.13.0** by `scripts/admin_inventory.py`.
+Total: **133** administrative operations.
 
 | Scope | Count |
 |---|---:|
 | `catalog.admin.read` | 24 |
 | `catalog.admin.write` | 46 |
-| `interactive-only` | 28 |
+| `interactive-only` | 29 |
 | `operations.read` | 9 |
 | `operations.write` | 11 |
 | `providers.read` | 1 |
@@ -131,6 +131,7 @@ Total: **132** administrative operations.
 | `adminQuarantineAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/quarantine` | `interactive-only` | `admin_storage` |
 | `adminReleaseAssetQuarantine` | POST | `/api/v1/admin/storage/assets/{asset_id}/release-quarantine` | `interactive-only` | `admin_storage` |
 | `adminBrowseInbound` | GET | `/api/v1/admin/storage/inbound` | `interactive-only` | `admin_storage` |
+| `adminBrowseInboundReviews` | GET | `/api/v1/admin/storage/inbound/reviews` | `interactive-only` | `admin_storage` |
 | `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | `interactive-only` | `admin_storage` |
 | `adminGetStorageVolumeDetail` | GET | `/api/v1/admin/storage/volumes/{volume_id}` | `interactive-only` | `admin_storage` |
 | `adminUpdateStorageVolume` | PUT | `/api/v1/admin/storage/volumes/{volume_id}` | `interactive-only` | `admin_storage` |

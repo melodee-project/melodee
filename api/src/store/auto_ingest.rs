@@ -536,3 +536,226 @@ pub async fn ensure_volume_janitors(pool: &PgPool, now: Timestamp) -> Result<u64
     transaction.commit().await?;
     Ok(installed)
 }
+
+/// Per-directory watcher state joined with its latest ingest job and used by
+/// the Inbound Storage diagnostics view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WatcherIngestState {
+    /// Inbound-relative release directory.
+    pub source_path: String,
+    /// Accepted content signature.
+    pub signature: String,
+    /// Last observed content signature (ADR-0051 quiescence).
+    pub seen_signature: Option<String>,
+    /// Latest job public id.
+    pub last_job_id: Option<PublicId<kind::Job>>,
+    /// Latest job state.
+    pub last_job_state: Option<String>,
+    /// Latest job failure class.
+    pub failure_class: Option<String>,
+    /// Latest job reason code.
+    pub reason_code: Option<String>,
+    /// Last watcher-state update in epoch milliseconds.
+    pub last_scanned_at_ms: i64,
+    /// Latest job update in epoch milliseconds.
+    pub last_job_updated_at_ms: Option<i64>,
+}
+
+type WatcherIngestStateRow = (
+    String,
+    String,
+    Option<String>,
+    Option<Uuid>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    i64,
+    Option<i64>,
+);
+
+type LatestWatcherJobRow = (
+    Uuid,
+    String,
+    Option<String>,
+    Option<String>,
+    i64,
+    Option<i64>,
+);
+
+/// Latest watcher ingestion state for every directory recorded for a volume.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn volume_ingest_states(
+    pool: &PgPool,
+    volume: PublicId<kind::StorageVolume>,
+) -> Result<Vec<WatcherIngestState>, StoreError> {
+    let rows: Vec<WatcherIngestStateRow> = sqlx::query_as(
+        "SELECT a.source_path, a.signature, a.seen_signature, j.public_id, j.state, \
+                j.failure_class, j.reason_code, \
+                (EXTRACT(EPOCH FROM a.updated_at) * 1000)::bigint, \
+                CASE WHEN j.id IS NULL THEN NULL \
+                     ELSE (EXTRACT(EPOCH FROM j.updated_at) * 1000)::bigint END \
+         FROM auto_ingest_album_state a \
+         JOIN job_schedule s ON s.id = a.schedule_id \
+         LEFT JOIN job j ON j.id = a.last_job_id \
+         WHERE s.kind = 'auto_ingest' AND s.payload_json::jsonb ->> 'volume' = $1 \
+         ORDER BY a.source_path",
+    )
+    .bind(volume.to_hyphenated())
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(
+                source_path,
+                signature,
+                seen_signature,
+                last_job_id,
+                last_job_state,
+                failure_class,
+                reason_code,
+                last_scanned_at_ms,
+                last_job_updated_at_ms,
+            )| WatcherIngestState {
+                source_path,
+                signature,
+                seen_signature,
+                last_job_id: last_job_id.map(PublicId::from_uuid),
+                last_job_state,
+                failure_class,
+                reason_code,
+                last_scanned_at_ms,
+                last_job_updated_at_ms,
+            },
+        )
+        .collect())
+}
+
+/// Latest watcher scan job and scan-audit counts for a volume.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LatestWatcherScan {
+    /// Drop directory configured on the watcher.
+    pub drop_directory: String,
+    /// Latest scan job public id.
+    pub job_id: Option<PublicId<kind::Job>>,
+    /// Latest scan job state.
+    pub state: Option<String>,
+    /// Latest scan job failure class.
+    pub failure_class: Option<String>,
+    /// Latest scan job reason code.
+    pub reason_code: Option<String>,
+    /// Latest scan job creation time in epoch milliseconds.
+    pub created_at_ms: Option<i64>,
+    /// Latest scan job completion time in epoch milliseconds.
+    pub completed_at_ms: Option<i64>,
+    /// Latest scan-audit time in epoch milliseconds.
+    pub scanned_at_ms: Option<i64>,
+    /// Last scan candidate count.
+    pub candidates: Option<i64>,
+    /// Last scan enqueued count.
+    pub enqueued: Option<i64>,
+    /// Last scan deferred count.
+    pub deferred: Option<i64>,
+    /// Last scan skipped count.
+    pub skipped: Option<i64>,
+    /// Last scan removed count.
+    pub removed: Option<i64>,
+    /// Last scan consume-failure count.
+    pub consume_failed: Option<i64>,
+    /// Last scan empty-directory removal count.
+    pub empty_dirs_removed: Option<i64>,
+    /// Loose drop-root audio files ignored in the last scan, when recorded.
+    pub root_audio_files_ignored: Option<i64>,
+}
+
+fn scan_count(map: &std::collections::HashMap<String, String>, key: &str) -> Option<i64> {
+    map.get(key).and_then(|value| value.parse::<i64>().ok())
+}
+
+fn parse_scan_detail(detail: &str) -> std::collections::HashMap<String, String> {
+    detail
+        .split_whitespace()
+        .filter_map(|part| part.split_once('='))
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect()
+}
+
+/// Latest scan job and scan-audit counts for a volume watcher.
+///
+/// Returns `None` when the volume has no `auto_ingest` watcher schedule.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn latest_watcher_scan(
+    pool: &PgPool,
+    volume: PublicId<kind::StorageVolume>,
+) -> Result<Option<LatestWatcherScan>, StoreError> {
+    let schedule: Option<(i64, Uuid, String)> = sqlx::query_as(
+        "SELECT id, public_id, payload_json \
+         FROM job_schedule \
+         WHERE kind = 'auto_ingest' AND payload_json::jsonb ->> 'volume' = $1 \
+         ORDER BY id LIMIT 1",
+    )
+    .bind(volume.to_hyphenated())
+    .fetch_optional(pool)
+    .await?;
+    let Some((schedule_id, schedule_public_id, payload)) = schedule else {
+        return Ok(None);
+    };
+    let drop_directory = serde_json::from_str::<serde_json::Value>(&payload)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("dropDirectory")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| DEFAULT_DROP_DIRECTORY.to_owned());
+    let job: Option<LatestWatcherJobRow> = sqlx::query_as(
+        "SELECT j.public_id, j.state, j.failure_class, j.reason_code, \
+                    (EXTRACT(EPOCH FROM j.created_at) * 1000)::bigint, \
+                    CASE WHEN j.state IN ('succeeded', 'failed', 'cancelled') \
+                         THEN (EXTRACT(EPOCH FROM j.updated_at) * 1000)::bigint \
+                         ELSE NULL END \
+             FROM job j \
+             JOIN job_schedule_occurrence o ON o.job_id = j.id \
+             WHERE o.schedule_id = $1 \
+             ORDER BY j.id DESC LIMIT 1",
+    )
+    .bind(schedule_id)
+    .fetch_optional(pool)
+    .await?;
+    let audit: Option<(String, i64)> = sqlx::query_as(
+        "SELECT detail, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint \
+         FROM operations_audit \
+         WHERE action = 'ingest.auto.scan' AND target = $1 \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(schedule_public_id.hyphenated().to_string())
+    .fetch_optional(pool)
+    .await?;
+    let counts = match audit.as_ref() {
+        Some((detail, _)) => parse_scan_detail(detail),
+        None => std::collections::HashMap::new(),
+    };
+    Ok(Some(LatestWatcherScan {
+        drop_directory,
+        job_id: job.as_ref().map(|row| PublicId::from_uuid(row.0)),
+        state: job.as_ref().map(|row| row.1.clone()),
+        failure_class: job.as_ref().and_then(|row| row.2.clone()),
+        reason_code: job.as_ref().and_then(|row| row.3.clone()),
+        created_at_ms: job.as_ref().map(|row| row.4),
+        completed_at_ms: job.as_ref().and_then(|row| row.5),
+        scanned_at_ms: audit.as_ref().map(|row| row.1),
+        candidates: scan_count(&counts, "candidates"),
+        enqueued: scan_count(&counts, "enqueued"),
+        deferred: scan_count(&counts, "deferred"),
+        skipped: scan_count(&counts, "skipped"),
+        removed: scan_count(&counts, "removed"),
+        consume_failed: scan_count(&counts, "consumeFailed"),
+        empty_dirs_removed: scan_count(&counts, "emptyDirsRemoved"),
+        root_audio_files_ignored: scan_count(&counts, "rootAudioFilesIgnored"),
+    }))
+}

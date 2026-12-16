@@ -20,11 +20,11 @@ fn request_text(requests: &[Vec<u8>], index: usize) -> String {
 fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
-    assert_eq!(value["contract"], "1.12.0");
-    assert_eq!(value["operation_count"], 295);
-    assert_eq!(value["admin_operation_count"], 132);
+    assert_eq!(value["contract"], "1.13.0");
+    assert_eq!(value["operation_count"], 296);
+    assert_eq!(value["admin_operation_count"], 133);
     let rows = value["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 132);
+    assert_eq!(rows.len(), 133);
     for row in rows {
         let command = row["cli_command"].as_str().unwrap();
         assert!(
@@ -362,6 +362,62 @@ fn storage_and_job_controls_serialize_typed_requests() {
     assert!(request.starts_with("PUT /api/v1/admin/job-controls/report"));
     assert!(request.contains(r#""enabled":false"#));
     assert!(request.contains(r#""paused":true"#));
+}
+
+#[test]
+fn inbound_review_diagnostics_use_published_paths_and_bounds() {
+    let mock = serve_one(Response::json(
+        r#"{"volume":"77777777-7777-4777-8777-777777777777","path":"depot/release-a","kind":"directory","openReviewCount":0,"directOpenReviewCount":0,"reasonCounts":[],"entries":[],"reviews":[],"reviewsTruncated":false,"ingestState":null,"latestScan":null}"#,
+    ));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "storage",
+            "inbound-reviews",
+            "--volume",
+            "77777777-7777-4777-8777-777777777777",
+            "--path",
+            "depot/release-a",
+            "--limit",
+            "50",
+            "--review-limit",
+            "25",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(json_stdout(&out)["openReviewCount"], 0);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("GET /api/v1/admin/storage/inbound/reviews?"));
+    assert!(request.contains("volume=77777777-7777-4777-8777-777777777777"));
+    assert!(request.contains("path=depot%2Frelease-a"));
+    assert!(request.contains("limit=50"));
+    assert!(request.contains("reviewLimit=25"));
+
+    let invalid = run_with_env(
+        &[
+            "--server",
+            "http://127.0.0.1:1",
+            "-o",
+            "json",
+            "admin",
+            "storage",
+            "inbound-reviews",
+            "--volume",
+            "77777777-7777-4777-8777-777777777777",
+            "--review-limit",
+            "201",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(invalid.status.code(), Some(4));
+    assert!(stderr(&invalid).contains("INVALID_INPUT"));
 }
 
 #[test]

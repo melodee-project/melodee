@@ -1934,6 +1934,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/storage/inbound/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** adminBrowseInboundReviews */
+        get: operations["adminBrowseInboundReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/capabilities": {
         parameters: {
             query?: never;
@@ -5416,6 +5433,97 @@ export interface components {
             size?: number | null;
             /** Format: int64 */
             modifiedAtMs?: number | null;
+        };
+        InboundReviewReasonCount: {
+            reasonCode: string;
+            /** Format: int64 */
+            count: number;
+            missingFields: string[];
+        };
+        InboundIngestState: {
+            sourcePath: string;
+            signature: string;
+            seenSignature: string | null;
+            unchangedSinceLastAttempt: boolean;
+            /** Format: uuid */
+            lastJobId: string | null;
+            lastJobState: string | null;
+            failureClass: string | null;
+            reasonCode: string | null;
+            /** Format: int64 */
+            lastScannedAtMs: number;
+            /** Format: int64 */
+            lastJobUpdatedAtMs: number | null;
+        };
+        InboundLatestScan: {
+            dropDirectory: string;
+            /** Format: uuid */
+            jobId: string | null;
+            state: string | null;
+            failureClass: string | null;
+            reasonCode: string | null;
+            /** Format: int64 */
+            createdAtMs: number | null;
+            /** Format: int64 */
+            completedAtMs: number | null;
+            /** Format: int64 */
+            scannedAtMs: number | null;
+            /** Format: int64 */
+            candidates: number | null;
+            /** Format: int64 */
+            enqueued: number | null;
+            /** Format: int64 */
+            deferred: number | null;
+            /** Format: int64 */
+            skipped: number | null;
+            /** Format: int64 */
+            removed: number | null;
+            /** Format: int64 */
+            consumeFailed: number | null;
+            /** Format: int64 */
+            emptyDirsRemoved: number | null;
+            /** Format: int64 */
+            rootAudioFilesIgnored: number | null;
+        };
+        InboundReviewEntry: {
+            name: string;
+            kind: string;
+            /** Format: int64 */
+            openReviewCount: number;
+            /** Format: int64 */
+            directOpenReviewCount: number;
+            reasonCounts: components["schemas"]["InboundReviewReasonCount"][];
+            ingestState: components["schemas"]["InboundIngestState"] | null;
+        };
+        InboundReviewItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            operationId: string;
+            generation: number;
+            subject: string;
+            sourcePath: string;
+            reasonCode: string;
+            missingFields: string[];
+            state: string;
+            /** Format: int64 */
+            createdAtMs: number;
+        };
+        InboundReviewSummary: {
+            /** Format: uuid */
+            volume: string;
+            path: string;
+            kind: string;
+            /** Format: int64 */
+            openReviewCount: number;
+            /** Format: int64 */
+            directOpenReviewCount: number;
+            reasonCounts: components["schemas"]["InboundReviewReasonCount"][];
+            entries: components["schemas"]["InboundReviewEntry"][];
+            reviews: components["schemas"]["InboundReviewItem"][];
+            reviewsTruncated: boolean;
+            ingestState: components["schemas"]["InboundIngestState"] | null;
+            latestScan: components["schemas"]["InboundLatestScan"] | null;
         };
         /** @description Browser session. The reusable credential is delivered only as an HttpOnly cookie; the body carries no token. */
         BrowserSession: {
@@ -14223,6 +14331,61 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminBrowseInboundReviews: {
+        parameters: {
+            query: {
+                volume: string;
+                path?: string;
+                limit?: number;
+                reviewLimit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Inbound review and ingest diagnostics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundReviewSummary"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

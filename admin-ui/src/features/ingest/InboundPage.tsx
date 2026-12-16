@@ -1,9 +1,20 @@
 import { useState } from "react";
 import { Select } from "@mantine/core";
-import { IconArrowUp, IconFolder, IconRefresh, IconUpload } from "@tabler/icons-react";
-import { browseInbound, listStorageVolumes } from "../../api/endpoints";
+import {
+  IconArrowUp,
+  IconFolder,
+  IconRefresh,
+  IconShieldCheck,
+  IconUpload,
+} from "@tabler/icons-react";
+import {
+  browseInbound,
+  browseInboundReviews,
+  listStorageVolumes,
+} from "../../api/endpoints";
 import type { InboundEntry } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
+import { useAutoRefresh } from "../../shared/useAutoRefresh";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
 import {
@@ -20,8 +31,10 @@ import {
 } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { Button, LinkButton } from "../../design-system/Button";
-import { formatBytes, formatDateTime } from "../../shared/format";
-import { volumeStatus } from "../../shared/status";
+import { formatBytes, formatCount, formatDateTime } from "../../shared/format";
+import { jobStatus, volumeStatus } from "../../shared/status";
+import { InboundReviewDialog } from "./InboundReviewDialog";
+import { reviewReasonLabel } from "./reviewReasons";
 
 function relativePathError(value: string): string | null {
   if (value.length > 1000) return "The relative path is longer than 1,000 characters.";
@@ -41,10 +54,15 @@ export function InboundPage() {
   usePageTitle("Inbound Storage Browser");
   const capabilities = useCapabilities();
   const storageDenied = capabilities.check("admin_storage") === "denied";
+  const catalogDenied = capabilities.check("admin_catalog") === "denied";
   const [volumeId, setVolumeId] = useState<string | null>(null);
   const [path, setPath] = useState("");
   const [pathDraft, setPathDraft] = useState("");
   const [pathError, setPathError] = useState<string | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<{
+    label: string;
+    relativePath: string;
+  } | null>(null);
   const volumes = useApiResource(
     (signal) => listStorageVolumes(signal),
     "inbound-volumes",
@@ -55,6 +73,22 @@ export function InboundPage() {
     `inbound:${selectedVolume}:${path}`,
     { enabled: Boolean(selectedVolume) && !storageDenied },
   );
+  const reviewDiagnosticsEnabled =
+    Boolean(selectedVolume) && !storageDenied && !catalogDenied;
+  const reviewSummary = useApiResource(
+    (signal) => browseInboundReviews(selectedVolume, path, 200, 100, signal),
+    `inbound-reviews:${selectedVolume}:${path}`,
+    { enabled: reviewDiagnosticsEnabled },
+  );
+  useAutoRefresh({
+    enabled: Boolean(selectedVolume) && !storageDenied,
+    intervalSeconds: 30,
+    onRefresh: () => {
+      entries.reload();
+      if (reviewDiagnosticsEnabled) reviewSummary.reload();
+    },
+  });
+  const currentReviewSummary = reviewSummary.data;
 
   const segments = path.split("/").filter(Boolean);
   const breadcrumb = [
@@ -87,6 +121,55 @@ export function InboundPage() {
         ),
     },
     { key: "kind", header: "Kind", render: (entry) => entry.kind },
+    {
+      key: "reviews",
+      header: "Open reviews",
+      render: (entry) => {
+        if (!reviewDiagnosticsEnabled) {
+          return <span className="subtle">—</span>;
+        }
+        if (!currentReviewSummary) {
+          return (
+            <span className="subtle">
+              {reviewSummary.status === "loading" ? "Loading…" : "—"}
+            </span>
+          );
+        }
+        const summary = currentReviewSummary.entries.find(
+          (candidate) => candidate.name === entry.name,
+        );
+        if (!summary || summary.openReviewCount === 0) {
+          return <span className="subtle">None</span>;
+        }
+        const direct = summary.directOpenReviewCount > 0;
+        const label = direct
+          ? `${formatCount(summary.openReviewCount)} open`
+          : `${formatCount(summary.openReviewCount)} inside`;
+        const tooltip = summary.reasonCounts
+          .map((reason) => `${reason.reasonCode}: ${formatCount(reason.count)}`)
+          .join("; ");
+        return (
+          <button
+            type="button"
+            className="btn-link"
+            aria-label={`View open reviews for ${entry.name}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              setReviewTarget({
+                label: entry.name,
+                relativePath: path ? `${path}/${entry.name}` : entry.name,
+              });
+            }}
+          >
+            <StatusPill
+              tone={direct ? "danger" : "warning"}
+              label={label}
+              tooltip={tooltip || undefined}
+            />
+          </button>
+        );
+      },
+    },
     {
       key: "size",
       header: "Size",
@@ -202,6 +285,18 @@ export function InboundPage() {
                   >
                     Parent directory
                   </Button>
+                  <Button
+                    icon={<IconShieldCheck size={15} />}
+                    disabled={!reviewDiagnosticsEnabled || !currentReviewSummary}
+                    onClick={() =>
+                      setReviewTarget({
+                        label: path || "/",
+                        relativePath: path,
+                      })
+                    }
+                  >
+                    Inspect diagnostics
+                  </Button>
                   <LinkButton
                     to="/ingest/new"
                     variant="primary"
@@ -240,6 +335,60 @@ export function InboundPage() {
                   </span>
                 ))}
               </div>
+              {reviewDiagnosticsEnabled && currentReviewSummary ? (
+                <div
+                  style={{
+                    padding: "10px 14px",
+                    borderBottom: "1px solid var(--border)",
+                  }}
+                >
+                  <Notice
+                    tone={
+                      currentReviewSummary.openReviewCount > 0 ? "warning" : "success"
+                    }
+                    title={
+                      currentReviewSummary.openReviewCount > 0
+                        ? `${formatCount(currentReviewSummary.openReviewCount)} open review case(s) in this directory`
+                        : "No open reviews in this directory"
+                    }
+                    actions={
+                      <LinkButton to="/corrections/reviews">Review queue</LinkButton>
+                    }
+                  >
+                    {currentReviewSummary.reasonCounts.length > 0 ? (
+                      <div className="button-row" style={{ gap: 6, flexWrap: "wrap" }}>
+                        {currentReviewSummary.reasonCounts.map((reason) => (
+                          <span className="chip" key={reason.reasonCode}>
+                            <strong>{reviewReasonLabel(reason.reasonCode)}</strong>{" "}
+                            {formatCount(reason.count)}
+                            {reason.missingFields.length > 0
+                              ? ` · missing ${reason.missingFields.join(", ")}`
+                              : ""}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="muted-block">
+                        No open review cases apply to this directory or its descendants.
+                      </span>
+                    )}
+                    {currentReviewSummary.latestScan ? (
+                      <p className="muted-block" style={{ marginTop: 8 }}>
+                        Latest watcher scan:{" "}
+                        {currentReviewSummary.latestScan.state ?? "unknown"} ·{" "}
+                        {formatCount(currentReviewSummary.latestScan.candidates ?? 0)}{" "}
+                        candidate(s),{" "}
+                        {formatCount(currentReviewSummary.latestScan.enqueued ?? 0)}{" "}
+                        enqueued,{" "}
+                        {formatCount(currentReviewSummary.latestScan.deferred ?? 0)}{" "}
+                        deferred,{" "}
+                        {formatCount(currentReviewSummary.latestScan.skipped ?? 0)}{" "}
+                        skipped
+                      </p>
+                    ) : null}
+                  </Notice>
+                </div>
+              ) : null}
               <AsyncBoundary
                 status={entries.status}
                 error={entries.error}
@@ -294,6 +443,58 @@ export function InboundPage() {
                     term: "Modified",
                     value: "Not returned for the directory itself",
                   },
+                  {
+                    term: "Open reviews",
+                    value: !reviewDiagnosticsEnabled ? (
+                      <span className="subtle">Requires admin_catalog</span>
+                    ) : currentReviewSummary ? (
+                      <span className="button-row" style={{ gap: 6 }}>
+                        {formatCount(currentReviewSummary.openReviewCount)} open
+                        {currentReviewSummary.directOpenReviewCount > 0
+                          ? ` (${formatCount(currentReviewSummary.directOpenReviewCount)} direct)`
+                          : ""}
+                        <Button
+                          onClick={() =>
+                            setReviewTarget({
+                              label: path || "/",
+                              relativePath: path,
+                            })
+                          }
+                        >
+                          Inspect
+                        </Button>
+                      </span>
+                    ) : (
+                      "Loading…"
+                    ),
+                  },
+                  {
+                    term: "Ingest state",
+                    value: currentReviewSummary?.ingestState?.lastJobState ? (
+                      <span className="button-row" style={{ gap: 6 }}>
+                        <StatusPill
+                          {...jobStatus(currentReviewSummary.ingestState.lastJobState)}
+                        />
+                        {currentReviewSummary.ingestState.reasonCode ? (
+                          <span className="mono">
+                            {currentReviewSummary.ingestState.reasonCode}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : (
+                      "No recorded watcher state"
+                    ),
+                  },
+                  {
+                    term: "Latest watcher scan",
+                    value: currentReviewSummary?.latestScan?.state ? (
+                      <StatusPill
+                        {...jobStatus(currentReviewSummary.latestScan.state)}
+                      />
+                    ) : (
+                      "Not recorded"
+                    ),
+                  },
                 ]}
               />
               <Notice tone="info" title="Server-relative browsing">
@@ -331,6 +532,13 @@ export function InboundPage() {
       {entries.error ? (
         <MutationError error={entries.error} onReRead={entries.reload} />
       ) : null}
+      <InboundReviewDialog
+        opened={reviewTarget !== null}
+        volumeId={selectedVolume}
+        relativePath={reviewTarget?.relativePath ?? ""}
+        entryLabel={reviewTarget?.label ?? ""}
+        onClose={() => setReviewTarget(null)}
+      />
     </>
   );
 }

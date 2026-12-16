@@ -5,11 +5,12 @@ deployed browser client for the authoritative `melodee-api`; interactive sign-in
 device consent and recent-auth step-up belong to the separately served
 `melodee-auth-ui`.
 
-**Release status:** initial release `2026.12.6`, pinned to the native API
-contract **1.12.0** (`api/openapi/v1/openapi.json`, SHA-256 `76cf84802120…`,
-838,425 bytes) in this consolidated repository. No tagged application release is
-published; the candidate image is pinned in the distribution lock. Not production
-qualified or independently security-reviewed. Read
+**Release status:** initial release `2026.12.7`, pinned to the native API
+contract **1.13.0** (`api/openapi/v1/openapi.json`, SHA-256 `878a2aee90ed…`,
+849,484 bytes) in this consolidated repository. No tagged application release is
+published; the 2026.12.7 image is pending publication and the distribution lock
+currently pins the published 2026.12.6 image. Not production qualified or
+independently security-reviewed. Read
 [Readiness](#readiness-and-known-blockers) before making availability claims.
 
 Design authority: Melodee Operations design system **1.0.0**, a historical design
@@ -133,9 +134,9 @@ suite; `--allow-missing-tools` records a missing browser as a gap instead.
 ## Contract pin and drift gate
 
 `contracts/openapi/v1/openapi.json` is vendored verbatim from the authoritative
-API artifact at contract `1.12.0` (SHA-256
-`76cf84802120d6f33c807523c82bdf8dee860212b070397725aa5943ab821f37`, 838,425
-bytes; 241 paths, 295 operations, 377 schemas, 132 administrative operations).
+API artifact at contract `1.13.0` (SHA-256
+`878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1`, 849,484
+bytes; 242 paths, 296 operations, 383 schemas, 133 administrative operations).
 `contracts/openapi/PROVENANCE.json` records the digest, size, version and
 surface. Re-vendor with `cp ../api/openapi/v1/openapi.json
 contracts/openapi/v1/openapi.json`, then regenerate types, validators and the
@@ -171,6 +172,8 @@ reconciliation is in
   displayed only as returned by the server.
 - No filesystem access, binary database payload, arbitrary upload path, direct
   file delete or worker control is implemented.
+- Inbound review diagnostics are read-only and require both `admin_storage` and
+  `admin_catalog`; no resolve/reject action is offered.
 
 See [`docs/security.md`](docs/security.md), [`docs/authentication.md`](docs/authentication.md)
 and [`docs/operations.md`](docs/operations.md).
@@ -201,8 +204,9 @@ Implemented and independently exercisable with the deterministic fixture and
 test suite: shell/theme/responsive behaviour, catalog browse/detail, the Track
 metadata/tag editor, editorial locks/merge/split with the saved Track merge
 journal, the audited one-way Artist merge and merge history, corrections
-review/bulk delete/transfer, ingest enqueue and inbound browse,
-jobs/SSE/controls/schedules, storage volumes/assets/move/quarantine, reports
+review/bulk delete/transfer, ingest enqueue, inbound browse and read-only inbound
+review diagnostics (dedicated component tests), jobs/SSE/controls/schedules,
+storage volumes/assets/move/quarantine, reports
 (including completeness, missing artwork and Now Playing) and snapshots,
 accounts/capability grants/invitations/profile/avatar/sessions, automation and
 compatibility credentials, provider circuits, notifications, legacy preview,

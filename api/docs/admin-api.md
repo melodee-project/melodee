@@ -1,14 +1,14 @@
-# Administrative API additions (1.7.0 feature candidate)
+# Administrative API additions
 
-> The current native contract is **1.7.0** (234 paths / 287 operations / 126
-> administrative operations / 363 schemas; SHA-256
-> `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`). The
+> The current candidate native contract is **1.13.0** (242 paths / 296 operations
+> / 133 administrative operations / 383 schemas; SHA-256
+> `878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1`). The
 > authoritative surface and provenance are
 > [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and
-> [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json); the contract is
-> **not published and not production-qualified**. Version labels in the
-> development-era headings below are historical. ADR-0071, ADR-0072 and ADR-0073
-> are **Accepted** (owner approved all ADRs on 2026-12-12).
+> [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json); release
+> qualification is separate. Version labels in the development-era headings below
+> are historical. ADR-0071, ADR-0072 and ADR-0073 are **Accepted** (owner approved
+> all ADRs on 2026-12-12).
 
 ## Jobs
 
@@ -35,6 +35,41 @@ track and creation range. Results expose safe relative paths, never mount paths.
 `admin_storage` and lists one bounded directory (max 200), with name, type, size
 and modification time. Absolute paths, `..` and escaped symlink targets are
 rejected; only relative names are returned. Hidden volume internals are skipped.
+
+## Inbound review and ingest diagnostics
+
+`GET /api/v1/admin/storage/inbound/reviews` requires **both** `admin_storage`
+and `admin_catalog`. It is read-only and returns diagnostics for `volume` at an
+optional relative `path` (absolute and traversal paths are rejected);
+`limit` (1–200, default 100) bounds immediate directory entries and
+`reviewLimit` (1–200, default 100) bounds review rows. Recorded review source
+paths are normalized against the selected volume's inbound root using
+component-boundary matching; absolute container paths are never returned and
+unresolvable paths are ignored (ADR-0093).
+
+The response reports:
+
+- `volume`, `path`, `kind`: the selected volume and normalized path;
+- `openReviewCount`, `directOpenReviewCount`, `reasonCounts`: matching open
+  cases in this path or subtree, cases whose source path is exactly this path,
+  and reason-code counts with the union of missing fields;
+- `entries`: immediate children for a directory with `name`, `kind`,
+  `openReviewCount`, `directOpenReviewCount`, `reasonCounts` and exact-path
+  `ingestState` where recorded;
+- `reviews` and `reviewsTruncated`: bounded matching open review rows with
+  public id, originating operation id, generation, subject, normalized
+  `sourcePath`, reason code, missing fields, state and creation time;
+- `ingestState`: exact-path watcher/ingest state from
+  `auto_ingest_album_state` (signatures, latest job id/state/failure class/reason
+  code and timestamps);
+- `latestScan`: latest watcher scan job/audit with drop directory, job state,
+  failure/reason and counts, including the ignored loose drop-root audio count
+  (`rootAudioFilesIgnored`).
+
+It provides no resolve/reject or other mutation; review decisions remain on the
+review detail endpoints. Bounds and fields are listed in the published contract
+schemas (`InboundReviewSummary`, `InboundReviewEntry`, `InboundReviewItem`,
+`InboundIngestState`, `InboundLatestScan`).
 
 ## Review evidence
 

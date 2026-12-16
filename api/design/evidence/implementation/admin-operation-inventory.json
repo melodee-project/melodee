@@ -1,11 +1,11 @@
 {
-  "contractVersion": "1.12.0",
-  "artifactSha256": "76cf84802120d6f33c807523c82bdf8dee860212b070397725aa5943ab821f37",
-  "totalAdminOperations": 132,
+  "contractVersion": "1.13.0",
+  "artifactSha256": "878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1",
+  "totalAdminOperations": 133,
   "byScope": {
     "catalog.admin.read": 24,
     "catalog.admin.write": 46,
-    "interactive-only": 28,
+    "interactive-only": 29,
     "operations.read": 9,
     "operations.write": 11,
     "providers.read": 1,
@@ -1157,6 +1157,16 @@
       "operationId": "adminBrowseInbound",
       "method": "GET",
       "path": "/api/v1/admin/storage/inbound",
+      "scope": "interactive-only",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminBrowseInboundReviews",
+      "method": "GET",
+      "path": "/api/v1/admin/storage/inbound/reviews",
       "scope": "interactive-only",
       "capability": "admin_storage",
       "tags": [

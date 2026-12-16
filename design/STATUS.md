@@ -1,5 +1,28 @@
 # Status
 
+## 1.13.0 — Inbound review and ingest diagnostics (release candidate)
+
+- Source identity: product and API `1.13.0`; Admin UI `2026.12.7`; Auth UI
+  `2026.12.1`; CLI `2026.12.7`. MINOR additive contract over the published 1.12.0
+  baseline (ADR-0016); **release candidate, not released**. Component images are
+  pending publication; the lock still pins the published 1.12.0 tags.
+- Contract `1.13.0`, SHA-256
+  `878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1`, 849,484 bytes,
+  242 paths / 296 operations / 133 administrative operations / 383 schemas. The
+  1.12.0 → 1.13.0 diff is additive: 1 added operation and 6 added schemas, nothing
+  removed or redefined
+  ([evidence](../api/design/evidence/implementation/openapi-diff-1.12.0-to-1.13.0.md)).
+- Additions: `GET /api/v1/admin/storage/inbound/reviews` (ADR-0093) providing
+  path-scoped open-review counts/reasons, bounded review rows, exact watcher/ingest
+  state and latest watcher scan diagnostics; Admin UI `/ingest/inbound` row
+  badges/summary and a read-only diagnostics dialog with reason descriptions,
+  review links and watcher state; CLI read-only `admin storage inbound-reviews`
+  command with local bounds/path validation. Also includes ADR-0092 verified-tree
+  release verification and the auto-ingest drop-root/review-reconciliation fixes.
+- Scope limit: verified by component and disposable-database gates; production
+  qualification, release tag/publication and production deployment remain
+  separate owner-authorized steps.
+
 ## 1.12.0 — Automatic CUE/metadata ingestion and review reconciliation (2026-12-16)
 
 - Source identity: product and API `1.12.0`; Admin UI `2026.12.6`; Auth UI

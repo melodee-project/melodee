@@ -44,7 +44,7 @@ use std::{path::PathBuf, process::ExitCode};
         "\nCLI application version: ",
         env!("CARGO_PKG_VERSION"),
         "\nSupported API contract: >=1.0.0 <2.0.0 (URL major 1)",
-        "\nPinned contract: 1.12.0"
+        "\nPinned contract: 1.13.0"
     ),
     about = "Native command-line client for the Melodee Canonical Music Architecture",
     after_help = "Examples:\n  melodee profile add home --url https://music.example.test\n  melodee auth login --scope catalog.read\n  melodee auth login --method magic-link --email you@example.test\n  melodee search 'Björk' --limit 10\n  melodee playlist create --title Live --kind concert\n  melodee state inspect state.json\n  melodee admin reports catalog -o csv --out catalog.csv\n  melodee admin coverage -o json\n\nJSON is written to stdout; diagnostics and progress go to stderr. See docs/commands.md."
@@ -966,7 +966,7 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                     "favorite_listing_inspection_add_remove","device_authorization_login","magic_link_session_login",
                     "session_refresh","secure_credential_store","logout_and_self_revoke","profile_credential_isolation",
                     "reports_json_csv","report_snapshots","job_controls","job_schedules","job_inventory","job_events_sse",
-                    "storage_volumes","storage_asset_inventory","inbound_inventory","storage_moves_quarantine",
+                    "storage_volumes","storage_asset_inventory","inbound_inventory","inbound_review_diagnostics","storage_moves_quarantine",
                     "catalog_admin_locks_reviews_merge_split","corrections_legacy_quality","provider_circuits","artwork_admin",
                     "public_artwork_variant","admin_account_lifecycle","admin_account_capabilities","admin_metrics",
                     "mql_fields_validate_execute","static_dynamic_concert_playlists","playlist_import_export","playlist_occurrences",

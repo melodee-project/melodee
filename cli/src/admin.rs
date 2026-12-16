@@ -389,6 +389,21 @@ pub enum StorageCommand {
         #[arg(long)]
         limit: Option<u32>,
     },
+    /// Show read-only inbound review and ingest diagnostics.
+    InboundReviews {
+        /// Storage Volume public id.
+        #[arg(long)]
+        volume: String,
+        /// Relative file or directory below the inbound tree.
+        #[arg(long)]
+        path: Option<String>,
+        /// Maximum immediate entries (1..=200).
+        #[arg(long)]
+        limit: Option<u32>,
+        /// Maximum matching review rows (1..=200).
+        #[arg(long)]
+        review_limit: Option<u32>,
+    },
     /// Update a volume status, priority and reserve.
     VolumeUpdate {
         id: String,
@@ -1903,6 +1918,36 @@ fn run_storage(command: &StorageCommand, client: &ApiClient) -> Result<Outcome> 
                 client,
                 "GET",
                 "api/v1/admin/storage/inbound",
+                &query,
+                None,
+            )?))
+        }
+        StorageCommand::InboundReviews {
+            volume,
+            path,
+            limit,
+            review_limit,
+        } => {
+            let mut query = vec![("volume".to_owned(), public_id(volume)?.to_owned())];
+            if let Some(path) = path {
+                query.push(("path".to_owned(), relative_path(path)?.to_owned()));
+            }
+            if let Some(limit) = limit {
+                if !(1..=200).contains(limit) {
+                    return Err(CliError::input("limit must be between 1 and 200"));
+                }
+                query.push(("limit".to_owned(), limit.to_string()));
+            }
+            if let Some(limit) = review_limit {
+                if !(1..=200).contains(limit) {
+                    return Err(CliError::input("review limit must be between 1 and 200"));
+                }
+                query.push(("reviewLimit".to_owned(), limit.to_string()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/storage/inbound/reviews",
                 &query,
                 None,
             )?))
@@ -3812,6 +3857,7 @@ fn coverage_command(id: &str) -> &'static str {
         "adminListStorageVolumes" => "admin storage volumes",
         "adminListStorageAssets" => "admin storage assets ...",
         "adminBrowseInbound" => "admin storage inbound --volume ...",
+        "adminBrowseInboundReviews" => "admin storage inbound-reviews --volume ...",
         "listAdminAccounts" => "admin accounts list ...",
         "adminGetAccountProfile" => "admin accounts profile ID ...",
         "adminNowPlaying" => "admin now-playing ...",
@@ -4034,7 +4080,8 @@ pub fn coverage_live(id: &str) -> &'static str {
         | "adminListReleaseMerges"
         | "adminGetReleaseMerge"
         | "adminRepairReleaseFeatures"
-        | "adminGetStorageVolumeDetail" => "mock-verified",
+        | "adminGetStorageVolumeDetail"
+        | "adminBrowseInboundReviews" => "mock-verified",
         _ => "not exercised",
     }
 }

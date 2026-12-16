@@ -668,14 +668,21 @@ pub struct InboundQuery {
     pub limit: Option<u32>,
 }
 
-/// `GET /api/v1/admin/storage/inbound`
-pub async fn browse_inbound(
-    State(state): State<AppState>,
-    Extension(authenticated): Extension<Authenticated>,
-    Query(query): Query<InboundQuery>,
-) -> Result<Json<Vec<InboundEntryDto>>, ApiError> {
-    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
-    let public = path_id::<kind::StorageVolume>(&query.volume, "volume")?;
+struct InboundLocation {
+    volume: PublicId<kind::StorageVolume>,
+    inbound_root: std::path::PathBuf,
+    relative: String,
+    path: std::path::PathBuf,
+    kind: &'static str,
+}
+
+async fn resolve_inbound_location(
+    api: &crate::http::api::NativeApi,
+    volume_id: &str,
+    path: Option<&str>,
+    allow_file: bool,
+) -> Result<Option<InboundLocation>, ApiError> {
+    let public = path_id::<kind::StorageVolume>(volume_id, "volume")?;
     let record = storage_store::volumes(api.pool())
         .await
         .map_err(ApiError::from_store)?
@@ -686,14 +693,7 @@ pub async fn browse_inbound(
         .volumes()
         .get(record.id)
         .ok_or_else(|| ApiError::unavailable("the volume is not mounted"))?;
-    let limit = query.limit.unwrap_or(100);
-    if !(1..=200).contains(&limit) {
-        return Err(ApiError::bad_request(
-            "invalid_page",
-            "limit must be between 1 and 200",
-        ));
-    }
-    let relative = query.path.as_deref().unwrap_or_default();
+    let relative = path.unwrap_or_default();
     if relative.len() > 1000
         || relative.contains('\0')
         || relative.starts_with('/')
@@ -704,74 +704,576 @@ pub async fn browse_inbound(
             "path must be a bounded relative directory",
         ));
     }
-    // The inbound contract has exactly one root: the sibling of the volume
-    // root (`/media/inbound` next to `/media/library`). The browser must not
-    // see the volume root itself (media objects, staging), and the path it
-    // returns is relative to the same inbound root the ingest job uses, so
-    // `Album/...` cannot become `inbound/inbound/...`.
     let inbound_root = match crate::job_handlers::resolve_inbound_root(volume.root()) {
         Ok(path) => path,
-        Err("job.source.missing") => return Ok(Json(Vec::new())),
-        Err(reason) => {
-            return Err(ApiError::internal(reason.to_owned()));
-        }
+        Err("job.source.missing") => return Ok(None),
+        Err(reason) => return Err(ApiError::internal(reason.to_owned())),
     };
-    let root = inbound_root;
     let requested = if relative.is_empty() {
-        root.clone()
+        inbound_root.clone()
     } else {
-        root.join(relative)
+        inbound_root.join(relative)
     };
     let requested = requested
         .canonicalize()
         .map_err(|_| ApiError::bad_request("invalid_path", "the directory does not exist"))?;
-    if !requested.starts_with(&root) || !requested.is_dir() {
+    if !requested.starts_with(&inbound_root) {
         return Err(ApiError::bad_request(
             "invalid_path",
             "path must remain inside the inbound area",
         ));
     }
-    let entries = tokio::task::spawn_blocking(move || {
-        let mut entries = Vec::new();
-        for entry in std::fs::read_dir(&requested)?.flatten() {
-            if entries.len() >= usize::try_from(limit).unwrap_or(200) {
-                break;
-            }
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with(".melodee") || name == ".staging" {
-                continue;
-            }
-            let Ok(file_type) = entry.file_type() else {
-                continue;
-            };
-            let kind = if file_type.is_symlink() {
-                "symlink"
-            } else if file_type.is_dir() {
-                "directory"
-            } else {
-                "file"
-            };
-            let metadata = entry.metadata().ok();
-            entries.push(InboundEntryDto {
-                name,
-                kind: kind.to_owned(),
-                size: metadata
-                    .as_ref()
-                    .filter(|_| file_type.is_file())
-                    .map(std::fs::Metadata::len),
-                modified_at_ms: metadata
-                    .and_then(|metadata| metadata.modified().ok())
-                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)),
-            });
+    let metadata = std::fs::metadata(&requested)
+        .map_err(|_| ApiError::bad_request("invalid_path", "the directory does not exist"))?;
+    let kind = if metadata.is_dir() {
+        "directory"
+    } else if metadata.is_file() {
+        "file"
+    } else {
+        return Err(ApiError::bad_request(
+            "invalid_path",
+            "path must remain inside the inbound area",
+        ));
+    };
+    if !allow_file && kind != "directory" {
+        return Err(ApiError::bad_request(
+            "invalid_path",
+            "path must remain inside the inbound area",
+        ));
+    }
+    let relative = requested
+        .strip_prefix(&inbound_root)
+        .map_err(|_| {
+            ApiError::bad_request("invalid_path", "path must remain inside the inbound area")
+        })?
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy().into_owned())
+        .filter(|component| !component.is_empty())
+        .collect::<Vec<_>>()
+        .join("/");
+    Ok(Some(InboundLocation {
+        volume: public,
+        inbound_root,
+        relative,
+        path: requested,
+        kind,
+    }))
+}
+
+fn read_inbound_entries(
+    requested: &std::path::Path,
+    limit: u32,
+) -> Result<Vec<InboundEntryDto>, std::io::Error> {
+    let mut entries = Vec::new();
+    for entry in std::fs::read_dir(requested)?.flatten() {
+        if entries.len() >= usize::try_from(limit).unwrap_or(200) {
+            break;
         }
-        entries.sort_by(|left, right| left.name.cmp(&right.name));
-        Ok::<_, std::io::Error>(entries)
-    })
-    .await
-    .map_err(|error| ApiError::internal(error.to_string()))?
-    .map_err(|error| ApiError::internal(error.to_string()))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(".melodee") || name == ".staging" {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        let kind = if file_type.is_symlink() {
+            "symlink"
+        } else if file_type.is_dir() {
+            "directory"
+        } else {
+            "file"
+        };
+        let metadata = entry.metadata().ok();
+        entries.push(InboundEntryDto {
+            name,
+            kind: kind.to_owned(),
+            size: metadata
+                .as_ref()
+                .filter(|_| file_type.is_file())
+                .map(std::fs::Metadata::len),
+            modified_at_ms: metadata
+                .and_then(|metadata| metadata.modified().ok())
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)),
+        });
+    }
+    entries.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(entries)
+}
+
+/// Inbound review diagnostics query.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundReviewQuery {
+    /// Storage Volume public id.
+    pub volume: String,
+    /// Relative directory or file path below the inbound root.
+    pub path: Option<String>,
+    /// Maximum immediate entries (1..=200).
+    pub limit: Option<u32>,
+    /// Maximum matching review rows (1..=200).
+    pub review_limit: Option<u32>,
+}
+
+/// One review reason count in the inbound diagnostics view.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundReviewReasonCountDto {
+    /// Stable reason code.
+    pub reason_code: String,
+    /// Matching open review count.
+    pub count: i64,
+    /// Missing required metadata fields observed for this reason.
+    pub missing_fields: Vec<String>,
+}
+
+/// Exact-path watcher state for one inbound directory.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundIngestStateDto {
+    /// Inbound-relative source path.
+    pub source_path: String,
+    /// Accepted content signature.
+    pub signature: String,
+    /// Last observed content signature.
+    pub seen_signature: Option<String>,
+    /// Whether the accepted and last-seen signatures are unchanged.
+    pub unchanged_since_last_attempt: bool,
+    /// Latest job public id.
+    pub last_job_id: Option<String>,
+    /// Latest job state.
+    pub last_job_state: Option<String>,
+    /// Latest job failure class.
+    pub failure_class: Option<String>,
+    /// Latest job reason code.
+    pub reason_code: Option<String>,
+    /// Last watcher-state update in epoch milliseconds.
+    pub last_scanned_at_ms: i64,
+    /// Latest job update in epoch milliseconds.
+    pub last_job_updated_at_ms: Option<i64>,
+}
+
+/// Latest watcher scan job and scan-audit summary.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundLatestScanDto {
+    /// Configured drop directory.
+    pub drop_directory: String,
+    /// Latest scan job public id.
+    pub job_id: Option<String>,
+    /// Latest scan job state.
+    pub state: Option<String>,
+    /// Latest scan job failure class.
+    pub failure_class: Option<String>,
+    /// Latest scan job reason code.
+    pub reason_code: Option<String>,
+    /// Latest scan job creation time in epoch milliseconds.
+    pub created_at_ms: Option<i64>,
+    /// Latest scan job completion time in epoch milliseconds.
+    pub completed_at_ms: Option<i64>,
+    /// Latest scan-audit time in epoch milliseconds.
+    pub scanned_at_ms: Option<i64>,
+    /// Last scan candidate count.
+    pub candidates: Option<i64>,
+    /// Last scan enqueued count.
+    pub enqueued: Option<i64>,
+    /// Last scan deferred count.
+    pub deferred: Option<i64>,
+    /// Last scan skipped count.
+    pub skipped: Option<i64>,
+    /// Last scan removed count.
+    pub removed: Option<i64>,
+    /// Last scan consume-failure count.
+    pub consume_failed: Option<i64>,
+    /// Last scan empty-directory removal count.
+    pub empty_dirs_removed: Option<i64>,
+    /// Loose drop-root audio files ignored in the last scan, when recorded.
+    pub root_audio_files_ignored: Option<i64>,
+}
+
+/// Per-entry review diagnostic summary.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundReviewEntryDto {
+    /// Immediate entry name.
+    pub name: String,
+    /// `file`, `directory` or `symlink`.
+    pub kind: String,
+    /// Open reviews in this entry or its descendants.
+    pub open_review_count: i64,
+    /// Open reviews whose source path is exactly this entry.
+    pub direct_open_review_count: i64,
+    /// Reason breakdown for this entry.
+    pub reason_counts: Vec<InboundReviewReasonCountDto>,
+    /// Exact-path watcher state, when recorded.
+    pub ingest_state: Option<InboundIngestStateDto>,
+}
+
+/// One open review summary in the inbound diagnostics view.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundReviewItemDto {
+    /// Review public id.
+    pub id: String,
+    /// Originating operation public id.
+    pub operation_id: String,
+    /// Source generation.
+    pub generation: i32,
+    /// Review subject.
+    pub subject: String,
+    /// Normalized volume-relative source path.
+    pub source_path: String,
+    /// Stable reason code.
+    pub reason_code: String,
+    /// Missing required fields.
+    pub missing_fields: Vec<String>,
+    /// Lifecycle state.
+    pub state: String,
+    /// Creation time in epoch milliseconds.
+    pub created_at_ms: i64,
+}
+
+/// Path-scoped review and ingest diagnostics response.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundReviewSummaryDto {
+    /// Volume public id.
+    pub volume: String,
+    /// Normalized volume-relative path (`""` for the inbound root).
+    pub path: String,
+    /// `directory` or `file`.
+    pub kind: String,
+    /// Open reviews in this path or subtree.
+    pub open_review_count: i64,
+    /// Open reviews whose source path equals this path.
+    pub direct_open_review_count: i64,
+    /// Aggregated reason breakdown.
+    pub reason_counts: Vec<InboundReviewReasonCountDto>,
+    /// Immediate entry summaries, when the path is a directory.
+    pub entries: Vec<InboundReviewEntryDto>,
+    /// Bounded matching review items.
+    pub reviews: Vec<InboundReviewItemDto>,
+    /// Whether matching reviews exceeded `reviewLimit`.
+    pub reviews_truncated: bool,
+    /// Exact-path watcher state, when the path is a directory with recorded state.
+    pub ingest_state: Option<InboundIngestStateDto>,
+    /// Latest watcher scan summary for the volume.
+    pub latest_scan: Option<InboundLatestScanDto>,
+}
+
+fn ingest_state_dto(
+    state: &crate::store::auto_ingest::WatcherIngestState,
+) -> InboundIngestStateDto {
+    InboundIngestStateDto {
+        source_path: state.source_path.clone(),
+        signature: state.signature.clone(),
+        seen_signature: state.seen_signature.clone(),
+        unchanged_since_last_attempt: state
+            .seen_signature
+            .as_deref()
+            .is_some_and(|seen| seen == state.signature),
+        last_job_id: state.last_job_id.map(PublicId::to_hyphenated),
+        last_job_state: state.last_job_state.clone(),
+        failure_class: state.failure_class.clone(),
+        reason_code: state.reason_code.clone(),
+        last_scanned_at_ms: state.last_scanned_at_ms,
+        last_job_updated_at_ms: state.last_job_updated_at_ms,
+    }
+}
+
+fn latest_scan_dto(scan: &crate::store::auto_ingest::LatestWatcherScan) -> InboundLatestScanDto {
+    InboundLatestScanDto {
+        drop_directory: scan.drop_directory.clone(),
+        job_id: scan.job_id.map(PublicId::to_hyphenated),
+        state: scan.state.clone(),
+        failure_class: scan.failure_class.clone(),
+        reason_code: scan.reason_code.clone(),
+        created_at_ms: scan.created_at_ms,
+        completed_at_ms: scan.completed_at_ms,
+        scanned_at_ms: scan.scanned_at_ms,
+        candidates: scan.candidates,
+        enqueued: scan.enqueued,
+        deferred: scan.deferred,
+        skipped: scan.skipped,
+        removed: scan.removed,
+        consume_failed: scan.consume_failed,
+        empty_dirs_removed: scan.empty_dirs_removed,
+        root_audio_files_ignored: scan.root_audio_files_ignored,
+    }
+}
+
+fn normalize_review_path(raw: &str, inbound_root: &std::path::Path) -> Option<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() || trimmed.len() > 1000 || trimmed.contains('\0') {
+        return None;
+    }
+    let root = inbound_root.to_string_lossy();
+    let root_prefix = format!("{}/", root.trim_end_matches('/'));
+    let relative = if trimmed.starts_with('/') {
+        if let Some(rest) = trimmed.strip_prefix(&root_prefix) {
+            rest
+        } else {
+            trimmed.strip_prefix("/media/inbound/")?
+        }
+    } else {
+        trimmed.strip_prefix("./").unwrap_or(trimmed)
+    };
+    let parts: Vec<&str> = relative
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
+    if parts.is_empty() || parts.iter().any(|part| *part == "." || *part == "..") {
+        return None;
+    }
+    Some(parts.join("/"))
+}
+
+fn path_within(relative: &str, current: &str) -> bool {
+    current.is_empty()
+        || relative == current
+        || relative
+            .strip_prefix(current)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn path_is_direct(relative: &str, current: &str) -> bool {
+    !current.is_empty() && relative == current
+}
+
+type ReasonAccumulator =
+    std::collections::BTreeMap<String, (i64, std::collections::BTreeSet<String>)>;
+
+fn accumulate_reason(
+    reasons: &mut ReasonAccumulator,
+    reason_code: &str,
+    missing_fields: &[String],
+) {
+    let entry = reasons.entry(reason_code.to_owned()).or_default();
+    entry.0 += 1;
+    entry.1.extend(missing_fields.iter().cloned());
+}
+
+fn reason_counts_dto(reasons: &ReasonAccumulator) -> Vec<InboundReviewReasonCountDto> {
+    reasons
+        .iter()
+        .map(
+            |(reason_code, (count, missing))| InboundReviewReasonCountDto {
+                reason_code: reason_code.clone(),
+                count: *count,
+                missing_fields: missing.iter().cloned().collect(),
+            },
+        )
+        .collect()
+}
+
+/// `GET /api/v1/admin/storage/inbound`
+pub async fn browse_inbound(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Query(query): Query<InboundQuery>,
+) -> Result<Json<Vec<InboundEntryDto>>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let limit = query.limit.unwrap_or(100);
+    if !(1..=200).contains(&limit) {
+        return Err(ApiError::bad_request(
+            "invalid_page",
+            "limit must be between 1 and 200",
+        ));
+    }
+    let Some(location) =
+        resolve_inbound_location(&api, &query.volume, query.path.as_deref(), false).await?
+    else {
+        return Ok(Json(Vec::new()));
+    };
+    let requested = location.path.clone();
+    let entries = tokio::task::spawn_blocking(move || read_inbound_entries(&requested, limit))
+        .await
+        .map_err(|error| ApiError::internal(error.to_string()))?
+        .map_err(|error| ApiError::internal(error.to_string()))?;
     Ok(Json(entries))
+}
+
+/// `GET /api/v1/admin/storage/inbound/reviews`
+#[allow(clippy::too_many_lines)] // bounded review/watcher summary assembly
+pub async fn browse_inbound_reviews(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Query(query): Query<InboundReviewQuery>,
+) -> Result<Json<InboundReviewSummaryDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let _ = require_capability(&state, &authenticated, "admin_catalog").await?;
+    let limit = query.limit.unwrap_or(100);
+    if !(1..=200).contains(&limit) {
+        return Err(ApiError::bad_request(
+            "invalid_page",
+            "limit must be between 1 and 200",
+        ));
+    }
+    let review_limit = query.review_limit.unwrap_or(100);
+    if !(1..=200).contains(&review_limit) {
+        return Err(ApiError::bad_request(
+            "invalid_page",
+            "reviewLimit must be between 1 and 200",
+        ));
+    }
+    let Some(location) =
+        resolve_inbound_location(&api, &query.volume, query.path.as_deref(), true).await?
+    else {
+        return Ok(Json(InboundReviewSummaryDto {
+            volume: query.volume,
+            path: query.path.unwrap_or_default(),
+            kind: "directory".to_owned(),
+            open_review_count: 0,
+            direct_open_review_count: 0,
+            reason_counts: Vec::new(),
+            entries: Vec::new(),
+            reviews: Vec::new(),
+            reviews_truncated: false,
+            ingest_state: None,
+            latest_scan: None,
+        }));
+    };
+    let directory_entries = if location.kind == "directory" {
+        let requested = location.path.clone();
+        tokio::task::spawn_blocking(move || read_inbound_entries(&requested, limit))
+            .await
+            .map_err(|error| ApiError::internal(error.to_string()))?
+            .map_err(|error| ApiError::internal(error.to_string()))?
+    } else {
+        Vec::new()
+    };
+    let (review_context, ingest_states, latest_scan) = tokio::try_join!(
+        crate::store::review::open_review_context(api.pool()),
+        crate::store::auto_ingest::volume_ingest_states(api.pool(), location.volume),
+        crate::store::auto_ingest::latest_watcher_scan(api.pool(), location.volume),
+    )
+    .map_err(ApiError::from_store)?;
+    let ingest_map: std::collections::HashMap<
+        &str,
+        &crate::store::auto_ingest::WatcherIngestState,
+    > = ingest_states
+        .iter()
+        .map(|state| (state.source_path.as_str(), state))
+        .collect();
+    let current = location.relative.clone();
+    let matches_current = |relative: &str| -> bool {
+        if location.kind == "file" {
+            relative == current
+        } else {
+            path_within(relative, &current)
+        }
+    };
+    let normalized_reviews: Vec<(&crate::store::review::OpenReviewContext, String)> =
+        review_context
+            .iter()
+            .filter_map(|review| {
+                normalize_review_path(&review.source_path, &location.inbound_root)
+                    .map(|relative| (review, relative))
+            })
+            .filter(|(_, relative)| matches_current(relative))
+            .collect();
+    let mut total_reasons: ReasonAccumulator = std::collections::BTreeMap::new();
+    let mut direct_count = 0_i64;
+    let entry_names: std::collections::HashMap<&str, usize> = directory_entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| (entry.name.as_str(), index))
+        .collect();
+    let mut entry_acc: Vec<(i64, i64, ReasonAccumulator)> =
+        vec![(0, 0, std::collections::BTreeMap::new()); directory_entries.len()];
+    for (review, relative) in &normalized_reviews {
+        accumulate_reason(
+            &mut total_reasons,
+            &review.reason_code,
+            &review.missing_fields,
+        );
+        if path_is_direct(relative, &current) {
+            direct_count = direct_count.saturating_add(1);
+        }
+        let child_relative = if current.is_empty() {
+            relative.as_str()
+        } else {
+            relative
+                .strip_prefix(&format!("{current}/"))
+                .unwrap_or_default()
+        };
+        let child_name = child_relative.split('/').next().unwrap_or_default();
+        if let Some(index) = entry_names.get(child_name).copied() {
+            let entry_relative = if current.is_empty() {
+                directory_entries[index].name.clone()
+            } else {
+                format!("{current}/{}", directory_entries[index].name)
+            };
+            entry_acc[index].0 = entry_acc[index].0.saturating_add(1);
+            if *relative == entry_relative {
+                entry_acc[index].1 = entry_acc[index].1.saturating_add(1);
+            }
+            accumulate_reason(
+                &mut entry_acc[index].2,
+                &review.reason_code,
+                &review.missing_fields,
+            );
+        }
+    }
+    let entries: Vec<InboundReviewEntryDto> = directory_entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let state_path = if current.is_empty() {
+                entry.name.clone()
+            } else {
+                format!("{current}/{}", entry.name)
+            };
+            InboundReviewEntryDto {
+                name: entry.name.clone(),
+                kind: entry.kind.clone(),
+                open_review_count: entry_acc[index].0,
+                direct_open_review_count: entry_acc[index].1,
+                reason_counts: reason_counts_dto(&entry_acc[index].2),
+                ingest_state: ingest_map
+                    .get(state_path.as_str())
+                    .map(|state| ingest_state_dto(state)),
+            }
+        })
+        .collect();
+    let reviews: Vec<InboundReviewItemDto> = normalized_reviews
+        .iter()
+        .take(usize::try_from(review_limit).unwrap_or(200))
+        .map(|(review, relative)| InboundReviewItemDto {
+            id: review.public_id.to_hyphenated(),
+            operation_id: review.operation.to_hyphenated(),
+            generation: review.generation,
+            subject: review.subject.clone(),
+            source_path: relative.clone(),
+            reason_code: review.reason_code.clone(),
+            missing_fields: review.missing_fields.clone(),
+            state: review.state.clone(),
+            created_at_ms: review.created_at_ms,
+        })
+        .collect();
+    let reviews_truncated =
+        i64::try_from(normalized_reviews.len()).unwrap_or(i64::MAX) > i64::from(review_limit);
+    let open_review_count = i64::try_from(normalized_reviews.len()).unwrap_or(i64::MAX);
+    let ingest_state = if current.is_empty() {
+        None
+    } else {
+        ingest_map
+            .get(current.as_str())
+            .map(|state| ingest_state_dto(state))
+    };
+    Ok(Json(InboundReviewSummaryDto {
+        volume: location.volume.to_hyphenated(),
+        path: current,
+        kind: location.kind.to_owned(),
+        open_review_count,
+        direct_open_review_count: direct_count,
+        reason_counts: reason_counts_dto(&total_reasons),
+        entries,
+        reviews,
+        reviews_truncated,
+        ingest_state,
+        latest_scan: latest_scan.as_ref().map(latest_scan_dto),
+    }))
 }
 
 /// `GET /api/v1/admin/storage/assets/{asset_id}`
