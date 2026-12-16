@@ -1,14 +1,15 @@
 # Status
 
-## 1.12.0 — Automatic CUE/metadata ingestion and review reconciliation (release candidate)
+## 1.12.0 — Automatic CUE/metadata ingestion and review reconciliation (2026-12-16)
 
 - Source identity: product and API `1.12.0`; Admin UI `2026.12.6`; Auth UI
   `2026.12.1`; CLI `2026.12.6` (unchanged — only the mechanical contract
   re-vendor and release-metadata moves touch the components). MINOR release over
-  the published 1.11.1 baseline (ADR-0016); **release candidate, not released**.
-  The owner authorized the release, component image publication, lock digest
-  update and production update on 2026-12-16; the approval record is
+  the published 1.11.1 baseline (ADR-0016). Released as tag `v1.12.0` with a
+  GitHub release. The owner authorized the release, component image publication,
+  lock digest update and production update on 2026-12-16; the approval record is
   [design/evidence/releases/1.12.0/approval.md](evidence/releases/1.12.0/approval.md).
+  Image publication and the production update follow the tag.
 - Contract `1.12.0`, SHA-256
   `76cf84802120d6f33c807523c82bdf8dee860212b070397725aa5943ab821f37`, 838,425 bytes,
   241 paths / 295 operations / 132 administrative operations / 377 schemas. The
