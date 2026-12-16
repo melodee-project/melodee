@@ -2479,10 +2479,11 @@ pub fn parse_m3u(input: &str) -> Result<M3uPlaylist, SourceError> {
 /// Read a bounded extended-M3U directive value (`#TAG:value`), case-insensitively.
 fn m3u_tag_value(line: &str, prefix: &str) -> Option<String> {
     let trimmed = line.trim();
-    if trimmed.len() < prefix.len() || !trimmed[..prefix.len()].eq_ignore_ascii_case(prefix) {
+    let head = trimmed.get(..prefix.len())?;
+    if !head.eq_ignore_ascii_case(prefix) {
         return None;
     }
-    let value = trimmed[prefix.len()..].trim().trim_matches('"').trim();
+    let value = trimmed.get(prefix.len()..)?.trim().trim_matches('"').trim();
     (!value.is_empty() && value.chars().count() <= MAX_LINE_CHARS).then(|| value.to_owned())
 }
 
@@ -3091,6 +3092,9 @@ FILE "album.flac" WAVE
         assert!(parse_m3u("https://example.test/a.mp3").is_err());
         assert!(parse_m3u("/absolute/a.mp3").is_err());
         assert!(parse_m3u("../escape.mp3").is_err());
+        // Non-ASCII bytes must never be sliced at a non-char boundary by a
+        // short directive prefix (fuzz regression).
+        assert!(parse_m3u("PXFi\u{a38e3}").is_ok());
     }
 
     #[test]
