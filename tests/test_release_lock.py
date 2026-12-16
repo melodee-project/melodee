@@ -179,6 +179,22 @@ class ReleaseLockTests(unittest.TestCase):
             self.assertEqual(len(changes), 4)
             self.assertEqual((root / "versions.lock.json").read_text(), original)
 
+    def test_candidate_lock_may_still_pin_the_previous_published_tag(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = make_root(temporary)
+            lock = self.mod.load_lock(root / "versions.lock.json")
+            (root / "VERSION").write_text("1.13.0\n")
+            (root / "api" / "VERSION").write_text("1.13.0\n")
+            lock["distribution_version"] = "1.13.0"
+            lock["components"]["api"]["source_version"] = "1.13.0"
+            lock["components"]["api"]["image"] = (
+                "ghcr.io/melodee-project/melodee-api:1.12.0@sha256:" + "1" * 64
+            )
+            # A candidate lock may carry the previous published image tag until
+            # the deterministic publication lock-update replaces it.
+            problems = self.mod.validate_lock(lock, root)
+            self.assertEqual(problems, [])
+
     def test_rejects_wrong_image_tag_or_digest(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = make_root(temporary)

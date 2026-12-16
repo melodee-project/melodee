@@ -263,8 +263,9 @@ def main(argv: list[str] | None = None) -> None:
         )
         artifact_note = (
             f"Release metadata regeneration for a {increment} release over "
-            f"{previous_version}. No path, operation, schema, authentication, "
-            "authorization, pagination, error or streaming behavior was changed."
+            f"{previous_version}. This tool changes only release metadata; the "
+            "functional contract delta for the release is recorded in the "
+            "checked-in contract comparison referenced by PROVENANCE.json."
         )
     else:
         previous_status = args.previous_status or DEVELOPMENT_ERA_STATUS
@@ -283,9 +284,9 @@ def main(argv: list[str] | None = None) -> None:
             "comparison."
         )
         artifact_note = (
-            "Release-baseline metadata regeneration. No path, operation, schema, "
-            "authentication, authorization, pagination, error or streaming behavior "
-            "was changed."
+            "Release-baseline metadata regeneration. This tool changes only release "
+            "metadata; the functional contract delta for the release is recorded in "
+            "the checked-in contract comparison referenced by PROVENANCE.json."
         )
 
     info = document["info"]

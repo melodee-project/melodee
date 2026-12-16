@@ -11,6 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-16
+
+### Added
+
+- `/admin/ingest/inbound` now shows open-review feedback for each directory and
+  file row. A read-only diagnostics dialog explains why media is not being
+  processed: open review reasons with missing fields, affected review cases with
+  links to the review detail page, the exact watcher/ingest state for the
+  selected path, and the latest watcher scan summary including ignored loose
+  drop-root audio. The new path-scoped API operation
+  `GET /api/v1/admin/storage/inbound/reviews` requires both `admin_storage` and
+  `admin_catalog`, normalizes inbound-relative and absolute review paths against
+  the volume inbound root, and bounds entries/reviews per request (ADR-0093).
+- The CLI adds read-only
+  `melodee admin storage inbound-reviews --volume <id> [--path …] [--limit N]
+  [--review-limit N]` for the same diagnostics operation, with local bounds and
+  path validation.
+- The API contract advances additively to `1.13.0` (one new administrative
+  operation and six new schemas; no existing operation or field is removed or
+  redefined).
+
 ### Changed
 
 - The release verification workflow now verifies each candidate tree once

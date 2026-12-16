@@ -56,6 +56,7 @@ import type {
   ImportPlanList,
   ImportPreviewResponse,
   InboundEntry,
+  InboundReviewSummary,
   InboxNotification,
   JobControl,
   JobInventoryPage,
@@ -868,6 +869,24 @@ export const browseInbound = (
   getJson(
     "adminBrowseInbound",
     `/api/v1/admin/storage/inbound${query({ volume, path, limit })}`,
+    signal,
+  );
+
+export const browseInboundReviews = (
+  volume: string,
+  path: string,
+  limit: number,
+  reviewLimit: number,
+  signal?: AbortSignal,
+): Promise<InboundReviewSummary> =>
+  getJson(
+    "adminBrowseInboundReviews",
+    `/api/v1/admin/storage/inbound/reviews${query({
+      volume,
+      path,
+      limit,
+      reviewLimit,
+    })}`,
     signal,
   );
 

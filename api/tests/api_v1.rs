@@ -15765,6 +15765,273 @@ async fn inbound_browse_is_bounded_relative_and_capability_gated() {
     harness.cleanup().await;
 }
 
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one inbound diagnostic fixture with multi-path reviews
+async fn inbound_review_diagnostics_are_normalized_bounded_and_watcher_aware() {
+    use melodee_api::store::operations;
+    use melodee_api::store::reporting as reporting_store;
+    use melodee_api::store::review as review_store;
+
+    let harness = Harness::create("inbound-reviews", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_storage",
+        "test-bootstrap",
+    )
+    .await
+    .expect("storage capability");
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("catalog capability");
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_b,
+        "admin_storage",
+        "test-bootstrap",
+    )
+    .await
+    .expect("storage-only capability");
+    let inbound = harness.space.root.join("inbound");
+    std::fs::create_dir_all(inbound.join("Release One/Extras")).expect("release dirs");
+    std::fs::create_dir_all(inbound.join("Other Release")).expect("other dir");
+    std::fs::write(inbound.join("Release One/01.flac"), b"one").expect("file");
+    std::fs::write(inbound.join("Other Release/track.flac"), b"two").expect("file");
+    let volume = harness.space.volume.public_id().to_hyphenated();
+    let absolute_file = format!("{}/Release One/01.flac", inbound.display());
+    let records = [
+        (
+            "Release One",
+            "Release One",
+            "source.incomplete",
+            vec!["release_year"],
+        ),
+        (
+            "track 1: Release One",
+            absolute_file.as_str(),
+            "required_field_missing",
+            vec!["track_title"],
+        ),
+        (
+            "Release One / 02.flac",
+            "Release One/Extras/02.flac",
+            "required_field_missing",
+            vec!["track_title", "track_number"],
+        ),
+        (
+            "Other Release",
+            "Other Release",
+            "source.incomplete",
+            vec!["main_artist"],
+        ),
+        (
+            "legacy absolute",
+            "/media/inbound/Release One/Legacy.flac",
+            "required_field_missing",
+            vec!["track_title"],
+        ),
+        (
+            "outside",
+            "/outside/other.flac",
+            "source.incomplete",
+            vec!["release_year"],
+        ),
+    ];
+    for (subject, source_path, reason_code, missing) in records {
+        let operation = OperationId::generate();
+        reporting_store::create_operation(
+            &harness.db.pool,
+            &reporting_store::NewOperation {
+                operation,
+                kind: "ingest",
+                source_namespace: "api-test",
+                generation: SourceGeneration::first(),
+                discovered_at: Timestamp::from_millis(1_700_000_000_000),
+            },
+        )
+        .await
+        .expect("operation");
+        review_store::record_review(
+            &harness.db.pool,
+            &review_store::NewReview {
+                operation,
+                generation: SourceGeneration::first(),
+                subject,
+                source_path: Some(source_path),
+                reason_code,
+                missing_fields: &missing,
+            },
+        )
+        .await
+        .expect("review");
+    }
+    // Watcher schedule, latest scan job/audit and exact-path ingest state.
+    let watcher_public = PublicId::<kind::Job>::generate();
+    let watcher_id: i64 = sqlx::query_scalar(
+        "INSERT INTO job_schedule \
+         (public_id, kind, interval_ms, next_run_at, payload_json, updated_by) \
+         VALUES ($1, 'auto_ingest', 60000, now(), $2, 'test') RETURNING id",
+    )
+    .bind(watcher_public.as_uuid())
+    .bind(
+        json!({
+            "action": "autoIngest",
+            "volume": volume,
+            "dropDirectory": "complete",
+        })
+        .to_string(),
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("watcher schedule");
+    let scan_public = PublicId::<kind::Job>::generate();
+    let scan_id: i64 = sqlx::query_scalar(
+        "INSERT INTO job (public_id, kind, state, failure_class, reason_code, created_at, updated_at) \
+         VALUES ($1, 'auto_ingest', 'succeeded', NULL, NULL, now(), now()) RETURNING id",
+    )
+    .bind(scan_public.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("scan job");
+    sqlx::query(
+        "INSERT INTO job_schedule_occurrence (schedule_id, occurrence_at, job_id) \
+         VALUES ($1, now(), $2)",
+    )
+    .bind(watcher_id)
+    .bind(scan_id)
+    .execute(&harness.db.pool)
+    .await
+    .expect("scan occurrence");
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail) \
+         VALUES ('system', 'ingest.auto.scan', $1, $2)",
+    )
+    .bind(watcher_public.to_hyphenated())
+    .bind(
+        "volume=test dropDirectory=complete candidates=3 enqueued=1 deferred=1 skipped=1 \
+         removed=0 consumeFailed=0 emptyDirsRemoved=2 rootAudioFilesIgnored=1",
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("scan audit");
+    let ingest_public = PublicId::<kind::Job>::generate();
+    let ingest_id: i64 = sqlx::query_scalar(
+        "INSERT INTO job (public_id, kind, state, failure_class, reason_code, created_at, updated_at) \
+         VALUES ($1, 'ingest', 'failed', 'permanent', 'source.incomplete', now(), now()) RETURNING id",
+    )
+    .bind(ingest_public.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("ingest job");
+    let signature = "a".repeat(64);
+    sqlx::query(
+        "INSERT INTO auto_ingest_album_state \
+         (schedule_id, source_path, signature, seen_signature, last_job_id) \
+         VALUES ($1, 'Release One', $2, $2, $3)",
+    )
+    .bind(watcher_id)
+    .bind(&signature)
+    .bind(ingest_id)
+    .execute(&harness.db.pool)
+    .await
+    .expect("album state");
+
+    let (status, summary) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/storage/inbound/reviews?volume={volume}&path=Release%20One&reviewLimit=2"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{summary}");
+    assert_eq!(summary["path"], "Release One");
+    assert_eq!(summary["kind"], "directory");
+    assert_eq!(
+        summary["openReviewCount"], 4,
+        "relative, absolute and descendant reviews are attributed to the directory"
+    );
+    assert_eq!(summary["directOpenReviewCount"], 1);
+    assert_eq!(summary["reviewsTruncated"], true);
+    assert_eq!(summary["reviews"].as_array().expect("reviews").len(), 2);
+    let reasons = summary["reasonCounts"].as_array().expect("reasons");
+    let incomplete = reasons
+        .iter()
+        .find(|reason| reason["reasonCode"] == "source.incomplete")
+        .expect("source.incomplete");
+    assert_eq!(incomplete["count"], 1);
+    assert_eq!(incomplete["missingFields"][0], "release_year");
+    let entries = summary["entries"].as_array().expect("entries");
+    let extras = entries
+        .iter()
+        .find(|entry| entry["name"] == "Extras")
+        .expect("Extras");
+    assert_eq!(extras["openReviewCount"], 1);
+    assert_eq!(extras["directOpenReviewCount"], 0);
+    let file = entries
+        .iter()
+        .find(|entry| entry["name"] == "01.flac")
+        .expect("file");
+    assert_eq!(file["openReviewCount"], 1);
+    assert_eq!(file["directOpenReviewCount"], 1);
+    assert_eq!(summary["ingestState"]["sourcePath"], "Release One");
+    assert_eq!(summary["ingestState"]["lastJobState"], "failed");
+    assert_eq!(summary["ingestState"]["reasonCode"], "source.incomplete");
+    assert_eq!(summary["ingestState"]["unchangedSinceLastAttempt"], true);
+    assert_eq!(summary["latestScan"]["dropDirectory"], "complete");
+    assert_eq!(summary["latestScan"]["state"], "succeeded");
+    assert_eq!(summary["latestScan"]["candidates"], 3);
+    assert_eq!(summary["latestScan"]["rootAudioFilesIgnored"], 1);
+
+    let (status, file_summary) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/storage/inbound/reviews?volume={volume}&path=Release%20One/01.flac"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{file_summary}");
+    assert_eq!(file_summary["kind"], "file");
+    assert_eq!(file_summary["openReviewCount"], 1);
+    assert_eq!(file_summary["directOpenReviewCount"], 1);
+
+    let (status, error) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/storage/inbound/reviews?volume={volume}&path=../"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_path");
+
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/storage/inbound/reviews?volume={volume}"),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "admin_storage without admin_catalog cannot read diagnostics"
+    );
+    harness.cleanup().await;
+}
+
 async fn compatibility_credential(harness: &Harness, protocol: &str) -> String {
     let (status, created) = harness
         .json(

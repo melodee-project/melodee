@@ -470,6 +470,92 @@ pub async fn supersede_older_reviews_for_source(
     Ok(result.rows_affected())
 }
 
+/// Open review context used by the Inbound Storage diagnostics view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenReviewContext {
+    /// Review public id.
+    pub public_id: PublicId<kind::Review>,
+    /// Originating operation public id.
+    pub operation: PublicId<kind::Operation>,
+    /// Source generation.
+    pub generation: i32,
+    /// Review subject.
+    pub subject: String,
+    /// Raw recorded source path (directory-relative or absolute file path).
+    pub source_path: String,
+    /// Stable reason code.
+    pub reason_code: String,
+    /// Lifecycle state (open for this query).
+    pub state: String,
+    /// Creation time in epoch milliseconds.
+    pub created_at_ms: i64,
+    /// Missing required metadata fields.
+    pub missing_fields: Vec<String>,
+}
+
+type OpenReviewRow = (
+    Uuid,
+    Uuid,
+    i32,
+    String,
+    String,
+    String,
+    String,
+    i64,
+    Vec<String>,
+);
+
+/// Every open review case with its source path and missing-field list.
+///
+/// Used by the path-scoped inbound diagnostics endpoint so the browser can show
+/// review counts and reasons without fetching each review detail individually.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn open_review_context(pool: &PgPool) -> Result<Vec<OpenReviewContext>, StoreError> {
+    let rows: Vec<OpenReviewRow> = sqlx::query_as(
+        "SELECT r.public_id, o.public_id, r.source_generation, r.subject, r.source_path, \
+                    r.reason_code, r.state, \
+                    (EXTRACT(EPOCH FROM r.created_at) * 1000)::bigint, \
+                    COALESCE(array_agg(f.field::text ORDER BY f.field) \
+                             FILTER (WHERE f.field IS NOT NULL), ARRAY[]::text[]) \
+             FROM ingestion_review r \
+             JOIN ingestion_operation o ON o.id = r.operation_id \
+             LEFT JOIN ingestion_review_field f ON f.review_id = r.id \
+             WHERE r.state = 'open' AND r.source_path IS NOT NULL AND r.source_path <> '' \
+             GROUP BY r.id, o.public_id \
+             ORDER BY r.created_at DESC, r.id DESC",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(
+                public_id,
+                operation,
+                generation,
+                subject,
+                source_path,
+                reason_code,
+                state,
+                created_at_ms,
+                missing_fields,
+            )| OpenReviewContext {
+                public_id: PublicId::from_uuid(public_id),
+                operation: PublicId::from_uuid(operation),
+                generation,
+                subject,
+                source_path,
+                reason_code,
+                state,
+                created_at_ms,
+                missing_fields,
+            },
+        )
+        .collect())
+}
+
 /// A source that still carries an open review and is a re-evaluation candidate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReconciliationCandidate {

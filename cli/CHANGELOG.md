@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026.12.7 — contract 1.13.0 re-pin (2026-12-16)
+
+- Re-pinned the vendored OpenAPI contract to `1.13.0` (SHA-256
+  `878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1`; 242 paths,
+  296 operations, 133 administrative operations, 383 schemas) and regenerated
+  the operation catalog.
+- Added read-only `melodee admin storage inbound-reviews --volume <volume-id>
+  [--path relative/dir] [--limit N] [--review-limit N]` for
+  `GET /api/v1/admin/storage/inbound/reviews`, including local rejection of
+  absolute/traversal paths and bounds outside 1..=200. The command requires both
+  `admin_storage` and `admin_catalog` and never resolves or rejects reviews.
+
 ## 2026.12.4 — drop janitor follows the watcher drop (2026-12-13)
 
 - `melodee admin drop-janitor` no longer defaults `--drop-directory` to

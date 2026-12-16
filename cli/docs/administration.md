@@ -2,7 +2,7 @@
 
 `melodee admin` is the scriptable administrative surface over the published
 native API. It never accesses PostgreSQL or media volumes directly. Every one of
-the **132** administrative operations in the pinned 1.12.0 contract has a reviewed
+the **133** administrative operations in the pinned 1.13.0 contract has a reviewed
 command path; `melodee admin coverage` is the authoritative offline matrix
 ([committed copy](../design/C6-COVERAGE.md)).
 
@@ -121,6 +121,8 @@ schedule is 404. It still requires `--yes`.
 melodee admin storage volumes
 melodee admin storage assets --preferred --limit 20
 melodee admin storage inbound --volume <volume-id> [--path relative/dir]
+melodee admin storage inbound-reviews --volume <volume-id> [--path relative/dir] \
+  [--limit 50] [--review-limit 50]
 melodee admin storage volume-update <volume-id> --status online --priority 10 \
   --expected-owner-epoch 3 --yes
 melodee admin storage move <asset-id> --target-volume-id <volume-id> \
@@ -131,9 +133,12 @@ melodee admin storage release <asset-id>
 ```
 
 Storage administration is interactive-session-only: no automation scope delegates
-the storage route family. `move` and `enqueue-move` require a second mounted
-volume and an accepted target epoch; both are exercised by the disposable harness
-with two mounted volumes.
+the storage route family. `inbound-reviews` is read-only, requires both
+`admin_storage` and `admin_catalog`, rejects absolute/traversal paths and bounds
+`--limit`/`--review-limit` to 1..=200; it reports open review reasons, matching
+review rows, exact-path watcher/ingest state and the latest watcher scan (ADR-0093).
+`move` and `enqueue-move` require a second mounted volume and an accepted target
+epoch; both are exercised by the disposable harness with two mounted volumes.
 Quarantine is audited and removes playability until release. Integrity
 verification is exposed through the job handler surface; there is no separate
 storage-integrity list endpoint.

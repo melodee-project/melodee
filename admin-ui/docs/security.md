@@ -46,6 +46,11 @@ independent security review.
 - Private absolute filesystem paths are not displayed. `StorageVolume.mountPath`
   is returned by the API but deliberately not rendered or copied. Only
   server-returned relative paths are shown.
+- Inbound review diagnostics (`/ingest/inbound`) are read-only: no resolve,
+  reject or mutation control is offered. The operation requires both
+  `admin_storage` and `admin_catalog`, paths are normalized against the volume
+  inbound root, absolute paths are never rendered, and entries/reviews are
+  bounded per request (ADR-0093).
 - The brand asset is a static, unmodified supplied image. Preview gallery assets
   and synthetic fixture covers are not shipped.
 

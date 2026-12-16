@@ -163,9 +163,21 @@ cascade.
 
 ## Ingest and jobs
 
-- `/ingest/inbound` browses one bounded server-relative directory at a time.
-  Directory selection never enqueues ingestion; “Queue ingest from here” carries
-  the volume and path to the form, not to the URL.
+- `/ingest/inbound` browses one bounded server-relative directory at a time and
+  shows open-review feedback (`openReviewCount`/`directOpenReviewCount` badges
+  per row and in the selected-directory summary, plus reason counts and missing
+  fields) and the latest watcher scan (`rootAudioFilesIgnored` included).
+  **Inspect diagnostics** and row badges open the read-only diagnostics dialog
+  for the selected path: aggregated open review reasons with missing fields,
+  affected review cases linked to `/corrections/reviews/:id`, the exact-path
+  watcher/ingest state (`auto_ingest_album_state`) and the latest watcher scan
+  job/audit. It calls
+  `GET /api/v1/admin/storage/inbound/reviews` (requires both `admin_storage` and
+  `admin_catalog`), refreshes the directory and diagnostics every 30 seconds
+  while the page is open and visible, and offers no resolve/reject action —
+  decisions belong to the catalog review pages. Directory selection never
+  enqueues ingestion; “Queue ingest from here” carries the volume and path to
+  the form, not to the URL.
 - `/ingest/new` requires `volume`, `sourcePath`, `generation`, `currentYear`,
   `mainArtistKind` and `creditKind`. It returns a job id; it does not claim
   completion. No browser upload or filesystem access occurs.

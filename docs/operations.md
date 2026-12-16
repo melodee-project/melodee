@@ -158,6 +158,24 @@ request accepts 1–100 review ids; already-closed or unknown ids are skipped, s
 a replay is idempotent. The equivalent CLI command is
 `melodee admin catalog reviews-delete ID... --yes`.
 
+## Inbound review and ingest diagnostics
+
+Admin UI → Ingest → Inbound can explain why a directory or file is not being
+processed. Each row shows open-review badges; **Why not processed?** opens a
+read-only diagnostics dialog with the open review reasons and missing fields,
+affected review cases linked to the catalog review pages, the exact watcher/ingest
+state for the selected path and the latest watcher scan summary (including
+ignored loose drop-root audio).
+
+The equivalent read-only API call is
+`GET /api/v1/admin/storage/inbound/reviews?volume=<uuid>&path=<relative>&limit=50&reviewLimit=50`;
+it requires both `admin_storage` and `admin_catalog`. The `path` query parameter
+is inbound-relative (absolute and traversal paths are rejected); recorded review
+source paths are normalized against the volume inbound root, and absolute
+container paths are never returned. The dialog and operation cannot resolve or
+reject reviews — use Admin UI → Catalog Corrections or the review CLI for
+decisions (ADR-0093).
+
 ## Missing artwork and duration reports
 
 Reports → **Releases without artwork** and Reports → **Artists without an artist
@@ -190,6 +208,12 @@ example created before this rule existed), repair it with
 its own disposable tree automatically). Nothing else is different: the same
 validation, exact-duplicate merging and job diagnostics apply, and manual
 ingestion stays available.
+
+Loose audio files dropped directly in the drop root are ignored and reported in
+the scan audit as `rootAudioFilesIgnored`; the scanner still descends into
+release subdirectories, so one stray root-level file cannot hide the whole drop.
+Use Inbound → **Why not processed?** to see the ignored root count, open review
+reasons and the watcher state for a path.
 
 Accepted source audio is recognized by extension: `aac`, `aif`/`aifc`/`aiff`,
 `alac`, `ape`, `dff`, `dsf`, `flac`, `m4a`, `m4b`, `mka`, `mp3`, `oga`, `ogg`,

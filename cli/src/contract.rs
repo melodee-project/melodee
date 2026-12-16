@@ -120,6 +120,7 @@ pub const REQUIRED_OPERATIONS: &[&str] = &[
     "adminListJobs",
     "adminListStorageAssets",
     "adminBrowseInbound",
+    "adminBrowseInboundReviews",
     "adminGetReview",
     "adminListNotifications",
     "adminTestNotification",
@@ -275,8 +276,9 @@ mod tests {
         assert!(ensure_compatible(&version(1, 11, 0)).is_err());
         assert!(ensure_compatible(&version(1, 11, 1)).is_err());
         assert!(ensure_compatible(&version(1, 11, 2)).is_err());
-        assert!(ensure_compatible(&version(1, 12, 0)).is_ok());
-        assert!(ensure_compatible(&version(1, 12, 1)).is_ok());
+        assert!(ensure_compatible(&version(1, 12, 0)).is_err());
+        assert!(ensure_compatible(&version(1, 13, 0)).is_ok());
+        assert!(ensure_compatible(&version(1, 13, 1)).is_ok());
         assert!(ensure_compatible(&version(2, 0, 0)).is_err());
         assert!(ensure_compatible(&version(0, 9, 9)).is_err());
     }
@@ -292,9 +294,9 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert_eq!(crate::generated::operations::OPERATION_COUNT, 295);
+        assert_eq!(crate::generated::operations::OPERATION_COUNT, 296);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
-        assert_eq!(admin.len(), 132);
+        assert_eq!(admin.len(), 133);
         // The API route policy scopes job, provider, catalog and reporting
         // reads. Account, storage, mail-diagnostics and report-store mutations
         // are deliberately interactive-only, so they must be unscoped here.
@@ -302,7 +304,7 @@ mod generated_tests {
             .iter()
             .filter(|operation| operation.scope.is_none())
             .collect();
-        assert_eq!(unscoped.len(), 28);
+        assert_eq!(unscoped.len(), 29);
         for operation in &unscoped {
             assert!(
                 operation.path.starts_with("/api/v1/admin/accounts")
@@ -351,7 +353,7 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 295);
+        assert_eq!(ids.len(), 296);
     }
 }
 
