@@ -85,12 +85,21 @@ the affected component gates and the root gate.
   `MELODEE_TEST_DATABASE_URL`. Without that variable the API gate reports the
   suite as a coverage gap and still exits 0, so an omitted suite step would look
   green; the `database` job in `api.yml` runs each suite by name and a skipped
-  required step is a failure for release completion (ADR-0075 C07).
+  required step is a failure for release completion (ADR-0075 C07);
+* the ADR-0092 release verification topology drifts: component workflows must be
+  reusable (`workflow_call`) without independent `pull_request`/`push` triggers,
+  `pr-gate.yml` must invoke the fail-closed classifier and reusable gates,
+  `verify-main-tree.yml` must run the trusted verified-tree check, website PR
+  verification must use `website-verify.yml`, and security analysis must remain
+  a PR workflow. The component workflows run inside one aggregate PR gate and
+  `verify-main-tree` reuses an identical verified PR tree only from trusted
+  GitHub workflow-run evidence; otherwise it runs the full matrix.
 
-Ordinary build/test jobs have `contents: read` only. The only write scopes are
-the Pages deploy job (`pages: write`, `id-token: write`) and the owner-directed
-GHCR publish jobs in `publish-images.yml` (`packages: write`). Updating an action
-is a reviewed diff of the SHA and its version comment.
+Ordinary build/test jobs have `contents: read` only (the verified-tree checks
+add read-only `actions`/`pull-requests` scopes). The only write scopes are the
+Pages deploy job in `website.yml` (`pages: write`, `id-token: write`) and the
+owner-directed GHCR publish jobs in `publish-images.yml` (`packages: write`).
+Updating an action is a reviewed diff of the SHA and its version comment.
 
 ## Dependency advisories
 

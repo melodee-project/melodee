@@ -39,7 +39,7 @@ related_adrs:
   - ADR-0045
   - ADR-0075
 legacy_ids: []
-qualification: "Accepted by the project owner on 2026-12-16. Implementation of the aggregate gate, fail-closed change scoping, verified-tree reuse, deterministic lock PR and ADR-0075 amendment has not yet landed; verification evidence remains planned (sections 10 and 11)."
+qualification: "Accepted by the project owner on 2026-12-16. Aggregate PR gate, fail-closed change scoping, trusted verified-tree reuse, deterministic lock PR tooling and the ADR-0075 amendment are implemented and covered by local tests (tests/test_ci_scope.py, tests/test_verify_verified_tree.py, tests/test_release_lock.py, tests/test_ci_hardening.py). Live GitHub-hosted release dry-run evidence (V05) and owner branch-protection/required-check settings remain pending."
 ---
 
 # ADR 0092 — Release verification by verified tree and change scope
@@ -297,15 +297,16 @@ full matrix.
 
 | Verification ID | Constraint(s) | Test/check or review method | Expected result | Evidence/status |
 |---|---|---|---|---|
-| V01 | ADR-0092-C01, C02 | Unit tests for the path classifier covering source, build/lockfile, test, contract-validator, mechanical re-vendor, lock-only, documentation and unknown paths | Each path group maps to the required full or scoped checks; unknown paths select the full matrix; snapshots cover every repository component | Planned |
-| V02 | ADR-0092-C01, C02, C06 | Workflow/event fixture tests or a dry-run simulation of PR, synchronize, merge-tree identity, failed/cancelled/pending and skipped-job cases | Aggregate gate fails on any non-success; scoped contract/lock gates run required checks; full matrix runs when required; no required job may be skipped as pass | Planned |
-| V03 | ADR-0092-C03 | Integration test against GitHub API fixtures for identical tree, different tree, missing check evidence, non-trusted workflow source and branch-authored artifact claims | Only identical tree with trusted successful check runs reuses verification; all other cases fail closed and select full matrix | Planned |
-| V04 | ADR-0092-C04, C05 | Tests for lock generator from publication output fixtures (valid, missing, mismatched, malformed, unexpected fields) and check that the resulting PR touches only `versions.lock.json` and passes the release/lock gate | Valid digests produce a reviewable lock-only diff; invalid input fails closed; no direct `main` or auto-merge path exists | Planned |
+| V01 | ADR-0092-C01, C02 | Unit tests for the path classifier covering source, build/lockfile, test, contract-validator, mechanical re-vendor, lock-only, documentation and unknown paths | Each path group maps to the required full or scoped checks; unknown paths select the full matrix; snapshots cover every repository component | Passed locally — tests/test_ci_scope.py |
+| V02 | ADR-0092-C01, C02, C06 | Workflow/event fixture tests or a dry-run simulation of PR, synchronize, merge-tree identity, failed/cancelled/pending and skipped-job cases | Aggregate gate fails on any non-success; scoped contract/lock gates run required checks; full matrix runs when required; no required job may be skipped as pass | Passed locally — tests/test_ci_scope.py, tests/test_ci_hardening.py, tests/test_verify_verified_tree.py |
+| V03 | ADR-0092-C03 | Integration test against GitHub API fixtures for identical tree, different tree, missing check evidence, non-trusted workflow source and branch-authored artifact claims | Only identical tree with trusted successful check runs reuses verification; all other cases fail closed and select full matrix | Passed locally with GitHub API fixtures — tests/test_verify_verified_tree.py |
+| V04 | ADR-0092-C04, C05 | Tests for lock generator from publication output fixtures (valid, missing, mismatched, malformed, unexpected fields) and check that the resulting PR touches only `versions.lock.json` and passes the release/lock gate | Valid digests produce a reviewable lock-only diff; invalid input fails closed; no direct `main` or auto-merge path exists | Passed locally — tests/test_release_lock.py |
 | V05 | ADR-0092-C03, C04, C06 | Release dry-run comparing run set and tested tree before/after, plus enumeration that every required verification for the released tree is green | No duplicate full-tree verification; exact release tree proven; all required checks green; run count measured and reported | Planned |
 
-No verification has been executed because this ADR was accepted on 2026-12-16
-and no workflow or release-tooling implementation has landed. The 29-run baseline
-is measured; the target counts are planning estimates.
+The implementation and local verification suites passed on 2026-12-16; V05
+remains pending until a GitHub-hosted release lifecycle exercises the new
+workflow topology and reports the measured run set. The 29-run baseline is
+measured; target counts are planning estimates until V05.
 
 ## 12. Related decisions and references
 

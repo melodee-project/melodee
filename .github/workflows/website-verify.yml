@@ -1,0 +1,70 @@
+# Reusable website verification gate invoked by the aggregate PR gate (ADR-0092).
+# Pages build/deployment stays in website.yml on main; this file has read-only
+# permissions and runs the mandatory docs/contract/browser checks.
+
+name: Website verification
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MELODEE_WEBSITE_MODE: ${{ vars.MELODEE_WEBSITE_MODE || 'preview' }}
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: website/.nvmrc
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Contract drift
+        working-directory: .
+        run: python3 scripts/contracts.py check
+      - name: Install from committed lockfile
+        run: npm ci
+      - name: Configure apt retries for the browser dependencies
+        run: |
+          sudo tee /etc/apt/apt.conf.d/99-melodee-retries >/dev/null <<'EOF'
+          Acquire::Retries "5";
+          Acquire::http::Timeout "60";
+          Acquire::https::Timeout "60";
+          EOF
+          sudo apt-get update
+      - name: Install Chromium for browser checks
+        timeout-minutes: 15
+        run: |
+          # The runner's Ubuntu mirrors occasionally time out while fetching
+          # Playwright's font/lib dependencies. Retry once after refreshing apt,
+          # then fall back to the runner's preinstalled Google Chrome rather than
+          # failing the website gate on an apt mirror outage.
+          if npx playwright install --with-deps chromium; then
+            echo 'Using Playwright Chromium.'
+            exit 0
+          fi
+          echo 'Playwright dependency install failed; refreshing apt and retrying once.'
+          sudo apt-get update
+          if npx playwright install --with-deps chromium; then
+            echo 'Using Playwright Chromium after retry.'
+            exit 0
+          fi
+          if command -v google-chrome >/dev/null 2>&1 || command -v google-chrome-stable >/dev/null 2>&1; then
+            echo 'Using the runner preinstalled Google Chrome.'
+            echo 'PLAYWRIGHT_CHANNEL=chrome' >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo 'No usable browser is available for the mandatory browser checks.' >&2
+          exit 1
+      - name: Mandatory dependency, build, link and browser prechecks
+        run: npm run prechecks

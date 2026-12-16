@@ -11,26 +11,6 @@
 name: Website quality and Pages
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'website/**'
-      - 'docs/**'
-      - 'design/**'
-      - 'graphics/**'
-      - 'api/openapi/**'
-      - 'api/docs/**'
-      - 'api/README.md'
-      - 'admin-ui/docs/**'
-      - 'admin-ui/README.md'
-      - 'auth-ui/docs/**'
-      - 'auth-ui/README.md'
-      - 'cli/docs/**'
-      - 'cli/README.md'
-      - 'VERSION'
-      - 'versions.lock.json'
-      - 'scripts/contracts.py'
-      - '.github/workflows/website.yml'
   push:
     branches: [main]
     paths:
@@ -55,13 +35,33 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 concurrency:
   group: website-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  identity:
+    runs-on: ubuntu-24.04
+    outputs:
+      reuse: ${{ steps.verify_tree.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check whether main tree matches a verified PR tree
+        id: verify_tree
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_verified_tree.py --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
   verify:
+    needs: identity
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -84,6 +84,7 @@ jobs:
       - name: Install from committed lockfile
         run: npm ci
       - name: Configure apt retries for the browser dependencies
+        if: needs.identity.outputs.reuse != 'true'
         run: |
           sudo tee /etc/apt/apt.conf.d/99-melodee-retries >/dev/null <<'EOF'
           Acquire::Retries "5";
@@ -92,6 +93,7 @@ jobs:
           EOF
           sudo apt-get update
       - name: Install Chromium for browser checks
+        if: needs.identity.outputs.reuse != 'true'
         timeout-minutes: 15
         run: |
           # The runner's Ubuntu mirrors occasionally time out while fetching
@@ -116,6 +118,7 @@ jobs:
           echo 'No usable browser is available for the mandatory browser checks.' >&2
           exit 1
       - name: Mandatory dependency, build, link and browser prechecks
+        if: needs.identity.outputs.reuse != 'true'
         run: npm run prechecks
       - name: Build deployment artifact in the selected mode
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MELODEE_WEBSITE_DEPLOY == 'true' && (vars.MELODEE_WEBSITE_MODE == 'preview' || vars.MELODEE_WEBSITE_MODE == 'canonical')

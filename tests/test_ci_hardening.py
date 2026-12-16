@@ -84,6 +84,55 @@ def suite_job(job_id: str, tests: list[str], *, database: bool, extra_steps: str
     return f'  {job_id}:\n    name: {job_id}\n    runs-on: ubuntu-24.04\n{SERVICE}{env}    steps:\n{steps}{extra_steps}'
 
 
+def write_minimal_release_topology(root: Path) -> None:
+    workflows = root / '.github/workflows'
+    for name in ('api', 'admin-ui', 'auth-ui', 'cli', 'distribution', 'website-verify'):
+        workflows.joinpath(f'{name}.yml').write_text(
+            f'name: {name}\non:\n  workflow_call:\n  workflow_dispatch:\n'
+            'permissions:\n  contents: read\njobs:\n  check:\n    runs-on: ubuntu-24.04\n    steps: []\n',
+            encoding='utf-8',
+        )
+    pr_tokens = ''.join(
+        f'      - run: echo {token}\n'
+        for token in (
+            'scripts/ci_scope.py --tree-sha x --github-output y',
+            './.github/workflows/api.yml', './.github/workflows/admin-ui.yml',
+            './.github/workflows/auth-ui.yml', './.github/workflows/cli.yml',
+            './.github/workflows/distribution.yml', './.github/workflows/website-verify.yml',
+        )
+    )
+    workflows.joinpath('pr-gate.yml').write_text(
+        'name: PR gate\non:\n  pull_request:\npermissions:\n  contents: read\njobs:\n'
+        '  scope:\n    runs-on: ubuntu-24.04\n    steps:\n' + pr_tokens,
+        encoding='utf-8',
+    )
+    verify_tokens = ''.join(
+        f'      - run: echo {token}\n'
+        for token in (
+            'scripts/verify_verified_tree.py',
+            './.github/workflows/api.yml', './.github/workflows/admin-ui.yml',
+            './.github/workflows/auth-ui.yml', './.github/workflows/cli.yml',
+            './.github/workflows/distribution.yml', './.github/workflows/website-verify.yml',
+        )
+    )
+    workflows.joinpath('verify-main-tree.yml').write_text(
+        'name: Verify main tree\non:\n  push:\n    branches: [main]\n'
+        'permissions:\n  contents: read\njobs:\n  verify:\n    runs-on: ubuntu-24.04\n'
+        '    steps:\n' + verify_tokens,
+        encoding='utf-8',
+    )
+    workflows.joinpath('website.yml').write_text(
+        'name: Website\non:\n  push:\n    branches: [main]\n'
+        'permissions:\n  contents: read\njobs:\n  verify:\n    runs-on: ubuntu-24.04\n    steps: []\n',
+        encoding='utf-8',
+    )
+    workflows.joinpath('analysis.yml').write_text(
+        'name: analysis\non:\n  pull_request:\n'
+        'permissions:\n  contents: read\njobs:\n  analyze:\n    runs-on: ubuntu-24.04\n    steps: []\n',
+        encoding='utf-8',
+    )
+
+
 class CiHardeningTestCase(unittest.TestCase):
     def setUp(self):
         self.gate = load_gate()
@@ -327,9 +376,101 @@ class ExistingCheckTests(CiHardeningTestCase):
         self.write_lock_and_compose()
         self.write_minimal_fuzz_inventory()
         self.write_gate(['database'])
-        self.write_workflow(suite_job('database', ['database'], database=True))
+        write_minimal_release_topology(self.root)
+        api_workflow = WORKFLOW_TEMPLATE.format(jobs=suite_job('database', ['database'], database=True))
+        api_workflow = api_workflow.replace(
+            'on:\n  push:\n    branches: [main]\n',
+            'on:\n  workflow_call:\n  workflow_dispatch:\n',
+        )
+        self.root.joinpath('.github/workflows/api.yml').write_text(api_workflow, encoding='utf-8')
         self.assertEqual(self.gate.main(), 0)
 
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ReleaseVerificationTopologyTests(CiHardeningTestCase):
+    """ADR-0092 topology: aggregate PR gate, reusable components, trusted main verifier."""
+
+    def test_current_repository_topology_passes(self):
+        self.gate.ROOT = SCRIPTS.parent
+        self.gate.WORKFLOWS = SCRIPTS.parent / '.github/workflows'
+        self.assertEqual(self.gate.check_release_verification_topology(), [])
+
+    def write_topology(self, *, pr_extra='', verify_extra='', component_trigger='  workflow_call:\n'):
+        reusable = ('api', 'admin-ui', 'auth-ui', 'cli', 'distribution', 'website-verify')
+        for name in reusable:
+            self.root.joinpath('.github/workflows', f'{name}.yml').write_text(
+                f'name: {name}\non:\n{component_trigger}  workflow_dispatch:\n'
+                'permissions:\n  contents: read\njobs:\n  check:\n    runs-on: ubuntu-24.04\n    steps: []\n',
+                encoding='utf-8',
+            )
+        pr_tokens = ''.join(
+            f'      - run: echo {token}\n'
+            for token in (
+                'scripts/ci_scope.py --tree-sha x --github-output y',
+                './.github/workflows/api.yml', './.github/workflows/admin-ui.yml',
+                './.github/workflows/auth-ui.yml', './.github/workflows/cli.yml',
+                './.github/workflows/distribution.yml', './.github/workflows/website-verify.yml',
+            )
+        )
+        self.root.joinpath('.github/workflows/pr-gate.yml').write_text(
+            'name: PR gate\non:\n  pull_request:\npermissions:\n  contents: read\njobs:\n'
+            '  scope:\n    runs-on: ubuntu-24.04\n    steps:\n' + pr_tokens + pr_extra,
+            encoding='utf-8',
+        )
+        verify_tokens = ''.join(
+            f'      - run: echo {token}\n'
+            for token in (
+                'scripts/verify_verified_tree.py',
+                './.github/workflows/api.yml', './.github/workflows/admin-ui.yml',
+                './.github/workflows/auth-ui.yml', './.github/workflows/cli.yml',
+                './.github/workflows/distribution.yml', './.github/workflows/website-verify.yml',
+            )
+        )
+        self.root.joinpath('.github/workflows/verify-main-tree.yml').write_text(
+            'name: Verify main tree\non:\n  push:\n    branches: [main]\n'
+            'permissions:\n  contents: read\njobs:\n  verify:\n    runs-on: ubuntu-24.04\n'
+            '    steps:\n' + verify_tokens + verify_extra,
+            encoding='utf-8',
+        )
+        self.root.joinpath('.github/workflows/website.yml').write_text(
+            'name: Website\non:\n  push:\n    branches: [main]\n'
+            'permissions:\n  contents: read\njobs:\n  verify:\n    runs-on: ubuntu-24.04\n    steps: []\n',
+            encoding='utf-8',
+        )
+        self.root.joinpath('.github/workflows/analysis.yml').write_text(
+            'name: analysis\non:\n  pull_request:\n'
+            'permissions:\n  contents: read\njobs:\n  analyze:\n    runs-on: ubuntu-24.04\n    steps: []\n',
+            encoding='utf-8',
+        )
+
+    def test_minimal_topology_passes(self):
+        self.write_topology()
+        self.assertEqual(self.gate.check_release_verification_topology(), [])
+
+    def test_missing_required_workflow_fails(self):
+        self.write_topology()
+        self.root.joinpath('.github/workflows/verify-main-tree.yml').unlink()
+        problems = self.gate.check_release_verification_topology()
+        self.assertTrue(any('verify-main-tree.yml' in problem for problem in problems))
+
+    def test_component_workflow_direct_pull_request_trigger_fails(self):
+        self.write_topology()
+        self.root.joinpath('.github/workflows/api.yml').write_text(
+            'name: api\non:\n  workflow_call:\n  pull_request:\n'
+            'permissions:\n  contents: read\njobs:\n  x:\n    runs-on: ubuntu-24.04\n    steps: []\n',
+            encoding='utf-8',
+        )
+        problems = self.gate.check_release_verification_topology()
+        self.assertTrue(any('must not trigger pull_request directly' in problem for problem in problems))
+
+    def test_pr_gate_must_call_classifier_and_reusable_components(self):
+        self.write_topology()
+        text = self.root.joinpath('.github/workflows/pr-gate.yml').read_text()
+        self.root.joinpath('.github/workflows/pr-gate.yml').write_text(
+            text.replace('./.github/workflows/cli.yml', 'echo removed'), encoding='utf-8'
+        )
+        problems = self.gate.check_release_verification_topology()
+        self.assertTrue(any('./.github/workflows/cli.yml' in problem for problem in problems))

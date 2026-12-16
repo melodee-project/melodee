@@ -1,0 +1,172 @@
+# Single aggregate pull-request verification gate (ADR-0092).
+#
+# One required workflow run classifies changed paths fail-closed and invokes
+# reusable component gates conditionally. Contract-only changes run targeted
+# contract/compile checks; lock-only changes run the release/lock/version gate;
+# unknown or CI/release-tooling changes run the full matrix. The separate
+# `analysis` security workflow remains a required workflow (ADR-0092-C01).
+
+name: PR gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      api: ${{ steps.scope.outputs.api }}
+      admin_ui: ${{ steps.scope.outputs.admin_ui }}
+      auth_ui: ${{ steps.scope.outputs.auth_ui }}
+      cli: ${{ steps.scope.outputs.cli }}
+      distribution: ${{ steps.scope.outputs.distribution }}
+      website: ${{ steps.scope.outputs.website }}
+      contract: ${{ steps.scope.outputs.contract }}
+      contract_api: ${{ steps.scope.outputs.contract_api }}
+      contract_admin_ui: ${{ steps.scope.outputs.contract_admin_ui }}
+      contract_auth_ui: ${{ steps.scope.outputs.contract_auth_ui }}
+      contract_cli: ${{ steps.scope.outputs.contract_cli }}
+      lock: ${{ steps.scope.outputs.lock }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Classify changed paths and record the tested tree
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          tree_sha="$(git rev-parse 'HEAD^{tree}')"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python3 scripts/ci_scope.py --base "$BASE_SHA" --head "$HEAD_SHA" \
+              --tree-sha "$tree_sha" \
+              --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+          else
+            python3 scripts/ci_scope.py --full --tree-sha "$tree_sha" \
+              --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+          fi
+
+  api:
+    needs: scope
+    if: needs.scope.outputs.api == 'true'
+    uses: ./.github/workflows/api.yml
+
+  admin-ui:
+    needs: scope
+    if: needs.scope.outputs.admin_ui == 'true'
+    uses: ./.github/workflows/admin-ui.yml
+
+  auth-ui:
+    needs: scope
+    if: needs.scope.outputs.auth_ui == 'true'
+    uses: ./.github/workflows/auth-ui.yml
+
+  cli:
+    needs: scope
+    if: needs.scope.outputs.cli == 'true'
+    uses: ./.github/workflows/cli.yml
+
+  distribution:
+    needs: scope
+    if: needs.scope.outputs.distribution == 'true'
+    uses: ./.github/workflows/distribution.yml
+
+  website:
+    needs: scope
+    if: needs.scope.outputs.website == 'true'
+    uses: ./.github/workflows/website-verify.yml
+
+  contract:
+    needs: scope
+    if: needs.scope.outputs.contract == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Contract artifact and generated consumer drift
+        run: python3 scripts/contracts.py check
+      - name: Install pinned Rust toolchain
+        if: needs.scope.outputs.contract_api == 'true' || needs.scope.outputs.contract_cli == 'true'
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: "1.100.1"
+          components: clippy,rustfmt
+          cache: true
+          rustflags: ""
+      - name: Install nextest for the API contract suite
+        if: needs.scope.outputs.contract_api == 'true'
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        with:
+          tool: nextest
+      - name: Verify API contract compile and contract suite
+        if: needs.scope.outputs.contract_api == 'true'
+        working-directory: api
+        run: |
+          set -euo pipefail
+          cargo check --locked --all-targets
+          cargo nextest run --test contract_api
+      - name: Setup Node for Admin UI contract verification
+        if: needs.scope.outputs.contract_admin_ui == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.23.1
+      - name: Verify Admin UI typecheck and contract
+        if: needs.scope.outputs.contract_admin_ui == 'true'
+        working-directory: admin-ui
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run typecheck
+          npm run contract:check
+          npm run version:check
+      - name: Setup Node for Auth UI contract verification
+        if: needs.scope.outputs.contract_auth_ui == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.23.1
+      - name: Verify Auth UI typecheck and contract
+        if: needs.scope.outputs.contract_auth_ui == 'true'
+        working-directory: auth-ui
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run typecheck
+          npm run contract:check
+          npm run crossapp:check
+          npm run version:check
+      - name: Verify CLI compile and contract tests
+        if: needs.scope.outputs.contract_cli == 'true'
+        working-directory: cli
+        run: |
+          set -euo pipefail
+          cargo check --locked --all-targets
+          cargo test --locked --bin melodee contract
+
+  lock:
+    needs: scope
+    if: needs.scope.outputs.lock == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify release lock, versions and contract pins
+        run: |
+          set -euo pipefail
+          python3 scripts/release_lock.py verify
+          python3 scripts/versions.py check
+          python3 scripts/contracts.py check

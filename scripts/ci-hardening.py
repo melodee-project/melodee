@@ -330,13 +330,85 @@ def check_ci_fuzz_targets() -> list[str]:
     return problems
 
 
+
+def workflow_trigger_block(text: str) -> str:
+    """Return the text between the top-level ``on:`` and ``permissions:`` keys."""
+    start = re.search(r"^on:\s*$", text, re.MULTILINE)
+    end = re.search(r"^permissions:\s*$", text, re.MULTILINE)
+    if not start or not end or end.start() <= start.end():
+        return ""
+    return text[start.end():end.start()]
+
+
+def check_release_verification_topology() -> list[str]:
+    """ADR-0092: one aggregate PR gate, reusable component workflows, trusted main verifier."""
+    problems: list[str] = []
+    required_files = ("pr-gate.yml", "verify-main-tree.yml", "website-verify.yml")
+    for name in required_files:
+        if not (WORKFLOWS / name).is_file():
+            problems.append(f".github/workflows/{name}: required by ADR-0092 topology is missing")
+    if problems:
+        return problems
+    pr_gate = (WORKFLOWS / "pr-gate.yml").read_text(encoding="utf-8")
+    pr_trigger = workflow_trigger_block(pr_gate)
+    if "pull_request:" not in pr_trigger:
+        problems.append(".github/workflows/pr-gate.yml: must trigger on pull_request")
+    for token in (
+        "scripts/ci_scope.py", "--github-output", "--tree-sha",
+        "./.github/workflows/api.yml", "./.github/workflows/admin-ui.yml",
+        "./.github/workflows/auth-ui.yml", "./.github/workflows/cli.yml",
+        "./.github/workflows/distribution.yml", "./.github/workflows/website-verify.yml",
+    ):
+        if token not in pr_gate:
+            problems.append(f".github/workflows/pr-gate.yml: missing ADR-0092 aggregate wiring {token!r}")
+    verify_main = (WORKFLOWS / "verify-main-tree.yml").read_text(encoding="utf-8")
+    verify_trigger = workflow_trigger_block(verify_main)
+    if not re.search(r"^  push:\s*$", verify_trigger, re.MULTILINE) or "branches: [main]" not in verify_trigger:
+        problems.append(".github/workflows/verify-main-tree.yml: must trigger on push to main")
+    for token in (
+        "scripts/verify_verified_tree.py",
+        "./.github/workflows/api.yml", "./.github/workflows/admin-ui.yml",
+        "./.github/workflows/auth-ui.yml", "./.github/workflows/cli.yml",
+        "./.github/workflows/distribution.yml", "./.github/workflows/website-verify.yml",
+    ):
+        if token not in verify_main:
+            problems.append(f".github/workflows/verify-main-tree.yml: missing ADR-0092 fail-closed wiring {token!r}")
+    reusable = ("api.yml", "admin-ui.yml", "auth-ui.yml", "cli.yml", "distribution.yml",
+                "website-verify.yml")
+    for name in reusable:
+        path = WORKFLOWS / name
+        if not path.is_file():
+            continue
+        trigger = workflow_trigger_block(path.read_text(encoding="utf-8"))
+        if not re.search(r"^  workflow_call:\s*$", trigger, re.MULTILINE):
+            problems.append(f".github/workflows/{name}: must declare workflow_call (ADR-0092)")
+        for duplicate in ("pull_request", "push"):
+            if re.search(rf"^  {duplicate}:", trigger, re.MULTILINE):
+                problems.append(
+                    f".github/workflows/{name}: must not trigger {duplicate} directly; "
+                    "pr-gate/verify-main-tree own candidate verification (ADR-0092)"
+                )
+    website = WORKFLOWS / "website.yml"
+    if website.is_file():
+        trigger = workflow_trigger_block(website.read_text(encoding="utf-8"))
+        if re.search(r"^  pull_request:", trigger, re.MULTILINE):
+            problems.append(
+                ".github/workflows/website.yml: pull-request verification moves to website-verify.yml "
+                "(ADR-0092); keep only push main for Pages deployment"
+            )
+    analysis = WORKFLOWS / "analysis.yml"
+    if analysis.is_file() and "pull_request:" not in workflow_trigger_block(analysis.read_text(encoding="utf-8")):
+        problems.append(".github/workflows/analysis.yml: security analysis must remain a PR workflow")
+    return problems
+
 def main() -> int:
     checks = (("action pins", check_action_pins()),
               ("checkout credentials", check_checkout_credentials()),
               ("token permissions", check_permissions()),
               ("CI database major", check_ci_database()),
               ("CI database suites", check_ci_database_suites()),
-              ("fuzz target inventory", check_ci_fuzz_targets()))
+              ("fuzz target inventory", check_ci_fuzz_targets()),
+              ("release verification topology", check_release_verification_topology()))
     failed = False
     for name, problems in checks:
         if problems:

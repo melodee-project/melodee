@@ -1,0 +1,71 @@
+# Main-branch verified-tree verifier (ADR-0092-C03).
+#
+# Pull-request verification is trusted only through GitHub API check/workflow-run
+# evidence for an identical tree and only when the PR did not modify trusted CI
+# tooling. When reuse is not proven, this workflow fails closed by running the
+# complete component and distribution matrix. Security analysis remains a
+# separate required workflow.
+
+name: Verify main tree
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: verify-main-tree-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    outputs:
+      reuse: ${{ steps.verify_tree.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Decide whether verified-tree reuse applies
+        id: verify_tree
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_verified_tree.py --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
+  api:
+    needs: verify
+    if: needs.verify.outputs.reuse != 'true'
+    uses: ./.github/workflows/api.yml
+
+  admin-ui:
+    needs: verify
+    if: needs.verify.outputs.reuse != 'true'
+    uses: ./.github/workflows/admin-ui.yml
+
+  auth-ui:
+    needs: verify
+    if: needs.verify.outputs.reuse != 'true'
+    uses: ./.github/workflows/auth-ui.yml
+
+  cli:
+    needs: verify
+    if: needs.verify.outputs.reuse != 'true'
+    uses: ./.github/workflows/cli.yml
+
+  distribution:
+    needs: verify
+    if: needs.verify.outputs.reuse != 'true'
+    uses: ./.github/workflows/distribution.yml
+
+  website:
+    needs: verify
+    if: needs.verify.outputs.reuse != 'true'
+    uses: ./.github/workflows/website-verify.yml

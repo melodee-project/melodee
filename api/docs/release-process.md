@@ -118,11 +118,13 @@ asserts that `git describe --tags --exact-match HEAD` names the requested tag
 and the observed tag; nothing is built. Annotated tags are dereferenced to their
 commit, and lightweight tags are supported.
 
-The verified commit is printed in the log and run summary, recorded as the
-release metadata `tagCommit`, and passed as the container
-`org.opencontainers.image.revision` (`VCS_REF`) label. A manual dispatch is
-verification only: it does not create a tag, publish an image, or create a
-GitHub release.
+The verified commit is printed in the log and run summary together with its
+exact Git tree SHA, recorded as the release metadata `tagCommit`, and passed as
+the container `org.opencontainers.image.revision` (`VCS_REF`) label. Product PRs
+are verified by the aggregate PR gate and fail-closed verified-tree verifier
+(ADR-0092); the tag run remains the final exact-tag/source verification. A
+manual dispatch is verification only: it does not create a tag, publish an
+image, or create a GitHub release.
 
 ## Release candidates
 
