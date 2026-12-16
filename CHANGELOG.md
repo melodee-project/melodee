@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-16
+
 ### Added
 
 - Automatic ingestion now splits single-file CUE + lossless image albums natively in Rust into
@@ -36,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   note. Backlogs opened before the ADR-0085 release-year discovery fallbacks shipped —
   and any future extractor improvement, or an operator media edit — are picked up on the
   next cycles without waiting for a release (ADR-0089).
+
+- Release verification adds `make release-check` for hosted-CI-only surfaces:
+  the fuzz build/smoke run on the pinned nightly toolchain and website component
+  content freshness, so release PRs catch those surfaces locally.
 
 ## [1.11.1] - 2026-12-14
 

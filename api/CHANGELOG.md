@@ -8,6 +8,8 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+## 1.12.0 — Automatic CUE/metadata ingestion and review reconciliation (2026-12-16)
+
 ### Added
 
 - Ingestion-owned native Rust single-file CUE + lossless image splitting (ADR-0090). One CUE

@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "distribution_version": "1.11.1",
+  "distribution_version": "1.12.0",
   "status": "candidate",
-  "status_note": "Patch 1.11.1 corrects automatic-ingest review recording (a source yielding no audio now opens a review case instead of stranding the directory), stale-review reaping of inbound-relative review paths (ADR-0083-C02/C05) and terminal-failure retry for directories that changed after a failed watcher job (ADR-0051, ADR-0055). The /api/v1 functional surface is unchanged; the contract diff over 1.11.0 is metadata-only (functionalIdentical: true). Admin UI, Auth UI and CLI are unchanged and keep their current versions. The component images for this release are published to GHCR; the digests pinned above are the registry-confirmed multi-arch index digests of the v1.11.1 publication run (amd64 and arm64). Qualification status is unchanged.",
+  "status_note": "Minor 1.12.0 adds automatic native-Rust single-file CUE + lossless image splitting and sidecar/filename/directory metadata completion (ADR-0090, supersedes ADR-0088), bounded open-review reconciliation with close-on-success (ADR-0089, migration 0106), automatic empty inbound-directory cleanup during ingestion scans (ADR-0091), and the post-1.11.1 release-check gate. The /api/v1 functional surface is unchanged; the contract change over 1.11.1 is release metadata only. Admin UI, Auth UI and CLI are unchanged and keep their current versions. Component images are pending republication for this release; the digests pinned above still reference the last published 1.11.1 images and will be replaced by the registry-confirmed digests in the lock-update commit. Qualification status is unchanged.",
   "platforms": [
     "linux/amd64",
     "linux/arm64"
@@ -10,7 +10,7 @@
   "components": {
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
-      "source_version": "1.11.1",
+      "source_version": "1.12.0",
       "image": "ghcr.io/melodee-project/melodee-api:1.11.1@sha256:6ff949dd3446d4cc4eb905c1563ea5545b35e35412f047ed355eed8493d46fe6",
       "env": "MELODEE_API_IMAGE"
     },
