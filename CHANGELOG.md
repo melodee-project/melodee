@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The release verification workflow now verifies each candidate tree once
+  through one aggregate PR gate, fail-closed change scoping (contract-only
+  consumer checks and a lock-only release gate), trusted verified-tree reuse on
+  `main`, and deterministic lock-digest PR creation via
+  `scripts/release_lock.py` (ADR-0092, amending ADR-0075 C05/C06). Full
+  component gates still run for source, build, dependency and test changes;
+  unknown paths and CI/release-tooling changes force the full matrix, and
+  security analysis remains a separate required workflow.
+
 ## [1.12.0] - 2026-12-16
 
 ### Added

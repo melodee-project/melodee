@@ -55,6 +55,7 @@ jobs:
             exit 1
           fi
           head_commit="$(git rev-parse HEAD)"
+          head_tree="$(git rev-parse "${head_commit}^{tree}")"
           if [ "${tag_commit}" != "${head_commit}" ]; then
             echo "::error::Checked-out HEAD ${head_commit} is not the commit for tag ${RELEASE_TAG} (${tag_commit}); refusing a mismatched revision."
             exit 1
@@ -74,6 +75,7 @@ jobs:
             echo "Tag commit:  ${tag_commit}"
             echo "HEAD commit: ${head_commit}"
             echo "Exact tag at HEAD: ${exact_tag}"
+            echo "Tag tree:    ${head_tree}"
           } | tee -a "${GITHUB_STEP_SUMMARY}"
           echo "RELEASE_COMMIT=${head_commit}" >> "${GITHUB_ENV}"
           echo "commit=${head_commit}" >> "${GITHUB_OUTPUT}"
@@ -85,6 +87,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/versions.py check
+          python3 scripts/release_lock.py verify
           python3 scripts/contracts.py check
           test "v$(cat VERSION)" = "${RELEASE_TAG}" || {
             echo "::error::Tag ${RELEASE_TAG} does not match root VERSION $(cat VERSION)."; exit 1; }

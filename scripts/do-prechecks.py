@@ -332,6 +332,9 @@ def root_checks(args: argparse.Namespace) -> int:
         return 1
     if run_captured("version consistency", [sys.executable, str(ROOT / "scripts/versions.py")]) != 0:
         return 1
+    if run_captured("release lock verification",
+                    [sys.executable, str(ROOT / "scripts/release_lock.py"), "verify"]) != 0:
+        return 1
     if run_captured("OpenAPI contract drift", [sys.executable, str(ROOT / "scripts/contracts.py"),
                                                "check"]) != 0:
         return 1

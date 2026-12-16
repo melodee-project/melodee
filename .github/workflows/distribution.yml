@@ -9,17 +9,12 @@
 name: distribution
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: distribution-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   gate:

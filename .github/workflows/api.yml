@@ -23,33 +23,12 @@
 name: api
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'api/**'
-      - 'scripts/system.py'
-      - 'scripts/recovery.py'
-      - 'scripts/external_db_test.py'
-      - 'compose.yaml'
-      - 'compose.external.yaml'
-      - '.github/workflows/api.yml'
-  pull_request:
-    paths:
-      - 'api/**'
-      - 'scripts/system.py'
-      - 'scripts/recovery.py'
-      - 'scripts/external_db_test.py'
-      - 'compose.yaml'
-      - 'compose.external.yaml'
-      - '.github/workflows/api.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: api-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always

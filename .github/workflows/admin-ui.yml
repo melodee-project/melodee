@@ -7,27 +7,12 @@
 name: admin-ui
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'admin-ui/**'
-      - 'api/openapi/**'
-      - 'scripts/contracts.py'
-      - '.github/workflows/admin-ui.yml'
-  pull_request:
-    paths:
-      - 'admin-ui/**'
-      - 'api/openapi/**'
-      - 'scripts/contracts.py'
-      - '.github/workflows/admin-ui.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: admin-ui-${{ github.ref }}
-  cancel-in-progress: true
 
 defaults:
   run:

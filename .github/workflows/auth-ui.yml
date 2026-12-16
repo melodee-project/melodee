@@ -9,27 +9,12 @@
 name: auth-ui
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'auth-ui/**'
-      - 'api/openapi/**'
-      - 'scripts/contracts.py'
-      - '.github/workflows/auth-ui.yml'
-  pull_request:
-    paths:
-      - 'auth-ui/**'
-      - 'api/openapi/**'
-      - 'scripts/contracts.py'
-      - '.github/workflows/auth-ui.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: auth-ui-${{ github.ref }}
-  cancel-in-progress: true
 
 defaults:
   run:

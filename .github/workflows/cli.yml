@@ -7,27 +7,12 @@
 name: cli
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'cli/**'
-      - 'api/openapi/**'
-      - 'scripts/contracts.py'
-      - '.github/workflows/cli.yml'
-  pull_request:
-    paths:
-      - 'cli/**'
-      - 'api/openapi/**'
-      - 'scripts/contracts.py'
-      - '.github/workflows/cli.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: cli-${{ github.ref }}
-  cancel-in-progress: true
 
 defaults:
   run:
