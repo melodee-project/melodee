@@ -29,6 +29,8 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, PgPool};
 use tower::ServiceExt;
 
+const TEST_POOL_MAX_CONNECTIONS: u32 = 8;
+
 struct TestDb {
     name: String,
     admin: PgPool,
@@ -63,7 +65,7 @@ impl TestDb {
             .await
             .expect("create database");
         let pool = PgPoolOptions::new()
-            .max_connections(8)
+            .max_connections(TEST_POOL_MAX_CONNECTIONS)
             .connect_with(options.database(&unique))
             .await
             .expect("test database");
@@ -16027,6 +16029,23 @@ async fn database_transaction_count(pool: &PgPool) -> i64 {
     .expect("database transaction counters")
 }
 
+/// Flush per-backend pending statistics so a `pg_stat_database` delta covers
+/// exactly the measured request. PostgreSQL defers stats updates per backend;
+/// without this, setup work can be reported during the request (or request work
+/// after the after-snapshot), making the assertion timing-dependent.
+async fn flush_database_statistics(pool: &PgPool) {
+    let mut connections = Vec::with_capacity(TEST_POOL_MAX_CONNECTIONS as usize);
+    for _ in 0..TEST_POOL_MAX_CONNECTIONS {
+        connections.push(pool.acquire().await.expect("statistics flush connection"));
+    }
+    for mut connection in connections {
+        sqlx::query("SELECT pg_stat_force_next_flush()")
+            .execute(&mut *connection)
+            .await
+            .expect("force database statistics flush");
+    }
+}
+
 #[tokio::test]
 #[allow(clippy::too_many_lines)]
 async fn jellyfin_playlist_detail_batches_reads_and_preserves_repeated_occurrences() {
@@ -16068,6 +16087,7 @@ async fn jellyfin_playlist_detail_batches_reads_and_preserves_repeated_occurrenc
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
+    flush_database_statistics(&harness.db.pool).await;
     let before = database_transaction_count(&harness.db.pool).await;
     let (status, _, body) = harness
         .call(
@@ -16078,6 +16098,7 @@ async fn jellyfin_playlist_detail_batches_reads_and_preserves_repeated_occurrenc
             &auth,
         )
         .await;
+    flush_database_statistics(&harness.db.pool).await;
     let after = database_transaction_count(&harness.db.pool).await;
     assert_eq!(status, StatusCode::OK);
     let detail: Value = serde_json::from_slice(&body).expect("playlist detail");
