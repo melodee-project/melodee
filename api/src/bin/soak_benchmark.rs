@@ -301,6 +301,7 @@ fn release_input(source: PathBuf, title: String, cycle: usize) -> ReleaseInput {
             is_addition: false,
             display_title: None,
             source_edition: None,
+            segment: None,
         }],
     }
 }

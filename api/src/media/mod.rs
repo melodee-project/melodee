@@ -63,6 +63,78 @@ const MAX_NORMALIZE_TIMEOUT: Duration = Duration::from_hours(1);
 /// of the conversion path instead of publishing a speech track as music.
 const VOICE_ONLY_CODEC: &str = "wmavoice";
 
+/// One CUE-defined segment of a single-file lossless image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MediaSegment {
+    /// Segment start in milliseconds from the image start.
+    pub start_ms: u64,
+    /// Segment end in milliseconds; `None` means the end of the image.
+    pub end_ms: Option<u64>,
+}
+
+impl MediaSegment {
+    /// Resolve the segment duration against a probed source duration.
+    ///
+    /// Returns `None` for an empty, inverted or out-of-range segment so the
+    /// caller can reject it rather than fabricate a boundary.
+    #[must_use]
+    pub fn duration_ms(self, source_duration_ms: u64) -> Option<u64> {
+        let end = self
+            .end_ms
+            .unwrap_or(source_duration_ms)
+            .min(source_duration_ms);
+        (end > self.start_ms).then_some(end - self.start_ms)
+    }
+}
+
+/// Deterministic source-identity digest for one CUE segment.
+///
+/// A single lossless image yields several published tracks that share the raw
+/// file digest. The catalog's exact-byte reuse identity is therefore the image
+/// digest combined with the segment boundaries, domain-separated so it cannot
+/// collide with a whole-file digest.
+#[must_use]
+pub fn segment_source_digest(full_digest: &str, segment: MediaSegment) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"melodee-cue-segment-v1\n");
+    hasher.update(full_digest.as_bytes());
+    hasher.update(b"\n");
+    hasher.update(segment.start_ms.to_string().as_bytes());
+    hasher.update(b"\n");
+    match segment.end_ms {
+        Some(end) => hasher.update(end.to_string().as_bytes()),
+        None => hasher.update(b"end"),
+    }
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        out.push(char::from(HEX[usize::from(byte >> 4)]));
+        out.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    out
+}
+
+/// Canonical metadata written into a normalized MP3.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MediaTags {
+    /// Track title.
+    pub title: Option<String>,
+    /// Track artist billing.
+    pub artist: Option<String>,
+    /// Release title.
+    pub album: Option<String>,
+    /// Release main artist.
+    pub album_artist: Option<String>,
+    /// Release year.
+    pub year: Option<u16>,
+    /// Track position.
+    pub track_number: Option<u16>,
+    /// Disc number.
+    pub disc_number: Option<u16>,
+    /// Observed genre.
+    pub genre: Option<String>,
+}
+
 /// Scale a subprocess bound by the probed duration, with a hard cap.
 fn scaled_timeout(
     base: Duration,
@@ -493,30 +565,67 @@ pub fn normalize_verified_with_cancel<F>(
 where
     F: Fn() -> bool,
 {
+    normalize_verified_segment_with_cancel(source, source_facts, destination, None, None, cancelled)
+}
+
+/// Normalize one whole file or CUE segment with already verified source facts.
+///
+/// A segment is encoded with the same 320 kbps CBR / 48 kHz target profile;
+/// album-wide source metadata is dropped before the per-track tags are written.
+/// Verification compares the output duration with the segment duration, never
+/// the whole image duration.
+///
+/// # Errors
+/// Returns [`MediaError`] for tool/profile/timeout/cancellation failures.
+pub fn normalize_verified_segment_with_cancel<F>(
+    source: &Path,
+    source_facts: &MediaFacts,
+    destination: &Path,
+    segment: Option<MediaSegment>,
+    tags: Option<&MediaTags>,
+    cancelled: &F,
+) -> Result<MediaFacts, MediaError>
+where
+    F: Fn() -> bool,
+{
+    let expected_duration_ms = match segment {
+        Some(segment) => segment
+            .duration_ms(source_facts.duration_ms)
+            .ok_or_else(|| MediaError::Unsupported {
+                detail: "CUE segment is empty or outside the source duration".to_owned(),
+            })?,
+        None => source_facts.duration_ms,
+    };
     let mut command = Command::new("ffmpeg");
-    command
-        .args(["-nostdin", "-v", "error", "-y", "-i"])
-        .arg(source)
-        .args([
-            "-map",
-            "0:a:0",
-            "-c:a",
-            "libmp3lame",
-            "-b:a",
-            "320k",
-            "-ar",
-            "48000",
+    command.args(["-nostdin", "-v", "error", "-y"]);
+    if let Some(segment) = segment {
+        command.args([
+            "-ss",
+            &milliseconds_as_seconds(segment.start_ms),
+            "-t",
+            &milliseconds_as_seconds(expected_duration_ms),
         ]);
+    }
+    command.arg("-i").arg(source).args(["-map", "0:a:0"]);
+    if segment.is_some() {
+        command.args(["-vn", "-map_metadata", "-1"]);
+    }
+    command.args(["-c:a", "libmp3lame", "-b:a", "320k", "-ar", "48000"]);
     // MP3 carries at most two channels. Downmix a multichannel source instead of
-    // failing the conversion; mono and stereo keep their layout.
-    if source_facts
-        .channel_count
-        .is_some_and(|channels| channels > 2)
+    // failing the conversion; mono and stereo keep their layout. A CUE track is
+    // always published as stereo to match the operator splitter contract.
+    if segment.is_some()
+        || source_facts
+            .channel_count
+            .is_some_and(|channels| channels > 2)
     {
         command.args(["-ac", "2"]);
     }
+    if let Some(tags) = tags {
+        apply_ffmpeg_tags(&mut command, tags);
+    }
     command.arg(destination);
-    let normalize_bound = normalization_timeout(source_facts.duration_ms);
+    let normalize_bound = normalization_timeout(expected_duration_ms);
     let output = run_tool_with_cancel(command, "ffmpeg", "normalize", normalize_bound, cancelled)?;
     if !output.status.success() {
         return Err(MediaError::ToolFailed {
@@ -534,12 +643,50 @@ where
             ),
         });
     }
-    if source_facts.duration_ms.abs_diff(facts.duration_ms) > duration_tolerance_ms(source_facts) {
+    if expected_duration_ms.abs_diff(facts.duration_ms) > duration_tolerance_ms(source_facts) {
         return Err(MediaError::OutputInvalid {
             detail: "output duration differs from the source".to_owned(),
         });
     }
     Ok(facts)
+}
+
+/// Format whole milliseconds as a decimal-second argument without float casts.
+fn milliseconds_as_seconds(milliseconds: u64) -> String {
+    format!("{}.{:03}", milliseconds / 1_000, milliseconds % 1_000)
+}
+
+fn apply_ffmpeg_tags(command: &mut Command, tags: &MediaTags) {
+    let mut add = |key: &str, value: &str| {
+        let value = value.trim();
+        if !value.is_empty() {
+            command.arg("-metadata").arg(format!("{key}={value}"));
+        }
+    };
+    if let Some(value) = &tags.title {
+        add("title", value);
+    }
+    if let Some(value) = &tags.artist {
+        add("artist", value);
+    }
+    if let Some(value) = &tags.album {
+        add("album", value);
+    }
+    if let Some(value) = &tags.album_artist {
+        add("album_artist", value);
+    }
+    if let Some(year) = tags.year {
+        add("date", &year.to_string());
+    }
+    if let Some(number) = tags.track_number {
+        add("track", &number.to_string());
+    }
+    if let Some(number) = tags.disc_number {
+        add("disc", &number.to_string());
+    }
+    if let Some(value) = &tags.genre {
+        add("genre", value);
+    }
 }
 
 /// Duration tolerance for a source of the given facts.
@@ -627,6 +774,9 @@ pub struct MediaStep {
     pub source_digest: String,
     /// Whether normalization ran (false means existing MP3 was preserved).
     pub normalized: bool,
+    /// Path of the media bytes fingerprinting should inspect: the source for a
+    /// preserved/normalized whole file, or the generated track for a CUE segment.
+    pub fingerprint_path: PathBuf,
     /// Measured wall time of the step in milliseconds.
     pub elapsed_ms: u64,
 }
@@ -695,38 +845,91 @@ pub fn prepare_and_publish_verified_in(
     source_digest: &str,
     workspace: &Path,
 ) -> Result<MediaStep, MediaError> {
+    prepare_and_publish_verified_segment_in(
+        volume,
+        owner_epoch,
+        source,
+        source_facts,
+        source_digest,
+        workspace,
+        None,
+        None,
+    )
+}
+
+/// Publish a verified source or one CUE segment of a single-file image.
+///
+/// `source_digest` is the digest of the source file on disk and is used to
+/// reject a source changed during normalization and to preserve existing MP3
+/// bytes. `segment` and `tags` are present for automatic single-file CUE
+/// ingestion; tag metadata is written only into the normalized output.
+///
+/// # Errors
+/// Same as [`prepare_and_publish_verified_in`]; a segment over a preserved-MP3
+/// source is rejected rather than silently re-encoded.
+#[allow(clippy::too_many_arguments)] // explicit verified media inputs
+pub fn prepare_and_publish_verified_segment_in(
+    volume: &Volume,
+    owner_epoch: u64,
+    source: &Path,
+    source_facts: &MediaFacts,
+    source_digest: &str,
+    workspace: &Path,
+    segment: Option<MediaSegment>,
+    tags: Option<&MediaTags>,
+) -> Result<MediaStep, MediaError> {
     let started = std::time::Instant::now();
-    let (published, digest, published_facts, normalized) = match plan(source_facts) {
-        Preparation::Reject => {
-            return Err(MediaError::Unsupported {
-                detail: "input is not publishable audio under the policy".to_owned(),
-            });
-        }
-        Preparation::Preserve => {
-            let handle = File::open(source)?;
-            let published = volume.publish(owner_epoch, source_digest, MediaFormat::Mp3, handle)?;
-            (
-                published,
-                source_digest.to_owned(),
-                source_facts.clone(),
-                false,
-            )
-        }
-        Preparation::Normalize => {
-            let output = workspace.join(scratch_name("normalized"));
-            let published_facts =
-                normalize_verified_with_cancel(source, source_facts, &output, &|| false)?;
-            let (published, digest) = publish_file(volume, owner_epoch, &output, MediaFormat::Mp3)?;
-            // The source bytes must not change between discovery and the report
-            // that claims this digest; reject rather than mislabel lineage.
-            if digest_of(source)? != source_digest {
-                return Err(MediaError::Io(std::io::Error::other(
-                    "source changed during normalization",
-                )));
+    let (published, digest, published_facts, normalized, fingerprint_path) =
+        match plan(source_facts) {
+            Preparation::Reject => {
+                return Err(MediaError::Unsupported {
+                    detail: "input is not publishable audio under the policy".to_owned(),
+                });
             }
-            (published, digest, published_facts, true)
-        }
-    };
+            Preparation::Preserve if segment.is_some() => {
+                return Err(MediaError::Unsupported {
+                    detail: "single-file CUE over an existing MP3 is not converted".to_owned(),
+                });
+            }
+            Preparation::Preserve => {
+                let handle = File::open(source)?;
+                let published =
+                    volume.publish(owner_epoch, source_digest, MediaFormat::Mp3, handle)?;
+                (
+                    published,
+                    source_digest.to_owned(),
+                    source_facts.clone(),
+                    false,
+                    source.to_path_buf(),
+                )
+            }
+            Preparation::Normalize => {
+                let output = workspace.join(scratch_name("normalized"));
+                let published_facts = normalize_verified_segment_with_cancel(
+                    source,
+                    source_facts,
+                    &output,
+                    segment,
+                    tags,
+                    &|| false,
+                )?;
+                let (published, digest) =
+                    publish_file(volume, owner_epoch, &output, MediaFormat::Mp3)?;
+                // The source bytes must not change between discovery and the report
+                // that claims this digest; reject rather than mislabel lineage.
+                if digest_of(source)? != source_digest {
+                    return Err(MediaError::Io(std::io::Error::other(
+                        "source changed during normalization",
+                    )));
+                }
+                let fingerprint_path = if segment.is_some() {
+                    output.clone()
+                } else {
+                    source.to_path_buf()
+                };
+                (published, digest, published_facts, true, fingerprint_path)
+            }
+        };
     Ok(MediaStep {
         source: source_facts.clone(),
         published_facts,
@@ -734,6 +937,7 @@ pub fn prepare_and_publish_verified_in(
         digest,
         source_digest: source_digest.to_owned(),
         normalized,
+        fingerprint_path,
         elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
     })
 }
@@ -854,14 +1058,45 @@ pub async fn prepare_and_publish_task_verified(
     source_digest: String,
     workspace: PathBuf,
 ) -> Result<MediaStep, MediaError> {
+    prepare_and_publish_task_verified_segment(
+        volume,
+        owner_epoch,
+        source,
+        source_facts,
+        source_digest,
+        workspace,
+        None,
+        None,
+    )
+    .await
+}
+
+/// Publish a whole file or one CUE segment on the blocking pool.
+///
+/// # Errors
+/// Same as [`prepare_and_publish_verified_segment_in`] plus a blocking-task
+/// join failure.
+#[allow(clippy::too_many_arguments)]
+pub async fn prepare_and_publish_task_verified_segment(
+    volume: Volume,
+    owner_epoch: u64,
+    source: PathBuf,
+    source_facts: MediaFacts,
+    source_digest: String,
+    workspace: PathBuf,
+    segment: Option<MediaSegment>,
+    tags: Option<MediaTags>,
+) -> Result<MediaStep, MediaError> {
     tokio::task::spawn_blocking(move || {
-        prepare_and_publish_verified_in(
+        prepare_and_publish_verified_segment_in(
             &volume,
             owner_epoch,
             &source,
             &source_facts,
             &source_digest,
             &workspace,
+            segment,
+            tags.as_ref(),
         )
     })
     .await

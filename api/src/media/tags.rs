@@ -186,12 +186,13 @@ fn apply_tags(tags: &mut EmbeddedTags, object: &serde_json::Map<String, Value>) 
                 Some(number) => set(&mut tags.disc_number, number),
                 None => tags.invalid.push("disc_number"),
             },
-            "date" | "year" | "originalyear" | "tyer" | "tye" | "tdrc" | "tdor" | "tory" => {
-                match parse_year(value) {
-                    Some(year) => set(&mut tags.year, year),
-                    None => tags.invalid.push("year"),
-                }
-            }
+            "date" | "year" | "originalyear" | "original_year" | "originaldate"
+            | "original_date" | "releasedate" | "release_date" | "release date"
+            | "album_release_date" | "albumreleasedate" | "tyer" | "tye" | "tdrc" | "tdor"
+            | "tory" => match parse_year(value) {
+                Some(year) => set(&mut tags.year, year),
+                None => tags.invalid.push("year"),
+            },
             _ => {}
         }
     }
@@ -345,6 +346,23 @@ mod tests {
             let tags = from_document(&document_with_tags(&[(key, "unknown")]));
             assert_eq!(tags.year, None, "{key}");
             assert!(tags.invalid.contains(&"year"), "{key}");
+        }
+    }
+    #[test]
+    fn release_date_key_aliases_supply_the_year() {
+        for key in [
+            "release date",
+            "releasedate",
+            "release_date",
+            "ALBUM_RELEASE_DATE",
+            "originaldate",
+        ] {
+            let document = serde_json::json!({
+                "format": {"tags": {key: "1996-07-23"}}
+            });
+            let tags = from_document(&document);
+            assert_eq!(tags.year, Some(1996), "{key}");
+            assert!(!tags.invalid.contains(&"year"), "{key}");
         }
     }
 }

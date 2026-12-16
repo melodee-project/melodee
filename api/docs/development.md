@@ -419,9 +419,9 @@ Do not describe these as complete:
 * Real-world qualification: a representative library corpus, NAS/NFS/container
   mount behaviour, named OpenSubsonic/Jellyfin clients, hardware passkeys, real
   Google/SMTP/Telegram delivery, and independent security review.
-* Archive expansion and CUE segment extraction from one long file. Directory
-  discovery, embedded tags and CUE/NFO/M3U/SFV evidence are implemented; the
-  segment/seek policy remains validation work.
+* Archive expansion remains out of scope. Single-file CUE segment extraction is
+  now part of ingestion (ADR-0090); directory discovery, embedded tags, JSON
+  metadata completion and CUE/NFO/M3U/SFV evidence are implemented.
 * Automatic quality upgrades remain disabled until calibration is accepted, and
   external metadata-provider activation depends on authorized terms and
   credentials.

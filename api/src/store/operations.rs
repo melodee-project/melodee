@@ -627,6 +627,16 @@ const REFERENCE_SCHEDULE_LOCK_KEY: i64 = 0x4D45_4C4F_4445_5343;
 /// Reviewed maintenance schedule interval (24 hours).
 pub const MAINTENANCE_INTERVAL_MS: i64 = 24 * 60 * 60 * 1_000;
 
+/// Advisory lock serialising the review-reconciliation schedule seed (ADR-0089).
+const REVIEW_RECONCILE_LOCK_KEY: i64 = 0x4D45_4C4F_5243_494C;
+
+/// How often the global review-reconciliation job runs (ADR-0089).
+///
+/// Five minutes balances draining a large stale review backlog (bounded batch
+/// per cycle) against the ingest queue's throughput, so reconciliation never
+/// enqueues faster than ingestion can consume.
+pub const REVIEW_RECONCILE_INTERVAL_MS: i64 = 5 * 60 * 1_000;
+
 /// Install the reviewed maintenance schedules once for an installation.
 ///
 /// A fresh installation must execute retention cleanup automatically; handlers
@@ -670,6 +680,53 @@ pub async fn ensure_reference_schedules(pool: &PgPool, now: Timestamp) -> Result
         "job_schedule.seed",
         &public_id.to_hyphenated(),
         &format!("kind=cleanup interval_ms={MAINTENANCE_INTERVAL_MS}"),
+    )
+    .await?;
+    Ok(1)
+}
+
+/// Seed the single global review-reconciliation schedule (ADR-0089).
+///
+/// Idempotent: a `review_reconcile` schedule is seeded only when none exists, so
+/// restarts and upgrades never duplicate it. Unlike the per-volume auto-ingest
+/// watchers, the reconciler is installation-wide — one schedule drains the whole
+/// open-review queue in bounded batches.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn ensure_review_reconciler(pool: &PgPool, now: Timestamp) -> Result<u64, StoreError> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(REVIEW_RECONCILE_LOCK_KEY)
+        .execute(&mut *transaction)
+        .await?;
+    let existing: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM job_schedule WHERE kind = 'review_reconcile' LIMIT 1")
+            .fetch_optional(&mut *transaction)
+            .await?;
+    if existing.is_some() {
+        transaction.rollback().await?;
+        return Ok(0);
+    }
+    let public_id = PublicId::<kind::Job>::generate();
+    sqlx::query(
+        "INSERT INTO job_schedule \
+         (public_id, kind, interval_ms, next_run_at, overlap_policy, updated_by) \
+         VALUES ($1, 'review_reconcile', $2, to_timestamp($3::bigint / 1000.0) \
+                 + ($2 * interval '1 millisecond'), 'coalesce', 'system')",
+    )
+    .bind(public_id.as_uuid())
+    .bind(REVIEW_RECONCILE_INTERVAL_MS)
+    .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    audit(
+        pool,
+        "system",
+        "job_schedule.seed",
+        &public_id.to_hyphenated(),
+        &format!("kind=review_reconcile interval_ms={REVIEW_RECONCILE_INTERVAL_MS}"),
     )
     .await?;
     Ok(1)

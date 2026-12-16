@@ -1,7 +1,7 @@
 ---
 id: ADR-0088
 title: "Single-file CUE + image splitting as an operator pre-processing tool"
-status: Accepted
+status: Superseded
 record_kind: decision
 scope: "component"
 components:
@@ -15,13 +15,14 @@ date_recorded: "2026-12-14"
 date_proposed: "2026-12-14"
 date_accepted: "2026-12-14"
 date_rejected: null
-date_superseded: null
+date_superseded: "2026-12-16"
 decision_authority: "Project owner"
 decision_reference: "Owner task instruction for a CUE + single-image FLAC splitter that produces ingestible MP3 albums, and approval of its implementation plan in the 2026-12-14 session."
 status_authority: "Project owner"
 status_reference: "Owner task instruction for a CUE + single-image FLAC splitter that produces ingestible MP3 albums, and approval of its implementation plan in the 2026-12-14 session."
 supersedes: []
-superseded_by: []
+superseded_by:
+  - ADR-0090
 amends: []
 amended_by: []
 refines: []

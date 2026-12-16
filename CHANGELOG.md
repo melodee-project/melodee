@@ -11,6 +11,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-16
+
+### Added
+
+- Automatic ingestion now splits single-file CUE + lossless image albums natively in Rust into
+  per-track 320 kbps / 48 kHz MP3s and completes missing release/track metadata
+  from CUE, JSON sidecars, all M3U/M3U8 playlists (`#EXTINF`, `#EXTALB`/`#ALBUM`,
+  `#PLAYLIST`, `#EXTART`/`#ARTIST`, `#EXTDATE`/`#DATE`, `#EXTYEAR`/`#YEAR`),
+  EAC/XLD/EZ-CD logs (UTF-8/UTF-16), plain-text NFO and DR/quality tracklists,
+  embedded tags (release-date aliases and `;` multi-artist values), filename
+  schemes (`01 - Title`, `02. Title`, `Artist - Album - 01 Title`,
+  `076 .Artist. Title`) and structured directory/ancestor names: braces,
+  `(YYYY, Label)`, dotted and leading years, `Artist - YYYY - Album`, CD/disc
+  folders, reversed nested Title/Artist folders and VA/QOBUZ.VA markers.
+  Typographic quote/dash/whitespace differences no longer cause false metadata
+  conflicts. The manual operator pre-splitter is no longer required and is
+  superseded (ADR-0090). This also improves the source-metadata evidence used to
+  resolve `source.incomplete` reviews.
+- Automatic-ingest scans now remove truly empty directories from the watched drop
+  bottom-up, bounded per scan and fail-closed, while keeping the drop root, hidden
+  trees and non-empty parents (ADR-0091).
+- The open review queue now heals itself. A bounded reconciliation job re-evaluates
+  sources that still carry an open review against the current ingestion code, and any
+  successful ingest closes the source's stale review automatically with an explanatory
+  note. Backlogs opened before the ADR-0085 release-year discovery fallbacks shipped —
+  and any future extractor improvement, or an operator media edit — are picked up on the
+  next cycles without waiting for a release (ADR-0089).
+
+- Release verification adds `make release-check` for hosted-CI-only surfaces:
+  the fuzz build/smoke run on the pinned nightly toolchain and website component
+  content freshness, so release PRs catch those surfaces locally.
+
 ## [1.11.1] - 2026-12-14
 
 ### Added

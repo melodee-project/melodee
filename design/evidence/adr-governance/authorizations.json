@@ -226,6 +226,15 @@
       "authorization": "Owner instruction in the 2026-12-14 session: '2. yes should be deleted, the only keep is a directory with only a movie in (only videos and video related files no music files) it that is outside of melodees scope and should be left alone.'",
       "date": "2026-12-14",
       "reason": "ADR-0084 extends the disposition: excluded content is kept by default (unchanged) and deleted only when an installation sets MELODEE_SPOKEN_WORD_DELETE=true. Classification rules are unchanged."
+    },
+    {
+      "adr": "ADR-0088",
+      "baseline_sha256": "24e2986aa3897428036f8d3b9784142f467beffe19ae5b1ac8dcd5a497f6fc29",
+      "current_sha256": "69d6804a00c9f2d6a876b96d0dce11e4b80fb89f1c04feaa6fd0c9897cabe073",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-16 session: 'this should be part of the ingestion process - not a manual tool. I expect Melodee to scan in the incoming directory and process files to get ingested - this includes converting as necessary, setting any missing TAGS that it can parse from sidecar files (like sfv, json files, directory name, etc.).'",
+      "date": "2026-12-16",
+      "reason": "Owner-directed supersession of ADR-0088 by ADR-0090: single-file CUE splitting moves from an operator-only pre-processing script into automatic native-Rust ingestion. Only lifecycle/relationship metadata changed in ADR-0088 (status Superseded, date_superseded, status_reference, superseded_by ADR-0090); decision prose is unchanged."
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Route → operation → capability matrix
 
-Generated from the pinned OpenAPI 1.11.1 artifact (`6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa`, consolidated content origin).
+Generated from the pinned OpenAPI 1.12.0 artifact (`76cf84802120d6f33c807523c82bdf8dee860212b070397725aa5943ab821f37`, consolidated content origin).
 
 Capability and automation-scope columns are derived from the committed
 `melodee-api` `src/http/api` routing prefixes and `required_automation_scope`.

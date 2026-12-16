@@ -12,21 +12,21 @@ custom_edit_url: null
 > Native command-line access to Melodee's Canonical Music Architecture.
 
 [![API design](https://img.shields.io/badge/CMA-design%200.2.0-285e9a)](https://github.com/melodee-project/melodee/tree/main/api)
-[![Contract](https://img.shields.io/badge/OpenAPI-1.11.1-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
+[![Contract](https://img.shields.io/badge/OpenAPI-1.12.0-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
 [![Version](https://img.shields.io/badge/CLI-2026.12.6-6f42c1)](https://github.com/melodee-project/melodee/blob/main/cli/VERSION)
 [![Rust](https://img.shields.io/badge/Rust-1.100.1-orange?logo=rust)](https://github.com/melodee-project/melodee/blob/main/cli/rust-toolchain.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/melodee-project/melodee/blob/main/cli/LICENSE)
 
-**Status: distribution 1.11.1 candidate, CLI source 2026.12.6.** The CLI container
+**Status: distribution 1.12.0 candidate, CLI source 2026.12.6.** The CLI container
 image is published to GHCR with the digest recorded in
 [`versions.lock.json`](https://github.com/melodee-project/melodee/blob/main/versions.lock.json); native release archives remain
 unpublished and unsigned. The unfiltered gate is the local qualification
 authority. Live-qualification evidence was recorded at the `v1.0.0` baseline, and
-re-qualification against the current 1.11.1 pin is pending. The executable is `melodee`; it
+re-qualification against the current 1.12.0 pin is pending. The executable is `melodee`; it
 never accesses the Catalog database or media volumes directly and never evaluates
 MQL or canonical identity locally.
 
-The CLI implements the native API **1.11.1** contract surface authorized for a client:
+The CLI implements the native API **1.12.0** contract surface authorized for a client:
 
 - **C0–C2** configuration profiles, environment/CLI overrides, bounded transport,
   doctor/health, shell completion, local playlist/concert drafts, and schema-1

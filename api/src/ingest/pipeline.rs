@@ -100,6 +100,8 @@ pub struct TrackInput {
     pub display_title: Option<DisplayText>,
     /// Compact source-edition provenance.
     pub source_edition: Option<String>,
+    /// Segment of a single-file CUE lossless image, when applicable.
+    pub segment: Option<media::MediaSegment>,
 }
 
 /// A complete Release input for one ingest operation.
@@ -503,6 +505,10 @@ pub async fn ingest_release_fenced(
     // fabricated Artist) behind.
     let mut main_artist: Option<ArtistId> = None;
     let mut release: Option<ReleaseRef> = None;
+    // Single-file CUE tracks share one audio image; hash/probe/decode it once
+    // and reuse the verified facts for every segment.
+    let mut source_cache: std::collections::HashMap<PathBuf, (String, MediaFacts)> =
+        std::collections::HashMap::new();
 
     for track in &input.tracks {
         if cancel.is_cancelled() {
@@ -571,7 +577,7 @@ pub async fn ingest_release_fenced(
                 // Delete the discovered path, not the `/proc/<pid>/fd` handle the
                 // verified source exposes; `discard_junk_source` refuses symlinks,
                 // so the handle can never be followed into an unrelated file.
-                if discard_junk_source(&track.source) {
+                if track.segment.is_none() && discard_junk_source(&track.source) {
                     crate::store::operations::record_audit(
                         pool,
                         "system",
@@ -653,65 +659,96 @@ pub async fn ingest_release_fenced(
             continue;
         };
 
-        // Exact-byte identity is one bounded read of the source. It is computed
-        // here and reused by publication instead of hashing the same file again.
-        let source_digest = media::digest_of_task(source_path.clone()).await?;
-        // Exact byte identity is decided before decode work. If these bytes were
-        // already verified by an earlier ingestion, a probe-only pass may skip
-        // the redundant full decode; scalar facts are still compared below.
-        let digest_owners = catalog::digest_owners(pool, "sha256", &source_digest).await?;
-        let stored = if digest_owners.is_empty() {
-            None
+        // Exact-byte identity is one bounded read of the source. A single-file
+        // CUE image is hashed/probed once and each segment gets a deterministic
+        // segment-qualified source identity so the tracks cannot reuse each
+        // other's published asset.
+        let cache_key = track.source.clone();
+        let (raw_source_digest, facts) = if let Some((raw, facts)) =
+            source_cache.get(&cache_key).cloned()
+        {
+            (raw, facts)
         } else {
-            catalog::asset_facts_by_digest(pool, "sha256", &source_digest).await?
-        };
-        let inspected = match stored.as_ref().filter(|facts| facts.is_trustworthy()) {
-            Some(stored_facts) => {
-                match media::inspect_task_trusted(source_path.clone(), cancel.clone()).await {
-                    // A recorded source-digest match proves these exact inbound
-                    // bytes were already verified and decoded; the published
-                    // asset's scalar facts are not comparable to the source
-                    // file's, so the probe-only facts are sufficient (ADR-0060).
-                    Ok(facts)
-                        if stored_facts.source_digest_match || stored_facts.matches(&facts) =>
-                    {
+            let raw = media::digest_of_task(source_path.clone()).await?;
+            let lookup_digest = match track.segment {
+                Some(segment) => media::segment_source_digest(&raw, segment),
+                None => raw.clone(),
+            };
+            let owners = catalog::digest_owners(pool, "sha256", &lookup_digest).await?;
+            let stored = if owners.is_empty() {
+                None
+            } else {
+                catalog::asset_facts_by_digest(pool, "sha256", &lookup_digest).await?
+            };
+            let inspected = match stored.as_ref().filter(|facts| facts.is_trustworthy()) {
+                Some(stored_facts) => {
+                    match media::inspect_task_trusted(source_path.clone(), cancel.clone()).await {
+                        // A recorded source-digest match proves these exact inbound
+                        // bytes were already verified and decoded; the published
+                        // asset's scalar facts are not comparable to the source
+                        // file's, so the probe-only facts are sufficient (ADR-0060).
                         Ok(facts)
-                    }
-                    Ok(_) | Err(_) => {
-                        media::inspect_task(source_path.clone(), cancel.clone()).await
+                            if stored_facts.source_digest_match || stored_facts.matches(&facts) =>
+                        {
+                            Ok(facts)
+                        }
+                        Ok(_) | Err(_) => {
+                            media::inspect_task(source_path.clone(), cancel.clone()).await
+                        }
                     }
                 }
-            }
-            None => media::inspect_task(source_path.clone(), cancel.clone()).await,
-        };
-        // Verified media facts. This runs before any Artist/Release creation, so
-        // an unreadable/non-audio source cannot leave canonical rows behind.
-        let facts: MediaFacts = match inspected {
-            Ok(facts) => facts,
-            Err(_) if cancel.is_cancelled() => return Err(IngestError::Cancelled),
-            Err(error) => {
-                inspect_timer.finish(StageOutcome::Rejected);
-                any_rejected = true;
-                let reason = error.reason_code();
-                // ADR-0078: junk source bytes are removed from the drop instead of
-                // opening a review case an operator can never resolve.
-                if is_junk_source_reason(reason) {
-                    let removed = discard_junk_source(&track.source);
-                    crate::store::operations::record_audit(
+                None => media::inspect_task(source_path.clone(), cancel.clone()).await,
+            };
+            // Verified media facts. This runs before any Artist/Release creation, so
+            // an unreadable/non-audio source cannot leave canonical rows behind.
+            let facts: MediaFacts = match inspected {
+                Ok(facts) => facts,
+                Err(_) if cancel.is_cancelled() => return Err(IngestError::Cancelled),
+                Err(error) => {
+                    inspect_timer.finish(StageOutcome::Rejected);
+                    any_rejected = true;
+                    let reason = error.reason_code();
+                    // ADR-0078: junk source bytes are removed from the drop instead of
+                    // opening a review case an operator can never resolve. A shared
+                    // CUE image is never deleted from a single track's failure.
+                    if is_junk_source_reason(reason) && track.segment.is_none() {
+                        let removed = discard_junk_source(&track.source);
+                        crate::store::operations::record_audit(
+                            pool,
+                            "system",
+                            "ingest.junk_source_removed",
+                            &track_public_id,
+                            &format!(
+                                "reason={reason} source={} removed={removed}",
+                                track.source.display()
+                            ),
+                        )
+                        .await?;
+                        reports.push(TrackReport {
+                            position: track.position,
+                            title: track.title.clone(),
+                            action: TrackAction::Rejected,
+                            track: None,
+                            asset_id: None,
+                            digest: None,
+                            reason: Some(ReasonCode::AudioInvalid),
+                        });
+                        continue;
+                    }
+                    let review = record_review(
                         pool,
-                        "system",
-                        "ingest.junk_source_removed",
+                        input,
                         &track_public_id,
-                        &format!(
-                            "reason={reason} source={} removed={removed}",
-                            track.source.display()
-                        ),
+                        Some(&track.source),
+                        reason,
+                        &[FieldName::Audio.as_str()],
                     )
                     .await?;
+                    reviews.push(review);
                     reports.push(TrackReport {
                         position: track.position,
                         title: track.title.clone(),
-                        action: TrackAction::Rejected,
+                        action: TrackAction::Review,
                         track: None,
                         asset_id: None,
                         digest: None,
@@ -719,28 +756,15 @@ pub async fn ingest_release_fenced(
                     });
                     continue;
                 }
-                let review = record_review(
-                    pool,
-                    input,
-                    &track_public_id,
-                    Some(&track.source),
-                    reason,
-                    &[FieldName::Audio.as_str()],
-                )
-                .await?;
-                reviews.push(review);
-                reports.push(TrackReport {
-                    position: track.position,
-                    title: track.title.clone(),
-                    action: TrackAction::Review,
-                    track: None,
-                    asset_id: None,
-                    digest: None,
-                    reason: Some(ReasonCode::AudioInvalid),
-                });
-                continue;
-            }
+            };
+            source_cache.insert(cache_key, (raw.clone(), facts.clone()));
+            (raw, facts)
         };
+        let source_digest = match track.segment {
+            Some(segment) => media::segment_source_digest(&raw_source_digest, segment),
+            None => raw_source_digest.clone(),
+        };
+        let digest_owners = catalog::digest_owners(pool, "sha256", &source_digest).await?;
         // ADR-0079: spoken-word releases (audiobooks and radio plays) are outside
         // the music catalog. They are skipped without a review case, and the
         // operator's files are left alone: exclusion is a catalog policy, not a
@@ -753,7 +777,9 @@ pub async fn ingest_release_fenced(
             // MELODEE_SPOKEN_WORD_DELETE=true deletes it so the drop directory can
             // drain. A directory holding only video never reaches this path: the
             // watcher skips it and the janitor refuses to touch video.
-            let removed = options.delete_excluded_content && discard_junk_source(&track.source);
+            let removed = options.delete_excluded_content
+                && track.segment.is_none()
+                && discard_junk_source(&track.source);
             let action = if options.delete_excluded_content {
                 "ingest.excluded_source_removed"
             } else {
@@ -781,6 +807,34 @@ pub async fn ingest_release_fenced(
                 asset_id: None,
                 digest: None,
                 reason: Some(ReasonCode::ContentExcluded),
+            });
+            continue;
+        }
+        // Automatic single-file CUE splitting targets one lossless image. A
+        // lossy/`MP3` image is reviewed instead of re-encoded or deleted.
+        if track.segment.is_some()
+            && (!is_lossless_source(&facts.codec)
+                || media::plan(&facts) == media::Preparation::Preserve)
+        {
+            inspect_timer.finish(StageOutcome::Review);
+            let review = record_review(
+                pool,
+                input,
+                &track_public_id,
+                Some(&track.source),
+                "ingest.source_unsupported",
+                &[FieldName::Audio.as_str()],
+            )
+            .await?;
+            reviews.push(review);
+            reports.push(TrackReport {
+                position: track.position,
+                title: track.title.clone(),
+                action: TrackAction::Review,
+                track: None,
+                asset_id: None,
+                digest: None,
+                reason: Some(ReasonCode::RequiredFieldMissing),
             });
             continue;
         }
@@ -843,6 +897,7 @@ pub async fn ingest_release_fenced(
             main_artist_id,
             &resolved.track_credits,
         );
+        let media_tags = media_tags_for_track(input, track, &facts, title_display.as_str());
         let admission = super::admit_media(&facts, &metadata, &AdmissionPolicy::reference());
         if !admission.publishable {
             resolve_timer.finish(StageOutcome::Review);
@@ -859,7 +914,7 @@ pub async fn ingest_release_fenced(
                 });
             // ADR-0078: an `audio_invalid` admission blocker means the bytes
             // cannot be decoded; delete the source rather than queue it forever.
-            if is_junk_source_reason(reason) {
+            if is_junk_source_reason(reason) && track.segment.is_none() {
                 let removed = discard_junk_source(&track.source);
                 crate::store::operations::record_audit(
                     pool,
@@ -1001,7 +1056,7 @@ pub async fn ingest_release_fenced(
                             // successful "whack". Leave the source in the
                             // watched tree, keep the reviews open and surface a
                             // review case instead of silently losing the file.
-                            match quarantine_variant_source(volume, &track.source) {
+                            match quarantine_variant_source_for_track(volume, track) {
                                 Ok(moved) => {
                                     close_variant_reviews(pool, volume, &track.source).await?;
                                     let detail = if moved.is_some() {
@@ -1311,7 +1366,7 @@ pub async fn ingest_release_fenced(
                     && crate::store::correction::track_asset_locked(pool, incumbent_ref.public_id)
                         .await?
                 {
-                    match quarantine_variant_source(volume, &track.source) {
+                    match quarantine_variant_source_for_track(volume, track) {
                         Ok(moved) => {
                             close_variant_reviews(pool, volume, &track.source).await?;
                             let detail = if moved.is_some() {
@@ -1377,13 +1432,15 @@ pub async fn ingest_release_fenced(
                 if incoming > incumbent_score {
                     // Replace: publish the better file and swap the preferred asset.
                     ensure_fence(fence).await?;
-                    let step = media::prepare_and_publish_task_verified(
+                    let step = media::prepare_and_publish_task_verified_segment(
                         volume.clone(),
                         owner_epoch,
                         source_path.clone(),
                         facts.clone(),
-                        source_digest.clone(),
+                        raw_source_digest.clone(),
                         workspace.path().to_path_buf(),
+                        track.segment,
+                        Some(media_tags.clone()),
                     )
                     .await?;
                     let asset = AssetFacts {
@@ -1465,7 +1522,7 @@ pub async fn ingest_release_fenced(
                             volume,
                             owner_epoch,
                             swapped_asset_id,
-                            verified_source.path(),
+                            &step.fingerprint_path,
                             cancel.clone(),
                             attempt_fence,
                         )
@@ -1507,7 +1564,7 @@ pub async fn ingest_release_fenced(
                     continue;
                 }
                 // Incumbent wins: quarantine the weaker duplicate.
-                match quarantine_variant_source(volume, &track.source) {
+                match quarantine_variant_source_for_track(volume, track) {
                     Ok(moved) => {
                         close_variant_reviews(pool, volume, &track.source).await?;
                         let detail = if moved.is_some() {
@@ -1655,13 +1712,15 @@ pub async fn ingest_release_fenced(
             }
             if incoming > incumbent_score && !locked {
                 ensure_fence(fence).await?;
-                let step = media::prepare_and_publish_task_verified(
+                let step = media::prepare_and_publish_task_verified_segment(
                     volume.clone(),
                     owner_epoch,
                     source_path.clone(),
                     facts.clone(),
-                    source_digest.clone(),
+                    raw_source_digest.clone(),
                     workspace.path().to_path_buf(),
+                    track.segment,
+                    Some(media_tags.clone()),
                 )
                 .await?;
                 let asset = AssetFacts {
@@ -1735,7 +1794,7 @@ pub async fn ingest_release_fenced(
                         volume,
                         owner_epoch,
                         swapped_asset_id,
-                        verified_source.path(),
+                        &step.fingerprint_path,
                         cancel.clone(),
                         attempt_fence,
                     )
@@ -1832,13 +1891,15 @@ pub async fn ingest_release_fenced(
         // Fence immediately before publication: stale bytes must not be placed
         // into the library after a retry owns the job.
         ensure_fence(fence).await?;
-        let step: MediaStep = media::prepare_and_publish_task_verified(
+        let step: MediaStep = media::prepare_and_publish_task_verified_segment(
             volume.clone(),
             owner_epoch,
             source_path.clone(),
             facts.clone(),
-            source_digest.clone(),
+            raw_source_digest.clone(),
             workspace.path().to_path_buf(),
+            track.segment,
+            Some(media_tags.clone()),
         )
         .await?;
         let asset = AssetFacts {
@@ -1984,7 +2045,7 @@ pub async fn ingest_release_fenced(
             volume,
             owner_epoch,
             committed.asset_id,
-            verified_source.path(),
+            &step.fingerprint_path,
             cancel.clone(),
             attempt_fence,
         )
@@ -2750,6 +2811,45 @@ pub(crate) fn incumbent_quality(asset: &ingest_store::TrackAssetQuality) -> (u8,
     )
 }
 
+/// A shared CUE image is never quarantined from a single track's decision;
+/// the whole release directory is consumed or retained by the watcher.
+fn quarantine_variant_source_for_track(
+    volume: &Volume,
+    track: &TrackInput,
+) -> Result<Option<PathBuf>, std::io::Error> {
+    if track.segment.is_some() {
+        return Ok(None);
+    }
+    quarantine_variant_source(volume, &track.source)
+}
+
+/// Build the canonical metadata written into a normalized MP3.
+fn media_tags_for_track(
+    input: &ReleaseInput,
+    track: &TrackInput,
+    facts: &MediaFacts,
+    title: &str,
+) -> media::MediaTags {
+    let main_artist = match &input.main_artist {
+        MainArtistInput::Billing { name, .. } => Some(name.clone()),
+        MainArtistInput::VariousArtists => Some("Various Artists".to_owned()),
+    };
+    media::MediaTags {
+        title: Some(title.to_owned()),
+        artist: track
+            .credits
+            .first()
+            .map(|credit| credit.billing.clone())
+            .or_else(|| main_artist.clone()),
+        album: Some(input.title.clone()),
+        album_artist: main_artist,
+        year: Some(input.year.year()),
+        track_number: Some(track.position.get()),
+        disc_number: Some(track.disc.get()),
+        genre: facts.genre.clone(),
+    }
+}
+
 /// ADR-0056: source path relative to the inbound root (review matching).
 fn variant_source_rel(volume: &Volume, source: &std::path::Path) -> String {
     crate::job_handlers::resolve_inbound_root(volume.root())
@@ -2952,6 +3052,7 @@ mod quality_comparison_tests {
             digest: "a".repeat(64),
             source_digest: "b".repeat(64),
             normalized: true,
+            fingerprint_path: std::path::PathBuf::from("source.mp3"),
             elapsed_ms: 1,
         }
     }

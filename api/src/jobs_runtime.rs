@@ -776,6 +776,7 @@ pub async fn scheduler_tick(
     operations::ensure_reference_schedules(pool, now).await?;
     crate::store::auto_ingest::ensure_volume_watchers(pool, now).await?;
     crate::store::auto_ingest::ensure_volume_janitors(pool, now).await?;
+    operations::ensure_review_reconciler(pool, now).await?;
     operations::enqueue_due_schedules(pool, now, max_schedules).await
 }
 

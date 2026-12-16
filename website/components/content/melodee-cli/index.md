@@ -15,7 +15,7 @@ custom_edit_url: null
 <dt>Source path</dt><dd><code>cli/</code> (not commit-pinned)</dd>
 <dt>License</dt><dd>MIT</dd>
 <dt>Status</dt><dd>source candidate 2026.12.6; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified</dd>
-<dt>Compatibility</dt><dd>Implements the native API 1.11.1 client surface vendored from api/openapi/v1/openapi.json. Native release archives are not yet published as a stable package.</dd>
+<dt>Compatibility</dt><dd>Implements the native API 1.12.0 client surface vendored from api/openapi/v1/openapi.json. Native release archives are not yet published as a stable package.</dd>
 </dl>
 </div>
 
