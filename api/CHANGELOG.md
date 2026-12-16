@@ -8,6 +8,17 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Fixed
+
+- Auto-ingest scans now ignore loose audio files directly in the drop root and
+  always descend into child release directories instead of treating the whole
+  drop as a single failed release candidate. The scan audit includes
+  `rootAudioFilesIgnored` (ADR-0004, ADR-0055).
+- Review reconciliation records missing/unresolvable source paths on the
+  exponential backoff state and skips sources with a queued or running ingest
+  job (ADR-0089-C06), preventing unresolved historical paths from starving the
+  200-candidate batch and blocking current open reviews from re-evaluation.
+
 ## 1.12.0 — Automatic CUE/metadata ingestion and review reconciliation (2026-12-16)
 
 ### Added

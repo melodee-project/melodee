@@ -8900,3 +8900,112 @@ async fn review_reconciliation_state_drives_candidates_backoff_dedup_and_superse
 
     db.cleanup().await;
 }
+
+#[tokio::test]
+async fn review_reconciliation_skips_missing_sources_and_active_ingest_jobs() {
+    use melodee_api::store::review as review_store;
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let missing = "complete/Missing [1]/[2020] Missing";
+    let active = "complete/Active [2]/[2021] Active";
+    for (source, subject) in [(missing, "missing case"), (active, "active case")] {
+        let operation = OperationId::generate();
+        reporting::create_operation(
+            &db.pool,
+            &NewOperation {
+                operation,
+                kind: "ingest",
+                source_namespace: "test",
+                generation: SourceGeneration::first(),
+                discovered_at: now,
+            },
+        )
+        .await
+        .expect("operation");
+        review_store::record_review(
+            &db.pool,
+            &review_store::NewReview {
+                operation,
+                generation: SourceGeneration::first(),
+                subject,
+                source_path: Some(source),
+                reason_code: "source.incomplete",
+                missing_fields: &["release_year"],
+            },
+        )
+        .await
+        .expect("review");
+    }
+
+    // Missing source attempts are recorded on the same backoff state so they
+    // cannot occupy the front of every bounded reconciliation batch forever.
+    review_store::record_reconciliation_unresolved(&db.pool, missing)
+        .await
+        .expect("unresolved attempt");
+    let (count, signature): (i32, Option<String>) = sqlx::query_as(
+        "SELECT reevaluation_count, last_signature FROM review_reconciliation_state \
+         WHERE source_path = $1",
+    )
+    .bind(missing)
+    .fetch_one(&db.pool)
+    .await
+    .expect("unresolved state");
+    assert_eq!(count, 1, "unresolved attempt starts the backoff counter");
+    assert_eq!(
+        signature, None,
+        "no signature is recorded for a missing source"
+    );
+    let candidates = review_store::reconciliation_candidates(&db.pool, 100)
+        .await
+        .expect("candidates");
+    let missing_candidate = candidates
+        .iter()
+        .find(|candidate| candidate.source_path == missing)
+        .expect("missing source remains visible on backoff");
+    assert!(!missing_candidate.due, "unresolved source is on backoff");
+    assert_eq!(missing_candidate.last_signature, None);
+    let active_candidate = candidates
+        .iter()
+        .find(|candidate| candidate.source_path == active)
+        .expect("present source is due");
+    assert!(active_candidate.due);
+
+    // A queued/running ingest job removes the source from the candidate batch
+    // (ADR-0089-C06), and it returns after the job reaches a terminal state.
+    jobs_store::enqueue_with_argument(
+        &db.pool,
+        JobId::generate(),
+        JobKind::Ingest,
+        0,
+        &[],
+        now,
+        &serde_json::json!({"action": "ingest", "sourcePath": active}).to_string(),
+    )
+    .await
+    .expect("active ingest job");
+    let candidates = review_store::reconciliation_candidates(&db.pool, 100)
+        .await
+        .expect("candidates with active job");
+    assert!(
+        candidates
+            .iter()
+            .all(|candidate| candidate.source_path != active),
+        "a queued/running ingest job is not re-enqueued"
+    );
+    sqlx::query("UPDATE job SET state = 'failed' WHERE kind = 'ingest' AND state = 'queued'")
+        .execute(&db.pool)
+        .await
+        .expect("finish active job");
+    let candidates = review_store::reconciliation_candidates(&db.pool, 100)
+        .await
+        .expect("candidates after job");
+    assert!(
+        candidates
+            .iter()
+            .any(|candidate| candidate.source_path == active),
+        "the source is eligible again after its job terminates"
+    );
+
+    db.cleanup().await;
+}

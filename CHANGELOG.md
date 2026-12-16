@@ -22,6 +22,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unknown paths and CI/release-tooling changes force the full matrix, and
   security analysis remains a separate required workflow.
 
+### Fixed
+
+- Automatic-ingest scans no longer treat the drop root itself as a release when
+  loose audio files are present directly in it. Loose drop-root audio is ignored
+  and reported in the scan audit (`rootAudioFilesIgnored`) while the scanner
+  continues descending into release subdirectories, so unexpected root-level
+  files cannot hide the entire drop (ADR-0004, ADR-0055).
+- Review reconciliation now records unresolved/missing source attempts on the
+  same durable backoff state and excludes sources with a queued or running
+  ingest job (ADR-0089-C06). Vanished historical review paths can no longer
+  starve the bounded reconciliation batch and block current open reviews from
+  being re-evaluated after code upgrades.
+
 ## [1.12.0] - 2026-12-16
 
 ### Added

@@ -2099,6 +2099,9 @@ pub struct AutoIngestScan {
     pub stable_handled_skipped: usize,
     /// Truly empty directories removed from the drop during this scan (ADR-0091).
     pub empty_dirs_removed: usize,
+    /// Visible non-empty audio files directly in the drop root that were ignored
+    /// because the drop root is a container of release directories, not a release.
+    pub root_audio_files_ignored: usize,
 }
 
 /// Compute the watcher content signature of one release directory: a SHA-256
@@ -2595,6 +2598,7 @@ pub fn scan_auto_ingest_drop_with_policy<S: std::hash::BuildHasher>(
     let mut visited_dirs: Vec<std::path::PathBuf> = Vec::new();
     let mut visited = 0_usize;
     'walk: while let Some((directory, prefix, depth)) = stack.pop() {
+        let at_drop_root = depth == 0;
         if depth > 0 {
             visited_dirs.push(directory.clone());
         }
@@ -2628,13 +2632,22 @@ pub fn scan_auto_ingest_drop_with_policy<S: std::hash::BuildHasher>(
                     has_video = true;
                 }
                 if is_auto_ingest_audio(&path) && metadata.len() > 0 {
+                    if at_drop_root {
+                        scan.root_audio_files_ignored =
+                            scan.root_audio_files_ignored.saturating_add(1);
+                    }
                     has_audio = true;
                 }
             } else if metadata.is_dir() {
                 subdirectories.push(std::path::Path::new(&name).to_path_buf());
             }
         }
-        if has_audio {
+        // The drop root is a container of release directories, never a release
+        // itself. Loose audio files directly in the drop root (for example an
+        // operator dropping a single file beside release folders) must not turn
+        // the entire drop into one candidate and hide every subdirectory behind
+        // it. Ignore root-level files and continue descending into children.
+        if has_audio && !at_drop_root {
             let source_path = if prefix.is_empty() {
                 drop_relative.clone()
             } else {
@@ -3326,7 +3339,7 @@ impl JobHandler for AutoIngestHandler {
                      removed={} deferred={} consumeFailed={} consumeReason={} purged={} \
                      ancestorsRemoved={} ancestorsDeferred={} pruneFailed={} pruneReason={} \
                      deleteVideos={} videoFilesDeleted={} videoOnlySkipped={} videoDeleteFailed={} \
-                     videoDeleteReason={} emptyDirsRemoved={}",
+                     videoDeleteReason={} emptyDirsRemoved={} rootAudioFilesIgnored={}",
                     volume_public.to_hyphenated(),
                     drop_directory,
                     candidates.len(),
@@ -3347,6 +3360,7 @@ impl JobHandler for AutoIngestHandler {
                     scan.video_delete_failures,
                     scan.first_video_delete_failure.unwrap_or("none"),
                     scan.empty_dirs_removed,
+                    scan.root_audio_files_ignored,
                 ),
             )
             .await;
@@ -3362,6 +3376,7 @@ impl JobHandler for AutoIngestHandler {
             || scan.video_only_skipped > 0
             || scan.video_delete_failures > 0
             || scan.empty_dirs_removed > 0
+            || scan.root_audio_files_ignored > 0
         {
             tracing::info!(
                 job = %context.job.public_id().to_hyphenated(),
@@ -3385,6 +3400,7 @@ impl JobHandler for AutoIngestHandler {
                 videoDeleteFailed = scan.video_delete_failures,
                 videoDeleteReason = scan.first_video_delete_failure.unwrap_or("none"),
                 emptyDirsRemoved = scan.empty_dirs_removed,
+                rootAudioFilesIgnored = scan.root_audio_files_ignored,
                 "auto-ingest scan"
             );
         }
@@ -4735,8 +4751,19 @@ impl JobHandler for ReviewReconcileHandler {
             }
             let Some((volume_text, source_dir)) = resolved else {
                 // Not present under any active volume's inbound tree. The reaper
-                // (ADR-0083) owns vanished sources; leave this case to it.
+                // (ADR-0083) owns vanished sources; skip it without consuming a
+                // full batch forever. Recording the skipped attempt puts this
+                // source on the reconciliation backoff so the bounded batch can
+                // reach present sources on subsequent cycles.
                 unresolved += 1;
+                if let Err(error) = crate::store::review::record_reconciliation_unresolved(
+                    context.pool(),
+                    &candidate.source_path,
+                )
+                .await
+                {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
                 continue;
             };
 
@@ -5201,6 +5228,48 @@ mod tests {
         // A zero-byte audio file, hidden trees, symlinked trees, non-audio
         // directories and anything outside the drop directory are not releases;
         // an album's subdirectory is not a second release.
+    }
+
+    #[test]
+    fn scan_ignores_loose_drop_root_audio_and_still_descends() {
+        let fixture = WatcherFixture::create();
+        fixture.write(
+            "inbound/incoming/loose.mp3",
+            b"loose audio at the drop root",
+        );
+        fixture.write("inbound/incoming/audiobook.m4b", b"excluded audiobook");
+        fixture.write("inbound/incoming/Album/01.flac", b"one");
+        fixture.write("inbound/incoming/Artist/Release/CD 1/02.mp3", b"two");
+        let root = fixture.root.join("inbound/incoming");
+        let root_signature = auto_ingest_signature(&root).expect("root signature");
+        let mut stable_handled = std::collections::HashMap::new();
+        stable_handled.insert("incoming".to_owned(), root_signature);
+        let scan = scan_auto_ingest_drop_with_policy(
+            &fixture.root.join("library"),
+            "incoming",
+            true,
+            &stable_handled,
+        )
+        .expect("scan");
+        let paths: Vec<&str> = scan
+            .candidates
+            .iter()
+            .map(|candidate| candidate.source_path.as_str())
+            .collect();
+        assert_eq!(
+            paths,
+            vec!["incoming/Album", "incoming/Artist/Release/CD 1"],
+            "loose drop-root audio must not hide release subdirectories"
+        );
+        assert_eq!(scan.root_audio_files_ignored, 1);
+        assert_eq!(
+            scan.stable_handled_skipped, 0,
+            "the drop root is never itself a stable-handled release candidate"
+        );
+        assert!(
+            root.join("loose.mp3").exists(),
+            "root-level files are ignored, never deleted"
+        );
     }
 
     #[test]
