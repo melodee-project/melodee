@@ -1,7 +1,7 @@
 ---
 id: ADR-0092
 title: "Release verification by verified tree and change scope"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: "platform"
 components:
@@ -19,16 +19,17 @@ categories:
 summary: "Verify each candidate tree once through an aggregate gate, scope component checks to affected changes, and generate lock-digest PRs deterministically while preserving owner approval and fail-closed verification."
 date_recorded: "2026-12-16"
 date_proposed: "2026-12-16"
-date_accepted: null
+date_accepted: "2026-12-16"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in the 2026-12-16 session after reviewing Proposed ADR-0092: 'accepted'."
+status_authority: "Project owner"
+status_reference: "Owner instruction in the 2026-12-16 session after reviewing Proposed ADR-0092: 'accepted'."
 supersedes: []
 superseded_by: []
-amends: []
+amends:
+  - ADR-0075
 amended_by: []
 refines: []
 related_adrs:
@@ -38,7 +39,7 @@ related_adrs:
   - ADR-0045
   - ADR-0075
 legacy_ids: []
-qualification: "Proposed 2026-12-16; pending owner decision. No workflow, branch-protection or release-tooling change may be implemented from this proposal until it is Accepted."
+qualification: "Accepted by the project owner on 2026-12-16. Implementation of the aggregate gate, fail-closed change scoping, verified-tree reuse, deterministic lock PR and ADR-0075 amendment has not yet landed; verification evidence remains planned (sections 10 and 11)."
 ---
 
 # ADR 0092 — Release verification by verified tree and change scope
@@ -96,9 +97,9 @@ every release will repeat this fan-out.
 
 | Requirement or constraint | Source/reference | Impact on this decision |
 |---|---|---|
-| Owner approval evidence MUST precede any release mutation | [ADR-0075](0075-release-approval-evidence-and-complete-check-verification.md) C01–C04, [AGENTS.md](../../AGENTS.md) | Approval semantics remain unchanged; this proposal only changes how verification evidence is reused |
+| Owner approval evidence MUST precede any release mutation | [ADR-0075](0075-release-approval-evidence-and-complete-check-verification.md) C01–C04, [AGENTS.md](../../AGENTS.md) | Approval semantics remain unchanged; this decision only changes how verification evidence is reused |
 | A release is complete only when all required verification for the exact release tree has succeeded | [ADR-0075](0075-release-approval-evidence-and-complete-check-verification.md) C05–C07 | Exact-tree verification must be provable; no required check may be dropped or silently skipped |
-| Red failures MUST be fixed at cause; no retry-until-green, allowlisting or suppression | [ADR-0075](0075-release-approval-evidence-and-complete-check-verification.md) C08, [AGENTS.md](../../AGENTS.md) | The proposal may not replace verification with automatic reruns or branch-protection bypass |
+| Red failures MUST be fixed at cause; no retry-until-green, allowlisting or suppression | [ADR-0075](0075-release-approval-evidence-and-complete-check-verification.md) C08, [AGENTS.md](../../AGENTS.md) | This decision may not replace verification with automatic reruns or branch-protection bypass |
 | Root tags are source baselines, not publication or qualification; images publish only on explicit owner direction | [AGENTS.md](../../AGENTS.md), [design/RELEASE.md](../RELEASE.md) | Publication remains owner-directed; lock generation must still flow through review |
 | PR feedback must arrive before merge and required component gates remain authoritative | `.github/workflows/`, [AGENTS.md](../../AGENTS.md) | Scoping must preserve full component gates for source/build/test changes and fail closed on unknown paths |
 | Release image references MUST use registry-confirmed multi-arch index digests, never guessed values | [design/RELEASE.md](../RELEASE.md), [versions.lock.json](../../versions.lock.json) | Deterministic lock generation must read confirmed publication output and reject mismatches |
@@ -112,14 +113,14 @@ every release will repeat this fan-out.
 | Keep the current fan-out and merge-commit reruns | No migration work; conservative | 29 runs for a two-PR release; duplicates identical trees; noisy signal; repeated manual lock transcription | Not recommended |
 | Remove checks or rely only on tag verification | Fewest runs | Late failure discovery; removes pre-merge barriers; weakens ADR-0075 guarantees; unacceptable | Rejected |
 | Skip all workflows on `main` and rely on PR checks without tree proof | Simple | Cannot prove the merged/tagged tree equals what was checked; merge race on changing base | Rejected |
-| Verify each candidate tree once, aggregate required checks, scope contract-only changes, and generate the lock PR deterministically | Targeted reduction in duplicated runs while preserving full verification for the exact tree; fail-closed | Requires a path classifier, trusted tree-identity check, branch-protection/merge-queue configuration and new tests | **Proposed** |
+| Verify each candidate tree once, aggregate required checks, scope contract-only changes, and generate the lock PR deterministically | Targeted reduction in duplicated runs while preserving full verification for the exact tree; fail-closed | Requires a path classifier, trusted tree-identity check, branch-protection/merge-queue configuration and new tests | **Selected** (owner-accepted 2026-12-16) |
 | Auto-publish images on tag and auto-merge the lock PR | Removes manual steps and PRs | Violates explicit owner-directed publication and review boundaries; bypasses branch protection | Rejected |
 | Consolidate every component into one monolithic job | One run per event | Loses parallelism, failure isolation and component ownership; slower feedback | Rejected |
 
 ## 4. Decision
 
-This record is **Proposed**; the following is the proposed direction, not yet
-binding. It would:
+The project owner accepted this decision on 2026-12-16. The following is
+binding for the release verification architecture:
 
 1. **Expose one aggregate required verification gate per candidate event.**
    Existing component and root workflows MAY become reusable workflows or
@@ -147,7 +148,7 @@ binding. It would:
    tree differs, the evidence is missing, or any required check is not successful,
    the verifier MUST fail closed and the full applicable matrix must run. A
    branch-authored artifact or summary alone is never trust evidence.
-4. **Amend ADR-0075’s verification semantics.** On acceptance, explicitly amend
+4. **Amend ADR-0075’s verification semantics.** This record amends
    ADR-0075-C05/C06 so that “complete check verification” means every required
    verification suite for the release tree has passed on that exact tree (through
    verified-tree reuse or a full `main` run), plus the required tag verification
@@ -196,15 +197,14 @@ duplicate runs on every release.
 
 ## 6. Binding architectural constraints and invariants
 
-If accepted, the following constraints would be binding. Until then they are
-proposed requirements for review and implementation planning.
+The following constraints are binding for implementation and release tooling.
 
-| Constraint ID | Proposed required or prohibited behavior | Verification reference |
+| Constraint ID | Required or prohibited behavior | Verification reference |
 |---|---|---|
 | ADR-0092-C01 | The candidate verification architecture MUST expose one required aggregate verification gate per PR/merge-group event, whose success requires every selected required check to succeed; component work may run as reusable/conditional jobs, and security analysis MAY remain a separate required workflow. | V01, V02 |
 | ADR-0092-C02 | The repository MUST classify changes via a deterministic, fail-closed path classifier. Component source, build config, lockfile, test or contract-validator changes MUST run the full affected component gate; mechanical contract re-vendor changes MUST run contract verification for each affected consumer (artifact/vendor identity, generation freshness, typecheck/compile and contract tests); lock-only changes MUST run the release/lock gate; unknown or unmatched paths MUST run the full matrix. | V01, V02 |
 | ADR-0092-C03 | Verification reuse MUST be bound to the exact Git tree SHA. A `main` verifier MUST confirm through GitHub’s trusted check-run data that required checks on the identical tree/commit were produced by trusted default-branch workflow definitions and concluded successfully; differing trees, missing evidence or any non-success MUST trigger the full applicable matrix. Branch-authored claims MUST NOT be trusted as proof. | V03, V05 |
-| ADR-0092-C04 | On acceptance, ADR-0075-C05/C06 MUST be amended as described in section 4: complete verification is exact-tree verification of every required suite plus tag verification and owner-directed publication; every executed workflow run must still succeed, and no required check may be skipped as a pass. ADR-0075-C01–C04 and C07–C08 remain binding unchanged. | V04, V05 |
+| ADR-0092-C04 | ADR-0075-C05/C06 are amended as described in section 4: complete verification is exact-tree verification of every required suite plus tag verification and owner-directed publication; every executed workflow run must still succeed, and no required check may be skipped as a pass. ADR-0075-C01–C04 and C07–C08 remain binding unchanged. | V04, V05 |
 | ADR-0092-C05 | After owner-directed image publication, a deterministic tool or workflow MUST derive `versions.lock.json` image pins only from registry-confirmed multi-arch index digests, update only expected fields and open a normal lock-update PR. It MUST reject missing, unreadable, mismatched or unexpected digest/version data and MUST NOT push directly to `main`, auto-merge or auto-publish. | V04 |
 | ADR-0092-C06 | No required check may be removed, weakened, allowlisted or auto-rerun to obtain green; a red/failed/cancelled/timed-out/pending required run blocks release, and a failing test must be fixed at cause in a new commit. | V02, V05 |
 
@@ -228,7 +228,7 @@ proposed requirements for review and implementation planning.
   (safe) or falsely accept a tree if trust rules are wrong. Verification must
   therefore cover missing/forged evidence and branch-authored artifacts.
 - Repository/branch-protection or merge-queue settings may require owner action.
-- A real or flaky failure still requires a new commit and rerun; this proposal
+- A real or flaky failure still requires a new commit and rerun; this decision
   does not hide failures.
 
 ### Compatibility and product behavior
@@ -255,7 +255,7 @@ change. Existing release approval records and published artifacts remain valid.
 ## 9. Performance, memory and operational implications
 
 Observed baseline (release 1.12.0): 29 workflow runs for 2 release PRs plus
-publication. Illustrative target with this proposal, assuming one aggregate gate
+publication. Illustrative target under this decision, assuming one aggregate gate
 per PR head, trusted tree reuse on `main`, one tag verification and one lock PR:
 
 - PR #78: initial gate 1 + follow-up gate 1 (only because of a real test failure)
@@ -273,10 +273,11 @@ record the changed-path classification and tested tree SHA for observability.
 
 ## 10. Implementation, migration and recovery
 
-Sequencing after owner acceptance:
+Accepted sequencing:
 
-1. Record acceptance in this ADR and update the ADR index; add the authorized
-   reciprocal amendment relationship to ADR-0075 through the governance process.
+1. Acceptance recorded in this ADR and the ADR index on 2026-12-16; the required
+   reciprocal `amends`/`amended_by` relationship is recorded in ADR-0075 with the
+   owner authorization entry in `design/evidence/adr-governance/authorizations.json`.
 2. Add and test the fail-closed path classifier, aggregate verification workflow,
    trusted tree identity verifier and workflow-source/check-run configuration;
    update branch protection or merge settings with owner action where required.
@@ -302,15 +303,15 @@ full matrix.
 | V04 | ADR-0092-C04, C05 | Tests for lock generator from publication output fixtures (valid, missing, mismatched, malformed, unexpected fields) and check that the resulting PR touches only `versions.lock.json` and passes the release/lock gate | Valid digests produce a reviewable lock-only diff; invalid input fails closed; no direct `main` or auto-merge path exists | Planned |
 | V05 | ADR-0092-C03, C04, C06 | Release dry-run comparing run set and tested tree before/after, plus enumeration that every required verification for the released tree is green | No duplicate full-tree verification; exact release tree proven; all required checks green; run count measured and reported | Planned |
 
-No verification has been executed because this ADR is Proposed and no workflow
-or release-tooling implementation has landed. The 29-run baseline is measured;
-the target counts are planning estimates.
+No verification has been executed because this ADR was accepted on 2026-12-16
+and no workflow or release-tooling implementation has landed. The 29-run baseline
+is measured; the target counts are planning estimates.
 
 ## 12. Related decisions and references
 
 | Relationship | Reference | Explanation |
 |---|---|---|
-| Amends (proposed; metadata link pending acceptance) | [ADR-0075](0075-release-approval-evidence-and-complete-check-verification.md) | Would amend C05/C06 to define complete verification by exact-tree required verification with trusted reuse; approval evidence (C01–C04), skipped-required-step failure (C07) and no suppression (C08) remain unchanged. The reciprocal `amends`/`amended_by` metadata link is intentionally not written into the Accepted ADR-0075 before owner acceptance and authorization. |
+| Amends | [ADR-0075](0075-release-approval-evidence-and-complete-check-verification.md) | Amends C05/C06 to define complete verification by exact-tree required verification with trusted reuse; approval evidence (C01–C04), skipped-required-step failure (C07) and no suppression (C08) remain unchanged. The required reciprocal `amended_by` link is recorded in ADR-0075 and the change is covered by the owner authorization in `design/evidence/adr-governance/authorizations.json`; ADR-0075 decision prose is unchanged. |
 | Related | [ADR-0006](0006-flat-adr-directory-governance.md) | Governance and evidence discipline; this change follows the ADR workflow and requires owner acceptance |
 | Related | [ADR-0016](0016-ecosystem-versioning.md) | Release versioning policy remains unchanged |
 | Related | [ADR-0037](0037-release-versioning.md) | Component CalVer release versioning remains unchanged |
@@ -324,19 +325,20 @@ the target counts are planning estimates.
 
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
-| 2026-12-16 | Proposed | Agent-authored proposal on owner request | Owner reviewed the 1.12.0 29-run release lifecycle and asked to turn the analysis into a concrete proposal/ADR: "yes do that". This record proposes a decision; the project owner has not accepted it. |
+| 2026-12-16 | Proposed | Agent-authored proposal on owner request | Owner reviewed the 1.12.0 29-run release lifecycle and asked to turn the analysis into a concrete proposal/ADR: "yes do that". |
+| 2026-12-16 | Accepted | Project owner | Owner instruction in the 2026-12-16 session after reviewing Proposed ADR-0092: "accepted". This authorizes the aggregate gate, fail-closed change scoping, verified-tree reuse, ADR-0075-C05/C06 amendment and deterministic lock-PR flow; workflow/branch-protection implementation and verification remain separate. |
 
-Outstanding approval question: does the project owner accept the proposed
-aggregate gate, fail-closed change scoping, verified-tree reuse, ADR-0075
-amendment and deterministic lock-PR flow, and which branch-protection/merge
-configuration may be changed to enable it?
+Deterministic lock PR, verified-tree reuse, change scoping and GitHub
+branch-protection/merge configuration implementation remain pending and must
+follow the accepted constraints and verification plan.
 
 ## 14. As-built reconstruction and outstanding decisions
 
-Not an as-built reconstruction. This is a new Proposed decision based on the
-observed 1.12.0 release lifecycle and the existing workflow configuration.
+Not an as-built reconstruction. This is a new decision accepted by the project
+owner on 2026-12-16 based on the observed 1.12.0 release lifecycle and the
+existing workflow configuration.
 
-Outstanding decisions before implementation:
+Implementation choices still to settle before landing:
 
 - whether to enable GitHub merge queue/merge-group verification or rely on
   trusted pull-request merge-tree check runs plus a `main` identity verifier;

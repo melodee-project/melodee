@@ -235,6 +235,15 @@
       "authorization": "Owner instruction in the 2026-12-16 session: 'this should be part of the ingestion process - not a manual tool. I expect Melodee to scan in the incoming directory and process files to get ingested - this includes converting as necessary, setting any missing TAGS that it can parse from sidecar files (like sfv, json files, directory name, etc.).'",
       "date": "2026-12-16",
       "reason": "Owner-directed supersession of ADR-0088 by ADR-0090: single-file CUE splitting moves from an operator-only pre-processing script into automatic native-Rust ingestion. Only lifecycle/relationship metadata changed in ADR-0088 (status Superseded, date_superseded, status_reference, superseded_by ADR-0090); decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0075",
+      "baseline_sha256": "8d4e33353ab669f2455cb1b4a8ea89ae62dcd03cc1b6f706eff9f15a950505c6",
+      "current_sha256": "e250b8452c3e5b0d09342bf081f5bb8759e9f3cbe2b264209b33d9b88c63e688",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-16 session after reviewing Proposed ADR-0092: 'accepted'.",
+      "date": "2026-12-16",
+      "reason": "Owner acceptance of ADR-0092 on 2026-12-16 amends ADR-0075-C05/C06. The only change to ADR-0075 is the required reciprocal amended_by link to ADR-0092; decision prose is unchanged."
     }
   ]
 }

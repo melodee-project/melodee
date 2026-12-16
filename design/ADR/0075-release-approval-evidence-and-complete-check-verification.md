@@ -24,7 +24,8 @@ status_reference: "Owner instruction in the 2026-12-13 Release 1.8.0 session: 'W
 supersedes: []
 superseded_by: []
 amends: []
-amended_by: []
+amended_by:
+  - ADR-0092
 refines:
   - ADR-0016
   - ADR-0045
