@@ -54,7 +54,7 @@ jobs:
           cache: true
           rustflags: ""
       - name: Install nextest and cargo-deny
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
           tool: nextest,cargo-deny
       - name: Install media tooling
@@ -62,7 +62,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
           ffmpeg libchromaprint-tools
       - name: Install ruff
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
           tool: ruff
       - name: Pre-commit gate
@@ -103,7 +103,7 @@ jobs:
           cache: true
           rustflags: ""
       - name: Install nextest
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
           tool: nextest
       - name: Install media tooling
@@ -167,7 +167,7 @@ jobs:
           cache: true
           rustflags: ""
       - name: Install nextest
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
           tool: nextest
       - name: Catalog schema, constraints and coordination (PostgreSQL 18)
