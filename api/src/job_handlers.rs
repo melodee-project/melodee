@@ -2021,6 +2021,8 @@ const AUTO_INGEST_MAX_ALBUMS: usize = 1000;
 const AUTO_INGEST_MAX_ENTRIES: usize = 4_000_000;
 /// Maximum drop-directory nesting depth searched for release directories.
 const AUTO_INGEST_MAX_DEPTH: usize = 4;
+/// Maximum truly empty directories removed during one auto-ingest scan (ADR-0091).
+const MAX_EMPTY_DIRS_PER_SCAN: usize = 1_000;
 /// Ingest child priority, matching the manually submitted ingest endpoint.
 const AUTO_INGEST_CHILD_PRIORITY: i16 = 0;
 
@@ -2095,6 +2097,8 @@ pub struct AutoIngestScan {
     /// Skipping them keeps the per-scan candidate budget for directories that
     /// still need work instead of letting handled directories pin the walk.
     pub stable_handled_skipped: usize,
+    /// Truly empty directories removed from the drop during this scan (ADR-0091).
+    pub empty_dirs_removed: usize,
 }
 
 /// Compute the watcher content signature of one release directory: a SHA-256
@@ -2145,62 +2149,14 @@ pub fn auto_ingest_signature(
     Ok(out)
 }
 
-/// Count the audio files the ingest pipeline would discover beneath one release
-/// root.
+/// Expected number of committed Tracks for one release root.
 ///
-/// The traversal mirrors [`crate::ingest::source`] discovery: hidden entries and
-/// symlinks are skipped, nesting is bounded by the source depth, audio is
-/// recognised by the shared extension list regardless of byte size (a zero-byte
-/// file is still discovered and then rejected by the pipeline), and an
-/// unreadable or over-bound tree yields `None` so the watcher never consumes a
-/// directory whose contents it could not fully account for.
+/// Normally this equals the audio-file count the ingest pipeline would discover
+/// beneath the root. A valid single-file CUE over one lossless image expects one
+/// Track per CUE track, so the watcher's completeness gate can consume the
+/// directory only after every segment was committed (ADR-0090).
 fn auto_ingest_audio_count(root: &std::path::Path) -> Option<usize> {
-    fn walk(
-        directory: &std::path::Path,
-        depth: usize,
-        files: &mut usize,
-        audio: &mut usize,
-    ) -> Result<(), ()> {
-        if depth > crate::ingest::source::MAX_SOURCE_DEPTH {
-            return Ok(());
-        }
-        for entry in std::fs::read_dir(directory).map_err(|_| ())? {
-            let entry = entry.map_err(|_| ())?;
-            let name = entry.file_name();
-            if name.to_string_lossy().starts_with('.') {
-                continue;
-            }
-            let file_type = entry.file_type().map_err(|_| ())?;
-            if file_type.is_symlink() {
-                continue;
-            }
-            *files = files.saturating_add(1);
-            if *files > crate::ingest::source::MAX_SOURCE_FILES {
-                return Err(());
-            }
-            if file_type.is_dir() {
-                walk(&entry.path(), depth + 1, files, audio)?;
-                continue;
-            }
-            if !file_type.is_file() {
-                continue;
-            }
-            let extension = entry
-                .path()
-                .extension()
-                .and_then(|value| value.to_str())
-                .unwrap_or_default()
-                .to_ascii_lowercase();
-            if auto_ingest_audio_extensions().contains(&extension.as_str()) {
-                *audio = audio.saturating_add(1);
-            }
-        }
-        Ok(())
-    }
-    let mut files = 0_usize;
-    let mut audio = 0_usize;
-    walk(root, 0, &mut files, &mut audio).ok()?;
-    (audio > 0).then_some(audio)
+    crate::ingest::source::expected_committed_tracks(root)
 }
 
 /// Whether a completed ingest job accounts for every audio file still present
@@ -2636,8 +2592,12 @@ pub fn scan_auto_ingest_drop_with_policy<S: std::hash::BuildHasher>(
         .into_owned();
     let mut scan = AutoIngestScan::default();
     let mut stack: Vec<(std::path::PathBuf, String, usize)> = vec![(drop, String::new(), 0)];
+    let mut visited_dirs: Vec<std::path::PathBuf> = Vec::new();
     let mut visited = 0_usize;
     'walk: while let Some((directory, prefix, depth)) = stack.pop() {
+        if depth > 0 {
+            visited_dirs.push(directory.clone());
+        }
         let mut entries: Vec<std::fs::DirEntry> = Vec::new();
         for entry in std::fs::read_dir(&directory).map_err(|_| "job.source.unsafe")? {
             entries.push(entry.map_err(|_| "job.source.unsafe")?);
@@ -2735,6 +2695,32 @@ pub fn scan_auto_ingest_drop_with_policy<S: std::hash::BuildHasher>(
                 format!("{prefix}/{}", subdirectory.to_string_lossy())
             };
             stack.push((directory.join(&subdirectory), next_prefix, depth + 1));
+        }
+    }
+    // Empty directories discovered during the walk are removed bottom-up. Only
+    // a directory that is still truly empty is unlinked; a non-empty parent,
+    // hidden entry, symlink or permission failure is left untouched for the
+    // next scan/janitor (ADR-0091). The drop root and hidden .consumed area are
+    // never in visited_dirs.
+    visited_dirs.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
+    for directory in visited_dirs {
+        if scan.empty_dirs_removed >= MAX_EMPTY_DIRS_PER_SCAN {
+            break;
+        }
+        let Ok(metadata) = std::fs::symlink_metadata(&directory) else {
+            continue;
+        };
+        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            continue;
+        }
+        let Ok(mut entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
+        if entries.next().is_some() {
+            continue;
+        }
+        if std::fs::remove_dir(&directory).is_ok() {
+            scan.empty_dirs_removed = scan.empty_dirs_removed.saturating_add(1);
         }
     }
     scan.candidates
@@ -3340,7 +3326,7 @@ impl JobHandler for AutoIngestHandler {
                      removed={} deferred={} consumeFailed={} consumeReason={} purged={} \
                      ancestorsRemoved={} ancestorsDeferred={} pruneFailed={} pruneReason={} \
                      deleteVideos={} videoFilesDeleted={} videoOnlySkipped={} videoDeleteFailed={} \
-                     videoDeleteReason={}",
+                     videoDeleteReason={} emptyDirsRemoved={}",
                     volume_public.to_hyphenated(),
                     drop_directory,
                     candidates.len(),
@@ -3360,6 +3346,7 @@ impl JobHandler for AutoIngestHandler {
                     scan.video_only_skipped,
                     scan.video_delete_failures,
                     scan.first_video_delete_failure.unwrap_or("none"),
+                    scan.empty_dirs_removed,
                 ),
             )
             .await;
@@ -3374,6 +3361,7 @@ impl JobHandler for AutoIngestHandler {
             || scan.video_files_deleted > 0
             || scan.video_only_skipped > 0
             || scan.video_delete_failures > 0
+            || scan.empty_dirs_removed > 0
         {
             tracing::info!(
                 job = %context.job.public_id().to_hyphenated(),
@@ -3396,6 +3384,7 @@ impl JobHandler for AutoIngestHandler {
                 videoOnlySkipped = scan.video_only_skipped,
                 videoDeleteFailed = scan.video_delete_failures,
                 videoDeleteReason = scan.first_video_delete_failure.unwrap_or("none"),
+                emptyDirsRemoved = scan.empty_dirs_removed,
                 "auto-ingest scan"
             );
         }
@@ -4683,6 +4672,7 @@ impl Default for ReviewReconcileHandler {
 }
 
 impl JobHandler for ReviewReconcileHandler {
+    #[allow(clippy::too_many_lines)] // one bounded candidate loop with explicit audits
     async fn handle(&self, context: &JobContext) -> HandlerOutcome {
         let batch = i64::from(context.batch_size.max(1));
         let candidates =
@@ -4757,7 +4747,7 @@ impl JobHandler for ReviewReconcileHandler {
             let changed = candidate
                 .last_signature
                 .as_deref()
-                .map_or(true, |last| last != signature);
+                .is_none_or(|last| last != signature);
             if !changed && !candidate.due {
                 // Unchanged and still inside its backoff window: leave it alone.
                 skipped += 1;
@@ -5273,6 +5263,34 @@ mod tests {
                 .exists(),
             "a video-only directory is ignored, not deleted"
         );
+    }
+
+    #[test]
+    fn scan_removes_truly_empty_directories_but_keeps_root_hidden_and_parents() {
+        let fixture = WatcherFixture::create();
+        fixture.write("inbound/incoming/Album/01.mp3", b"one");
+        let drop = fixture.root.join("inbound/incoming");
+        std::fs::create_dir_all(drop.join("Empty/Nested")).expect("nested empty");
+        std::fs::create_dir_all(drop.join("ParentWithChild/EmptyChild")).expect("empty child");
+        fixture.write("inbound/incoming/ParentWithChild/keep.txt", b"keep");
+        std::fs::create_dir_all(drop.join(".HiddenEmpty")).expect("hidden empty");
+        let scan = scan_auto_ingest_drop_with_policy(
+            &fixture.root.join("library"),
+            "incoming",
+            true,
+            &std::collections::HashMap::new(),
+        )
+        .expect("scan");
+        assert_eq!(scan.candidates.len(), 1);
+        assert_eq!(
+            scan.empty_dirs_removed, 3,
+            "Nested, Empty and ParentWithChild/EmptyChild are removed"
+        );
+        assert!(!drop.join("Empty").exists());
+        assert!(!drop.join("ParentWithChild/EmptyChild").exists());
+        assert!(drop.join("ParentWithChild/keep.txt").exists());
+        assert!(drop.join(".HiddenEmpty").exists());
+        assert!(drop.exists(), "the drop root is never removed");
     }
 
     #[test]

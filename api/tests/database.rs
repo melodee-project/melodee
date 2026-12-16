@@ -8714,7 +8714,11 @@ async fn close_reviews_for_source_closes_every_open_case_and_retains_history() {
     .fetch_all(&db.pool)
     .await
     .expect("rows");
-    assert_eq!(rows.len(), 3, "closed rows are retained as history, never deleted");
+    assert_eq!(
+        rows.len(),
+        3,
+        "closed rows are retained as history, never deleted"
+    );
     for (subject, state, note) in &rows {
         if subject == "other" {
             assert_eq!(state, "open", "an unrelated source stays open");
@@ -8733,6 +8737,7 @@ async fn close_reviews_for_source_closes_every_open_case_and_retains_history() {
     db.cleanup().await;
 }
 
+#[allow(clippy::too_many_lines)] // one end-to-end reconciliation state fixture
 #[tokio::test]
 async fn review_reconciliation_state_drives_candidates_backoff_dedup_and_supersede() {
     // ADR-0089 reconciliation state: candidates dedupe to one row per source and
@@ -8802,9 +8807,14 @@ async fn review_reconciliation_state_drives_candidates_backoff_dedup_and_superse
     .expect("other review");
 
     // Fresh sources are candidates, due immediately, one per distinct source.
-    let candidates =
-        review_store::reconciliation_candidates(&db.pool, 100).await.expect("candidates");
-    assert_eq!(candidates.len(), 2, "one candidate per distinct source path");
+    let candidates = review_store::reconciliation_candidates(&db.pool, 100)
+        .await
+        .expect("candidates");
+    assert_eq!(
+        candidates.len(),
+        2,
+        "one candidate per distinct source path"
+    );
     assert!(
         candidates.iter().all(|candidate| candidate.due),
         "fresh sources are due"
@@ -8849,8 +8859,9 @@ async fn review_reconciliation_state_drives_candidates_backoff_dedup_and_superse
     assert_eq!(signature.as_deref(), Some("sig-2"));
 
     // A recent attempt puts the source on backoff; the fresh source stays due.
-    let candidates =
-        review_store::reconciliation_candidates(&db.pool, 100).await.expect("candidates");
+    let candidates = review_store::reconciliation_candidates(&db.pool, 100)
+        .await
+        .expect("candidates");
     let source_candidate = candidates
         .iter()
         .find(|candidate| candidate.source_path == source)
@@ -8882,7 +8893,10 @@ async fn review_reconciliation_state_drives_candidates_backoff_dedup_and_superse
     .fetch_one(&db.pool)
     .await
     .expect("open count");
-    assert_eq!(open_for_source, 1, "exactly one open case remains for the source");
+    assert_eq!(
+        open_for_source, 1,
+        "exactly one open case remains for the source"
+    );
 
     db.cleanup().await;
 }

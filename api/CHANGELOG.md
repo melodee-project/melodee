@@ -10,6 +10,25 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Ingestion-owned native Rust single-file CUE + lossless image splitting (ADR-0090). One CUE
+  with several tracks sharing one lossless `FILE` now produces one Track per
+  segment cut at `INDEX 01`, normalized to the stored MP3 320 kbps / 48 kHz
+  profile with per-track tags and segment-qualified exact-byte reuse. Missing
+  release/track metadata is completed from CUE, JSON sidecars, all M3U/M3U8
+  playlists (`#EXTINF`, `#EXTALB`/`#ALBUM`, `#PLAYLIST`, `#EXTART`/`#ARTIST`,
+  `#EXTDATE`/`#DATE`, `#EXTYEAR`/`#YEAR`), EAC/XLD/EZ logs (UTF-8/UTF-16),
+  plain-text NFO and DR/quality tracklists, embedded tags (release-date aliases
+  and `;` multi-artist candidates), filename patterns (`01 - Title`,
+  `02. Title`, `Artist - Album - 01 Title`, `076 .Artist. Title`, known-Artist
+  affix stripping) and structured directory/ancestor names (`{YYYY}`,
+  `(YYYY, Label)`, dotted/leading years, `Artist - YYYY - Album`, CD/disc
+  folders, reversed nested Title/Artist folders, VA/QOBUZ.VA markers).
+  Typographic punctuation differences are normalized for conflict comparison;
+  SFV/ACCURIP remain non-inventing evidence. The operator splitter is no longer
+  required and ADR-0088 is superseded.
+- Automatic-ingest scans remove truly empty directories under the watched drop
+  bottom-up, bounded and fail-closed, and report `emptyDirsRemoved` in the
+  `ingest.auto.scan` audit row (ADR-0091).
 - Review reconciliation (ADR-0089). A bounded internal `review_reconcile` job
   re-enqueues ingestion for sources that still carry an open review, gated by
   content-signature change detection and exponential backoff, so a stale case,

@@ -265,6 +265,7 @@ impl Harness {
                     is_addition: false,
                     display_title: None,
                     source_edition: None,
+                    segment: None,
                 }
             })
             .collect();
@@ -306,7 +307,12 @@ impl Harness {
             .iter()
             .filter_map(|track| track.track.as_ref().map(|track| track.public_id))
             .collect();
-        assert_eq!(track_ids.len(), usize::from(count));
+        assert_eq!(
+            track_ids.len(),
+            usize::from(count),
+            "unexpected track actions: {:?}",
+            report.tracks
+        );
 
         let account_a = PublicId::<kind::Account>::generate();
         let account_b = PublicId::<kind::Account>::generate();
@@ -518,6 +524,7 @@ impl Harness {
                     is_addition: false,
                     display_title: None,
                     source_edition: None,
+                    segment: None,
                 }
             })
             .collect();
@@ -10693,6 +10700,7 @@ async fn s4_vertical_proof_preserves_listener_state_across_releases_import_and_r
             is_addition: false,
             display_title: None,
             source_edition: None,
+            segment: None,
         })
         .collect();
     let compilation = ReleaseInput {

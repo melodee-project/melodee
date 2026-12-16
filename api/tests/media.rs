@@ -5,8 +5,9 @@
 //! explicitly instead of reporting a pass.
 
 use melodee_api::media::{
-    MediaError, Preparation, WorkDir, fingerprint, inspect, normalize, plan, prepare_and_publish,
-    publish_file,
+    MediaError, MediaSegment, MediaTags, Preparation, WorkDir, digest_of, fingerprint, inspect,
+    normalize, plan, prepare_and_publish, prepare_and_publish_verified_segment_in, publish_file,
+    tags,
 };
 use melodee_api::storage::{MediaFormat, Volume};
 use melodee_domain::public_id::{PublicId, kind};
@@ -615,5 +616,60 @@ fn multichannel_source_is_downmixed_to_stereo() {
     );
     assert!(step.published_facts.matches_target_profile());
 
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn cue_segment_is_normalized_to_a_tagged_track_mp3() {
+    let fixtures = Fixtures::create("segment");
+    let source = fixtures.encode("album-image.flac", &["-c:a", "flac"]);
+    let facts = inspect(&source).expect("inspect flac image");
+    let source_digest = digest_of(&source).expect("source digest");
+    assert!(facts.duration_ms >= 900, "fixture is about one second");
+    let workspace = WorkDir::create("segment").expect("workspace");
+    let (root, store) = volume("segment");
+    let segment = MediaSegment {
+        start_ms: 0,
+        end_ms: Some(500),
+    };
+    let metadata = MediaTags {
+        title: Some("Segment One".to_owned()),
+        artist: Some("Segment Artist".to_owned()),
+        album: Some("Segment Album".to_owned()),
+        album_artist: Some("Segment Artist".to_owned()),
+        year: Some(1999),
+        track_number: Some(1),
+        disc_number: Some(1),
+        genre: None,
+    };
+    let step = prepare_and_publish_verified_segment_in(
+        &store,
+        store.owner_epoch(),
+        &source,
+        &facts,
+        &source_digest,
+        workspace.path(),
+        Some(segment),
+        Some(&metadata),
+    )
+    .expect("segment publish");
+    assert!(step.normalized, "lossless image segments are normalized");
+    assert!(step.published_facts.matches_target_profile());
+    assert!(
+        step.published_facts.duration_ms.abs_diff(500) <= 750,
+        "published duration is the segment, not the whole image: {}",
+        step.published_facts.duration_ms
+    );
+    assert_ne!(
+        step.fingerprint_path, source,
+        "segment fingerprint evidence inspects the generated track"
+    );
+    assert!(step.fingerprint_path.exists());
+    let probed = tags::probe(&step.fingerprint_path).expect("probe published segment tags");
+    assert_eq!(probed.title.as_deref(), Some("Segment One"));
+    assert_eq!(probed.artist.as_deref(), Some("Segment Artist"));
+    assert_eq!(probed.album.as_deref(), Some("Segment Album"));
+    assert_eq!(probed.track_number, Some(1));
+    assert_eq!(probed.year, Some(1999));
     let _ = fs::remove_dir_all(root);
 }

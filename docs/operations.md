@@ -206,6 +206,34 @@ accepted as music. `.tta` and formats outside this list are skipped without an
 ingest attempt; convert or re-rip them if the release must be catalogued.
 Video containers, including VOB, are not source audio and are never converted;
 they follow the video policy below.
+A single-file CUE sheet over the release's only lossless audio image is split
+automatically by the native Rust ingestion pipeline (not by a Python script)
+during ingestion (ADR-0090): each CUE `TRACK` becomes a Track cut
+at `INDEX 01` boundaries and normalized to the stored MP3 profile with per-track
+tags. Missing required metadata is completed from local evidence in precedence
+order CUE, JSON sidecar, NFO, embedded tags, then M3U/rip-log/quality-text/NFO
+tracklist/filename/directory/ancestor fallbacks. Filenames with a leading track
+number (`01 - O Sol.flac`, `02. Waiting For The Band.mp3`), trailing numbered
+`Artist - Album - 01 Title`, and dotted `076 .Artist. Title` schemes supply
+Track position/title; known-Artist leading/trailing affixes are stripped when
+they match local evidence. Directory names starting with a valid year
+(`1973 The Tin Man Was A Dreamer`) or using `(YYYY, Label)`, `{YYYY}`, dotted
+years, `Artist - YYYY - Album` and `YYYY - Album` supply low-confidence release
+years/titles; structural `CDn`/`Disc n`/`Scans`/`Artwork` directories use the
+album ancestor and path-based disc number. `VA`/`V.A.`/`Various Artists`/
+`QOBUZ.VA.` map to the reserved Various Artists identity. M3U/M3U8 playlists are
+aggregated across the root and support `#EXTINF`, `#EXTALB`/`#ALBUM`,
+`#PLAYLIST`, `#EXTART`/`#ARTIST`, `#EXTDATE`/`#DATE` and `#EXTYEAR`/`#YEAR`.
+EAC/XLD/EZ-CD logs (UTF-8/UTF-16), plain-text NFO tracklists and DR/quality text
+logs supply low-confidence Artist/album/tracklist evidence; `.accurip` remains
+validation-only. Typographic quote/dash/whitespace/case differences do not cause
+false conflicts, embedded release-date aliases are recognized, and `;`-separated
+multi-artist tags supply performer candidates. An unparseable embedded tag date
+does not block a valid directory year, while conflicting valid years still open
+review. Malformed/unfamiliar JSON or logs are ignored and SFV never invents
+metadata. Missing or non-increasing `INDEX 01` values and a lossy/MP3
+single-file image enter review instead of guessing or re-encoding. No operator
+pre-processing command is required.
 
 An open review whose source file has not existed for seven days is closed
 automatically as rejected, with the note `source no longer exists; closed
@@ -289,7 +317,10 @@ because other pending releases may live directly inside it.
   avoid ingesting a half-copy prefer `mv` of a completed folder into the drop
   directory. Hidden folders and symlinks are ignored.
 - Troubleshooting: each scan writes an `ingest.auto.scan` audit entry
-  (`candidates/enqueued/skipped/removed/deferred/consumeFailed/consumeReason/purged/ancestorsRemoved/ancestorsDeferred/pruneFailed/pruneReason`).
+  (`candidates/enqueued/skipped/removed/deferred/consumeFailed/consumeReason/purged/ancestorsRemoved/ancestorsDeferred/pruneFailed/pruneReason/emptyDirsRemoved`).
+  Truly empty directories under the drop are removed bottom-up during the scan,
+  bounded per run and fail-closed (ADR-0091); the drop root, hidden entries and
+  non-empty parents are never removed.
   A folder that never appears is usually outside the drop directory, missing
   audio files, or already ingested with unchanged contents — check
   `auto_ingest_album_state`, then the child ingest job shown in Admin UI →
@@ -298,65 +329,32 @@ because other pending releases may live directly inside it.
   means the service user cannot write the copied tree. Fix the copy workflow or
   permissions and the next scan retries.
 
-## Pre-splitting single-file CUE + image albums (operator tool)
+## Automatic single-file CUE + image album ingestion
 
-Melodee does not split a CUE sheet whose several `TRACK` entries share one audio
-`FILE`; that release is outside automatic CUE application and would otherwise
-become one album-long Track or open a review. An operator can pre-process such a
-release before bringing it into the drop with
-`scripts/ops/split-cue-albums.py`, an
-explicitly invoked tool that requires Python 3, `ffmpeg` and `ffprobe` and uses
-no network or external service. It is not called by ingestion, a watcher or a
-schedule. Run it while the directory is not visible to automatic ingestion.
-See ADR-0088.
+Single-file CUE + lossless image albums are handled by normal ingestion
+(ADR-0090); there is no manual pre-processing command. The source directory is
+validated as one CUE sheet whose `TRACK` entries share the release's only audio
+image; every `INDEX 01` becomes a segment boundary and every CUE `TRACK`
+becomes a published Track normalized to MP3 320 kbps CBR at 48 kHz stereo with
+per-track tags. The original image and CUE remain the source custody until the
+watcher has confirmed every segment Track committed, then the release directory
+is consumed like any other fully ingested release.
 
-The tool targets a directory with exactly one CUE sheet over one lossless audio
-image and no other/nested audio. Multi-file CUE albums, multiple sheets, extra
-audio, symlinks and (when `--root` is supplied) paths outside that root are left
-alone. It creates one 320 kbps CBR, 48 kHz stereo MP3 per CUE track named
-`NN - <safe title>.mp3`, with album/track title, artist, album artist, track
-number, disc number when known, and a release year in both `TYER` and `TDRC`.
-The year is read from CUE `REM DATE`, then an NFO sidecar, then the directory and
-its ancestors; if no year can be found the directory is left untouched and the
-command exits non-zero. The original CUE is not repaired and no split point or
-year is guessed.
-
-Dry-run is the default and is the recommended first step:
-
-```sh
-python3 scripts/ops/split-cue-albums.py /path/to/release
-python3 scripts/ops/split-cue-albums.py --apply /path/to/release
-```
-
-It prints the track plan (titles, starts and durations), the year source, and the
-exact files that would be deleted. `--recursive` walks subdirectories without
-following symlinks, and `--root PATH` constrains all targets to that tree. Each
-directory reports `split`, `skipped` or `failed` with `tracks=N`, the year and
-the deleted list. A non-zero exit means at least one directory failed and needs
-attention; skip outcomes are not failures.
-
-`--apply` deletes only after **every** generated MP3 has been probed and found to
-be decodable at the target profile with the required tags and a duration within
-one second of its CUE range. The exact deletion set is:
-
-- the CUE sheet;
-- CUE-specific rip sidecars in the same directory: `*.log`, `*.accurip` and
-  `*.cue.log`;
-- the lossless source image referenced by the CUE.
-
-The source image is CUE-related input and is deleted after the verified split.
-The tool keeps `cover.jpg`, `folder.jpg`, other artwork/scans, `.nfo` files and
-any other non-CUE leftovers for ingestion. It does not delete directories, use a
-trash service or remove files outside the target directory. A parse, encode,
-probe, tag or duration failure deletes nothing and leaves the directory's files
-in place; a failure while unlinking after verification is reported with the
-list of files already removed. This is irreversible, so use the dry-run and keep
-an operator backup if the original is needed. The source image is gone after a
-successful run.
-
-A directory whose CUE and expected track MP3s are all already present is skipped
-as `already split`; after a successful split the CUE has been removed, so a
-re-run is a no-op. Existing output names are never overwritten.
+Missing metadata is completed from CUE, JSON sidecar, NFO, embedded tags,
+M3U playlists, EAC/XLD `.log`, plain-text NFO/DR/quality tracklists, filenames
+and structured directory/ancestor names, in that fallback order after strong
+evidence. M3U aliases (`#ALBUM`, `#ARTIST`, `#DATE`, `#YEAR`) and all playlists
+are used; known-Artist affixes are stripped only on matches. Leading-number
+filenames (`01 - O Sol.flac`, `02. Waiting For The Band.mp3`), trailing
+`Artist - Album - 01 Title` and dotted `076 .Artist. Title` schemes supply
+position/title. Directory names handle leading/brace/bracketed-label/dotted
+years (`1973 Title`, `{1990}`, `(2026, Label)`), `Artist - YYYY - Album`,
+`CDn`/`Disc n` disc inference and reversed parent-matched `Title - Artist`
+nested folders; VA markers map to Various Artists. Embedded release-date
+aliases and `;`-separated multi-artist tags are supported, and typographic
+punctuation differences are not treated as conflicts. JSON/logs are bounded and
+malformed/unfamiliar ones are ignored; SFV/ACCURIP never invent tags. A release whose required fields or CUE boundaries cannot be
+established still opens a review case and stays in the drop.
 
 ## Drop cleanup (drop janitor)
 

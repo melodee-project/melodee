@@ -218,6 +218,7 @@ async fn main() {
             is_addition: false,
             display_title: None,
             source_edition: None,
+            segment: None,
         });
     }
     let generation_ms = generation_start.elapsed().as_millis();

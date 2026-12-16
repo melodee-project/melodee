@@ -295,6 +295,7 @@ fn track(
         is_addition,
         display_title: None,
         source_edition: None,
+        segment: None,
     }
 }
 
@@ -6813,6 +6814,135 @@ async fn adr_0059_active_asset_lock_suppresses_the_same_slot_upgrade() {
     .await
     .expect("skip audit");
     assert_eq!(skipped, 1, "the suppressed upgrade is audited");
+
+    db.cleanup().await;
+}
+
+#[allow(clippy::too_many_lines)] // one end-to-end CUE split/reimport fixture
+#[tokio::test]
+async fn single_file_cue_image_is_split_into_published_tracks_and_reuses_on_reimport() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "cue-split").await;
+    let workspace = WorkDir::create("cue-split").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let directory = space.root.join("ABBA - Gold (Christmas) (1996)");
+    std::fs::create_dir_all(&directory).expect("release directory");
+    let image = directory.join("ABBA - ABBA Gold Christmas.flac");
+    let target = image.to_string_lossy().to_string();
+    let status = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=2:sample_rate=44100",
+            "-ac",
+            "2",
+            "-c:a",
+            "flac",
+            &target,
+        ])
+        .status()
+        .expect("ffmpeg must be installed for the ingest suite");
+    assert!(status.success(), "ffmpeg failed generating the CUE image");
+    std::fs::write(
+        directory.join("ABBA - ABBA Gold Christmas.cue"),
+        "PERFORMER \"ABBA\"\nTITLE \"ABBA Gold Christmas\"\n\
+         FILE \"ABBA - ABBA Gold Christmas.flac\" WAVE\n\
+         \x20 TRACK 01 AUDIO\n    TITLE \"Crazy World\"\n    INDEX 01 00:00:00\n\
+         \x20 TRACK 02 AUDIO\n    TITLE \"Summer Night City\"\n    INDEX 01 00:01:00\n",
+    )
+    .expect("cue sheet");
+
+    let discovered = source::describe(&directory).expect("describe CUE release");
+    assert_eq!(discovered.tracks.len(), 2);
+    assert_eq!(discovered.year, Some(1996));
+    assert_eq!(discovered.main_artist.as_deref(), Some("ABBA"));
+    assert!(discovered.tracks[0].segment.is_some());
+    let input = discovered
+        .to_release_input(
+            OperationId::generate(),
+            SourceGeneration::first(),
+            "cue-split",
+            2026,
+            ArtistKind::Group,
+            ArtistKind::Group,
+        )
+        .expect("complete CUE source");
+
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("ingest CUE release");
+    assert_eq!(report.tracks.len(), 2);
+    assert!(
+        report
+            .tracks
+            .iter()
+            .all(|track| track.action == TrackAction::Published),
+        "{:?}",
+        report.tracks
+    );
+    assert_eq!(report.effects.tracks_created, 2);
+    assert_eq!(report.effects.assets_created, 2);
+    assert_eq!(report.effects.memberships_added, 2);
+    let digests: Vec<String> = report
+        .tracks
+        .iter()
+        .filter_map(|track| track.digest.clone())
+        .collect();
+    assert_eq!(digests.len(), 2);
+    assert_ne!(
+        digests[0], digests[1],
+        "each segment publishes distinct bytes"
+    );
+    let durations: Vec<i64> = sqlx::query_scalar("SELECT duration_ms FROM media_asset ORDER BY id")
+        .fetch_all(&db.pool)
+        .await
+        .expect("asset durations");
+    assert_eq!(durations.len(), 2);
+    assert!(
+        durations
+            .iter()
+            .all(|duration| (500..=2_000).contains(duration)),
+        "each published track carries its own segment duration: {durations:?}"
+    );
+
+    // Re-importing the same image reuses both segment assets instead of
+    // colliding on the raw image digest or re-encoding.
+    let again = discovered
+        .to_release_input(
+            OperationId::generate(),
+            SourceGeneration::first(),
+            "cue-split-again",
+            2026,
+            ArtistKind::Group,
+            ArtistKind::Group,
+        )
+        .expect("complete CUE source");
+    let reused = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &again,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("re-ingest CUE release");
+    assert_eq!(reused.effects.tracks_created, 0, "{:?}", reused.tracks);
+    assert_eq!(reused.effects.tracks_reused, 2, "{:?}", reused.tracks);
+    assert_eq!(reused.effects.assets_reused, 2, "{:?}", reused.tracks);
 
     db.cleanup().await;
 }
