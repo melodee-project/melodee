@@ -516,6 +516,13 @@ pub async fn reconciliation_candidates(
             FROM ingestion_review r
             LEFT JOIN review_reconciliation_state s ON s.source_path = r.source_path
             WHERE r.state = 'open' AND r.source_path IS NOT NULL AND r.source_path <> ''
+              AND NOT EXISTS (
+                  SELECT 1 FROM job j
+                  JOIN job_argument a ON a.job_id = j.id
+                  WHERE j.kind = 'ingest'
+                    AND j.state IN ('queued', 'running')
+                    AND a.payload_json::jsonb ->> 'sourcePath' = r.source_path
+              )
             ORDER BY r.source_path, r.created_at, r.id
         ) candidates
         ORDER BY due DESC, source_path
@@ -535,6 +542,37 @@ pub async fn reconciliation_candidates(
             },
         )
         .collect())
+}
+
+/// Record a reconciliation attempt for a source that could not be resolved to
+/// an active volume inbound tree (ADR-0089).
+///
+/// Missing sources are skipped rather than re-ingested, but recording the
+/// attempt with a cleared signature and incremented backoff count prevents the
+/// same missing paths from occupying every bounded batch forever. If the path
+/// later appears, the cleared signature makes the source immediately eligible
+/// for change-detected re-evaluation regardless of the backoff window.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn record_reconciliation_unresolved(
+    pool: &PgPool,
+    source_path: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO review_reconciliation_state \
+         (source_path, last_signature, last_attempt_at, reevaluation_count, updated_at) \
+         VALUES ($1, NULL, now(), 1, now()) \
+         ON CONFLICT (source_path) DO UPDATE SET \
+           last_signature = NULL, \
+           last_attempt_at = now(), \
+           reevaluation_count = review_reconciliation_state.reevaluation_count + 1, \
+           updated_at = now()",
+    )
+    .bind(source_path)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// Record a reconciliation re-enqueue for one source (ADR-0089).
