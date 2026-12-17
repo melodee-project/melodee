@@ -16,9 +16,9 @@ device consent and recent-auth step-up belong to the separately served
 
 **Release status:** initial release `2026.12.7`, pinned to the native API
 contract **1.13.0** (`api/openapi/v1/openapi.json`, SHA-256 `878a2aee90ed…`,
-849,484 bytes) in this consolidated repository. No tagged application release is
-published; the 2026.12.7 image is pending publication and the distribution lock
-currently pins the published 2026.12.6 image. Not production qualified or
+849,484 bytes) in this consolidated repository. No independent application git
+tag is published; the `2026.12.7` image is published to GHCR and pinned by
+immutable digest in the distribution lock. Not production qualified or
 independently security-reviewed. Read
 [Readiness](#readiness-and-known-blockers) before making availability claims.
 

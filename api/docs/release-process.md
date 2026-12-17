@@ -5,7 +5,7 @@ It is a **prepared process**, not a publication authorization. The first
 published baseline is `1.7.0` (tag `v1.7.0`); `1.8.0` through `1.11.0` are the
 published MINOR releases over it, `1.11.1` is the published PATCH release over
 the `1.11.0` contract, `1.12.0` is the published MINOR release over the
-`1.11.1` contract, and `1.13.0` is the current MINOR release candidate over the
+`1.11.1` contract, and `1.13.0` is the current MINOR release over the
 published `1.12.0` contract. Production qualification remains a separate
 owner-authorized gate.
 Tag creation, GitHub releases, registry pushes, container publication and
