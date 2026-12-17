@@ -1,11 +1,15 @@
 # Status
 
-## 1.13.0 — Inbound review and ingest diagnostics (release candidate)
+## 1.13.0 — Inbound review and ingest diagnostics (2026-12-16)
 
 - Source identity: product and API `1.13.0`; Admin UI `2026.12.7`; Auth UI
   `2026.12.1`; CLI `2026.12.7`. MINOR additive contract over the published 1.12.0
-  baseline (ADR-0016); **release candidate, not released**. Component images are
-  pending publication; the lock still pins the published 1.12.0 tags.
+  baseline (ADR-0016). Released as tag `v1.13.0` with a GitHub release; the
+  owner authorized release, component image publication, lock digest update and
+  production update on 2026-12-16
+  ([approval](evidence/releases/1.13.0/approval.md)). Component images are
+  published to GHCR and pinned by registry-confirmed multi-arch index digest;
+  manifest status remains `candidate` (not qualified).
 - Contract `1.13.0`, SHA-256
   `878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1`, 849,484 bytes,
   242 paths / 296 operations / 133 administrative operations / 383 schemas. The
@@ -20,8 +24,7 @@
   command with local bounds/path validation. Also includes ADR-0092 verified-tree
   release verification and the auto-ingest drop-root/review-reconciliation fixes.
 - Scope limit: verified by component and disposable-database gates; production
-  qualification, release tag/publication and production deployment remain
-  separate owner-authorized steps.
+  qualification remains a separate owner-authorized step.
 
 ## 1.12.0 — Automatic CUE/metadata ingestion and review reconciliation (2026-12-16)
 

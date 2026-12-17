@@ -1,6 +1,6 @@
 # Downstream contract handoff — native API 1.13.0
 
-## Current contract (1.13.0 candidate)
+## Current contract (1.13.0 release baseline)
 
 - **Contract:** OpenAPI 3.1.0, version `1.13.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
@@ -13,12 +13,12 @@
   server)
 - **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.13.0`,
   `ETag: "openapi-1.13.0"`
-- **Status:** the **1.13.0 candidate**, a MINOR additive contract over the
+- **Status:** the **1.13.0 release baseline**, a MINOR additive contract over the
   published 1.12.0 contract (tag `v1.12.0`): one new read-only administrative
-  operation and six new schemas, nothing removed or redefined. It is not
-  published or released until an owner-authorized release is cut. Production
+  operation and six new schemas, nothing removed or redefined. Released as tag
+  `v1.13.0` with published component images and a GitHub release; production
   qualification remains a separate gate.
-- **ADRs:** the contract change is governed by ADR-0093; the 1.13.0 candidate
+- **ADRs:** the contract change is governed by ADR-0093; the 1.13.0 release
   also carries ADR-0092 and the ADR-0089/0090/0091 delivery baseline from 1.12.0.
 
 The preceding 1.11.1 PATCH release carried ingest review-recording and
@@ -49,7 +49,7 @@ optional field. The machine-readable comparisons are
 [openapi-diff-1.10.0-to-1.11.0.json](../design/evidence/implementation/openapi-diff-1.10.0-to-1.11.0.json)
 (1.11.0: additive).
 
-The 1.13.0 candidate is a MINOR additive contract over 1.12.0; a future contract
+The 1.13.0 release is a MINOR additive contract over 1.12.0; a future contract
 change that adds surface must be a MINOR (or a new URL major only if it is
 incompatible).
 
@@ -83,9 +83,9 @@ Both baselines remain unpublished history, not the current pin.
 
 ## 1. Read this before changing a version pin
 
-Clients must adopt the current `1.13.0` candidate contract explicitly:
+Clients must adopt the current `1.13.0` release contract explicitly:
 
-1. Adopt the current artifact explicitly by digest/version (the 1.13.0 candidate
+1. Adopt the current artifact explicitly by digest/version (the 1.13.0 release
    contract; adopt a preserved historical baseline only when reproducing that
    review).
 2. Not choose the numerically highest OpenAPI version when several are visible.
@@ -147,13 +147,13 @@ Each application must:
   implementation work.
 
 A client pinned to a development-era revision (for example `1.6.2`) or to a prior
-release must adopt the current `1.13.0` candidate contract explicitly. The previous pin
+release must adopt the current `1.13.0` release contract explicitly. The previous pin
 remains in that client's Git history as engineering evidence.
 
 ## 4. Authentication and functional integration requirements
 
 These requirements are unchanged from the completed backend except where noted;
-they are repeated because all five clients must re-verify them against the current candidate.
+they are repeated because all five clients must re-verify them against the current release.
 
 ### Browser applications (Auth UI, Admin UI)
 
@@ -313,7 +313,7 @@ Before declaring the integration complete:
    `X-Melodee-API-Version: 1.13.0` header and `"openapi-1.13.0"` ETag are asserted.
 7. Browser clients never read a session bearer from a response; native clients
    never rely on cookies.
-8. The `1.13.0` candidate contract is adopted explicitly, with no permanent downgrade bypass,
+8. The `1.13.0` release contract is adopted explicitly, with no permanent downgrade bypass,
    and recorded as the published release baseline.
 9. A client that consumes Artist merge accepts that the source Artist/Release IDs
    are hard-deleted with no redirect (ADR-0074) and refreshes stored references
@@ -335,9 +335,9 @@ Before declaring the integration complete:
 
 ## 8. Release and qualification status
 
-* The 1.13.0 candidate requires an owner-authorized release to publish container
-  images, a GitHub release, the API tag and the lock update; production deployment
-  is a separate, owner-authorized step.
+* The 1.13.0 release published container images, a GitHub release, the API tag
+  and the lock digest update; production deployment is a separate, owner-authorized
+  step.
 * Real library/NAS/provider/Google/SMTP/Telegram/hardware-passkey and named
   compatibility-client qualification remain external.
 * The API stays headless; the Admin UI, Auth UI and CLI are separate applications

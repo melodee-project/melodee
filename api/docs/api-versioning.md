@@ -1,7 +1,7 @@
 # Native API versioning and OpenAPI contract
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current candidate contract is **`1.13.0`**,
+Versioning for release and contract metadata. The current contract is **`1.13.0`**,
 a MINOR additive release over the published 1.12.0 contract (ADR-0016):
 the read-only inbound review/ingest diagnostics operation plus its schemas
 (ADR-0093). The preceding 1.12.0 release carried native CUE/metadata ingestion,
@@ -51,7 +51,7 @@ The authoritative machine-readable contract is checked in at
 | Schemas | 383 |
 | Source development revision | `aa9971f` (the revision embedded in the artifact; the release commit is created later by the repository server) |
 
-The 1.13.0 candidate is a MINOR additive contract over the published 1.12.0
+The 1.13.0 baseline is a MINOR additive contract over the published 1.12.0
 contract: one added operation (`GET /api/v1/admin/storage/inbound/reviews`) and
 six new schemas, nothing removed or redefined. The machine-readable comparison
 against 1.12.0 is
@@ -65,12 +65,11 @@ Full provenance is recorded in
 (`/healthz`, `/api/v1/capabilities`, `/api/v1/admin/metrics` and
 `melodee-api --version`) is the same Cargo package version.
 
-The 1.13.0 contract is a release candidate; publication requires a separate
-owner-authorized release (tag, container images, GitHub release and lock update;
-see [release process](release-process.md)). The 1.12.0 release remains the last
-published version. Production qualification remains a separate gate.
-`openapi/v1/PROVENANCE.json` records the candidate provenance and the previous
-published 1.12.0 contract.
+The release is published from the release tag `v1.13.0`: the container image on
+GHCR and the GitHub release are created from the release tag (see
+[release process](release-process.md)). Production qualification remains a
+separate gate. `openapi/v1/PROVENANCE.json` records the release provenance and
+the previous published 1.12.0 contract.
 
 ## Versioning rules
 
@@ -101,7 +100,7 @@ SHA-256 `2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c`) was 
 first supported public API version; `1.8.0` through `1.11.0` are the published
 additive releases over it, `1.11.1` is the published PATCH release over 1.11.0,
 `1.12.0` is the published MINOR release over 1.11.1, and `1.13.0` is the current
-candidate MINOR release over 1.12.0.
+published MINOR release over 1.12.0.
 Clients pinned to a development-era revision must adopt the current artifact
 explicitly and must
 not auto-select the numerically highest version or add a permanent arbitrary

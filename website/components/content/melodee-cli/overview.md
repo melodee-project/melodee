@@ -17,9 +17,9 @@ custom_edit_url: null
 [![Rust](https://img.shields.io/badge/Rust-1.100.1-orange?logo=rust)](https://github.com/melodee-project/melodee/blob/main/cli/rust-toolchain.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/melodee-project/melodee/blob/main/cli/LICENSE)
 
-**Status: distribution 1.13.0 candidate, CLI source 2026.12.7.** The 2026.12.7
-CLI container image is pending publication; [`versions.lock.json`](https://github.com/melodee-project/melodee/blob/main/versions.lock.json)
-currently pins the published 2026.12.6 digest. Native release archives remain
+**Status: distribution 1.13.0, CLI source 2026.12.7.** The `2026.12.7` CLI
+container image is published to GHCR and pinned by immutable digest in
+[`versions.lock.json`](https://github.com/melodee-project/melodee/blob/main/versions.lock.json). Native release archives remain
 unpublished and unsigned. The unfiltered gate is the local qualification
 authority. Live-qualification evidence was recorded at the `v1.0.0` baseline, and
 re-qualification against the current 1.13.0 pin is pending. The executable is `melodee`; it
