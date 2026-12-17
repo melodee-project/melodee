@@ -2,7 +2,7 @@
   "schema": 1,
   "distribution_version": "1.13.0",
   "status": "candidate",
-  "status_note": "Minor 1.13.0 adds the read-only inbound review and ingest diagnostics endpoint and Admin UI badges/dialog (ADR-0093), the streamlined verified-tree release verification workflow (ADR-0092, amending ADR-0075 C05/C06), and automatic-ingest drop-root/review-reconciliation fixes. Admin UI and CLI advance to 2026.12.7; Auth UI is unchanged. Component images are pending republication for this release; the digests pinned above still reference the last published 1.12.0 images and will be replaced by the registry-confirmed digests in the lock-update commit. Qualification status is unchanged.",
+  "status_note": "Minor 1.13.0 adds the read-only inbound review and ingest diagnostics endpoint and Admin UI badges/dialog (ADR-0093), the streamlined verified-tree release verification workflow (ADR-0092, amending ADR-0075 C05/C06), and automatic-ingest drop-root/review-reconciliation fixes. Admin UI and CLI advance to 2026.12.7; Auth UI is unchanged. Component images are published to GHCR and pinned by registry-confirmed multi-arch index digest for this release. Qualification status is unchanged (candidate).",
   "platforms": [
     "linux/amd64",
     "linux/arm64"
@@ -11,25 +11,25 @@
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
       "source_version": "1.13.0",
-      "image": "ghcr.io/melodee-project/melodee-api:1.12.0@sha256:9f1ac217eb8d165cb701e7ddcfab6ff78df8f52f343807a5ac7c62ecee867eea",
+      "image": "ghcr.io/melodee-project/melodee-api:1.13.0@sha256:922850f80b570edb2c4af802e0f87be92f9a4c14c2d49359e002e6ff333c830d",
       "env": "MELODEE_API_IMAGE"
     },
     "admin-ui": {
       "repository": "ghcr.io/melodee-project/melodee-admin-ui",
       "source_version": "2026.12.7",
-      "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.6@sha256:ccef575deb13b218c23012cc36834c453d5b79e573352220666183c088bc0df3",
+      "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.7@sha256:f00b8e8ae9d8562d108bd47a029541666fc13c151ae91f608ff2722b266d542b",
       "env": "MELODEE_ADMIN_UI_IMAGE"
     },
     "auth-ui": {
       "repository": "ghcr.io/melodee-project/melodee-auth-ui",
       "source_version": "2026.12.1",
-      "image": "ghcr.io/melodee-project/melodee-auth-ui:2026.12.1@sha256:d6ab7db61309a046c9dd9ba329ebfa0cc8b0a53a84b6c6ebe5383d0f597d2c13",
+      "image": "ghcr.io/melodee-project/melodee-auth-ui:2026.12.1@sha256:a7df843181fdb25fe632b2e15262be04ac7bc7fe512e5bf84d1fc5e656aae2c9",
       "env": "MELODEE_AUTH_UI_IMAGE"
     },
     "cli": {
       "repository": "ghcr.io/melodee-project/melodee-cli",
       "source_version": "2026.12.7",
-      "image": "ghcr.io/melodee-project/melodee-cli:2026.12.6@sha256:79c2122f99e47c3d316a70a349cd1583e3832a0cee8e293679bcf5fc4148b5bd",
+      "image": "ghcr.io/melodee-project/melodee-cli:2026.12.7@sha256:a4a37531849d38b8e99685c0a15da1e2e8e25cbf54f51b881128d6d6815fccaa",
       "env": "MELODEE_CLI_IMAGE"
     },
     "postgres": {
