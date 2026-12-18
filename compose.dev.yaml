@@ -22,8 +22,8 @@ x-dev-api-environment: &dev-api-environment
   MELODEE_WEBAUTHN_RP_ID: ${MELODEE_DEV_HOSTNAME:-melodee.localhost}
   MELODEE_WEBAUTHN_ORIGIN: https://${MELODEE_DEV_HOSTNAME:-melodee.localhost}:${MELODEE_DEV_EDGE_PORT:-8443}
   MELODEE_DEVICE_CLIENT_ID: melodee-cli
-  # First-party Android client used by melodee-android device authorization.
-  MELODEE_DEVICE_CLIENT_IDS: melodee-cli,meloamp,melodee-android
+  # First-party clients used by device authorization, plus the local Melodee Player checkout.
+  MELODEE_DEVICE_CLIENT_IDS: melodee-cli,meloamp,melodee-android,melodee-player
   MELODEE_LOG_FORMAT: text
   MELODEE_LOG_FILTER: ${MELODEE_DEV_LOG_FILTER:-info}
   MELODEE_DROP_JANITOR_ENFORCE: ${MELODEE_DROP_JANITOR_ENFORCE:-false}

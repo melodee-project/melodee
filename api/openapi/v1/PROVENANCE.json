@@ -5,8 +5,8 @@
   "contractStatus": "release-baseline",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1",
-  "artifactBytes": 849484,
+  "artifactSha256": "26b10dd122eb41f0809dfd20d70c9ddfd372a35f220226d7d90cc53529dc425d",
+  "artifactBytes": 854202,
   "sourceDevelopmentRevision": "aa9971fbd706ce376ddf10e2ea33a4ca71c0cf0a",
   "sourceDevelopmentRevisionShort": "aa9971f",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -25,10 +25,10 @@
     "status": "published release contract; a supported public API version"
   },
   "counts": {
-    "paths": 242,
-    "operations": 296,
-    "administrativeOperations": 133,
-    "schemas": 383
+    "paths": 243,
+    "operations": 297,
+    "administrativeOperations": 134,
+    "schemas": 385
   },
   "note": "1.13.0 is a MINOR release over the published 1.12.0 contract (ADR-0016: backward-compatible additions). Governing records: ADR-0093. The previous artifact's digest and source revision are recorded here and in the checked-in contract comparison.",
   "comparison": {

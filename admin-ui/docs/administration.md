@@ -174,10 +174,15 @@ cascade.
   job/audit. It calls
   `GET /api/v1/admin/storage/inbound/reviews` (requires both `admin_storage` and
   `admin_catalog`), refreshes the directory and diagnostics every 30 seconds
-  while the page is open and visible, and offers no resolve/reject action —
-  decisions belong to the catalog review pages. Directory selection never
-  enqueues ingestion; “Queue ingest from here” carries the volume and path to
-  the form, not to the URL.
+  while the page is open and visible. The dialog's operator actions call
+  `POST /api/v1/admin/storage/inbound/actions`: **Retry now** enqueues ordinary
+  ingest and refreshes watcher state, **Ignore / quarantine** marks a path skipped
+  without deleting media, **Unignore / re-discover** clears scan state, and
+  **Save metadata & retry** writes a bounded `melodee-metadata.json` override
+  (title, artist, year, track mapping) and retries. Review resolve/reject still
+  belongs to the catalog review pages and now re-arms the source automatically.
+  Directory selection never enqueues ingestion; “Queue ingest from here” carries
+  the volume and path to the form, not to the URL (ADR-0094).
 - `/ingest/new` requires `volume`, `sourcePath`, `generation`, `currentYear`,
   `mainArtistKind` and `creditKind`. It returns a job id; it does not claim
   completion. No browser upload or filesystem access occurs.

@@ -3904,7 +3904,13 @@
           "failureClass",
           "reasonCode",
           "lastScannedAtMs",
-          "lastJobUpdatedAtMs"
+          "lastJobUpdatedAtMs",
+          "sourceRevision",
+          "ignored",
+          "ignoredAtMs",
+          "ignoredBy",
+          "ignoreReason",
+          "stableHandled"
         ],
         "properties": {
           "sourcePath": {
@@ -3957,6 +3963,35 @@
               "null"
             ],
             "format": "int64"
+          },
+          "sourceRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ignored": {
+            "type": "boolean"
+          },
+          "ignoredAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "ignoredBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ignoreReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stableHandled": {
+            "type": "boolean"
           }
         }
       },
@@ -3978,7 +4013,12 @@
           "removed",
           "consumeFailed",
           "emptyDirsRemoved",
-          "rootAudioFilesIgnored"
+          "rootAudioFilesIgnored",
+          "stableHandledSkipped",
+          "ignoredSkipped",
+          "ignoredRootFiles",
+          "residueDirs",
+          "excludedSkipped"
         ],
         "properties": {
           "dropDirectory": {
@@ -4080,6 +4120,41 @@
             "format": "int64"
           },
           "rootAudioFilesIgnored": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "stableHandledSkipped": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "ignoredSkipped": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "ignoredRootFiles": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "residueDirs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "excludedSkipped": {
             "type": [
               "integer",
               "null"
@@ -12843,6 +12918,81 @@
             }
           }
         ]
+      },
+      "InboundActionBody": {
+        "type": "object",
+        "required": [
+          "volume",
+          "path",
+          "action"
+        ],
+        "properties": {
+          "volume": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "retry",
+              "ignore",
+              "unignore",
+              "metadata"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metadata": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "InboundAction": {
+        "type": "object",
+        "required": [
+          "volume",
+          "path",
+          "action",
+          "jobId",
+          "signature",
+          "ignored"
+        ],
+        "properties": {
+          "volume": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "ignored": {
+            "type": "boolean"
+          }
+        }
       }
     }
   },
@@ -34147,6 +34297,64 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/storage/inbound/actions": {
+      "post": {
+        "operationId": "adminInboundAction",
+        "summary": "adminInboundAction",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboundActionBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Inbound operator action result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundAction"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
           }
         }
       }

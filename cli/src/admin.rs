@@ -404,6 +404,27 @@ pub enum StorageCommand {
         #[arg(long)]
         review_limit: Option<u32>,
     },
+    /// Retry, ignore, unignore or apply metadata to a stuck inbound path.
+    InboundAction {
+        /// Storage Volume public id.
+        #[arg(long)]
+        volume: String,
+        /// Inbound-relative directory path.
+        #[arg(long)]
+        path: String,
+        /// Action: retry, ignore, unignore or metadata.
+        #[arg(long)]
+        action: String,
+        /// Optional operator reason (used by ignore).
+        #[arg(long)]
+        reason: Option<String>,
+        /// JSON metadata override file (required for metadata).
+        #[arg(long)]
+        metadata_file: Option<PathBuf>,
+        /// Confirm a mutating ignore/metadata action.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Update a volume status, priority and reserve.
     VolumeUpdate {
         id: String,
@@ -1950,6 +1971,64 @@ fn run_storage(command: &StorageCommand, client: &ApiClient) -> Result<Outcome> 
                 "api/v1/admin/storage/inbound/reviews",
                 &query,
                 None,
+            )?))
+        }
+        StorageCommand::InboundAction {
+            volume,
+            path,
+            action,
+            reason,
+            metadata_file,
+            yes,
+        } => {
+            if !matches!(
+                action.as_str(),
+                "retry" | "ignore" | "unignore" | "metadata"
+            ) {
+                return Err(CliError::input(
+                    "action must be retry, ignore, unignore or metadata",
+                ));
+            }
+            if matches!(action.as_str(), "ignore" | "metadata") {
+                confirm("inbound action", path, *yes)?;
+            }
+            let mut body = json!({
+                "volume": public_id(volume)?,
+                "path": relative_path(path)?,
+                "action": action,
+            });
+            if let Some(reason) = reason {
+                if reason.trim().is_empty() || reason.chars().count() > 1000 {
+                    return Err(CliError::input(
+                        "reason must be between 1 and 1000 characters",
+                    ));
+                }
+                body["reason"] = json!(reason);
+            }
+            if action == "metadata" {
+                let Some(file) = metadata_file else {
+                    return Err(CliError::input(
+                        "metadata action requires --metadata-file JSON",
+                    ));
+                };
+                let text = fs::read_to_string(file)
+                    .map_err(|error| CliError::input(format!("read metadata file: {error}")))?;
+                if text.len() > 256 * 1024 {
+                    return Err(CliError::input("metadata override must be at most 256 KiB"));
+                }
+                let metadata: Value = serde_json::from_str(&text)
+                    .map_err(|error| CliError::input(format!("metadata JSON: {error}")))?;
+                if !metadata.is_object() {
+                    return Err(CliError::input("metadata override must be a JSON object"));
+                }
+                body["metadata"] = metadata;
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/storage/inbound/actions",
+                &[],
+                Some(&body),
             )?))
         }
         StorageCommand::VolumeUpdate {
@@ -3858,6 +3937,9 @@ fn coverage_command(id: &str) -> &'static str {
         "adminListStorageAssets" => "admin storage assets ...",
         "adminBrowseInbound" => "admin storage inbound --volume ...",
         "adminBrowseInboundReviews" => "admin storage inbound-reviews --volume ...",
+        "adminInboundAction" => {
+            "admin storage inbound-action --volume ... --path ... --action retry|ignore|unignore|metadata"
+        }
         "listAdminAccounts" => "admin accounts list ...",
         "adminGetAccountProfile" => "admin accounts profile ID ...",
         "adminNowPlaying" => "admin now-playing ...",

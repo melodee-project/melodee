@@ -3,8 +3,8 @@
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
 Versioning for release and contract metadata. The current contract is **`1.13.0`**,
 a MINOR additive release over the published 1.12.0 contract (ADR-0016):
-the read-only inbound review/ingest diagnostics operation plus its schemas
-(ADR-0093). The preceding 1.12.0 release carried native CUE/metadata ingestion,
+the inbound review/ingest diagnostics and operator action surface
+(ADR-0093, ADR-0094). The preceding 1.12.0 release carried native CUE/metadata ingestion,
 review reconciliation and empty-directory cleanup (ADR-0089, ADR-0090, ADR-0091)
 with a metadata-only contract change; the 1.11.0 MINOR release carried the
 additive administrative surface for Release merge, featured-artist repair and
@@ -44,11 +44,11 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.13.0` |
 | URL major | `1` |
-| SHA-256 | 878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1 |
-| Artifact bytes | 849,484 |
-| Paths / operations | 242 / 296 |
-| Administrative operations | 133 |
-| Schemas | 383 |
+| SHA-256 | 26b10dd122eb41f0809dfd20d70c9ddfd372a35f220226d7d90cc53529dc425d |
+| Artifact bytes | 854,202 |
+| Paths / operations | 243 / 297 |
+| Administrative operations | 134 |
+| Schemas | 385 |
 | Source development revision | `aa9971f` (the revision embedded in the artifact; the release commit is created later by the repository server) |
 
 The 1.13.0 baseline is a MINOR additive contract over the published 1.12.0

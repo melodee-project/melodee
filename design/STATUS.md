@@ -1,5 +1,16 @@
 # Status
 
+## Unreleased — Robust inbound source processing (2026-12-18)
+
+- Added ADR-0094 work on branch `feat/robust-inbound-ingestion`: revisioned
+  watcher state and reconciliation/ingestion state refresh so completed/reviewed
+  sources leave the drop; operator retry/ignore/metadata-override actions via
+  `POST /api/v1/admin/storage/inbound/actions` and Admin UI dialog controls;
+  review open-case deduplication; modular metadata parsers and inbound
+  scan/consume/state/classification components; ignored root/residue/audiobook
+  reporting. Contract remains versioned `1.13.0` pending the release process.
+- Not released, not deployed, and not production-qualified.
+
 ## 1.13.0 — Inbound review and ingest diagnostics (2026-12-16)
 
 - Source identity: product and API `1.13.0`; Admin UI `2026.12.7`; Auth UI

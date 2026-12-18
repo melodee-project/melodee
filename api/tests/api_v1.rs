@@ -16032,6 +16032,155 @@ async fn inbound_review_diagnostics_are_normalized_bounded_and_watcher_aware() {
     harness.cleanup().await;
 }
 
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn inbound_operator_actions_retry_ignore_metadata_and_are_capability_gated() {
+    use melodee_api::store::operations;
+    let harness = Harness::create("inbound-actions", 1, 1).await;
+    for capability in ["admin_storage", "admin_catalog"] {
+        operations::grant_capability(
+            &harness.db.pool,
+            harness.account_a,
+            capability,
+            "test-bootstrap",
+        )
+        .await
+        .expect("capability");
+    }
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_b,
+        "admin_storage",
+        "test-bootstrap",
+    )
+    .await
+    .expect("storage-only capability");
+    let inbound = harness.space.root.join("inbound");
+    let release = inbound.join("incoming/Release One");
+    std::fs::create_dir_all(&release).expect("release dir");
+    std::fs::write(release.join("01.flac"), b"fixture").expect("audio");
+    let volume = harness.space.volume.public_id().to_hyphenated();
+    sqlx::query(
+        "INSERT INTO job_schedule \
+         (public_id, kind, interval_ms, next_run_at, payload_json, updated_by) \
+         VALUES ($1, 'auto_ingest', 60000, now(), $2, 'test')",
+    )
+    .bind(PublicId::<kind::Job>::generate().as_uuid())
+    .bind(
+        json!({
+            "action": "autoIngest",
+            "volume": volume,
+            "dropDirectory": "incoming",
+        })
+        .to_string(),
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("watcher schedule");
+
+    // Capability gating: admin_storage alone is insufficient.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/storage/inbound/actions",
+            Some(&harness.token_b),
+            Some(json!({"volume": volume, "path": "incoming/Release One", "action": "retry"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Traversal is rejected.
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/storage/inbound/actions",
+            Some(&harness.token_a),
+            Some(json!({"volume": volume, "path": "incoming/../escape", "action": "retry"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+
+    let (status, retried) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/storage/inbound/actions",
+            Some(&harness.token_a),
+            Some(json!({"volume": volume, "path": "incoming/Release One", "action": "retry"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{retried}");
+    assert_eq!(retried["action"], "retry");
+    assert_eq!(retried["path"], "incoming/Release One");
+    assert!(retried["jobId"].as_str().is_some());
+    assert_eq!(retried["ignored"], false);
+
+    let (status, ignored) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/storage/inbound/actions",
+            Some(&harness.token_a),
+            Some(json!({
+                "volume": volume,
+                "path": "incoming/Release One",
+                "action": "ignore",
+                "reason": "needs retag"
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ignored}");
+    assert_eq!(ignored["ignored"], true);
+    let (_, summary) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/storage/inbound/reviews?volume={volume}&path=incoming%2FRelease%20One"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(summary["ingestState"]["ignored"], true);
+    assert_eq!(summary["ingestState"]["ignoreReason"], "needs retag");
+
+    let (status, metadata) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/storage/inbound/actions",
+            Some(&harness.token_a),
+            Some(json!({
+                "volume": volume,
+                "path": "incoming/Release One",
+                "action": "metadata",
+                "metadata": {
+                    "title": "Release One",
+                    "artist": "Artist One",
+                    "year": 2026,
+                    "tracks": [{"file": "01.flac", "number": 1, "title": "Track One"}]
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{metadata}");
+    assert_eq!(metadata["action"], "metadata");
+    assert!(metadata["jobId"].as_str().is_some());
+    let override_text = std::fs::read_to_string(release.join("melodee-metadata.json"))
+        .expect("metadata override sidecar");
+    let override_json: Value = serde_json::from_str(&override_text).expect("override json");
+    assert_eq!(override_json["title"], "Release One");
+    assert_eq!(override_json["tracks"][0]["number"], 1);
+
+    let (status, unignored) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/storage/inbound/actions",
+            Some(&harness.token_a),
+            Some(json!({"volume": volume, "path": "incoming/Release One", "action": "unignore"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{unignored}");
+    assert_eq!(unignored["ignored"], false);
+    harness.cleanup().await;
+}
+
 async fn compatibility_credential(harness: &Harness, protocol: &str) -> String {
     let (status, created) = harness
         .json(

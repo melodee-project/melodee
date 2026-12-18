@@ -167,14 +167,31 @@ affected review cases linked to the catalog review pages, the exact watcher/inge
 state for the selected path and the latest watcher scan summary (including
 ignored loose drop-root audio).
 
-The equivalent read-only API call is
+The equivalent diagnostics API call is
 `GET /api/v1/admin/storage/inbound/reviews?volume=<uuid>&path=<relative>&limit=50&reviewLimit=50`;
 it requires both `admin_storage` and `admin_catalog`. The `path` query parameter
 is inbound-relative (absolute and traversal paths are rejected); recorded review
 source paths are normalized against the volume inbound root, and absolute
-container paths are never returned. The dialog and operation cannot resolve or
-reject reviews — use Admin UI → Catalog Corrections or the review CLI for
-decisions (ADR-0093).
+container paths are never returned (ADR-0093).
+
+The diagnostics dialog also exposes operator actions for a stuck path
+(`POST /api/v1/admin/storage/inbound/actions`, requiring both capabilities):
+**Retry now** enqueues ordinary ingest and refreshes watcher state, **Ignore /
+quarantine** marks the path skipped without deleting media, **Unignore /
+re-discover** clears scan state, and **Save metadata & retry** writes the
+bounded `melodee-metadata.json` override sidecar (title, artist, year and track
+mapping) before retrying. Review resolution/rejection re-arms the source
+automatically and no longer requires a manual re-drop. Every action is audited
+and preserves the inbound path boundary (ADR-0094). Watch state is evaluated
+against the source policy revision, so a parser improvement re-evaluates stale
+terminal failures once instead of leaving them skipped forever.
+
+Inbound scans now report ignored drop-root files by category (audio, `.m4b`
+audiobook container, downloader state, metadata/artwork, non-media), residual
+media-free directories, and excluded audiobook/spoken-word sources with a stable
+reason instead of repeated `source.incomplete` reviews. Excluded sources remain
+outside the music catalog and follow the existing janitor/report policy; no
+blanket deletion is introduced (ADR-0079, ADR-0084, ADR-0094).
 
 ## Missing artwork and duration reports
 

@@ -22,6 +22,13 @@ use super::StoreError;
 /// Default watcher scan interval (one minute).
 pub const AUTO_INGEST_INTERVAL_MS: i64 = 60_000;
 
+/// Source metadata/extraction policy revision stored with watcher scan state.
+///
+/// Bump this when directory/filename/sidecar parsing or classification changes;
+/// terminal-failure states written by an older revision are no longer treated as
+/// stable-handled and are re-evaluated once (ADR-0094).
+pub const INBOUND_SOURCE_REVISION: i32 = 1;
+
 /// Default drop-janitor cycle interval (one hour). The janitor is bounded per
 /// cycle, so a large drop drains across successive cycles (ADR-0067 §9).
 pub const DROP_JANITOR_INTERVAL_MS: i64 = 3_600_000;
@@ -36,7 +43,17 @@ pub const DEFAULT_DROP_DIRECTORY: &str = "incoming";
 const AUTO_INGEST_SEED_LOCK_KEY: i64 = 0x4D45_4C4F_4449_4E47;
 
 /// Row shape of the `load_album_states` query.
-type AlbumStateRow = (String, String, Option<String>, Option<Uuid>, Option<String>);
+type AlbumStateRow = (
+    String,
+    String,
+    Option<String>,
+    Option<Uuid>,
+    Option<String>,
+    i32,
+    Option<i64>,
+    Option<String>,
+    Option<String>,
+);
 
 /// One directory accepted by a previous scan of a watcher.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +69,28 @@ pub struct AlbumState {
     /// Public identity of the enqueueing job, used to resolve its committed
     /// effect when the watcher decides whether the directory was fully ingested.
     pub last_job_public_id: Option<PublicId<kind::Job>>,
+    /// Source metadata policy revision that wrote this state (ADR-0094).
+    pub source_revision: i32,
+    /// Operator ignore/quarantine timestamp in epoch milliseconds (ADR-0094).
+    pub ignored_at_ms: Option<i64>,
+    /// Operator who ignored the source, when recorded.
+    pub ignored_by: Option<String>,
+    /// Operator reason for ignoring the source, when recorded.
+    pub ignore_reason: Option<String>,
+}
+
+impl AlbumState {
+    /// Whether this state belongs to an operator-ignored path.
+    #[must_use]
+    pub fn is_ignored(&self) -> bool {
+        self.ignored_at_ms.is_some()
+    }
+
+    /// Whether this state was written by the current source policy revision.
+    #[must_use]
+    pub fn is_current_revision(&self) -> bool {
+        self.source_revision == INBOUND_SOURCE_REVISION
+    }
 }
 
 /// The watcher (schedule) identity a scan job runs under.
@@ -175,7 +214,11 @@ pub async fn load_album_states(
     schedule_id: i64,
 ) -> Result<Vec<AlbumState>, StoreError> {
     let rows: Vec<AlbumStateRow> = sqlx::query_as(
-        "SELECT a.source_path, a.signature, j.state, j.public_id, a.seen_signature \
+        "SELECT a.source_path, a.signature, j.state, j.public_id, a.seen_signature, \
+                a.source_revision, \
+                CASE WHEN a.ignored_at IS NULL THEN NULL \
+                     ELSE (EXTRACT(EPOCH FROM a.ignored_at) * 1000)::bigint END, \
+                a.ignored_by, a.ignore_reason \
              FROM auto_ingest_album_state a \
              LEFT JOIN job j ON j.id = a.last_job_id \
              WHERE a.schedule_id = $1",
@@ -186,13 +229,27 @@ pub async fn load_album_states(
     Ok(rows
         .into_iter()
         .map(
-            |(source_path, signature, last_job_state, last_job_public_id, seen_signature)| {
+            |(
+                source_path,
+                signature,
+                last_job_state,
+                last_job_public_id,
+                seen_signature,
+                source_revision,
+                ignored_at_ms,
+                ignored_by,
+                ignore_reason,
+            )| {
                 AlbumState {
                     source_path,
                     signature,
                     seen_signature,
                     last_job_state,
                     last_job_public_id: last_job_public_id.map(PublicId::from_uuid),
+                    source_revision,
+                    ignored_at_ms,
+                    ignored_by,
+                    ignore_reason,
                 }
             },
         )
@@ -290,16 +347,53 @@ pub async fn record_album_state(
 ) -> Result<(), StoreError> {
     sqlx::query(
         "INSERT INTO auto_ingest_album_state \
-         (schedule_id, source_path, signature, last_job_id, seen_signature) \
-         VALUES ($1, $2, $3, $4, $3) \
+         (schedule_id, source_path, signature, last_job_id, seen_signature, source_revision) \
+         VALUES ($1, $2, $3, $4, $3, $5) \
          ON CONFLICT (schedule_id, source_path) \
          DO UPDATE SET signature = excluded.signature, last_job_id = excluded.last_job_id, \
-                       seen_signature = excluded.seen_signature, updated_at = now()",
+                       seen_signature = excluded.seen_signature, \
+                       source_revision = excluded.source_revision, \
+                       ignored_at = NULL, ignored_by = NULL, ignore_reason = NULL, \
+                       updated_at = now()",
     )
     .bind(schedule_id)
     .bind(source_path)
     .bind(signature)
     .bind(job)
+    .bind(INBOUND_SOURCE_REVISION)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Reset a scan-state row written by an older source policy revision so the
+/// next scan re-evaluates the directory against current extraction (ADR-0094).
+///
+/// The row keeps the current observed signature but clears the accepted job, so
+/// the next scan is not fooled into treating the stale terminal job as a
+/// completed run.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn reset_stale_album_state(
+    pool: &PgPool,
+    schedule_id: i64,
+    source_path: &str,
+    signature: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO auto_ingest_album_state \
+         (schedule_id, source_path, signature, last_job_id, seen_signature, source_revision) \
+         VALUES ($1, $2, $3, NULL, $3, $4) \
+         ON CONFLICT (schedule_id, source_path) \
+         DO UPDATE SET signature = excluded.signature, seen_signature = excluded.seen_signature, \
+                       last_job_id = NULL, source_revision = excluded.source_revision, \
+                       updated_at = now()",
+    )
+    .bind(schedule_id)
+    .bind(source_path)
+    .bind(signature)
+    .bind(INBOUND_SOURCE_REVISION)
     .execute(pool)
     .await?;
     Ok(())
@@ -322,14 +416,16 @@ pub async fn record_seen_signature(
 ) -> Result<(), StoreError> {
     sqlx::query(
         "INSERT INTO auto_ingest_album_state \
-         (schedule_id, source_path, signature, last_job_id, seen_signature) \
-         VALUES ($1, $2, $3, NULL, $3) \
+         (schedule_id, source_path, signature, last_job_id, seen_signature, source_revision) \
+         VALUES ($1, $2, $3, NULL, $3, $4) \
          ON CONFLICT (schedule_id, source_path) \
-         DO UPDATE SET seen_signature = excluded.seen_signature, updated_at = now()",
+         DO UPDATE SET seen_signature = excluded.seen_signature, \
+                       source_revision = excluded.source_revision, updated_at = now()",
     )
     .bind(schedule_id)
     .bind(source_path)
     .bind(signature)
+    .bind(INBOUND_SOURCE_REVISION)
     .execute(pool)
     .await?;
     Ok(())
@@ -358,7 +454,8 @@ async fn audit(
 /// A watcher that omits `dropDirectory` uses [`DEFAULT_DROP_DIRECTORY`]. The
 /// value is used verbatim; the janitor handler re-validates it before touching
 /// the filesystem.
-fn watcher_drop_from_payload(payload: &str) -> String {
+#[must_use]
+pub fn watcher_drop_from_payload(payload: &str) -> String {
     serde_json::from_str::<serde_json::Value>(payload)
         .ok()
         .and_then(|value| {
@@ -398,6 +495,146 @@ pub async fn watcher_drop_directory(
     .fetch_optional(pool)
     .await?;
     Ok(payload.map(|(payload,)| watcher_drop_from_payload(&payload)))
+}
+
+/// The watcher schedule and configured drop directory for one storage volume.
+///
+/// Returns `None` when the volume has no `auto_ingest` schedule. Used by
+/// operator actions and diagnostics that need the durable scan-state namespace.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn watcher_schedule_for_volume(
+    pool: &PgPool,
+    volume: PublicId<kind::StorageVolume>,
+) -> Result<Option<(i64, String)>, StoreError> {
+    let row: Option<(i64, String)> = sqlx::query_as(
+        "SELECT id, payload_json FROM job_schedule \
+         WHERE kind = 'auto_ingest' \
+           AND position(concat('\"', $1::text, '\"') in coalesce(payload_json, '')) > 0 \
+         ORDER BY id LIMIT 1",
+    )
+    .bind(volume.as_uuid())
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(id, payload)| (id, watcher_drop_from_payload(&payload))))
+}
+
+/// Record that an operator ignored/quarantined one inbound source path.
+///
+/// No media is deleted; the watcher skips the path at emission and diagnostics
+/// surface the actor and reason. `retry`/`unignore` clears the state.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn mark_ignored(
+    pool: &PgPool,
+    schedule_id: i64,
+    source_path: &str,
+    signature: &str,
+    actor: &str,
+    reason: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO auto_ingest_album_state \
+         (schedule_id, source_path, signature, seen_signature, source_revision, \
+          ignored_at, ignored_by, ignore_reason) \
+         VALUES ($1, $2, $3, $3, $4, now(), $5, $6) \
+         ON CONFLICT (schedule_id, source_path) \
+         DO UPDATE SET ignored_at = now(), ignored_by = excluded.ignored_by, \
+                       ignore_reason = excluded.ignore_reason, updated_at = now()",
+    )
+    .bind(schedule_id)
+    .bind(source_path)
+    .bind(signature)
+    .bind(INBOUND_SOURCE_REVISION)
+    .bind(actor)
+    .bind(reason)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Delete one watcher scan-state row so the next scan re-discovers the path.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn forget_album_state(
+    pool: &PgPool,
+    schedule_id: i64,
+    source_path: &str,
+) -> Result<(), StoreError> {
+    delete_album_state(pool, schedule_id, source_path).await
+}
+
+/// Refresh watcher scan state after any successful ingest for `source_path`
+/// (watcher, manual retry or ADR-0089 reconciliation).
+///
+/// Only existing scan-state rows for the path are updated; a manually ingested
+/// path that was never watched is not enrolled. Updating `last_job_id` and the
+/// accepted signature lets the next watcher scan observe the new committed
+/// effect and consume a fully ingested directory (ADR-0094 C01).
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn refresh_album_state_after_ingest(
+    pool: &PgPool,
+    source_path: &str,
+    signature: Option<&str>,
+    job_id: i64,
+) -> Result<u64, StoreError> {
+    let updated = if let Some(signature) = signature {
+        sqlx::query(
+            "UPDATE auto_ingest_album_state \
+             SET signature = $2, seen_signature = $2, last_job_id = $3, \
+                 source_revision = $4, ignored_at = NULL, ignored_by = NULL, \
+                 ignore_reason = NULL, updated_at = now() \
+             WHERE source_path = $1",
+        )
+        .bind(source_path)
+        .bind(signature)
+        .bind(job_id)
+        .bind(INBOUND_SOURCE_REVISION)
+        .execute(pool)
+        .await?
+    } else {
+        sqlx::query(
+            "UPDATE auto_ingest_album_state \
+             SET last_job_id = $2, source_revision = $3, ignored_at = NULL, \
+                 ignored_by = NULL, ignore_reason = NULL, updated_at = now() \
+             WHERE source_path = $1",
+        )
+        .bind(source_path)
+        .bind(job_id)
+        .bind(INBOUND_SOURCE_REVISION)
+        .execute(pool)
+        .await?
+    };
+    Ok(updated.rows_affected())
+}
+
+/// Delete watcher scan state rows matching any of the given source paths and
+/// reset review-reconciliation backoff for them.
+///
+/// Used when an operator resolves/rejects a review or explicitly asks to retry;
+/// the next watcher scan re-observes and the review reconciler becomes due again.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn rearm_source_paths(pool: &PgPool, source_paths: &[String]) -> Result<u64, StoreError> {
+    if source_paths.is_empty() {
+        return Ok(0);
+    }
+    let deleted = sqlx::query("DELETE FROM auto_ingest_album_state WHERE source_path = ANY($1)")
+        .bind(source_paths)
+        .execute(pool)
+        .await?
+        .rows_affected();
+    sqlx::query("DELETE FROM review_reconciliation_state WHERE source_path = ANY($1)")
+        .bind(source_paths)
+        .execute(pool)
+        .await?;
+    Ok(deleted)
 }
 
 /// Repoint one existing drop-janitor schedule at a different drop directory.
@@ -559,6 +796,14 @@ pub struct WatcherIngestState {
     pub last_scanned_at_ms: i64,
     /// Latest job update in epoch milliseconds.
     pub last_job_updated_at_ms: Option<i64>,
+    /// Source metadata policy revision that wrote this state.
+    pub source_revision: i32,
+    /// Operator ignore timestamp, when the path is ignored (epoch milliseconds).
+    pub ignored_at_ms: Option<i64>,
+    /// Operator who ignored the path, when recorded.
+    pub ignored_by: Option<String>,
+    /// Operator reason for ignoring the path, when recorded.
+    pub ignore_reason: Option<String>,
 }
 
 type WatcherIngestStateRow = (
@@ -571,6 +816,10 @@ type WatcherIngestStateRow = (
     Option<String>,
     i64,
     Option<i64>,
+    i32,
+    Option<i64>,
+    Option<String>,
+    Option<String>,
 );
 
 type LatestWatcherJobRow = (
@@ -595,7 +844,11 @@ pub async fn volume_ingest_states(
                 j.failure_class, j.reason_code, \
                 (EXTRACT(EPOCH FROM a.updated_at) * 1000)::bigint, \
                 CASE WHEN j.id IS NULL THEN NULL \
-                     ELSE (EXTRACT(EPOCH FROM j.updated_at) * 1000)::bigint END \
+                     ELSE (EXTRACT(EPOCH FROM j.updated_at) * 1000)::bigint END, \
+                a.source_revision, \
+                CASE WHEN a.ignored_at IS NULL THEN NULL \
+                     ELSE (EXTRACT(EPOCH FROM a.ignored_at) * 1000)::bigint END, \
+                a.ignored_by, a.ignore_reason \
          FROM auto_ingest_album_state a \
          JOIN job_schedule s ON s.id = a.schedule_id \
          LEFT JOIN job j ON j.id = a.last_job_id \
@@ -618,6 +871,10 @@ pub async fn volume_ingest_states(
                 reason_code,
                 last_scanned_at_ms,
                 last_job_updated_at_ms,
+                source_revision,
+                ignored_at_ms,
+                ignored_by,
+                ignore_reason,
             )| WatcherIngestState {
                 source_path,
                 signature,
@@ -628,6 +885,10 @@ pub async fn volume_ingest_states(
                 reason_code,
                 last_scanned_at_ms,
                 last_job_updated_at_ms,
+                source_revision,
+                ignored_at_ms,
+                ignored_by,
+                ignore_reason,
             },
         )
         .collect())
@@ -668,6 +929,16 @@ pub struct LatestWatcherScan {
     pub empty_dirs_removed: Option<i64>,
     /// Loose drop-root audio files ignored in the last scan, when recorded.
     pub root_audio_files_ignored: Option<i64>,
+    /// Stable-handled directories skipped at emission in the last scan.
+    pub stable_handled_skipped: Option<i64>,
+    /// Operator-ignored directories skipped in the last scan.
+    pub ignored_skipped: Option<i64>,
+    /// Ignored root files (any type) reported in the last scan.
+    pub ignored_root_files: Option<i64>,
+    /// Artwork-only/residual non-candidate directories reported in the last scan.
+    pub residue_dirs: Option<i64>,
+    /// Excluded audiobook/spoken-word directories skipped in the last scan.
+    pub excluded_skipped: Option<i64>,
 }
 
 fn scan_count(map: &std::collections::HashMap<String, String>, key: &str) -> Option<i64> {
@@ -757,5 +1028,10 @@ pub async fn latest_watcher_scan(
         consume_failed: scan_count(&counts, "consumeFailed"),
         empty_dirs_removed: scan_count(&counts, "emptyDirsRemoved"),
         root_audio_files_ignored: scan_count(&counts, "rootAudioFilesIgnored"),
+        stable_handled_skipped: scan_count(&counts, "stableHandledSkipped"),
+        ignored_skipped: scan_count(&counts, "ignoredSkipped"),
+        ignored_root_files: scan_count(&counts, "ignoredRootFiles"),
+        residue_dirs: scan_count(&counts, "residueDirs"),
+        excluded_skipped: scan_count(&counts, "excludedSkipped"),
     }))
 }

@@ -1,11 +1,11 @@
 {
   "contractVersion": "1.13.0",
-  "artifactSha256": "878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1",
-  "totalAdminOperations": 133,
+  "artifactSha256": "26b10dd122eb41f0809dfd20d70c9ddfd372a35f220226d7d90cc53529dc425d",
+  "totalAdminOperations": 134,
   "byScope": {
     "catalog.admin.read": 24,
     "catalog.admin.write": 46,
-    "interactive-only": 29,
+    "interactive-only": 30,
     "operations.read": 9,
     "operations.write": 11,
     "providers.read": 1,
@@ -1157,6 +1157,16 @@
       "operationId": "adminBrowseInbound",
       "method": "GET",
       "path": "/api/v1/admin/storage/inbound",
+      "scope": "interactive-only",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminInboundAction",
+      "method": "POST",
+      "path": "/api/v1/admin/storage/inbound/actions",
       "scope": "interactive-only",
       "capability": "admin_storage",
       "tags": [

@@ -181,8 +181,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        99,
-        "ninety-nine embedded forward migrations expected (through 0106 review reconciliation)"
+        100,
+        "one hundred embedded forward migrations expected (through 0107 inbound robustness)"
     );
     assert_eq!(applied[85].1, "quality_score_lineage");
     assert_eq!(applied[86].1, "media_asset_source_digest");
@@ -198,6 +198,7 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     assert_eq!(applied[96].1, "artist_merge_report");
     assert_eq!(applied[97].1, "release_merge_report");
     assert_eq!(applied[98].1, "review_reconciliation");
+    assert_eq!(applied[99].1, "inbound_robustness");
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
     assert_eq!(applied[2].1, "storage_publication");
@@ -8642,8 +8643,9 @@ async fn close_reviews_for_source_closes_every_open_case_and_retains_history() {
     let now = Timestamp::from_millis(1_700_000_000_000);
     let source = "incoming/Album [1]/[2020] Album";
 
-    // Two operations each open a review for the SAME source path.
-    for _ in 0..2 {
+    // Two operations each open a distinct subject case for the SAME source
+    // path (identical subject/reason cases are deduplicated by ADR-0094).
+    for subject in ["stale case a", "stale case b"] {
         let operation = OperationId::generate();
         reporting::create_operation(
             &db.pool,
@@ -8662,7 +8664,7 @@ async fn close_reviews_for_source_closes_every_open_case_and_retains_history() {
             &review_store::NewReview {
                 operation,
                 generation: SourceGeneration::first(),
-                subject: "stale case",
+                subject,
                 source_path: Some(source),
                 reason_code: "source.incomplete",
                 missing_fields: &["release_year"],

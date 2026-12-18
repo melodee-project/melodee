@@ -523,6 +523,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "review_reconciliation",
         sql: include_str!("../../migrations/0106_review_reconciliation.sql"),
     },
+    Migration {
+        version: 107,
+        description: "inbound_robustness",
+        sql: include_str!("../../migrations/0107_inbound_robustness.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

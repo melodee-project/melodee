@@ -61,8 +61,10 @@ The response reports:
   `sourcePath`, reason code, missing fields, state and creation time;
 - `ingestState`: exact-path watcher/ingest state from
   `auto_ingest_album_state` (signatures, latest job id/state/failure class/reason
-  code and timestamps);
+  code, timestamps, source policy revision, ignored actor/reason and stable-handled
+  skip indicator);
 - `latestScan`: latest watcher scan job/audit with drop directory, job state,
+  stable-handled/ignored/excluded/residue counters,
   failure/reason and counts, including the ignored loose drop-root audio count
   (`rootAudioFilesIgnored`).
 
@@ -70,6 +72,19 @@ It provides no resolve/reject or other mutation; review decisions remain on the
 review detail endpoints. Bounds and fields are listed in the published contract
 schemas (`InboundReviewSummary`, `InboundReviewEntry`, `InboundReviewItem`,
 `InboundIngestState`, `InboundLatestScan`).
+
+## Inbound operator actions
+
+`POST /api/v1/admin/storage/inbound/actions` requires **both** `admin_storage`
+and `admin_catalog`. The body accepts `volume`, inbound-relative directory `path`,
+`action` (`retry`, `ignore`, `unignore` or `metadata`), optional `reason` and
+optional `metadata` object (for `metadata`). `retry` enqueues an ordinary ingest
+job and refreshes watcher state/clears ignore; `ignore` durably skips the path at
+emission without deleting media; `unignore` clears scan state; `metadata` writes
+the bounded `melodee-metadata.json` override sidecar and retries. Invalid/
+unsafe paths, missing volumes or watchers are rejected; every action is audited
+and returns the normalized path, action, optional job id, content signature and
+ignored flag (ADR-0094).
 
 ## Review evidence
 

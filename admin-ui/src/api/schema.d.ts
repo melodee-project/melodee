@@ -4397,6 +4397,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/storage/inbound/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** adminInboundAction */
+        post: operations["adminInboundAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5454,6 +5471,14 @@ export interface components {
             lastScannedAtMs: number;
             /** Format: int64 */
             lastJobUpdatedAtMs: number | null;
+            /** Format: int32 */
+            sourceRevision: number;
+            ignored: boolean;
+            /** Format: int64 */
+            ignoredAtMs: number | null;
+            ignoredBy: string | null;
+            ignoreReason: string | null;
+            stableHandled: boolean;
         };
         InboundLatestScan: {
             dropDirectory: string;
@@ -5484,6 +5509,16 @@ export interface components {
             emptyDirsRemoved: number | null;
             /** Format: int64 */
             rootAudioFilesIgnored: number | null;
+            /** Format: int64 */
+            stableHandledSkipped: number | null;
+            /** Format: int64 */
+            ignoredSkipped: number | null;
+            /** Format: int64 */
+            ignoredRootFiles: number | null;
+            /** Format: int64 */
+            residueDirs: number | null;
+            /** Format: int64 */
+            excludedSkipped: number | null;
         };
         InboundReviewEntry: {
             name: string;
@@ -7889,6 +7924,27 @@ export interface components {
         };
         StorageVolumeDetail: components["schemas"]["StorageVolume"] & {
             inventory: components["schemas"]["VolumeInventory"];
+        };
+        InboundActionBody: {
+            /** Format: uuid */
+            volume: string;
+            path: string;
+            /** @enum {string} */
+            action: "retry" | "ignore" | "unignore" | "metadata";
+            reason?: string | null;
+            metadata?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        InboundAction: {
+            /** Format: uuid */
+            volume: string;
+            path: string;
+            action: string;
+            /** Format: uuid */
+            jobId: string | null;
+            signature: string;
+            ignored: boolean;
         };
     };
     responses: never;
@@ -23793,6 +23849,60 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+        };
+    };
+    adminInboundAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboundActionBody"];
+            };
+        };
+        responses: {
+            /** @description Inbound operator action result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundAction"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -244,6 +244,9 @@ pub async fn resolve_review(
         .await
         .map_err(ApiError::from_store)?
         .ok_or_else(|| ApiError::not_found("review"))?;
+    let source_path = review::review_source_path(api.pool(), key)
+        .await
+        .map_err(ApiError::from_store)?;
     review::resolve_review_audited(
         api.pool(),
         key,
@@ -253,6 +256,21 @@ pub async fn resolve_review(
     )
     .await
     .map_err(ApiError::from_store)?;
+    // ADR-0094 C08: an operator decision re-arms the source so the next scan or
+    // reconciliation cycle re-evaluates it without a manual re-drop.
+    if let Some(source_path) = source_path {
+        let actor = authenticated.account_public();
+        if let Err(error) =
+            crate::ingest::inbound::actions::InboundActionService::rearm_review_source(
+                api.pool(),
+                &source_path,
+                &actor,
+            )
+            .await
+        {
+            tracing::warn!(%source_path, %error, "review resolved but source re-arm failed");
+        }
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

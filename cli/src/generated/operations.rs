@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.13.0";
 pub const CONTRACT_SHA256: &str =
-    "878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1";
-pub const OPERATION_COUNT: usize = 296;
+    "26b10dd122eb41f0809dfd20d70c9ddfd372a35f220226d7d90cc53529dc425d";
+pub const OPERATION_COUNT: usize = 297;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -1679,6 +1679,20 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: None,
         request_content: &[],
         response_schema: Some("InboundEntry"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminInboundAction",
+        method: "POST",
+        path: "/api/v1/admin/storage/inbound/actions",
+        tag: "admin",
+        scope: None,
+        path_params: &[],
+        query_params: &[],
+        request_schema: Some("InboundActionBody"),
+        request_content: &["application/json"],
+        response_schema: Some("InboundAction"),
         response_content: &["application/json"],
         success_status: Some(200),
     },

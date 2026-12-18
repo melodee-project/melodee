@@ -48,6 +48,16 @@ use melodee_domain::quality::FieldName;
 use melodee_domain::release::{ReleaseClassification, ReleaseKind, ReleaseYear};
 use melodee_domain::reporting::{OperationId, SourceGeneration};
 
+use crate::ingest::metadata::cue::{CueSheet, CueSheetParser};
+#[cfg(test)]
+pub(crate) use crate::ingest::metadata::directory::parse_year_from_name;
+use crate::ingest::metadata::directory::{
+    DirectoryMetadata, DirectoryNameParser, is_various_marker, parse_directory_year,
+    strip_trailing_album_marks,
+};
+use crate::ingest::metadata::equivalence::MetadataEquivalence;
+use crate::ingest::metadata::filename::FilenameParser;
+use crate::ingest::metadata::sidecar::SidecarTextDecoder;
 use crate::ingest::pipeline::{CreditLine, MainArtistInput, ReleaseInput, TrackInput};
 use crate::media::{MediaSegment, tags};
 
@@ -63,6 +73,8 @@ pub const MAX_CUE_TRACKS: usize = 1_000;
 pub const MAX_PLAYLIST_ENTRIES: usize = 2_000;
 /// Largest single parsed line.
 pub const MAX_LINE_CHARS: usize = 4_096;
+/// Operator metadata override sidecar filename (ADR-0094).
+const OVERRIDE_JSON_NAME: &str = "melodee-metadata.json";
 
 /// Extensions accepted as release audio, shared with the auto-ingest watcher,
 /// the audio-count check and the drop janitor.
@@ -172,37 +184,6 @@ impl From<std::io::Error> for SourceError {
     }
 }
 
-/// A CUE sheet (metadata evidence only).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CueSheet {
-    /// Album title.
-    pub title: Option<String>,
-    /// Album performer.
-    pub performer: Option<String>,
-    /// `REM DATE` value.
-    pub year: Option<u16>,
-    /// Tracks in sheet order.
-    pub tracks: Vec<CueTrack>,
-    /// True when several TRACK entries share one FILE (segment extraction is not
-    /// applied to separate files yet).
-    pub single_file: bool,
-}
-
-/// One CUE track.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CueTrack {
-    /// Number from `TRACK`.
-    pub number: u16,
-    /// Track title.
-    pub title: Option<String>,
-    /// Track performer.
-    pub performer: Option<String>,
-    /// Referenced file name (basename only for matching).
-    pub file: Option<String>,
-    /// `INDEX 01` position in CD frames (75 frames per second).
-    pub index01_frames: Option<u64>,
-}
-
 /// One numbered Track entry from a plain-text sidecar tracklist.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TextTrack {
@@ -307,8 +288,10 @@ pub struct JsonTrack {
 /// Filename-derived hints.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FilenameGuess {
-    /// Leading track number, when present and valid.
+    /// Leading/embedded track number, when present and valid.
     pub position: Option<u16>,
+    /// Disc number from `CDn`/`D-nn` filename prefixes, when present.
+    pub disc: Option<u16>,
     /// Remaining stem, preserved as display text.
     pub title: Option<String>,
 }
@@ -611,9 +594,33 @@ fn describe_with_probe(
         .and_then(|paths| paths.first())
         .map(|path| parse_sfv(&read_sidecar(path, "sfv")?))
         .transpose()?;
+    // Operator metadata overrides use a visible `melodee-metadata.json` sidecar
+    // written by the inbound action API. It is authoritative for the fields it
+    // supplies (ADR-0094) and is excluded from ordinary JSON evidence selection.
+    let override_metadata = sidecars
+        .get("json")
+        .and_then(|paths| {
+            paths.iter().find(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.eq_ignore_ascii_case(OVERRIDE_JSON_NAME))
+            })
+        })
+        .and_then(|path| read_sidecar(path, "json").ok())
+        .map(|text| parse_json_metadata(&text));
     let json = sidecars
         .get("json")
-        .and_then(|paths| paths.first())
+        .and_then(|paths| {
+            paths
+                .iter()
+                .find(|path| {
+                    !path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| name.eq_ignore_ascii_case(OVERRIDE_JSON_NAME))
+                })
+                .or_else(|| paths.first())
+        })
         .and_then(|path| read_sidecar(path, "json").ok())
         .map(|text| parse_json_metadata(&text));
     let logs: Vec<TextSidecarMetadata> = sidecars.get("log").map_or_default(|paths| {
@@ -798,7 +805,7 @@ fn describe_with_probe(
             {
                 if !known_artists
                     .iter()
-                    .any(|existing| text_equivalent(existing, &part))
+                    .any(|existing| artist_equivalent(existing, &part))
                 {
                     known_artists.push(part);
                 }
@@ -807,7 +814,7 @@ fn describe_with_probe(
                 for part in tag_artist_parts(artist) {
                     if !known_artists
                         .iter()
-                        .any(|existing| text_equivalent(existing, &part))
+                        .any(|existing| artist_equivalent(existing, &part))
                     {
                         known_artists.push(part);
                     }
@@ -885,6 +892,7 @@ fn describe_with_probe(
             let disc = json_track
                 .and_then(|track| track.disc)
                 .or(embedded.disc_number)
+                .or(guess.disc)
                 .or(path_disc)
                 .and_then(|value| DiscNumber::new(value).ok());
             let cue_performer = cue_track
@@ -905,10 +913,10 @@ fn describe_with_probe(
                     let same_set = performers.len() == tag_parts.len()
                         && performers
                             .iter()
-                            .all(|value| tag_parts.iter().any(|tag| text_equivalent(value, tag)))
-                        && tag_parts
-                            .iter()
-                            .all(|tag| performers.iter().any(|value| text_equivalent(value, tag)));
+                            .all(|value| tag_parts.iter().any(|tag| artist_equivalent(value, tag)))
+                        && tag_parts.iter().all(|tag| {
+                            performers.iter().any(|value| artist_equivalent(value, tag))
+                        });
                     if !same_set {
                         conflicts.push("track_credits");
                     }
@@ -965,7 +973,7 @@ fn describe_with_probe(
         let first = track_artists[0].clone();
         if track_artists
             .iter()
-            .all(|artist| text_equivalent(artist, &first))
+            .all(|artist| artist_equivalent(artist, &first))
             && let Some(primary) = tag_artist_parts(&first).into_iter().next()
         {
             main_artist_claims.push(primary);
@@ -994,7 +1002,7 @@ fn describe_with_probe(
             .or_else(|| directory_name.and_then(parse_directory_year))
     };
 
-    let title = choose_text(
+    let mut title = choose_text(
         "release_title",
         [
             ("cue", cue_for_release.and_then(|sheet| sheet.title.clone())),
@@ -1028,11 +1036,11 @@ fn describe_with_probe(
     .or_else(|| log_meta.artist.clone())
     .or_else(|| text_meta.artist.clone())
     .or(directory_artist);
-    let (main_artist, various_artists) = match main_artist {
+    let (mut main_artist, mut various_artists) = match main_artist {
         Some(value) if is_various_marker(&value) => (Some("Various Artists".to_owned()), true),
         other => (other, false),
     };
-    let year = choose(
+    let mut year = choose(
         "release_year",
         [
             ("cue", cue_for_release.and_then(|sheet| sheet.year)),
@@ -1050,6 +1058,96 @@ fn describe_with_probe(
         && ReleaseYear::year_only(year, 2200).is_err()
     {
         release_conflicts.push("release_year");
+    }
+
+    // Apply operator-supplied metadata overrides last: the explicit human
+    // decision wins over conflicting CUE/tag evidence for the supplied fields.
+    if let Some(override_meta) = override_metadata {
+        if let Some(value) = override_meta
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            title = Some(value.to_owned());
+            release_conflicts.retain(|field| *field != "release_title");
+        }
+        if let Some(value) = override_meta
+            .main_artist
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            if is_various_marker(value) {
+                main_artist = Some("Various Artists".to_owned());
+                various_artists = true;
+            } else {
+                main_artist = Some(value.to_owned());
+                various_artists = false;
+            }
+            release_conflicts.retain(|field| *field != "main_artist");
+        }
+        if let Some(value) = override_meta.year
+            && ReleaseYear::year_only(value, 2200).is_ok()
+        {
+            year = Some(value);
+            release_conflicts.retain(|field| *field != "release_year");
+        }
+        for override_track in &override_meta.tracks {
+            let target_index = override_track
+                .file
+                .as_deref()
+                .and_then(|wanted| {
+                    tracks.iter().position(|track| {
+                        track.relative_path.eq_ignore_ascii_case(wanted)
+                            || track
+                                .path
+                                .file_name()
+                                .and_then(|name| name.to_str())
+                                .is_some_and(|name| name.eq_ignore_ascii_case(wanted))
+                    })
+                })
+                .or_else(|| {
+                    override_track.number.and_then(|number| {
+                        tracks
+                            .iter()
+                            .position(|track| track.position.is_some_and(|pos| pos.get() == number))
+                    })
+                });
+            let Some(track) = target_index.and_then(|index| tracks.get_mut(index)) else {
+                continue;
+            };
+            if let Some(value) = override_track
+                .title
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                track.title = Some(value.to_owned());
+                track.conflicts.retain(|field| *field != "track_title");
+            }
+            if let Some(number) = override_track.number
+                && let Ok(position) = TrackNumber::new(number)
+            {
+                track.position = Some(position);
+                track.conflicts.retain(|field| *field != "track_number");
+            }
+            if let Some(disc) = override_track.disc
+                && let Ok(disc) = DiscNumber::new(disc)
+            {
+                track.disc = Some(disc);
+                track.conflicts.retain(|field| *field != "disc_number");
+            }
+            if let Some(performer) = override_track
+                .performer
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                track.performers = vec![performer.to_owned()];
+                track.conflicts.retain(|field| *field != "track_credits");
+            }
+        }
     }
 
     let _ = sfv;
@@ -1349,188 +1447,17 @@ fn read_sidecar(path: &Path, kind: &'static str) -> Result<String, SourceError> 
     Ok(decode_sidecar_bytes(&bytes))
 }
 
-/// Decode a bounded sidecar as UTF-8 or UTF-16 with BOM/heuristic detection.
-///
-/// EAC and some downloader logs are UTF-16 LE; treating their bytes as UTF-8
-/// corrupts the metadata lines. Invalid UTF-8 remains lossy so one odd byte
-/// never rejects an otherwise usable sidecar.
 fn decode_sidecar_bytes(bytes: &[u8]) -> String {
-    if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        return String::from_utf8_lossy(rest).into_owned();
-    }
-    let (utf16, little) = if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
-        (Some(rest), true)
-    } else if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
-        (Some(rest), false)
-    } else {
-        (None, true)
-    };
-    if let Some(rest) = utf16 {
-        if let Some(text) = decode_utf16(rest, little) {
-            return text;
-        }
-    } else if bytes.len() >= 8 && bytes.len().is_multiple_of(2) {
-        let even_zeros = bytes.iter().step_by(2).filter(|byte| **byte == 0).count();
-        let odd_zeros = bytes
-            .iter()
-            .skip(1)
-            .step_by(2)
-            .filter(|byte| **byte == 0)
-            .count();
-        if even_zeros.max(odd_zeros) * 2 > bytes.len() / 2
-            && let Some(text) = decode_utf16(bytes, odd_zeros >= even_zeros)
-        {
-            return text;
-        }
-    }
-    String::from_utf8_lossy(bytes).into_owned()
+    SidecarTextDecoder::decode(bytes)
 }
 
-fn decode_utf16(bytes: &[u8], little: bool) -> Option<String> {
-    if !bytes.len().is_multiple_of(2) {
-        return None;
-    }
-    let (pairs, _) = bytes.as_chunks::<2>();
-    let units: Vec<u16> = pairs
-        .iter()
-        .map(|pair| {
-            if little {
-                u16::from_le_bytes(*pair)
-            } else {
-                u16::from_be_bytes(*pair)
-            }
-        })
-        .collect();
-    let text: String = char::decode_utf16(units)
-        .map(|item| item.unwrap_or(char::REPLACEMENT_CHARACTER))
-        .collect();
-    let text = text.trim_start_matches('\u{feff}').to_owned();
-    (!text.is_empty()).then_some(text)
-}
-
-/// Parse a CUE sheet with fixed bounds.
+/// Parse a CUE sheet using the focused resilient parser component.
 ///
 /// # Errors
-/// Returns [`SourceError::Malformed`] for an unterminated quote, an invalid
-/// number or too many tracks/lines.
+/// Returns [`SourceError::Malformed`] for an invalid TRACK/INDEX or too many
+/// tracks/lines. Malformed TITLE/PERFORMER metadata lines are salvaged/skipped.
 pub fn parse_cue(input: &str) -> Result<CueSheet, SourceError> {
-    let mut sheet = CueSheet::default();
-    let mut current: Option<CueTrack> = None;
-    let mut files_per_track: Vec<Option<String>> = Vec::new();
-    let mut current_file: Option<String> = None;
-    for (line_number, raw) in input.lines().enumerate() {
-        if raw.chars().count() > MAX_LINE_CHARS {
-            return Err(malformed("cue", line_number, "line too long"));
-        }
-        let line = raw.trim().trim_start_matches('\u{feff}');
-        if line.is_empty() {
-            continue;
-        }
-        let upper = line.to_ascii_uppercase();
-        if upper.starts_with("REM DATE") {
-            if sheet.year.is_none()
-                && let Some(value) = line.split_whitespace().nth(2)
-                && let Some(year) = parse_year(value.trim_matches('"'))
-            {
-                sheet.year = Some(year);
-            }
-        } else if upper.starts_with("FILE ") {
-            let file = quoted(&line[5..], line_number)?;
-            let base = Path::new(&file)
-                .file_name()
-                .map(|name| name.to_string_lossy().to_string());
-            current_file = base;
-        } else if upper.starts_with("TRACK ") {
-            if let Some(track) = current.take() {
-                files_per_track.push(track.file.clone());
-                sheet.tracks.push(track);
-                if sheet.tracks.len() > MAX_CUE_TRACKS {
-                    return Err(malformed("cue", line_number, "too many tracks"));
-                }
-            }
-            let number = line[6..]
-                .split_whitespace()
-                .next()
-                .and_then(|value| value.parse::<u16>().ok())
-                .ok_or_else(|| malformed("cue", line_number, "invalid TRACK number"))?;
-            if number == 0 || number > 5_000 {
-                return Err(malformed("cue", line_number, "TRACK number out of range"));
-            }
-            current = Some(CueTrack {
-                number,
-                title: None,
-                performer: None,
-                file: current_file.clone(),
-                index01_frames: None,
-            });
-        } else if upper.starts_with("INDEX ") {
-            let mut parts = line.split_whitespace();
-            let _keyword = parts.next();
-            let index_number = parts
-                .next()
-                .and_then(|value| value.parse::<u8>().ok())
-                .ok_or_else(|| malformed("cue", line_number, "invalid INDEX number"))?;
-            let time = parts
-                .next()
-                .ok_or_else(|| malformed("cue", line_number, "missing INDEX time"))?;
-            let frames = parse_cue_frames(time)
-                .ok_or_else(|| malformed("cue", line_number, "invalid INDEX time"))?;
-            let track = current
-                .as_mut()
-                .ok_or_else(|| malformed("cue", line_number, "INDEX appears before TRACK"))?;
-            if index_number == 1 {
-                track.index01_frames = Some(frames);
-            }
-        } else if upper.starts_with("TITLE ") {
-            let value = quoted(&line[6..], line_number)?;
-            if let Some(track) = current.as_mut() {
-                track.title = Some(value);
-            } else {
-                sheet.title = Some(value);
-            }
-        } else if upper.starts_with("PERFORMER ") {
-            let value = quoted(&line[10..], line_number)?;
-            if let Some(track) = current.as_mut() {
-                track.performer = Some(value);
-            } else {
-                sheet.performer = Some(value);
-            }
-        }
-    }
-    if let Some(track) = current.take() {
-        files_per_track.push(track.file.clone());
-        sheet.tracks.push(track);
-    }
-    if sheet.tracks.is_empty() {
-        return Err(malformed("cue", 0, "no TRACK entries"));
-    }
-    // Several tracks sharing one FILE is a single-file sheet; segment handling is
-    // not validated yet, so it is not applied to separate files.
-    if files_per_track.first().is_some_and(Option::is_some) {
-        let first = files_per_track.first().cloned().flatten();
-        sheet.single_file = files_per_track
-            .iter()
-            .filter(|file| **file == first)
-            .count()
-            > 1;
-    }
-    Ok(sheet)
-}
-
-/// Parse a CUE `mm:ss:ff` time into CD frames (75 frames per second).
-fn parse_cue_frames(value: &str) -> Option<u64> {
-    let mut parts = value.split(':');
-    let minutes: u64 = parts.next()?.parse().ok()?;
-    let seconds: u64 = parts.next()?.parse().ok()?;
-    let frames: u64 = parts.next()?.parse().ok()?;
-    if parts.next().is_some() || minutes > 100_000 || seconds >= 60 || frames >= 75 {
-        return None;
-    }
-    Some(
-        (minutes.saturating_mul(60).saturating_add(seconds))
-            .saturating_mul(75)
-            .saturating_add(frames),
-    )
+    CueSheetParser::parse(input)
 }
 
 /// Whether the single CUE sheet references the one discovered audio image.
@@ -1722,379 +1649,25 @@ fn json_year(object: &serde_json::Map<String, serde_json::Value>) -> Option<u16>
 }
 
 /// Low-confidence Artist/title/year parsed from a release directory name.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct DirectoryMetadata {
-    artist: Option<String>,
-    title: Option<String>,
-    year: Option<u16>,
-}
-
+#[cfg(test)]
 fn parse_directory_metadata(name: &str) -> DirectoryMetadata {
-    let original = name.trim();
-    let stripped = strip_leading_bracket_groups(original);
-    let (year, without_year) = if let Some((year, rest)) = parse_leading_year(stripped.trim()) {
-        (Some(year), rest.to_owned())
-    } else {
-        (parse_directory_year(original), stripped)
-    };
-    let base = without_year.trim();
-    let (artist, title) = if let Some(rest) = strip_va_dotted_prefix(base) {
-        (
-            Some("Various Artists".to_owned()),
-            strip_trailing_album_marks(&strip_leading_title_marks(rest)),
-        )
-    } else if let Some((left, right)) = split_spaced_dash(base) {
-        let cleaned_left = clean_artist_name(left);
-        let artist = if cleaned_left.as_deref().is_some_and(is_various_marker) {
-            Some("Various Artists".to_owned())
-        } else {
-            cleaned_left
-        };
-        let title = strip_trailing_album_marks(&strip_leading_title_marks(right));
-        (artist, title)
-    } else {
-        (
-            None,
-            strip_trailing_album_marks(&strip_leading_title_marks(base)),
-        )
-    };
-    DirectoryMetadata {
-        artist: artist.filter(|value| !value.is_empty()),
-        title: (!title.is_empty()).then_some(title),
-        year,
-    }
-}
-
-fn is_various_marker(value: &str) -> bool {
-    matches!(
-        value.trim().to_ascii_lowercase().as_str(),
-        "va" | "v.a." | "v.a" | "various artists" | "various artist"
-    )
-}
-
-fn strip_va_dotted_prefix(input: &str) -> Option<&str> {
-    for prefix in ["qobuz.va.", "qobuz.v.a.", "va.", "v.a."] {
-        if let Some(head) = input.get(..prefix.len())
-            && head.eq_ignore_ascii_case(prefix)
-        {
-            let rest = input[prefix.len()..].trim();
-            if !rest.is_empty() {
-                return Some(rest);
-            }
-        }
-    }
-    None
-}
-
-fn strip_leading_title_marks(input: &str) -> String {
-    let mut text = input.trim().to_owned();
-    // Drop separators left after an earlier artist/dash/year split.
-    text = text
-        .trim_start_matches([' ', '-', '\u{2013}', '\u{2014}', '_', '.'])
-        .trim()
-        .to_owned();
-    if let Some((_, rest)) = parse_leading_year(&text) {
-        text = rest
-            .trim_start_matches([' ', '-', '\u{2013}', '\u{2014}', '_', '.'])
-            .trim()
-            .to_owned();
-    }
-    text
-}
-
-fn strip_leading_bracket_groups(input: &str) -> String {
-    let mut text = input.trim();
-    while let Some(rest) = text.strip_prefix('[')
-        && let Some(end) = rest.find(']')
-    {
-        text = rest[end + 1..].trim();
-    }
-    text.to_owned()
-}
-
-fn split_spaced_dash(input: &str) -> Option<(&str, &str)> {
-    let mut best: Option<(usize, usize)> = None;
-    for separator in [" - ", " \u{2013} ", " \u{2014} "] {
-        if let Some(index) = input.find(separator)
-            && best.is_none_or(|(best_index, _)| index < best_index)
-        {
-            best = Some((index, separator.len()));
-        }
-    }
-    let (index, length) = best?;
-    Some((input[..index].trim(), input[index + length..].trim()))
-}
-
-fn strip_trailing_album_marks(input: &str) -> String {
-    let mut text = input.trim().to_owned();
-    loop {
-        let trimmed = text.trim();
-        let mut changed = false;
-        if let Some(index) = dotted_release_suffix_index(trimmed) {
-            text = trimmed[..index].trim().to_owned();
-            continue;
-        }
-        if let Some(inner) = trailing_group(trimmed, '[', ']')
-            && group_is_marker(inner)
-        {
-            text = trimmed[..trimmed.len() - inner.len() - 2].trim().to_owned();
-            changed = true;
-        } else if let Some(inner) = trailing_group(trimmed, '(', ')')
-            && group_is_marker(inner)
-        {
-            text = trimmed[..trimmed.len() - inner.len() - 2].trim().to_owned();
-            changed = true;
-        } else if let Some(inner) = trailing_group(trimmed, '{', '}')
-            && group_is_marker(inner)
-        {
-            text = trimmed[..trimmed.len() - inner.len() - 2].trim().to_owned();
-            changed = true;
-        } else {
-            // A trailing bare year or common format token is decoration, not title.
-            if let Some((head, tail)) = trimmed.rsplit_once(char::is_whitespace) {
-                let token = tail.trim();
-                let lower = token.to_ascii_lowercase();
-                let year_token = parse_year_from_name(token).is_some() && token.len() == 4;
-                let format_token = matches!(
-                    lower.as_str(),
-                    "flac" | "mp3" | "wav" | "aac" | "web" | "cd" | "320" | "320kbps" | "lossless"
-                );
-                if year_token || format_token {
-                    text = head.trim().to_owned();
-                    changed = true;
-                }
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
-    text.trim().to_owned()
-}
-
-fn dotted_release_suffix_index(text: &str) -> Option<usize> {
-    let bytes = text.as_bytes();
-    let mut index = 0usize;
-    while index < bytes.len() {
-        if bytes[index] == b'.' {
-            let tail = &text[index + 1..];
-            if tail.len() >= 4
-                && tail.as_bytes()[..4].iter().all(u8::is_ascii_digit)
-                && tail.as_bytes().get(4).is_some_and(|next| *next == b'.')
-                && let Ok(year) = tail[..4].parse::<u16>()
-                && (1900..=2030).contains(&year)
-            {
-                // Reject a full `.YYYY.MM.DD` date as a title suffix.
-                let rest = &tail[4..];
-                let is_date = rest
-                    .strip_prefix('.')
-                    .and_then(|date| date.split_once('.'))
-                    .is_some_and(|(month, day)| {
-                        month.len() <= 2
-                            && day.len() >= 2
-                            && month.bytes().all(|byte| byte.is_ascii_digit())
-                            && day[..2.min(day.len())]
-                                .bytes()
-                                .all(|byte| byte.is_ascii_digit())
-                    });
-                if !is_date {
-                    return Some(index);
-                }
-            }
-            let lower = tail.to_ascii_lowercase();
-            if lower.starts_with("flac.") || lower.starts_with("mp3.") {
-                return Some(index);
-            }
-        }
-        index += 1;
-    }
-    None
-}
-
-fn trailing_group(text: &str, open: char, close: char) -> Option<&str> {
-    let inner_end = text.strip_suffix(close)?;
-    let open_index = inner_end.rfind(open)?;
-    Some(&inner_end[open_index + open.len_utf8()..])
-}
-
-fn group_is_marker(inner: &str) -> bool {
-    if parse_year_from_name(inner).is_some() {
-        return true;
-    }
-    let trimmed = inner.trim();
-    if trimmed.len() >= 4
-        && trimmed.as_bytes()[..4].iter().all(u8::is_ascii_digit)
-        && trimmed
-            .as_bytes()
-            .get(4)
-            .is_none_or(|next| !next.is_ascii_digit())
-        && let Ok(year) = trimmed[..4].parse::<u16>()
-        && (1900..=2030).contains(&year)
-    {
-        return true;
-    }
-    let lower = inner.to_ascii_lowercase();
-    [
-        "flac", "mp3", "wav", "aac", "kbps", "web", "cd", "vinyl", "restor", "remaster",
-        "lossless", "24bit", "16bit", "24-", "16-",
-    ]
-    .iter()
-    .any(|marker| lower.contains(marker))
-}
-
-fn clean_artist_name(input: &str) -> Option<String> {
-    let mut text = input.trim().to_owned();
-    loop {
-        let trimmed = text.trim();
-        let Some((open, close)) = [('(', ')'), ('[', ']')]
-            .into_iter()
-            .find(|(open, close)| trailing_group(trimmed, *open, *close).is_some())
-        else {
-            break;
-        };
-        let Some(inner) = trailing_group(trimmed, open, close) else {
-            break;
-        };
-        text = trimmed[..trimmed.len() - inner.len() - 2].trim().to_owned();
-    }
-    let cleaned = strip_leading_bracket_groups(&text).trim().to_owned();
-    (!cleaned.is_empty() && cleaned.chars().count() <= MAX_LINE_CHARS).then_some(cleaned)
-}
-
-fn is_generic_directory_name(name: &str) -> bool {
-    matches!(
-        name.trim().to_ascii_lowercase().as_str(),
-        "albums"
-            | "album"
-            | "discography"
-            | "singles"
-            | "music"
-            | "complete"
-            | "incoming"
-            | "inbound"
-            | "media"
-            | "downloads"
-            | "releases"
-            | "covers"
-            | "artwork"
-            | "scans"
-            | "booklet"
-            | "tech.info"
-    )
-}
-
-fn parse_disc_number(name: &str) -> Option<u16> {
-    let lower = name.trim().to_ascii_lowercase();
-    let rest = lower
-        .strip_prefix("disc")
-        .or_else(|| lower.strip_prefix("disk"))
-        .or_else(|| lower.strip_prefix("cd"))?;
-    let rest = rest.trim_start_matches([' ', '-', '_', '.', '#']);
-    if rest.is_empty() || !rest.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let value: u16 = rest.parse().ok()?;
-    (1..=1_000).contains(&value).then_some(value)
-}
-
-fn is_structural_directory_name(name: &str) -> bool {
-    if parse_disc_number(name).is_some() {
-        return true;
-    }
-    matches!(
-        name.trim().to_ascii_lowercase().as_str(),
-        "artwork" | "scans" | "covers" | "booklet" | "tech.info" | "orig. cue" | "extras" | "bonus"
-    )
-}
-
-fn nearest_ancestor_metadata(root: &Path) -> Option<DirectoryMetadata> {
-    const STOP: [&str; 4] = ["complete", "incoming", "inbound", "media"];
-    let mut current = root.parent()?;
-    for _ in 0..2 {
-        let name = current.file_name()?.to_str()?.trim();
-        if STOP.contains(&name.to_ascii_lowercase().as_str()) {
-            return None;
-        }
-        if is_structural_directory_name(name) {
-            current = current.parent()?;
-            continue;
-        }
-        let meta = parse_directory_metadata(name);
-        if meta.artist.is_some() || meta.title.is_some() || meta.year.is_some() {
-            return Some(meta);
-        }
-        current = current.parent()?;
-    }
-    None
+    DirectoryNameParser::parse(name)
 }
 
 fn resolve_directory_metadata(root: &Path) -> (DirectoryMetadata, bool) {
-    let Some(name) = root
-        .file_name()
-        .and_then(|name| name.to_str())
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-    else {
-        return (DirectoryMetadata::default(), false);
-    };
-    if is_structural_directory_name(name) {
-        return (nearest_ancestor_metadata(root).unwrap_or_default(), true);
-    }
-    let mut meta = parse_directory_metadata(name);
-    if let Some(parent) = nearest_ancestor_metadata(root) {
-        let base = strip_leading_bracket_groups(name);
-        if let Some((left, right)) = split_spaced_dash(&base)
-            && let (Some(parent_artist), Some(parent_title)) =
-                (parent.artist.as_deref(), parent.title.as_deref())
-        {
-            let left_title = strip_trailing_album_marks(&strip_leading_title_marks(left));
-            if text_equivalent(right, parent_artist) && text_equivalent(&left_title, parent_title) {
-                meta.artist = clean_artist_name(right);
-                meta.title = (!left_title.is_empty()).then_some(left_title);
-            }
-        }
-    }
-    (meta, false)
+    DirectoryNameParser::resolve_path(root)
 }
 
 fn path_disc_number(root: &Path) -> Option<u16> {
-    const STOP: [&str; 4] = ["complete", "incoming", "inbound", "media"];
-    let mut current = Some(root);
-    for _ in 0..3 {
-        let directory = current?;
-        let name = directory.file_name()?.to_str()?.trim();
-        if STOP.contains(&name.to_ascii_lowercase().as_str()) {
-            break;
-        }
-        if let Some(disc) = parse_disc_number(name) {
-            return Some(disc);
-        }
-        current = directory.parent();
-    }
-    None
+    DirectoryNameParser::path_disc_number(root)
 }
 
 fn ancestor_directory_artist(root: &Path) -> Option<String> {
-    const STOP: [&str; 4] = ["complete", "incoming", "inbound", "media"];
-    let mut current = root.parent()?;
-    for _ in 0..2 {
-        let name = current.file_name()?.to_str()?.trim();
-        if STOP.contains(&name.to_ascii_lowercase().as_str()) {
-            return None;
-        }
-        let parsed = parse_directory_metadata(name);
-        let candidate = parsed
-            .artist
-            .or_else(|| clean_artist_name(&parsed.title.unwrap_or_default()));
-        if let Some(candidate) = candidate
-            && !candidate.is_empty()
-            && !is_generic_directory_name(&candidate)
-        {
-            return Some(candidate);
-        }
-        current = current.parent()?;
-    }
-    None
+    DirectoryNameParser::ancestor_artist(root)
+}
+
+fn ancestor_directory_year(root: &Path) -> Option<u16> {
+    DirectoryNameParser::ancestor_year(root)
 }
 
 /// Parse a bounded Kodi-style NFO. Unknown markup is ignored; DTD/entity
@@ -2577,70 +2150,15 @@ pub fn parse_sfv(input: &str) -> Result<SfvInventory, SourceError> {
     Ok(inventory)
 }
 
-/// Infer a leading track number and the remaining title from a file stem.
-///
-/// Only the leading numeric prefix is structural. An `Artist - Title` filename is
-/// **not** split: the whole remainder stays one title candidate, so no Artist is
-/// manufactured from punctuation.
+/// Infer track/disc/title hints from a filename using the focused parser.
 #[must_use]
 pub fn infer_filename(file_name: &str) -> FilenameGuess {
-    let stem = Path::new(file_name)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or(file_name)
-        .trim();
-    let digits: String = stem.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() || digits.len() > 3 {
-        // Handle `Artist - Album - 01 Title` where the numbered segment is last.
-        if let Some((_, tail)) = stem.rsplit_once(" - ")
-            && let Some(guess) = leading_numbered_guess(tail)
-        {
-            return guess;
-        }
-        return FilenameGuess {
-            position: None,
-            title: (!stem.is_empty()).then(|| stem.to_owned()),
-        };
-    }
-    let position = digits.parse::<u16>().ok().filter(|value| *value > 0);
-    let after_digits = &stem[digits.len()..];
-    let rest = if let Some(dotted) = after_digits.strip_prefix(" .") {
-        // QOBUZ-style `076 .Artist. Title`.
-        let rest = dotted.trim();
-        rest.split_once(". ")
-            .map_or(rest, |(_, title)| title.trim())
-    } else {
-        after_digits.trim_start_matches([' ', '-', '.', '_']).trim()
-    };
+    let parsed = FilenameParser::parse(file_name);
     FilenameGuess {
-        position,
-        title: (!rest.is_empty()).then(|| rest.to_owned()),
+        position: parsed.position,
+        disc: parsed.disc,
+        title: parsed.title,
     }
-}
-
-fn leading_numbered_guess(candidate: &str) -> Option<FilenameGuess> {
-    let candidate = candidate.trim();
-    let digits: String = candidate.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() || digits.len() > 3 {
-        return None;
-    }
-    let rest = &candidate[digits.len()..];
-    if !rest
-        .chars()
-        .next()
-        .is_some_and(|first| matches!(first, ' ' | '.' | '-' | '_'))
-    {
-        return None;
-    }
-    let position = digits.parse::<u16>().ok().filter(|value| *value > 0)?;
-    let title = rest
-        .trim_start_matches([' ', '-', '.', '_'])
-        .trim()
-        .to_owned();
-    (!title.is_empty()).then_some(FilenameGuess {
-        position: Some(position),
-        title: Some(title),
-    })
 }
 
 fn choose<T: Clone + PartialEq, const N: usize>(
@@ -2663,35 +2181,12 @@ fn choose<T: Clone + PartialEq, const N: usize>(
     chosen.map(|(value, _)| value)
 }
 
-/// Typographic comparison key: curly quotes/dashes and whitespace differences
-/// do not create false metadata conflicts; the first display value is kept.
-fn normalized_text_key(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    let mut last_space = false;
-    for character in value.trim().chars() {
-        let mapped = match character {
-            '’' | '‘' | '‚' | '‛' | '`' | '´' => '\'',
-            '“' | '”' | '„' | '‟' => '"',
-            '–' | '—' | '−' | '‐' | '‑' => '-',
-            other => other,
-        };
-        if mapped.is_whitespace() {
-            if !last_space && !out.is_empty() {
-                out.push(' ');
-                last_space = true;
-            }
-        } else {
-            for lower in mapped.to_lowercase() {
-                out.push(lower);
-            }
-            last_space = false;
-        }
-    }
-    out.trim_end().to_owned()
+fn text_equivalent(left: &str, right: &str) -> bool {
+    MetadataEquivalence::text_equivalent(left, right)
 }
 
-fn text_equivalent(left: &str, right: &str) -> bool {
-    normalized_text_key(left) == normalized_text_key(right)
+fn artist_equivalent(left: &str, right: &str) -> bool {
+    MetadataEquivalence::artist_equivalent(left, right)
 }
 
 fn choose_text<const N: usize>(
@@ -2704,7 +2199,9 @@ fn choose_text<const N: usize>(
         let Some(value) = value else { continue };
         match &chosen {
             None => chosen = Some((value, source)),
-            Some((first, _)) if !text_equivalent(first, &value) => conflicts.push(field),
+            Some((first, _)) if !MetadataEquivalence::field_equivalent(field, first, &value) => {
+                conflicts.push(field);
+            }
             Some(_) => {}
         }
     }
@@ -2724,7 +2221,7 @@ fn choose_performers(
         }
         if !result
             .iter()
-            .any(|existing| text_equivalent(existing, &value))
+            .any(|existing| artist_equivalent(existing, &value))
         {
             conflicts.push("track_credits");
         }
@@ -2753,16 +2250,7 @@ fn dominant<T: Ord + Clone>(values: Vec<T>) -> Option<T> {
 }
 
 fn dominant_text(values: Vec<String>) -> Option<String> {
-    let mut counts: BTreeMap<String, (usize, String)> = BTreeMap::new();
-    for value in values {
-        let key = normalized_text_key(&value);
-        let entry = counts.entry(key).or_insert((0, value));
-        entry.0 += 1;
-    }
-    counts
-        .into_values()
-        .max_by(|left, right| left.0.cmp(&right.0).then_with(|| right.1.cmp(&left.1)))
-        .map(|(_, value)| value)
+    MetadataEquivalence::dominant_text(values)
 }
 
 fn dedup(values: Vec<&'static str>) -> Vec<&'static str> {
@@ -2770,31 +2258,6 @@ fn dedup(values: Vec<&'static str>) -> Vec<&'static str> {
     values.sort_unstable();
     values.dedup();
     values
-}
-
-fn quoted(input: &str, line_number: usize) -> Result<String, SourceError> {
-    let input = input.trim();
-    if input.len() < 2 || !input.starts_with('"') {
-        return Err(malformed("cue", line_number, "expected a quoted value"));
-    }
-    let mut out = String::new();
-    let mut escaped = false;
-    for character in input[1..].chars() {
-        if escaped {
-            out.push(character);
-            escaped = false;
-        } else if character == '\\' {
-            escaped = true;
-        } else if character == '"' {
-            return Ok(out);
-        } else {
-            out.push(character);
-        }
-        if out.chars().count() > MAX_LINE_CHARS {
-            return Err(malformed("cue", line_number, "quoted value too long"));
-        }
-    }
-    Err(malformed("cue", line_number, "unterminated quote"))
 }
 
 fn malformed(kind: &'static str, line_number: usize, detail: &str) -> SourceError {
@@ -2815,193 +2278,6 @@ fn parse_year(value: &str) -> Option<u16> {
     }
     let year: u16 = head.parse().ok()?;
     (1877..=2200).contains(&year).then_some(year)
-}
-
-/// A leading four-digit year followed by whitespace (`1973 Album Title`).
-///
-/// This is low-confidence directory evidence; the rest of the name is returned
-/// so display-title parsing can omit the year prefix.
-fn parse_leading_year(name: &str) -> Option<(u16, &str)> {
-    let bytes = name.as_bytes();
-    if bytes.len() < 5 || !bytes[..4].iter().all(u8::is_ascii_digit) {
-        return None;
-    }
-    if bytes[4].is_ascii_digit() || !bytes[4].is_ascii_whitespace() {
-        return None;
-    }
-    let year: u16 = name[..4].parse().ok()?;
-    if !(1900..=2030).contains(&year) {
-        return None;
-    }
-    let rest = name[4..].trim_start();
-    if rest.is_empty() {
-        return None;
-    }
-    Some((year, rest))
-}
-
-/// Parse a release year out of a directory name (ADR-0085).
-///
-/// The owner's directories carry the year in several shapes:
-/// `[2023] Title`, `(2024) Title`, `Title (1998)`, `Title - 1990`,
-/// `Title_1995`. Bracketed and parenthesised years win over
-/// separator-delimited ones, which win over a bare four-digit token. The value
-/// is range checked like any sidecar year, a longer digit run
-/// (`Artist [17422]`) is never a year, and a decorated date (`[2023-05-01]`,
-/// `(2026.11.13)`) is not year evidence.
-fn parse_year_from_name(name: &str) -> Option<u16> {
-    let chars: Vec<char> = name.chars().collect();
-    let mut best: Option<(u8, u16)> = None;
-    let mut i = 0usize;
-    while i < chars.len() {
-        if !chars[i].is_ascii_digit() {
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < chars.len() && chars[i].is_ascii_digit() {
-            i += 1;
-        }
-        if i - start != 4 {
-            continue;
-        }
-        let digits: String = chars[start..i].iter().collect();
-        let Ok(year) = digits.parse::<u16>() else {
-            continue;
-        };
-        let prev = start.checked_sub(1).map(|index| chars[index]);
-        let prev2 = start.checked_sub(2).map(|index| chars[index]);
-        let next = chars.get(i).copied();
-        let next2 = chars.get(i + 1).copied();
-        let date_like = |separator: Option<char>, digit: Option<char>| {
-            matches!(separator, Some('-' | '.' | '/'))
-                && digit.is_some_and(|value| value.is_ascii_digit())
-        };
-        // A decorated date is not year evidence.
-        if date_like(next, next2) || date_like(prev, prev2) {
-            continue;
-        }
-        let wrapped = matches!(
-            (prev, next),
-            (Some('['), Some(']')) | (Some('('), Some(')')) | (Some('{'), Some('}'))
-        );
-        let opened_group = matches!(prev, Some('[' | '(' | '{'))
-            && next.is_some_and(|character| !character.is_ascii_digit())
-            && chars[i..]
-                .iter()
-                .any(|character| matches!(character, ']' | ')' | '}'));
-        let closed_after = matches!(next, Some(']' | ')' | '}'));
-        let separated = matches!(prev, Some('-' | '\u{2013}' | '\u{2014}' | '_'));
-        let whole_name = prev.is_none() && next.is_none();
-        let trailing = prev.is_some_and(char::is_whitespace) && next.is_none();
-        let leading = prev.is_none() && next.is_some_and(char::is_whitespace);
-        let (score, allowed) = if wrapped {
-            (3u8, (1877..=2200).contains(&year))
-        } else if closed_after || opened_group || separated || whole_name {
-            (2, (1877..=2200).contains(&year))
-        } else if trailing || leading {
-            (1, (1900..=2030).contains(&year))
-        } else {
-            continue;
-        };
-        if !allowed {
-            continue;
-        }
-        if best.is_none_or(|(best_score, _)| score > best_score) {
-            best = Some((score, year));
-        }
-    }
-    best.map(|(_, year)| year)
-}
-
-/// Directory-name year evidence including a space-delimited plausible year
-/// followed by format words (for example `Title 2026 FLAC`). The token must be
-/// an exact four-digit 1900..=2030 token on its own; decorated dates and
-/// out-of-range tokens remain excluded.
-fn parse_directory_year(name: &str) -> Option<u16> {
-    if let Some(year) = parse_year_from_name(name) {
-        return Some(year);
-    }
-    // Dotted release folders (`QOBUZ...2026.FLAC`) and year ranges
-    // (`1956.2026.FLAC`): take the last boundary-delimited plausible year,
-    // rejecting full `.YYYY.MM.DD` dates.
-    let bytes = name.as_bytes();
-    let mut dotted_year: Option<u16> = None;
-    let mut index = 0usize;
-    while index + 4 <= bytes.len() {
-        if bytes[index..index + 4].iter().all(u8::is_ascii_digit)
-            && (index == 0 || !bytes[index - 1].is_ascii_digit())
-            && (index + 4 == bytes.len() || !bytes[index + 4].is_ascii_digit())
-            && let Ok(year) = name[index..index + 4].parse::<u16>()
-            && (1900..=2030).contains(&year)
-        {
-            let prev_boundary =
-                index == 0 || matches!(bytes[index - 1], b'.' | b'_' | b' ' | b'[' | b'(' | b'{');
-            let next_boundary = index + 4 == bytes.len()
-                || matches!(bytes[index + 4], b'.' | b'_' | b' ' | b']' | b')' | b'}');
-            let tail = &name[index + 4..];
-            let date_like = tail.starts_with('.')
-                && tail[1..].split_once('.').is_some_and(|(month, day)| {
-                    month.len() <= 2
-                        && day.len() >= 2
-                        && month.bytes().all(|byte| byte.is_ascii_digit())
-                        && day[..2.min(day.len())]
-                            .bytes()
-                            .all(|byte| byte.is_ascii_digit())
-                });
-            if prev_boundary && next_boundary && !date_like {
-                dotted_year = Some(year);
-            }
-            index += 4;
-        } else {
-            index += 1;
-        }
-    }
-    if let Some(year) = dotted_year {
-        return Some(year);
-    }
-    let tokens: Vec<&str> = name.split_whitespace().collect();
-    for (index, token) in tokens.iter().enumerate() {
-        let Some(next) = tokens.get(index + 1) else {
-            continue;
-        };
-        let next_lower = next.to_ascii_lowercase();
-        let format_follows = [
-            "flac", "mp3", "wav", "aac", "ogg", "opus", "alac", "web", "cd", "vinyl", "kbps",
-            "lossless", "24-", "16-", "24bit", "16bit", "320",
-        ]
-        .iter()
-        .any(|marker| next_lower.contains(marker));
-        if format_follows
-            && token.len() == 4
-            && token.bytes().all(|byte| byte.is_ascii_digit())
-            && let Ok(year) = token.parse::<u16>()
-            && (1900..=2030).contains(&year)
-        {
-            return Some(year);
-        }
-    }
-    None
-}
-
-/// Year carried by one of the release root's ancestors (ADR-0085).
-///
-/// Bounded to two levels above the root and never read from the inbound or drop
-/// directory names themselves.
-fn ancestor_directory_year(root: &std::path::Path) -> Option<u16> {
-    const STOP: [&str; 4] = ["complete", "incoming", "inbound", "media"];
-    let mut current = root.parent()?;
-    for _ in 0..2 {
-        let name = current.file_name()?.to_str()?.trim();
-        if STOP.contains(&name.to_ascii_lowercase().as_str()) {
-            return None;
-        }
-        if let Some(year) = parse_year_from_name(name) {
-            return Some(year);
-        }
-        current = current.parent()?;
-    }
-    None
 }
 
 #[cfg(test)]
@@ -3790,6 +3066,35 @@ FILE "album.flac" WAVE
             .expect("complete CUE source");
         assert_eq!(input.tracks.len(), 3);
         assert!(input.tracks[0].segment.is_some());
+        let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
+
+    #[test]
+    fn operator_metadata_override_wins_over_conflicting_cue_and_tags() {
+        let root = temporary_root("metadata-override").join("Bad English (1989) Price of Love");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("01.flac"), b"fixture").expect("audio");
+        std::fs::write(root.join("album.cue"), "PERFORMER \"Bad English\"\nTITLE \"Price Of Love CDS\"\nFILE \"01.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"Price Of Love\"\n    INDEX 01 00:00:00\n").expect("cue");
+        std::fs::write(
+            root.join("melodee-metadata.json"),
+            r#"{"title":"Price of Love","artist":"Bad English","year":1990,"tracks":[{"file":"01.flac","number":1,"title":"Price of Love"}]}"#,
+        )
+        .expect("override");
+        let probe = |_: &Path| {
+            Ok(tags::EmbeddedTags {
+                album: Some("Price of Love".to_owned()),
+                album_artist: Some("Bad English".to_owned()),
+                year: Some(1990),
+                ..tags::EmbeddedTags::default()
+            })
+        };
+        let source = describe_with_probe(&root, &probe).expect("describe");
+        assert_eq!(source.title.as_deref(), Some("Price of Love"));
+        assert_eq!(source.main_artist.as_deref(), Some("Bad English"));
+        assert_eq!(source.year, Some(1990));
+        assert!(!source.conflicts.contains(&"release_title"));
+        assert_eq!(source.tracks.len(), 1);
+        assert_eq!(source.tracks[0].title.as_deref(), Some("Price of Love"));
         let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
     }
 

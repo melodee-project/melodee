@@ -4,10 +4,10 @@
 
 - **Contract:** OpenAPI 3.1.0, version `1.13.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1
-- **Artifact bytes:** 849,484
-- **Surface:** 242 paths / 296 operations / 133 administrative operations /
-  383 schemas
+- **SHA-256:** 26b10dd122eb41f0809dfd20d70c9ddfd372a35f220226d7d90cc53529dc425d
+- **Artifact bytes:** 854,202
+- **Surface:** 243 paths / 297 operations / 134 administrative operations /
+  385 schemas
 - **Source development revision:** `aa9971f` (the revision embedded in the
   artifact's provenance; the release commit is created later by the repository
   server)
@@ -18,8 +18,9 @@
   operation and six new schemas, nothing removed or redefined. Released as tag
   `v1.13.0` with published component images and a GitHub release; production
   qualification remains a separate gate.
-- **ADRs:** the contract change is governed by ADR-0093; the 1.13.0 release
-  also carries ADR-0092 and the ADR-0089/0090/0091 delivery baseline from 1.12.0.
+- **ADRs:** the contract change is governed by ADR-0093 and the additive ADR-0094
+  operator-action/diagnostics extension; the 1.13.0 release also carries ADR-0092
+  and the ADR-0089/0090/0091 delivery baseline from 1.12.0.
 
 The preceding 1.11.1 PATCH release carried ingest review-recording and
 stale-review fixes plus release-metadata tooling. The preceding 1.11.0 MINOR
@@ -110,9 +111,9 @@ pin from the current baseline.
 | Baseline provenance | Working tree based on that revision; the release commit is created by the repository server |
 | Contract version | `1.13.0` |
 | URL major | `1` |
-| SHA-256 | 878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1 |
-| Artifact bytes | 849,484 |
-| Surface | 242 paths / 296 operations / 133 administrative / 383 schemas |
+| SHA-256 | 26b10dd122eb41f0809dfd20d70c9ddfd372a35f220226d7d90cc53529dc425d |
+| Artifact bytes | 854,202 |
+| Surface | 243 paths / 297 operations / 134 administrative / 385 schemas |
 | Previous published contract | `1.12.0`, SHA-256 `76cf84802120d6f33c807523c82bdf8dee860212b070397725aa5943ab821f37` (tag `v1.12.0`) |
 
 Acquire the artifact byte-for-byte from the recorded revision (or the
@@ -122,7 +123,7 @@ repository-server commit that contains it):
 git show aa9971fbd706ce376ddf10e2ea33a4ca71c0cf0a:api/openapi/v1/openapi.json \
   > contracts/openapi/v1/openapi.json
 sha256sum contracts/openapi/v1/openapi.json
-# 878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1
+# 26b10dd122eb41f0809dfd20d70c9ddfd372a35f220226d7d90cc53529dc425d
 ```
 
 The source development revision is the baseline embedded in the artifact. The
@@ -301,7 +302,7 @@ they are repeated because all five clients must re-verify them against the curre
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1 and its
+   26b10dd122eb41f0809dfd20d70c9ddfd372a35f220226d7d90cc53529dc425d and its
    `info.version` is `1.13.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.

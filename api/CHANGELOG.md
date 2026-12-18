@@ -8,6 +8,37 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Added
+
+- `POST /api/v1/admin/storage/inbound/actions` (ADR-0094), requiring both
+  `admin_storage` and `admin_catalog`, supports inbound-relative `retry`,
+  `ignore`, `unignore` and `metadata` actions; `retry` enqueues ordinary ingest
+  and refreshes watcher scan state, `ignore` marks the path skipped without
+  deleting media, and `metadata` writes the bounded `melodee-metadata.json`
+  override sidecar before retrying. All actions are audited and validate the
+  inbound boundary.
+- Inbound diagnostics now expose source policy revision, ignored actor/reason
+  and stable-handled flag in `ingestState`, plus `stableHandledSkipped`,
+  `ignoredSkipped`, `ignoredRootFiles`, `residueDirs` and `excludedSkipped` in
+  `latestScan`; `auto_ingest_album_state` stores the source policy revision and
+  operator ignore fields (migration `0107_inbound_robustness.sql`).
+
+### Changed
+
+- Watcher state is refreshed after any successful ingest (including ADR-0089
+  reconciliation and manual retries), so complete sources leave the drop; stale
+  revision state is re-armed and retry/ignore can bypass stable-handled skips.
+  Review resolution/rejection re-arms the source and open review cases are
+  deduplicated by source path/subject/reason (ADR-0094).
+- Source metadata parsing is decomposed into focused directory, filename,
+  equivalence, sidecar-decoding and CUE components called by the source manager,
+  adding `Artist (YYYY) Title` directory shapes, `CDn_m`/`D-nn`/`PartNN` filename
+  parsing, CP1251 legacy text decoding, resilient CUE metadata lines,
+  `Last, First` artist equivalence, release-type title marker normalization and
+  operator metadata overrides. Inbound scanning/consumption/state/classification
+  is decomposed similarly under `ingest::inbound` with audiobook/spoken-word,
+  ignored-root-file and residue reporting.
+
 ## 1.13.0 — Inbound review and ingest diagnostics (2026-12-16)
 
 ### Added

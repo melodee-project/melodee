@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1"
+    "sha256": "26b10dd122eb41f0809dfd20d70c9ddfd372a35f220226d7d90cc53529dc425d"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 133
+      "count": 134
     },
     {
       "name": "favorites",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 242,
-  "operationCount": 296,
+  "pathCount": 243,
+  "operationCount": 297,
   "operations": [
     {
       "method": "GET",
@@ -7426,6 +7426,62 @@
         {
           "status": "403",
           "description": "Forbidden",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/storage/inbound/actions",
+      "operationId": "adminInboundAction",
+      "anchor": "operation-admininboundaction",
+      "tag": "admin",
+      "summary": "adminInboundAction",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "InboundActionBody"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Inbound operator action result",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": []
+        },
+        {
+          "status": "404",
+          "description": "Not found",
           "contentTypes": []
         }
       ]

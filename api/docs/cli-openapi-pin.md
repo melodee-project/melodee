@@ -12,15 +12,15 @@ repair and storage volume detail. The policy is in
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1 |
-| Artifact bytes | 849,484 |
+| SHA-256 | 26b10dd122eb41f0809dfd20d70c9ddfd372a35f220226d7d90cc53529dc425d |
+| Artifact bytes | 854,202 |
 | Source development revision | `aa9971f` |
 | Served | `GET /api/v1/openapi.json` |
 | Version header | `X-Melodee-API-Version: 1.13.0` |
 | ETag | `"openapi-1.13.0"` |
 | URL major | `/api/v1` |
-| Paths / operations | 242 / 296 (**133 administrative**) |
-| Schemas | 383 |
+| Paths / operations | 243 / 297 (**134 administrative**) |
+| Schemas | 385 |
 | Comparison | [1.12.0 → 1.13.0 diff](../design/evidence/implementation/openapi-diff-1.12.0-to-1.13.0.md) — additive: 1 added operation, 6 added schemas |
 
 The 1.11.0 release added six administrative operations and no breaking change:
