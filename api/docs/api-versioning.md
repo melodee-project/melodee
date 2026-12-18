@@ -67,9 +67,9 @@ Full provenance is recorded in
 
 The release is published from the release tag `v1.14.0`: component images on
 GHCR and the GitHub release are created from the release tag (see
-[release process](release-process.md)); images are pending publication for this
-release until the lock-update commit. Production qualification remains a separate
-gate. `openapi/v1/PROVENANCE.json` records the release provenance and the
+[release process](release-process.md)). Component images are published and pinned
+by registry-confirmed multi-arch index digest. Production qualification remains a
+separate gate. `openapi/v1/PROVENANCE.json` records the release provenance and the
 previous published 1.13.0 contract.
 
 ## Versioning rules

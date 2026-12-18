@@ -4,8 +4,10 @@
 
 - Source identity: product and API `1.14.0`; Admin UI `2026.12.8`; Auth UI
   `2026.12.1`; CLI `2026.12.8`. MINOR additive contract over the published
-  1.13.0 baseline (ADR-0016, ADR-0094). Release preparation is in progress;
-  component image publication and the lock digest update remain pending.
+  1.13.0 baseline (ADR-0016, ADR-0094). Released as tag `v1.14.0` with a GitHub
+  release; component images are published to GHCR and pinned by
+  registry-confirmed multi-arch index digest. Qualification status is unchanged
+  (`candidate`).
 - Contract `1.14.0`, SHA-256
   `e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8`, 854,202 bytes,
   243 paths / 297 operations / 134 administrative operations / 385 schemas. The

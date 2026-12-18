@@ -34,9 +34,9 @@ no coordinated runtime acceptance exists.
 
 | Component | Source version | Source path | Component status | Published artifact | Distribution manifest |
 | --- | --- | --- | --- | --- | --- |
-| [API](/components/melodee-api/) | `1.14.0` | `api/` | MINOR additive release over the published 1.13.0 contract; repository gates pass. Image publication and lock pin pending for this release; not production-qualified. | GHCR `ghcr.io/melodee-project/melodee-api:1.14.0`, pending publication and digest pin. | `source_version` 1.14.0, image pinned by digest |
-| [CLI](/components/melodee-cli/) | `2026.12.8` | [`cli/`](../../cli/) | Contract 1.14.0 re-pin and inbound diagnostics command; component gate passes. Live re-qualification against the current contract remains a separate step. | GHCR `ghcr.io/melodee-project/melodee-cli:2026.12.8`, pending publication and digest pin. | `source_version` 2026.12.8, image pinned by digest |
-| [Admin UI](/components/melodee-admin-ui/) | `2026.12.8` | `admin-ui/` | Inbound review diagnostics added (ADR-0093); component tests, typecheck and build pass. Not production-qualified. | GHCR `ghcr.io/melodee-project/melodee-admin-ui:2026.12.8`, pending publication and digest pin. | `source_version` 2026.12.8, image pinned by digest |
+| [API](/components/melodee-api/) | `1.14.0` | `api/` | MINOR additive release over the published 1.13.0 contract; repository gates pass. Image published and pinned by multi-arch index digest; not production-qualified. | GHCR `ghcr.io/melodee-project/melodee-api:1.14.0`, pinned by multi-arch index digest. | `source_version` 1.14.0, image pinned by digest |
+| [CLI](/components/melodee-cli/) | `2026.12.8` | [`cli/`](../../cli/) | Contract 1.14.0 re-pin and inbound diagnostics command; component gate passes. Live re-qualification against the current contract remains a separate step. | GHCR `ghcr.io/melodee-project/melodee-cli:2026.12.8`, pinned by multi-arch index digest. | `source_version` 2026.12.8, image pinned by digest |
+| [Admin UI](/components/melodee-admin-ui/) | `2026.12.8` | `admin-ui/` | Inbound review diagnostics added (ADR-0093); component tests, typecheck and build pass. Not production-qualified. | GHCR `ghcr.io/melodee-project/melodee-admin-ui:2026.12.8`, pinned by multi-arch index digest. | `source_version` 2026.12.8, image pinned by digest |
 | [Auth UI](/components/melodee-auth-ui/) | `2026.12.1` | `auth-ui/` | Version unchanged; API contract artifact re-vendored for 1.14.0. Previously verified on a disposable real API stack. Live Google, physical authenticators and independent security approval remain external. | GHCR `ghcr.io/melodee-project/melodee-auth-ui:2026.12.1`, pinned by multi-arch index digest. | `source_version` 2026.12.1, image pinned by digest |
 | [Android app](/components/melodee-android-app/) | `0.1.0-starter` | [`cb66e26b`](https://github.com/melodee-project/melodee-android-app/tree/cb66e26b08441a8e80688f72b3720bb5e30ea6fc) | Implemented and verified against a supplied production instance; Android Auto DHU-verified. Physical-vehicle testing, refresh fault injection, endurance and release signing remain outstanding. | No tag or release. | Independent; not bundled |
 | [MeloAmp](/components/meloamp/) | `1.5.0` source changelog | [`0c3aed5f`](https://github.com/melodee-project/meloamp/tree/0c3aed5f39ba73b48b9bb9ff00e3ede02c6f56eb) | Independent desktop client; source and older release history exist, but the distribution has not qualified it. | GitHub release `v1.2.0` has desktop artifacts; `v1.3.0` has no assets; `1.5.0` is source-only. | Independent; not bundled |
@@ -45,8 +45,8 @@ no coordinated runtime acceptance exists.
 
 The committed distribution manifest is [`versions.lock.json`](https://github.com/melodee-project/melodee/blob/main/versions.lock.json).
 Its status is `candidate`; all six image references are pinned by an immutable multi-arch
-index digest; the 1.14.0 first-party image publication and lock pin are pending for
-this release. Publication and pinning are not qualification. The authoritative contract is
+index digest, including the published 1.14.0 first-party images. Publication and pinning are not
+qualification. The authoritative contract is
 `1.14.0` (SHA-256 `e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8`;
 243 paths / 297 operations / 134 administrative operations / 385 schemas). Do not invent a tag, digest or
 `latest` substitution from this table.
@@ -55,9 +55,9 @@ this release. Publication and pinning are not qualification. The authoritative c
 
 | Relationship | Declared | Qualified? |
 | --- | --- | --- |
-| CLI → native API | Vendors the authoritative API **1.14.0** OpenAPI artifact byte-for-byte (`make contracts-check`). | 1.14.0 images are pending publication and lock pinning; coordinated runtime compatibility is not qualified. |
-| Admin UI → native API | Vendors the authoritative API **1.14.0** artifact and generated bindings. | 1.14.0 images are pending publication and lock pinning; coordinated runtime compatibility is not qualified. |
-| Auth UI → native API | Vendors the authoritative API **1.14.0** artifact and declares the supported contract range. | 1.14.0 images are pending publication and lock pinning; coordinated runtime compatibility is not qualified. |
+| CLI → native API | Vendors the authoritative API **1.14.0** OpenAPI artifact byte-for-byte (`make contracts-check`). | Published pinned 1.14.0 images exist; coordinated runtime compatibility is not qualified. |
+| Admin UI → native API | Vendors the authoritative API **1.14.0** artifact and generated bindings. | Published pinned 1.14.0 images exist; coordinated runtime compatibility is not qualified. |
+| Auth UI → native API | Vendors the authoritative API **1.14.0** artifact and declares the supported contract range. | Published pinned 1.14.0 images exist; coordinated runtime compatibility is not qualified. |
 | Android app → native API | Uses the native API surface described in its repository. | No distribution-level certification. |
 | MeloAmp → Melodee API | Desktop client for the Melodee API. | No distribution-level certification. |
 | OpenSubsonic clients → API adapter | API documents an OpenSubsonic **1.16.1** surface. | Not a certification for every Subsonic/OpenSubsonic player. |
