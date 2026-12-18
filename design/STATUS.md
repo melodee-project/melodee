@@ -1,5 +1,25 @@
 # Status
 
+## 1.14.0 — Robust inbound source processing (2026-12-18)
+
+- Source identity: product and API `1.14.0`; Admin UI `2026.12.8`; Auth UI
+  `2026.12.1`; CLI `2026.12.8`. MINOR additive contract over the published
+  1.13.0 baseline (ADR-0016, ADR-0094). Release preparation is in progress;
+  component image publication and the lock digest update remain pending.
+- Contract `1.14.0`, SHA-256
+  `e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8`, 854,202 bytes,
+  243 paths / 297 operations / 134 administrative operations / 385 schemas. The
+  1.13.0 → 1.14.0 diff is additive: one added operation, two added schemas and
+  two extended diagnostics schemas
+  ([evidence](../api/design/evidence/implementation/openapi-diff-1.13.0-to-1.14.0.md)).
+- Additions: `POST /api/v1/admin/storage/inbound/actions` and inbound diagnostic
+  fields (ADR-0094); Admin UI retry/ignore/metadata-override controls; CLI
+  `admin storage inbound-action`; revisioned watcher state, reconciliation state
+  refresh, review deduplication, modular metadata/inbound components and
+  audiobook/residue reporting (migration 0107).
+- Qualification status is unchanged (`candidate`); production qualification
+  remains a separate owner-authorized step.
+
 ## 1.13.0 — Inbound review and ingest diagnostics (2026-12-16)
 
 - Source identity: product and API `1.13.0`; Admin UI `2026.12.7`; Auth UI

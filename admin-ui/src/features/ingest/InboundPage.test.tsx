@@ -85,6 +85,11 @@ const rootSummary: InboundReviewSummary = {
     consumeFailed: 0,
     emptyDirsRemoved: 2,
     rootAudioFilesIgnored: 1,
+    stableHandledSkipped: 2,
+    ignoredSkipped: 0,
+    ignoredRootFiles: 1,
+    residueDirs: 0,
+    excludedSkipped: 0,
   },
 };
 
@@ -104,6 +109,12 @@ const dialogSummary: InboundReviewSummary = {
     reasonCode: "source.incomplete",
     lastScannedAtMs: 1_700_000_002_000,
     lastJobUpdatedAtMs: 1_700_000_003_000,
+    sourceRevision: 1,
+    ignored: false,
+    ignoredAtMs: null,
+    ignoredBy: null,
+    ignoreReason: null,
+    stableHandled: true,
   },
   reviews: [
     {

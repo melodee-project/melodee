@@ -302,6 +302,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0091](0091-empty-inbound-directory-cleanup-during-ingestion.md) | Empty inbound directories are removed during ingestion scans | Accepted | component; api; owner-directed 2026-12-16; automatic-ingest scans remove truly empty directories bottom-up, bounded and fail-closed while preserving drop root, hidden trees and non-empty parents |
 | [ADR-0092](0092-verified-tree-release-verification.md) | Release verification by verified tree and change scope | Accepted | platform; distribution, repository, api, admin-ui, auth-ui, cli; accepted 2026-12-16; aggregate gate, fail-closed change scoping, verified-tree reuse and deterministic lock PR implemented and locally tested; live GitHub release dry-run pending |
 | [ADR-0093](0093-inbound-review-and-ingest-diagnostics.md) | Contextual inbound review and ingest diagnostics in the Admin UI | Accepted | cross-component; api, admin-ui; owner-directed 2026-12-16; path-scoped read-only inbound review/job/watcher diagnostics endpoint and contextual Admin UI row badges/dialog |
+| [ADR-0094](0094-robust-inbound-source-processing.md) | Robust inbound source processing, reconciliation, operator controls and modular inbound metadata | Accepted | cross-component; api, admin-ui; owner-directed 2026-12-18; revisioned watcher state, reconciliation consumption refresh, retry/ignore actions, modular metadata/inbound components, review deduplication and residual reporting |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)

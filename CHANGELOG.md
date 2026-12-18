@@ -11,6 +11,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-18
+
+### Added
+
+- Inbound operators can unstick source directories from Admin UI → Ingest →
+  Inbound diagnostics: **Retry now** enqueues ordinary ingest and refreshes
+  watcher state, **Ignore / quarantine** skips the path without deleting media,
+  **Unignore / re-discover** clears scan state, and **Save metadata & retry**
+  writes a bounded `melodee-metadata.json` override (title, artist, year and
+  track mapping) before retrying. The diagnostics show source policy revision,
+  stable-handled/ignored status, ignored root-file categories, residual
+  directories and excluded audiobook counts, backed by the additive
+  `POST /api/v1/admin/storage/inbound/actions` operation (ADR-0094).
+- Review cases are deduplicated to one current open case per
+  source path/subject/reason; successful ingestion and review reconciliation now
+  refresh watcher state so fully committed sources leave the drop automatically,
+  and resolving or rejecting a review re-arms its source (ADR-0089, ADR-0094).
+
+### Changed
+
+- Metadata parsing now recognizes `Artist (YYYY) Title` directory shapes,
+  multi-disc/part filename forms (`CD1_1`, `1-03`, `...-Part01`), legacy CP1251
+  CUE/sidecar text, more tolerant CUE metadata lines, inverted `Last, First`
+  artist billing and harmless `CDS`/`CD`/`EP`/`Single`/`LP` title markers
+  (ADR-0094). Inbound scanning/consumption/state/classification and metadata
+  parsing are split into focused components coordinated by managers.
+- Scan stability is revisioned so parser/extractor improvements re-evaluate old
+  terminal failures once; audiobook/spoken-word sources and `.m4b` containers are
+  classified/reported with stable reasons instead of looping as generic
+  `source.incomplete` failures.
+
 ## [1.13.0] - 2026-12-16
 
 ### Added

@@ -55,6 +55,7 @@ import type {
   ImportPlanDetail,
   ImportPlanList,
   ImportPreviewResponse,
+  InboundAction,
   InboundEntry,
   InboundReviewSummary,
   InboxNotification,
@@ -888,6 +889,27 @@ export const browseInboundReviews = (
       reviewLimit,
     })}`,
     signal,
+  );
+
+export const inboundAction = (
+  volume: string,
+  path: string,
+  action: "retry" | "ignore" | "unignore" | "metadata",
+  reason?: string,
+  metadata?: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<InboundAction> =>
+  postJson(
+    "adminInboundAction",
+    `/api/v1/admin/storage/inbound/actions`,
+    {
+      volume,
+      path,
+      action,
+      reason: reason ?? null,
+      metadata: metadata ?? null,
+    },
+    { signal },
   );
 
 export const enqueueStorageMove = (

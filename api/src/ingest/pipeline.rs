@@ -2583,7 +2583,7 @@ const SPOKEN_WORD_GENRES: &[&str] = &[
 ];
 
 /// Whether text names spoken-word content.
-fn text_is_spoken_word(text: &str) -> bool {
+pub(crate) fn text_is_spoken_word(text: &str) -> bool {
     let lowered = text.to_lowercase();
     SPOKEN_WORD_MARKERS
         .iter()
@@ -2655,7 +2655,7 @@ fn is_junk_source_reason(reason: &str) -> bool {
 ///
 /// A symlink is never followed and never removed: deleting through it could
 /// destroy unrelated bytes as the service user.
-fn discard_junk_source(path: &std::path::Path) -> bool {
+pub(crate) fn discard_junk_source(path: &std::path::Path) -> bool {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_file() => std::fs::remove_file(path).is_ok(),
         _ => false,

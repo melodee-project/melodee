@@ -16,7 +16,9 @@
 //! adds no counters. The `EffectId` is generated at claim time so retries are stable.
 
 pub mod cover;
+pub mod inbound;
 pub mod janitor;
+pub mod metadata;
 pub mod pipeline;
 pub mod receipt;
 pub mod source;

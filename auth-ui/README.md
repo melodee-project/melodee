@@ -112,7 +112,7 @@ The authoritative OpenAPI artifact is vendored byte-for-byte at
 [`contracts/openapi/v1/openapi.json`](contracts/openapi/v1/openapi.json) from
 `api/openapi/v1/openapi.json` in this consolidated repository, contract `1.13.0`,
 SHA-256
-`878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1` (849,484
+`e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8` (854,202
 bytes). The
 generated bindings are in `src/api/schema.d.ts`. `npm run contract:check` verifies
 the digest, surface, required operations/schemas and generated output. The

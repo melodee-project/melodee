@@ -21,6 +21,17 @@ const REASON_DESCRIPTIONS: Record<string, string> = {
   "media.output_invalid": "Media conversion output failed verification.",
   "ingest.source_changed":
     "The source changed while ingestion was running; it will be re-evaluated once stable.",
+  "content.excluded":
+    "The source is excluded spoken-word/audiobook content, not a music release.",
+  "root.audio_file":
+    "A loose audio file directly in the drop root is ignored; move it into its own release folder.",
+  "root.audiobook_container":
+    "An .m4b audiobook container in the drop root is outside the music catalog and ignored.",
+  "root.downloader_state":
+    "A downloader state file in the drop root is not media and is ignored.",
+  "root.metadata_or_artwork":
+    "A loose metadata or artwork file in the drop root is ignored.",
+  "root.non_media": "A loose non-media file in the drop root is ignored.",
 };
 
 export function reviewReasonLabel(code: string): string {

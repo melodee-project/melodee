@@ -6,11 +6,11 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.7</code>. License MIT. Status: source candidate 2026.12.7; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.8</code>. License MIT. Status: source candidate 2026.12.8; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
-Implemented against the pinned native API contract **1.13.0** (242 paths
-/ 296 operations / 133 administrative operations). The recorded live verification
+Implemented against the pinned native API contract **1.14.0** (242 paths
+/ 297 operations / 134 administrative operations). The recorded live verification
 used the `v1.0.0` baseline; current-pin live re-qualification is pending. Run
 `melodee --help` for the exact current surface. There are no placeholder commands
 for unavailable contracts.
@@ -29,7 +29,7 @@ at the end apply to every command.
 |---|---|
 | `profile add NAME --url URL` | Add profile; no duplicate overwrite |
 | `profile list` / `use NAME` / `show [NAME]` | Manage/select a non-secret profile |
-| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned 1.13.0 artifact publishes no readiness operation, and the CLI does not call unpublished routes |
+| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned 1.14.0 artifact publishes no readiness operation, and the CLI does not call unpublished routes |
 | `server status` | Liveness + pinned-contract negotiation; authenticated capabilities when a token is present |
 | `server capabilities` | Authenticated server capability discovery |
 | `doctor` | Config/liveness; with a token or stored login, contract + capability + auth negotiation |
@@ -173,7 +173,7 @@ applies the owner's real archive.
 | `notification list [--limit] [--unread-only]` / `read ID` / `read-all` | Personal in-app inbox (`listener.read`, or an interactive session) |
 | `notification subscriptions` / `set-subscriptions FILE` / `subscribe --channel CHANNEL [--event-kind KIND ...] [--minimum-severity LEVEL] [--disabled]` / `unsubscribe --channel` | Complete or targeted subscription management (`listener.read|write`, or an interactive session) |
 
-## Administration (all 133 published admin operations)
+## Administration (all 134 published admin operations)
 
 | Command | Behavior |
 |---|---|
@@ -198,6 +198,7 @@ applies the owner's real archive.
 | `admin accounts list\|show\|profile\|update\|status\|grant\|revoke\|revoke-sessions` | Account lifecycle, profile/activity detail, display-name editing, capabilities and session revocation; disabling revokes sessions and automation credentials (interactive session only) |
 | `admin accounts avatar-upload ID --file ... --yes\|avatar-show ID --out FILE\|avatar-delete ID --yes` | Custom account avatar upload, download and removal; JPEG/PNG up to 10 MiB (interactive session only) |
 | `admin accounts invitations\|invite ... --out FILE --yes\|cancel-invitation ID --yes\|reinvite ID --out FILE --yes` | Account invitation lifecycle, including a replacement invitation for an existing never-enrolled account; the one-time enrollment token is written only to a private `--out` file (interactive session only) |
+| `admin storage inbound-action --volume V --path P --action retry\|ignore\|unignore\|metadata [--reason R] [--metadata-file FILE] [--yes]` | Retry, ignore/unignore or apply a bounded `melodee-metadata.json` override to a stuck inbound directory through `POST /api/v1/admin/storage/inbound/actions`; requires `admin_storage` and `admin_catalog` |
 | `admin notifications list\|test --yes` | Sanitized delivery rows and a controlled test (`operations.read`/`operations.write` plus `admin_jobs`) |
 | `admin now-playing [--limit N]` | Likely-playing Tracks across accounts and devices (`reporting.read` plus `admin_reports`) |
 | `admin mail-diagnostics` | Redacted authentication mail delivery diagnostics (interactive session only) |

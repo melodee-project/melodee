@@ -54,6 +54,7 @@ pub struct ReviewItem {
 /// # Errors
 /// Returns [`StoreError::InvalidInput`] for an unknown reason/field or a blank
 /// subject and [`StoreError::NotFound`] when the operation row is absent.
+#[allow(clippy::too_many_lines)] // idempotent open-case reuse + concurrent unique-index race handling
 pub async fn record_review(
     pool: &PgPool,
     input: &NewReview<'_>,
@@ -80,23 +81,74 @@ pub async fn record_review(
     let public_id = PublicId::<melodee_domain::kind::Review>::generate();
 
     let mut transaction = pool.begin().await?;
-    let inserted: Option<(i64,)> = sqlx::query_as(
-        "INSERT INTO ingestion_review \
-         (public_id, operation_id, source_generation, subject, source_path, reason_code) \
-         SELECT $1, id, $3, $4, $5, $6 FROM ingestion_operation WHERE public_id = $2 \
-         ON CONFLICT (operation_id, source_generation, subject, reason_code) DO NOTHING \
-         RETURNING id",
-    )
-    .bind(public_id.as_uuid())
-    .bind(input.operation.public_id().as_uuid())
-    .bind(generation)
-    .bind(input.subject)
-    .bind(input.source_path)
-    .bind(input.reason_code)
-    .fetch_optional(&mut *transaction)
-    .await?;
+    // ADR-0094: one current open case per source path/subject/reason. A retry
+    // or a newer operation reuses the existing open row (appending newly observed
+    // missing fields) instead of opening a duplicate; the migration adds the
+    // matching partial unique index as a backstop.
+    let existing_open: Option<(i64,)> = if let Some(source_path) = input
+        .source_path
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+    {
+        sqlx::query_as(
+            "SELECT id FROM ingestion_review \
+             WHERE state = 'open' AND source_path = $1 AND subject = $2 AND reason_code = $3 \
+             ORDER BY created_at DESC, id DESC LIMIT 1",
+        )
+        .bind(source_path)
+        .bind(input.subject)
+        .bind(input.reason_code)
+        .fetch_optional(&mut *transaction)
+        .await?
+    } else {
+        None
+    };
+    let inserted: Option<(i64,)> = if existing_open.is_some() {
+        None
+    } else {
+        let result = sqlx::query_as(
+            "INSERT INTO ingestion_review \
+             (public_id, operation_id, source_generation, subject, source_path, reason_code) \
+             SELECT $1, id, $3, $4, $5, $6 FROM ingestion_operation WHERE public_id = $2 \
+             ON CONFLICT (operation_id, source_generation, subject, reason_code) DO NOTHING \
+             RETURNING id",
+        )
+        .bind(public_id.as_uuid())
+        .bind(input.operation.public_id().as_uuid())
+        .bind(generation)
+        .bind(input.subject)
+        .bind(input.source_path)
+        .bind(input.reason_code)
+        .fetch_optional(&mut *transaction)
+        .await;
+        match result {
+            Ok(row) => row,
+            // Concurrent race on the partial unique open-case index: reuse the
+            // winner's row instead of surfacing a duplicate-key failure.
+            Err(sqlx::Error::Database(error))
+                if error.code().as_deref() == Some("23505")
+                    && input
+                        .source_path
+                        .is_some_and(|path| !path.trim().is_empty()) =>
+            {
+                sqlx::query_as(
+                    "SELECT id FROM ingestion_review \
+                     WHERE state = 'open' AND source_path = $1 AND subject = $2 \
+                       AND reason_code = $3 ORDER BY created_at DESC, id DESC LIMIT 1",
+                )
+                .bind(input.source_path)
+                .bind(input.subject)
+                .bind(input.reason_code)
+                .fetch_optional(&mut *transaction)
+                .await?
+            }
+            Err(error) => return Err(error.into()),
+        }
+    };
 
-    let (id, created) = if let Some((id,)) = inserted {
+    let (id, created) = if let Some((id,)) = existing_open {
+        (id, false)
+    } else if let Some((id,)) = inserted {
         (id, true)
     } else {
         let existing: Option<(i64,)> = sqlx::query_as(
@@ -609,6 +661,10 @@ pub async fn reconciliation_candidates(
                     AND j.state IN ('queued', 'running')
                     AND a.payload_json::jsonb ->> 'sourcePath' = r.source_path
               )
+              AND NOT EXISTS (
+                  SELECT 1 FROM auto_ingest_album_state a
+                  WHERE a.source_path = r.source_path AND a.ignored_at IS NOT NULL
+              )
             ORDER BY r.source_path, r.created_at, r.id
         ) candidates
         ORDER BY due DESC, source_path
@@ -918,6 +974,19 @@ pub async fn resolved_distinct_decision(
     .fetch_one(pool)
     .await?;
     Ok(resolved.0)
+}
+
+/// Source path recorded on one review row, when present.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn review_source_path(pool: &PgPool, id: i64) -> Result<Option<String>, StoreError> {
+    let row: Option<(Option<String>,)> =
+        sqlx::query_as("SELECT source_path FROM ingestion_review WHERE id = $1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.and_then(|(path,)| path))
 }
 
 /// Resolve an open review's internal key from its public id.

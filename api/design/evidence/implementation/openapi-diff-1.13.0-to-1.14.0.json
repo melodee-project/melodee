@@ -1,0 +1,72 @@
+{
+  "comparison": "contract-change",
+  "oldRef": "v1.13.0",
+  "oldVersion": "1.13.0",
+  "newVersion": "1.14.0",
+  "oldSha256": "878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1",
+  "newSha256": "e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8",
+  "oldBytes": 849484,
+  "newBytes": 854202,
+  "oldCounts": {
+    "paths": 242,
+    "operations": 296,
+    "administrativeOperations": 133
+  },
+  "newCounts": {
+    "paths": 243,
+    "operations": 297,
+    "administrativeOperations": 134
+  },
+  "functionalIdentical": false,
+  "oldFunctionalSha256": "d648f90faa454a4c04d48e1eded13ef5731adb5f3c8b933b2ae4ab23b9e6929c",
+  "newFunctionalSha256": "8d92cd6a3adf2b54fc6dcb915be24f162b8c8e27e237cab9518a43fa6a53f02e",
+  "functionalChanges": [
+    "added operation POST /api/v1/admin/storage/inbound/actions",
+    "added schema InboundAction",
+    "added schema InboundActionBody",
+    "changed schema InboundIngestState",
+    "changed schema InboundLatestScan"
+  ],
+  "metadataChanges": [
+    {
+      "field": "info.description",
+      "old": "Melodee native API. Release 1.13.0: a MINOR release over the published 1.12.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0093. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+      "new": "Melodee native API. Release 1.14.0: a MINOR release over the published 1.13.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0094. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions."
+    },
+    {
+      "field": "info.version",
+      "old": "1.13.0",
+      "new": "1.14.0"
+    },
+    {
+      "field": "x-melodee-contract-provenance",
+      "old": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "aa9971fbd706ce376ddf10e2ea33a4ca71c0cf0a",
+        "contractVersion": "1.13.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.12.0",
+        "previousArtifactSha256": "76cf84802120d6f33c807523c82bdf8dee860212b070397725aa5943ab821f37",
+        "note": "Release metadata regeneration for a MINOR release over 1.12.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      },
+      "new": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "767c02c8bad4dd24b17add731569aced530903d1",
+        "contractVersion": "1.14.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.13.0",
+        "previousArtifactSha256": "878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1",
+        "note": "Release metadata regeneration for a MINOR release over 1.13.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      }
+    }
+  ],
+  "addedOperations": [
+    "POST /api/v1/admin/storage/inbound/actions"
+  ],
+  "removedOperations": [],
+  "changedOperations": []
+}

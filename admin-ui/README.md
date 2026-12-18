@@ -5,11 +5,11 @@ deployed browser client for the authoritative `melodee-api`; interactive sign-in
 device consent and recent-auth step-up belong to the separately served
 `melodee-auth-ui`.
 
-**Release status:** initial release `2026.12.7`, pinned to the native API
-contract **1.13.0** (`api/openapi/v1/openapi.json`, SHA-256 `878a2aee90ed…`,
-849,484 bytes) in this consolidated repository. No independent application git
-tag is published; the `2026.12.7` image is published to GHCR and pinned by
-immutable digest in the distribution lock. Not production qualified or
+**Release status:** initial release `2026.12.8`, pinned to the native API
+contract **1.14.0** (`api/openapi/v1/openapi.json`, SHA-256 `e1c94b77e850…`,
+854,202 bytes) in this consolidated repository. No independent application git
+tag is published; the `2026.12.8` image is pending publication to GHCR and pinning
+by immutable digest in the distribution lock for this release. Not production qualified or
 independently security-reviewed. Read
 [Readiness](#readiness-and-known-blockers) before making availability claims.
 
@@ -134,9 +134,9 @@ suite; `--allow-missing-tools` records a missing browser as a gap instead.
 ## Contract pin and drift gate
 
 `contracts/openapi/v1/openapi.json` is vendored verbatim from the authoritative
-API artifact at contract `1.13.0` (SHA-256
-`878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1`, 849,484
-bytes; 242 paths, 296 operations, 383 schemas, 133 administrative operations).
+API artifact at contract `1.14.0` (SHA-256
+`e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8`, 854,202
+bytes; 243 paths, 297 operations, 385 schemas, 134 administrative operations).
 `contracts/openapi/PROVENANCE.json` records the digest, size, version and
 surface. Re-vendor with `cp ../api/openapi/v1/openapi.json
 contracts/openapi/v1/openapi.json`, then regenerate types, validators and the

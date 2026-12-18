@@ -565,3 +565,179 @@ async fn drop_janitors_are_seeded_with_the_watcher_drop_directory() {
 
     db.cleanup().await;
 }
+
+#[tokio::test]
+async fn album_state_ignore_revision_refresh_and_rearm_round_trip() {
+    let db = TestDb::create().await;
+    let volume = register(&db, "library", "/srv/library").await;
+    assert_eq!(
+        auto_ingest::ensure_volume_watchers(&db.pool, now())
+            .await
+            .expect("seed"),
+        1
+    );
+    let (schedule_id,): (i64,) =
+        sqlx::query_as("SELECT id FROM job_schedule WHERE kind = 'auto_ingest'")
+            .fetch_one(&db.pool)
+            .await
+            .expect("watcher");
+    let signature = "c".repeat(64);
+    auto_ingest::record_seen_signature(&db.pool, schedule_id, "complete/Album", &signature)
+        .await
+        .expect("seen");
+    let states = auto_ingest::load_album_states(&db.pool, schedule_id)
+        .await
+        .expect("states");
+    assert_eq!(states.len(), 1);
+    assert!(states[0].is_current_revision());
+    assert!(!states[0].is_ignored());
+
+    auto_ingest::mark_ignored(
+        &db.pool,
+        schedule_id,
+        "complete/Album",
+        &signature,
+        "operator",
+        "needs retag",
+    )
+    .await
+    .expect("ignore");
+    let states = auto_ingest::load_album_states(&db.pool, schedule_id)
+        .await
+        .expect("states");
+    assert!(states[0].is_ignored());
+    assert_eq!(states[0].ignored_by.as_deref(), Some("operator"));
+    assert_eq!(states[0].ignore_reason.as_deref(), Some("needs retag"));
+
+    let child = JobId::generate();
+    let child_internal: i64 = jobs::enqueue_with_argument(
+        &db.pool,
+        child,
+        JobKind::Ingest,
+        0,
+        &[],
+        now(),
+        &format!(
+            "{{\"action\":\"ingest\",\"volume\":\"{}\",\"sourcePath\":\"complete/Album\",\"generation\":1,\"currentYear\":2026,\"mainArtistKind\":\"group\",\"creditKind\":\"group\"}}",
+            volume.to_hyphenated()
+        ),
+    )
+    .await
+    .expect("enqueue")
+    .value()
+    .to_owned();
+    assert_eq!(
+        auto_ingest::refresh_album_state_after_ingest(
+            &db.pool,
+            "complete/Album",
+            Some(&signature),
+            child_internal
+        )
+        .await
+        .expect("refresh"),
+        1
+    );
+    let states = auto_ingest::load_album_states(&db.pool, schedule_id)
+        .await
+        .expect("states");
+    assert!(!states[0].is_ignored(), "a completed refresh clears ignore");
+    assert_eq!(states[0].last_job_public_id, Some(child.public_id()));
+
+    auto_ingest::reset_stale_album_state(&db.pool, schedule_id, "complete/Album", &signature)
+        .await
+        .expect("reset stale");
+    let states = auto_ingest::load_album_states(&db.pool, schedule_id)
+        .await
+        .expect("states");
+    assert!(states[0].last_job_public_id.is_none());
+    assert!(states[0].is_current_revision());
+
+    let rearmed = auto_ingest::rearm_source_paths(&db.pool, &["complete/Album".to_owned()])
+        .await
+        .expect("rearm");
+    assert_eq!(rearmed, 1);
+    assert_eq!(
+        auto_ingest::load_album_states(&db.pool, schedule_id)
+            .await
+            .expect("states")
+            .len(),
+        0
+    );
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn duplicate_open_reviews_reuse_the_current_case() {
+    use melodee_api::store::review::{self, NewReview};
+    let db = TestDb::create().await;
+    let source = "complete/Bad English";
+    let first_job = JobId::generate();
+    let second_job = JobId::generate();
+    let first_op = OperationId::parse(&first_job.public_id().to_hyphenated()).expect("op");
+    let second_op = OperationId::parse(&second_job.public_id().to_hyphenated()).expect("op");
+    for operation in [first_op, second_op] {
+        reporting::create_operation(
+            &db.pool,
+            &NewOperation {
+                operation,
+                kind: "ingest",
+                source_namespace: "inbound-job",
+                generation: SourceGeneration::first(),
+                discovered_at: now(),
+            },
+        )
+        .await
+        .expect("operation");
+    }
+    let first = review::record_review(
+        &db.pool,
+        &NewReview {
+            operation: first_op,
+            generation: SourceGeneration::first(),
+            subject: source,
+            source_path: Some(source),
+            reason_code: "source.incomplete",
+            missing_fields: &["release_title"],
+        },
+    )
+    .await
+    .expect("first review");
+    let second = review::record_review(
+        &db.pool,
+        &NewReview {
+            operation: second_op,
+            generation: SourceGeneration::first(),
+            subject: source,
+            source_path: Some(source),
+            reason_code: "source.incomplete",
+            missing_fields: &["release_title", "release_year"],
+        },
+    )
+    .await
+    .expect("second review");
+    match (first, second) {
+        (
+            reporting::RecordOutcome::Recorded(first_id),
+            reporting::RecordOutcome::AlreadyRecorded(second_id),
+        ) => assert_eq!(first_id, second_id),
+        other => panic!("unexpected review outcomes: {other:?}"),
+    }
+    let open: (i64,) = sqlx::query_as(
+        "SELECT count(*)::bigint FROM ingestion_review WHERE state = 'open' AND source_path = $1",
+    )
+    .bind(source)
+    .fetch_one(&db.pool)
+    .await
+    .expect("count");
+    assert_eq!(open.0, 1, "only one current open case exists per source");
+    let fields: Vec<String> = sqlx::query_scalar(
+        "SELECT field::text FROM ingestion_review_field f \
+         JOIN ingestion_review r ON r.id = f.review_id WHERE r.source_path = $1 ORDER BY field",
+    )
+    .bind(source)
+    .fetch_all(&db.pool)
+    .await
+    .expect("fields");
+    assert_eq!(fields, vec!["release_title", "release_year"]);
+    db.cleanup().await;
+}

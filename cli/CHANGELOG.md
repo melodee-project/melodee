@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+## 2026.12.8 — inbound action command and contract 1.14.0 re-pin (2026-12-18)
+
+### Added
+
+- `melodee admin storage inbound-action --volume <id> --path <relative>
+  --action retry|ignore|unignore|metadata [--reason TEXT]
+  [--metadata-file FILE] [--yes]` wrapping the additive ADR-0094 inbound action
+  operation. Mutating `ignore`/`metadata` actions require `--yes`; metadata JSON
+  is bounded to 256 KiB and must be an object.
+
 ## 2026.12.7 — contract 1.13.0 re-pin (2026-12-16)
 
 - Re-pinned the vendored OpenAPI contract to `1.13.0` (SHA-256

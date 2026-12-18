@@ -760,6 +760,128 @@ async fn resolve_inbound_location(
     }))
 }
 
+/// Inbound operator action request body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundActionBody {
+    /// Storage Volume public id.
+    pub volume: String,
+    /// Relative directory path below the inbound root.
+    pub path: String,
+    /// Action: `retry`, `ignore` or `unignore`.
+    pub action: String,
+    /// Optional operator reason (used by `ignore`).
+    pub reason: Option<String>,
+    /// Optional metadata override object (used by `metadata`).
+    pub metadata: Option<serde_json::Value>,
+}
+
+/// Inbound operator action result.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InboundActionDto {
+    /// Volume public id.
+    pub volume: String,
+    /// Normalized inbound-relative path.
+    pub path: String,
+    /// Action performed.
+    pub action: String,
+    /// Enqueued ingest job public id for `retry`, when created.
+    pub job_id: Option<String>,
+    /// Current content signature of the path.
+    pub signature: String,
+    /// Whether the path is now ignored.
+    pub ignored: bool,
+}
+
+/// `POST /api/v1/admin/storage/inbound/actions`
+///
+/// Capability-gated operator action for a stuck inbound path (ADR-0094).
+/// `retry` enqueues ordinary ingest and refreshes watcher state; `ignore`
+/// marks the path skipped without deleting media; `unignore` clears scan state
+/// so the watcher re-discovers it.
+pub async fn inbound_action(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Json(body): Json<InboundActionBody>,
+) -> Result<Json<InboundActionDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let _ = require_capability(&state, &authenticated, "admin_catalog").await?;
+    let volume = path_id::<kind::StorageVolume>(&body.volume, "volume")?;
+    let actor = authenticated.account_public();
+    let outcome = match body.action.trim() {
+        "retry" => {
+            crate::ingest::inbound::actions::InboundActionService::retry(
+                api.pool(),
+                volume,
+                &body.path,
+                &actor,
+            )
+            .await
+        }
+        "ignore" => {
+            crate::ingest::inbound::actions::InboundActionService::ignore(
+                api.pool(),
+                volume,
+                &body.path,
+                &actor,
+                body.reason.as_deref().unwrap_or(""),
+            )
+            .await
+        }
+        "unignore" => {
+            crate::ingest::inbound::actions::InboundActionService::unignore(
+                api.pool(),
+                volume,
+                &body.path,
+                &actor,
+            )
+            .await
+        }
+        "metadata" => {
+            let Some(metadata) = body.metadata.as_ref() else {
+                return Err(ApiError::bad_request(
+                    "invalid_inbound_action",
+                    "metadata action requires a metadata object",
+                ));
+            };
+            crate::ingest::inbound::actions::InboundActionService::apply_metadata(
+                api.pool(),
+                volume,
+                &body.path,
+                &actor,
+                metadata,
+            )
+            .await
+        }
+        _ => {
+            return Err(ApiError::bad_request(
+                "invalid_inbound_action",
+                "action must be retry, ignore, unignore or metadata",
+            ));
+        }
+    }
+    .map_err(|error| match error {
+        crate::ingest::inbound::actions::InboundActionError::InvalidInput(reason) => {
+            ApiError::bad_request("invalid_inbound_action", reason)
+        }
+        crate::ingest::inbound::actions::InboundActionError::NotFound(reason) => {
+            ApiError::not_found(reason)
+        }
+        crate::ingest::inbound::actions::InboundActionError::Store(error) => {
+            ApiError::from_store(error)
+        }
+    })?;
+    Ok(Json(InboundActionDto {
+        volume: body.volume,
+        path: outcome.path,
+        action: outcome.action,
+        job_id: outcome.job_id.map(PublicId::to_hyphenated),
+        signature: outcome.signature,
+        ignored: outcome.ignored,
+    }))
+}
+
 fn read_inbound_entries(
     requested: &std::path::Path,
     limit: u32,
@@ -851,6 +973,18 @@ pub struct InboundIngestStateDto {
     pub last_scanned_at_ms: i64,
     /// Latest job update in epoch milliseconds.
     pub last_job_updated_at_ms: Option<i64>,
+    /// Source metadata policy revision that wrote this state.
+    pub source_revision: i32,
+    /// Whether an operator ignored/quarantined this path.
+    pub ignored: bool,
+    /// Operator ignore timestamp in epoch milliseconds.
+    pub ignored_at_ms: Option<i64>,
+    /// Operator who ignored the path, when recorded.
+    pub ignored_by: Option<String>,
+    /// Operator reason for ignoring the path, when recorded.
+    pub ignore_reason: Option<String>,
+    /// Whether the watcher currently skips this unchanged terminal failure.
+    pub stable_handled: bool,
 }
 
 /// Latest watcher scan job and scan-audit summary.
@@ -889,6 +1023,16 @@ pub struct InboundLatestScanDto {
     pub empty_dirs_removed: Option<i64>,
     /// Loose drop-root audio files ignored in the last scan, when recorded.
     pub root_audio_files_ignored: Option<i64>,
+    /// Stable-handled directories skipped at emission in the last scan.
+    pub stable_handled_skipped: Option<i64>,
+    /// Operator-ignored directories skipped in the last scan.
+    pub ignored_skipped: Option<i64>,
+    /// Visible drop-root files (any kind) ignored in the last scan.
+    pub ignored_root_files: Option<i64>,
+    /// Media-free residual directories observed in the last scan.
+    pub residue_dirs: Option<i64>,
+    /// Excluded audiobook/spoken-word directories skipped in the last scan.
+    pub excluded_skipped: Option<i64>,
 }
 
 /// Per-entry review diagnostic summary.
@@ -978,6 +1122,19 @@ fn ingest_state_dto(
         reason_code: state.reason_code.clone(),
         last_scanned_at_ms: state.last_scanned_at_ms,
         last_job_updated_at_ms: state.last_job_updated_at_ms,
+        source_revision: state.source_revision,
+        ignored: state.ignored_at_ms.is_some(),
+        ignored_at_ms: state.ignored_at_ms,
+        ignored_by: state.ignored_by.clone(),
+        ignore_reason: state.ignore_reason.clone(),
+        stable_handled: matches!(
+            state.last_job_state.as_deref(),
+            Some("failed" | "cancelled")
+        ) && state
+            .seen_signature
+            .as_deref()
+            .is_some_and(|seen| seen == state.signature)
+            && state.source_revision == crate::store::auto_ingest::INBOUND_SOURCE_REVISION,
     }
 }
 
@@ -999,6 +1156,11 @@ fn latest_scan_dto(scan: &crate::store::auto_ingest::LatestWatcherScan) -> Inbou
         consume_failed: scan.consume_failed,
         empty_dirs_removed: scan.empty_dirs_removed,
         root_audio_files_ignored: scan.root_audio_files_ignored,
+        stable_handled_skipped: scan.stable_handled_skipped,
+        ignored_skipped: scan.ignored_skipped,
+        ignored_root_files: scan.ignored_root_files,
+        residue_dirs: scan.residue_dirs,
+        excluded_skipped: scan.excluded_skipped,
     }
 }
 
