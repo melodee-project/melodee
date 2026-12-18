@@ -3,21 +3,21 @@
 > Native command-line access to Melodee's Canonical Music Architecture.
 
 [![API design](https://img.shields.io/badge/CMA-design%200.2.0-285e9a)](https://github.com/melodee-project/melodee/tree/main/api)
-[![Contract](https://img.shields.io/badge/OpenAPI-1.13.0-2f6f44)](contracts/openapi/README.md)
-[![Version](https://img.shields.io/badge/CLI-2026.12.7-6f42c1)](VERSION)
+[![Contract](https://img.shields.io/badge/OpenAPI-1.14.0-2f6f44)](contracts/openapi/README.md)
+[![Version](https://img.shields.io/badge/CLI-2026.12.8-6f42c1)](VERSION)
 [![Rust](https://img.shields.io/badge/Rust-1.100.1-orange?logo=rust)](rust-toolchain.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**Status: distribution 1.13.0, CLI source 2026.12.7.** The `2026.12.7` CLI
-container image is published to GHCR and pinned by immutable digest in
-[`versions.lock.json`](../versions.lock.json). Native release archives remain
+**Status: distribution 1.14.0, CLI source 2026.12.8.** The `2026.12.8` CLI
+container image is pending publication to GHCR and pinning by immutable digest in
+[`versions.lock.json`](../versions.lock.json) for this release. Native release archives remain
 unpublished and unsigned. The unfiltered gate is the local qualification
 authority. Live-qualification evidence was recorded at the `v1.0.0` baseline, and
-re-qualification against the current 1.13.0 pin is pending. The executable is `melodee`; it
+re-qualification against the current 1.14.0 pin is pending. The executable is `melodee`; it
 never accesses the Catalog database or media volumes directly and never evaluates
 MQL or canonical identity locally.
 
-The CLI implements the native API **1.13.0** contract surface authorized for a client:
+The CLI implements the native API **1.14.0** contract surface authorized for a client:
 
 - **C0–C2** configuration profiles, environment/CLI overrides, bounded transport,
   doctor/health, shell completion, local playlist/concert drafts, and schema-1

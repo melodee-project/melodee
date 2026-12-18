@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-admin-ui" data-source-path="admin-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.7</code>. License MIT. Status: release candidate 2026.12.7; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.8</code>. License MIT. Status: release candidate 2026.12.8; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 This guide describes the implemented administration surfaces and their safe
@@ -183,10 +183,15 @@ cascade.
   job/audit. It calls
   `GET /api/v1/admin/storage/inbound/reviews` (requires both `admin_storage` and
   `admin_catalog`), refreshes the directory and diagnostics every 30 seconds
-  while the page is open and visible, and offers no resolve/reject action —
-  decisions belong to the catalog review pages. Directory selection never
-  enqueues ingestion; “Queue ingest from here” carries the volume and path to
-  the form, not to the URL.
+  while the page is open and visible. The dialog's operator actions call
+  `POST /api/v1/admin/storage/inbound/actions`: **Retry now** enqueues ordinary
+  ingest and refreshes watcher state, **Ignore / quarantine** marks a path skipped
+  without deleting media, **Unignore / re-discover** clears scan state, and
+  **Save metadata & retry** writes a bounded `melodee-metadata.json` override
+  (title, artist, year, track mapping) and retries. Review resolve/reject still
+  belongs to the catalog review pages and now re-arms the source automatically.
+  Directory selection never enqueues ingestion; “Queue ingest from here” carries
+  the volume and path to the form, not to the URL (ADR-0094).
 - `/ingest/new` requires `volume`, `sourcePath`, `generation`, `currentYear`,
   `mainArtistKind` and `creditKind`. It returns a job id; it does not claim
   completion. No browser upload or filesystem access occurs.

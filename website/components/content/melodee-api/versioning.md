@@ -6,16 +6,17 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.13.0</code>. License MIT. Status: distribution 1.13.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.14.0</code>. License MIT. Status: distribution 1.14.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **`1.13.0`**,
-a MINOR additive release over the published 1.12.0 contract (ADR-0016):
-the read-only inbound review/ingest diagnostics operation plus its schemas
-(ADR-0093). The preceding 1.12.0 release carried native CUE/metadata ingestion,
-review reconciliation and empty-directory cleanup (ADR-0089, ADR-0090, ADR-0091)
-with a metadata-only contract change; the 1.11.0 MINOR release carried the
+Versioning for release and contract metadata. The current contract is **`1.14.0`**,
+a MINOR additive release over the published 1.13.0 contract (ADR-0016):
+the inbound operator action and metadata override surface (ADR-0094), building on
+the 1.13.0 inbound review/ingest diagnostics (ADR-0093). The preceding 1.13.0
+release added the read-only diagnostics operation; 1.12.0 carried native
+CUE/metadata ingestion, review reconciliation and empty-directory cleanup
+(ADR-0089, ADR-0090, ADR-0091); the 1.11.0 MINOR release carried the
 additive administrative surface for Release merge, featured-artist repair and
 storage volume detail:
 
@@ -45,28 +46,27 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](/api-reference/) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.13.0`
-- `ETag: "openapi-1.13.0"`
+- `X-Melodee-API-Version: 1.14.0`
+- `ETag: "openapi-1.14.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.13.0` |
+| Contract version | `1.14.0` |
 | URL major | `1` |
-| SHA-256 | 878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1 |
-| Artifact bytes | 849,484 |
-| Paths / operations | 242 / 296 |
-| Administrative operations | 133 |
-| Schemas | 383 |
-| Source development revision | `aa9971f` (the revision embedded in the artifact; the release commit is created later by the repository server) |
+| SHA-256 | e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8 |
+| Artifact bytes | 854,202 |
+| Paths / operations | 243 / 297 |
+| Administrative operations | 134 |
+| Schemas | 385 |
+| Source development revision | `767c02c` (the revision embedded in the artifact; the release commit is created later by the repository server) |
 
-The 1.13.0 baseline is a MINOR additive contract over the published 1.12.0
-contract: one added operation (`GET /api/v1/admin/storage/inbound/reviews`) and
-six new schemas, nothing removed or redefined. The machine-readable comparison
-against 1.12.0 is
-[openapi-diff-1.12.0-to-1.13.0.json](https://github.com/melodee-project/melodee/blob/main/api/design/evidence/implementation/openapi-diff-1.12.0-to-1.13.0.json);
-the prior 1.12.0 comparison was metadata-only
-([1.11.1 → 1.12.0](https://github.com/melodee-project/melodee/blob/main/api/design/evidence/implementation/openapi-diff-1.11.1-to-1.12.0.json)).
+The 1.14.0 baseline is a MINOR additive contract over the published 1.13.0
+contract: one added operation (`POST /api/v1/admin/storage/inbound/actions`),
+two new schemas (`InboundAction`, `InboundActionBody`) and additive optional
+fields in `InboundIngestState`/`InboundLatestScan`, nothing removed or redefined.
+The machine-readable comparison against 1.13.0 is
+[openapi-diff-1.13.0-to-1.14.0.json](https://github.com/melodee-project/melodee/blob/main/api/design/evidence/implementation/openapi-diff-1.13.0-to-1.14.0.json).
 Production qualification remains a separate gate.
 
 Full provenance is recorded in
@@ -74,11 +74,12 @@ Full provenance is recorded in
 (`/healthz`, `/api/v1/capabilities`, `/api/v1/admin/metrics` and
 `melodee-api --version`) is the same Cargo package version.
 
-The release is published from the release tag `v1.13.0`: the container image on
+The release is published from the release tag `v1.14.0`: component images on
 GHCR and the GitHub release are created from the release tag (see
-[release process](https://github.com/melodee-project/melodee/blob/main/api/docs/release-process.md)). Production qualification remains a
-separate gate. `openapi/v1/PROVENANCE.json` records the release provenance and
-the previous published 1.12.0 contract.
+[release process](https://github.com/melodee-project/melodee/blob/main/api/docs/release-process.md)); images are pending publication for this
+release until the lock-update commit. Production qualification remains a separate
+gate. `openapi/v1/PROVENANCE.json` records the release provenance and the
+previous published 1.13.0 contract.
 
 ## Versioning rules
 
@@ -108,8 +109,8 @@ versions; they remain preserved in Git history, the changelog and
 SHA-256 `2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c`) was the
 first supported public API version; `1.8.0` through `1.11.0` are the published
 additive releases over it, `1.11.1` is the published PATCH release over 1.11.0,
-`1.12.0` is the published MINOR release over 1.11.1, and `1.13.0` is the current
-published MINOR release over 1.12.0.
+`1.13.0` is the published MINOR release over 1.12.0, and `1.14.0` is the current
+release over 1.13.0.
 Clients pinned to a development-era revision must adopt the current artifact
 explicitly and must
 not auto-select the numerically highest version or add a permanent arbitrary

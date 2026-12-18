@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-admin-ui" data-source-path="admin-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.7</code>. License MIT. Status: release candidate 2026.12.7; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.8</code>. License MIT. Status: release candidate 2026.12.8; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 Melodee Operations administration application. It is a separately built and
@@ -14,11 +14,11 @@ deployed browser client for the authoritative `melodee-api`; interactive sign-in
 device consent and recent-auth step-up belong to the separately served
 `melodee-auth-ui`.
 
-**Release status:** initial release `2026.12.7`, pinned to the native API
-contract **1.13.0** (`api/openapi/v1/openapi.json`, SHA-256 `878a2aee90ed…`,
-849,484 bytes) in this consolidated repository. No independent application git
-tag is published; the `2026.12.7` image is published to GHCR and pinned by
-immutable digest in the distribution lock. Not production qualified or
+**Release status:** initial release `2026.12.8`, pinned to the native API
+contract **1.14.0** (`api/openapi/v1/openapi.json`, SHA-256 `e1c94b77e850…`,
+854,202 bytes) in this consolidated repository. No independent application git
+tag is published; the `2026.12.8` image is pending publication to GHCR and pinning
+by immutable digest in the distribution lock for this release. Not production qualified or
 independently security-reviewed. Read
 [Readiness](#readiness-and-known-blockers) before making availability claims.
 
@@ -143,9 +143,9 @@ suite; `--allow-missing-tools` records a missing browser as a gap instead.
 ## Contract pin and drift gate
 
 `contracts/openapi/v1/openapi.json` is vendored verbatim from the authoritative
-API artifact at contract `1.13.0` (SHA-256
-`878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1`, 849,484
-bytes; 242 paths, 296 operations, 383 schemas, 133 administrative operations).
+API artifact at contract `1.14.0` (SHA-256
+`e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8`, 854,202
+bytes; 243 paths, 297 operations, 385 schemas, 134 administrative operations).
 `contracts/openapi/PROVENANCE.json` records the digest, size, version and
 surface. Re-vendor with `cp ../api/openapi/v1/openapi.json
 contracts/openapi/v1/openapi.json`, then regenerate types, validators and the

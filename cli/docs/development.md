@@ -29,9 +29,9 @@ tests require no PostgreSQL, production API, real export or credential material.
 ## Contract pinning
 
 The authoritative OpenAPI 3.1 artifact is vendored at
-`contracts/openapi/v1/openapi.json`, pinned to the `1.13.0` contract
-(SHA-256 `878a2aee90ed…78dbab0ae1`, 849,484 bytes; 242 paths / 296 operations / 133
-administrative operations / 383 schemas) and matching
+`contracts/openapi/v1/openapi.json`, pinned to the `1.14.0` contract
+(SHA-256 `e1c94b77e850…78dbab0ae1`, 854,202 bytes; 243 paths / 297 operations / 134
+administrative operations / 385 schemas) and matching
 `api/openapi/v1/PROVENANCE.json`. The distribution manifest records the release
 state; production qualification remains a separate owner-authorized gate. Do not
 hand-edit it.

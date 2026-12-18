@@ -277,8 +277,9 @@ mod tests {
         assert!(ensure_compatible(&version(1, 11, 1)).is_err());
         assert!(ensure_compatible(&version(1, 11, 2)).is_err());
         assert!(ensure_compatible(&version(1, 12, 0)).is_err());
-        assert!(ensure_compatible(&version(1, 13, 0)).is_ok());
-        assert!(ensure_compatible(&version(1, 13, 1)).is_ok());
+        assert!(ensure_compatible(&version(1, 13, 0)).is_err());
+        assert!(ensure_compatible(&version(1, 14, 0)).is_ok());
+        assert!(ensure_compatible(&version(1, 14, 1)).is_ok());
         assert!(ensure_compatible(&version(2, 0, 0)).is_err());
         assert!(ensure_compatible(&version(0, 9, 9)).is_err());
     }

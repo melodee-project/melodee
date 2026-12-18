@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 2026.12.8 — inbound action command and contract 1.14.0 re-pin (2026-12-18)
+
 ### Added
 
 - `melodee admin storage inbound-action --volume <id> --path <relative>

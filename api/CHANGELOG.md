@@ -8,6 +8,8 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+## 1.14.0 — Robust inbound processing and operator actions (2026-12-18)
+
 ### Added
 
 - `POST /api/v1/admin/storage/inbound/actions` (ADR-0094), requiring both
