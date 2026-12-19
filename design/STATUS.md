@@ -1,5 +1,32 @@
 # Status
 
+## 1.15.0 — Public listener profiles, artwork and sorted catalog views (2026-12-18)
+
+- Source identity: product and API `1.15.0`; Admin UI `2026.12.9`; Auth UI
+  `2026.12.2`; CLI `2026.12.9`. MINOR additive contract over the published
+  1.14.0 baseline (ADR-0016, ADR-0049-C04, ADR-0054, ADR-0095, ADR-0096). Release
+  preparation is in progress; component image publication and the lock digest
+  update remain pending.
+- Contract `1.15.0`, SHA-256
+  `8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9`, 886,753 bytes,
+  246 paths / 303 operations / 134 administrative operations / 395 schemas. The
+  1.14.0 → 1.15.0 diff is additive: six added operations, ten added schemas,
+  optional `sort`/`direction` parameters and timestamp fields, `hasPrimaryArtwork`,
+  the WebP upload request media type and public HTTPS artwork fetch
+  ([evidence](../api/design/evidence/implementation/openapi-diff-1.14.0-to-1.15.0.md)).
+- Additions: opt-in public listener profiles at `/user/{profileKey}` and
+  `/user/{verifiedEmail}` with self-service profile settings/avatar operations,
+  edge routing, identifier log redaction and a public profile rate limit
+  (ADR-0095, migration `0108_account_public_profile.sql`); WebP catalog artwork
+  uploads with JPEG delivery derivatives (ADR-0049-C04); public HTTPS artwork URL
+  fetching with retained host/credential/redirect/private-address/size controls
+  (ADR-0096); server-sorted Release/Artist views, the Artist Overview Releases
+  grid with missing-artwork filter, and the additive `hasPrimaryArtwork` field
+  (ADR-0054). Editing stays in the API; no profile-editing form is added to the
+  Admin UI.
+- Qualification status is unchanged (`candidate`); production qualification
+  remains a separate owner-authorized step.
+
 ## 1.14.0 — Robust inbound source processing (2026-12-18)
 
 - Source identity: product and API `1.14.0`; Admin UI `2026.12.8`; Auth UI

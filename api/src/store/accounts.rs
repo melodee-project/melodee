@@ -246,23 +246,40 @@ pub async fn update_display_name(
         .bind(ADMINISTRATION_LOCK)
         .execute(&mut *tx)
         .await?;
+    update_display_name_locked(&mut tx, account, &display_name, actor).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Update an already-validated display name inside an open transaction.
+///
+/// The caller holds [`ADMINISTRATION_LOCK`], so the normalized active-account
+/// duplicate rule and the audit row stay atomic with any larger profile update.
+pub(crate) async fn update_display_name_locked(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    account: PublicId<kind::Account>,
+    display_name: &str,
+    actor: &str,
+) -> Result<(), StoreError> {
     let duplicate: Option<(i64,)> = sqlx::query_as(
         "SELECT id FROM account WHERE lower(btrim(display_name)) = lower(btrim($1)) \
            AND status = 'active' AND public_id <> $2 LIMIT 1",
     )
-    .bind(&display_name)
+    .bind(display_name)
     .bind(account.as_uuid())
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await?;
     if duplicate.is_some() {
-        return Err(StoreError::AccountExists { display_name });
+        return Err(StoreError::AccountExists {
+            display_name: display_name.to_owned(),
+        });
     }
     let updated = sqlx::query(
         "UPDATE account SET display_name = $2, updated_at = now() WHERE public_id = $1",
     )
     .bind(account.as_uuid())
-    .bind(&display_name)
-    .execute(&mut *tx)
+    .bind(display_name)
+    .execute(&mut **tx)
     .await?;
     if updated.rows_affected() == 0 {
         return Err(StoreError::NotFound);
@@ -274,9 +291,8 @@ pub async fn update_display_name(
     .bind(actor)
     .bind(account.to_hyphenated())
     .bind(format!("displayName={display_name}"))
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
     Ok(())
 }
 

@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Artist view layout proposal · Melodee</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --font-ui: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+    --text-xs: 12px; --text-sm: 13px; --text-md: 14px; --text-lg: 16px; --text-xl: 20px; --text-2xl: 28px;
+    --radius-sm: 6px; --radius-md: 8px; --radius-lg: 10px; --radius-pill: 999px;
+    --header-h: 56px; --sidebar-w: 208px; --inspector-w: 356px; --row-h: 44px; --control-h: 36px;
+    --canvas: #11131e; --sidebar: #151824; --surface: #191d2a; --surface-alt: #1e2231; --hover: #252a3b; --selected: #29254d;
+    --text: #f1f3fa; --muted: #b4bed2; --subtle: #98a5bd; --border: #343b4e; --border-control: #66728b;
+    --primary: #6355e9; --primary-hover: #5547d8; --on-primary: #ffffff; --primary-soft: #302953; --primary-text: #c0b7ff; --focus: #a89bff;
+    --success: #78e4a0; --success-bg: #173b2a; --warning: #ffd17a; --warning-bg: #49371b; --danger: #ff9ca4; --danger-bg: #4a2630;
+    --info: #a5c4ff; --info-bg: #253957; --neutral-bg: #303649; --neutral: #c3ccdf;
+    --shadow: 0 1px 2px rgba(0,0,0,.15);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    min-width: 320px;
+    background: var(--canvas);
+    color: var(--text);
+    font: var(--text-md)/1.45 var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--primary-text); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  h1, h2, h3, p, dl, dt, dd { margin: 0; }
+  h1 { font-size: var(--text-2xl); font-weight: 750; letter-spacing: -.7px; line-height: 1.18; }
+  h2 { font-size: var(--text-lg); font-weight: 700; letter-spacing: -.15px; }
+  .ico { width: 18px; height: 18px; flex: none; vertical-align: middle; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .ico.sm { width: 15px; height: 15px; }
+  .muted { color: var(--muted); }
+  .subtle { color: var(--subtle); }
+  .small { font-size: var(--text-sm); }
+  .tiny { font-size: var(--text-xs); }
+  .mono { font: var(--text-sm)/1.5 var(--font-mono); overflow-wrap: anywhere; }
+
+  /* Shell */
+  .shell-header {
+    height: var(--header-h);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex: none; width: 220px; color: var(--text); }
+  .brand:hover { text-decoration: none; }
+  .brand img { width: 37px; height: 37px; object-fit: contain; }
+  .brand strong { display: block; font-size: 17px; line-height: 1.15; letter-spacing: -.4px; }
+  .brand small { display: block; font-size: 11px; color: var(--muted); }
+  .topnav { display: flex; gap: 2px; align-items: center; flex: 1; min-width: 0; }
+  .topnav a { display: flex; align-items: center; gap: 7px; color: var(--text); padding: 8px 8px; border-radius: var(--radius-sm); white-space: nowrap; font-weight: 550; font-size: 13px; }
+  .topnav a:hover { background: var(--hover); text-decoration: none; }
+  .topnav a.active { background: var(--primary-soft); color: var(--primary-text); font-weight: 700; }
+  .header-search { flex: 0 1 280px; margin-left: auto; }
+  .header-search button { width: 100%; min-height: 34px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; color: var(--muted); background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; }
+  .header-search span { flex: 1; text-align: left; }
+  kbd { background: var(--neutral-bg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; color: var(--muted); font: 11px var(--font-ui); white-space: nowrap; }
+  .head-right { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .avatar { border-radius: 50%; width: 32px; height: 32px; background: var(--primary-soft); color: var(--primary-text); display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+
+  .layout { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); min-height: calc(100vh - var(--header-h)); }
+  .sidebar {
+    position: sticky;
+    top: var(--header-h);
+    height: calc(100vh - var(--header-h));
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+    padding: 18px 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow: hidden;
+  }
+  .side-nav { display: grid; gap: 4px; }
+  .side-nav a { display: flex; align-items: center; gap: 9px; color: var(--text); padding: 9px 11px; border-radius: var(--radius-sm); white-space: nowrap; font-weight: 550; font-size: 13px; }
+  .side-nav a:hover { background: var(--hover); text-decoration: none; }
+  .side-nav a.active { background: var(--primary-soft); color: var(--primary-text); font-weight: 700; }
+  .side-nav a.nested { padding-left: 34px; font-size: 12px; height: 33px; color: var(--muted); }
+  .side-nav a.nested.active { color: var(--primary-text); }
+  .quick { border-top: 1px solid var(--border); padding-top: 14px; display: grid; gap: 8px; }
+  .quick h3 { font-size: 12px; color: var(--muted); padding-left: 4px; font-weight: 650; }
+  .quick .btn { justify-content: flex-start; }
+  .server { margin-top: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 11px; background: var(--surface-alt); font-size: 12px; }
+  .server strong { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+  .dot { width: 8px; height: 8px; display: inline-block; background: currentColor; border-radius: 50%; flex: none; }
+  .online { color: var(--success); }
+
+  .btn {
+    min-height: var(--control-h);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 7px 11px;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    border: 1px solid var(--border-control);
+    color: var(--text);
+    white-space: nowrap;
+    font-weight: 600;
+    font-size: 13px;
+    text-decoration: none;
+  }
+  .btn:hover { background: var(--hover); text-decoration: none; }
+  .btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+  .btn.primary:hover { background: var(--primary-hover); }
+  .btn.danger { border-color: var(--danger); color: var(--danger); background: var(--danger-bg); }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .btn.icon { width: 36px; padding: 0; }
+  .btn.compact { min-height: 30px; padding: 3px 9px; font-size: 12px; }
+  .button-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+  .main { padding: 24px 24px 28px; min-width: 0; max-width: 2000px; width: 100%; margin: 0 auto; align-self: start; }
+  .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  .eyebrow { color: var(--subtle); font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; margin-bottom: 4px; }
+  .page-head .title-block { min-width: 0; }
+  .page-head .title-block p { margin-top: 5px; color: var(--muted); font-size: 13px; max-width: 760px; }
+
+  .tabs { display: flex; align-items: center; gap: 3px; border-bottom: 1px solid var(--border); padding: 0 13px; min-height: 42px; margin-bottom: 16px; }
+  .tab { display: inline-flex; align-items: center; gap: 6px; padding: 10px 12px; color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap; border-bottom: 2px solid transparent; }
+  .tab.active { background: var(--primary-soft); color: var(--primary-text); border-bottom-color: var(--primary); border-radius: 6px 6px 0 0; }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); min-width: 0; overflow: hidden; }
+  .panel-head { min-height: 49px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
+  .panel-head h2 { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .panel-head h2 .ico { color: var(--muted); }
+  .head-sub { color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+  .head-sub .warn-text { color: var(--warning); }
+  .panel-body { padding: 16px; }
+  .panel-body.flush { padding: 0; }
+  .stack { display: grid; gap: 16px; align-content: start; min-width: 0; }
+  .artist-layout { display: grid; grid-template-columns: minmax(0, 1fr) var(--inspector-w); gap: 14px; align-items: start; }
+  .artist-main { min-width: 0; }
+  .artist-rail { min-width: 0; }
+
+  .kv { display: grid; grid-template-columns: minmax(90px, .8fr) minmax(0, 1.2fr); font-size: 13px; gap: 0 12px; }
+  .kv dt, .kv dd { padding: 9px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+  .kv dt { color: var(--muted); }
+  .kv dd { font-weight: 550; }
+  .kv div:last-child dt, .kv div:last-child dd { border-bottom: 0; }
+
+  /* Releases */
+  .release-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .segmented { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-alt); }
+  .segmented button { height: 28px; padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; border-radius: 5px; color: var(--muted); font-size: 12px; font-weight: 650; white-space: nowrap; }
+  .segmented button:hover { background: var(--hover); }
+  .segmented button.active { background: var(--primary-soft); color: var(--primary-text); }
+  .segmented .count { color: var(--subtle); font-variant-numeric: tabular-nums; }
+  .segmented button.active .count { color: var(--primary-text); }
+  .warn-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warning); display: inline-block; flex: none; }
+
+  .release-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; padding: 16px; }
+  .release-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-lg);
+    color: inherit;
+    background: transparent;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .release-card:hover { background: var(--hover); border-color: var(--border); text-decoration: none; }
+  .release-card.missing { border-color: color-mix(in srgb, var(--warning) 46%, transparent); background: color-mix(in srgb, var(--warning-bg) 24%, transparent); }
+  .release-card.missing:hover { border-color: var(--warning); background: color-mix(in srgb, var(--warning-bg) 46%, transparent); }
+  .release-cover { position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 8px; overflow: hidden; border: 1px solid rgba(255,255,255,.10); }
+  .cover-art { display: flex; align-items: flex-end; padding: 12px; font-size: 25px; line-height: 1; font-weight: 800; letter-spacing: -1.5px; color: rgba(255,255,255,.86); text-shadow: 0 2px 12px rgba(0,0,0,.3); }
+  .cover-bau { background: radial-gradient(circle at 76% 24%, #ffe369 0 11%, transparent 11.5%), linear-gradient(145deg, #321712 0%, #9f3818 45%, #ed6a24 73%, #3d1a14 100%); }
+  .cover-cargo { background: radial-gradient(circle at 24% 28%, rgba(135,240,255,.55) 0 9%, transparent 9.5%), linear-gradient(135deg, #071e31 0%, #0b5670 48%, #04a5a1 74%, #0b2734 100%); }
+  .cover-hearts { background: radial-gradient(circle at 38% 35%, #ff8895 0 9%, transparent 9.5%), radial-gradient(circle at 63% 60%, #ffb04e 0 12%, transparent 12.5%), linear-gradient(135deg, #3a0b28 0%, #a2184f 48%, #e24677 78%, #2b0b25 100%); }
+  .cover-81 { background: linear-gradient(120deg, transparent 0 42%, rgba(236,225,255,.25) 42% 48%, transparent 48% 100%), linear-gradient(150deg, #20103e 0%, #5830a8 50%, #1c5dc9 100%); }
+  .cover-simply { background: radial-gradient(circle at 70% 28%, rgba(255,238,173,.8) 0 8%, transparent 8.5%), linear-gradient(135deg, #2d2411 0%, #8e6319 45%, #dfae3f 75%, #33240e 100%); }
+  .cover-brazil { background: linear-gradient(135deg, #0d3929, #1f8050); }
+  .cover-super { background: linear-gradient(135deg, #132135, #2b64a1); }
+  .cover-mark { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 12px; font-size: 25px; line-height: 1; font-weight: 800; letter-spacing: -1.5px; color: rgba(255,255,255,.84); text-shadow: 0 2px 12px rgba(0,0,0,.3); }
+  .cover-initial { font-size: 10px; position: absolute; top: 10px; left: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.68); }
+  .missing-cover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: repeating-linear-gradient(135deg, var(--surface-alt) 0 8px, color-mix(in srgb, var(--surface-alt) 78%, #000) 8px 16px); border: 1px dashed var(--warning); color: var(--warning); text-align: center; padding: 12px; }
+  .missing-cover .ico { width: 27px; height: 27px; }
+  .missing-cover span { font-size: 12px; font-weight: 700; }
+  .missing-flag { position: absolute; top: 8px; right: 8px; padding: 3px 7px; border-radius: var(--radius-pill); background: var(--warning); color: #21190b; font-size: 10px; font-weight: 800; letter-spacing: .01em; }
+  .release-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 0 2px 2px; }
+  .release-title { font-size: 13px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+  .release-meta { font-size: 11px; color: var(--muted); line-height: 1.3; }
+  .release-meta.format { color: var(--subtle); }
+  .release-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--border); color: var(--subtle); font-size: 12px; }
+
+  /* Compact listener state */
+  .listener-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: end; }
+  .listener-field { display: grid; gap: 4px; min-width: 0; }
+  .listener-field label, .listener-field .listener-label { font-size: 11px; font-weight: 650; color: var(--muted); }
+  .listener-grid select { width: 100%; height: 34px; padding: 0 9px; border: 1px solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 12px; }
+  .listener-grid .btn { height: 34px; min-height: 34px; padding: 5px 10px; font-size: 12px; }
+  .listener-note { margin-top: 9px; color: var(--subtle); font-size: 11px; line-height: 1.35; }
+  .field-locks-empty { color: var(--muted); font-size: 13px; }
+  .page-note { color: var(--subtle); font-size: 11px; line-height: 1.5; }
+
+  @media (max-width: 1180px) {
+    .artist-layout { grid-template-columns: 1fr; }
+    .artist-rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .artist-rail .page-note { grid-column: 1 / -1; }
+  }
+  @media (max-width: 900px) {
+    .topnav, .header-search { display: none; }
+    .layout { grid-template-columns: 64px minmax(0, 1fr); }
+    .brand { width: auto; }
+    .brand small, .brand strong { display: none; }
+    .sidebar { padding: 12px 7px; }
+    .side-nav a { justify-content: center; padding: 9px; }
+    .side-nav a span, .side-nav a.nested, .quick, .server { display: none; }
+    .main { padding: 20px; }
+    .artist-rail { grid-template-columns: 1fr; }
+    .release-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+  }
+  @media (max-width: 620px) {
+    .cover-initial { display: none; }
+    .page-head { flex-direction: column; }
+    .head-actions { justify-content: flex-start; }
+    .panel-head { align-items: flex-start; flex-direction: column; }
+    .release-controls { justify-content: flex-start; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 5l12-2"/><ellipse cx="5.5" cy="18" rx="3.5" ry="2.5"/><ellipse cx="17.5" cy="16" rx="3.5" ry="2.5"/></symbol>
+  <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 21l8.8-8.3a5 5 0 0 0 0-7.1z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 7.7 8 9 4.6-1.3 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-image-off" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m3 16 5-4 3 3 4-4 6 6M3 3l18 18"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M9 5v14M15 5v14"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/></symbol>
+  <symbol id="i-ingest" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6"/></symbol>
+  <symbol id="i-devices" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+  <symbol id="i-api" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/></symbol>
+  <symbol id="i-reports" viewBox="0 0 24 24"><path d="M3 21V3m0 18h19M7 17v-5m5 5V8m5 9V4"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.4 1.4-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V20h-2v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L8.9 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H7v-2h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L8.5 9l1.4-1.4.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6V6h2v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L18.9 9l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v2h-.2a1.7 1.7 0 0 0-1.6 1z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+</svg>
+
+<header class="shell-header">
+  <a class="brand" href="#" aria-label="Melodee administration home">
+    <img src="../../../admin-ui/public/brand/melodee-circular-badge.webp" alt="">
+    <div>
+      <strong>melodee-admin-ui</strong>
+      <small>Music Server Administration</small>
+    </div>
+  </a>
+  <nav class="topnav" aria-label="Primary">
+    <a href="#"><svg class="ico sm"><use href="#i-home"/></svg>Dashboard</a>
+    <a href="#" class="active"><svg class="ico sm"><use href="#i-library"/></svg>Library</a>
+    <a href="#"><svg class="ico sm"><use href="#i-ingest"/></svg>Ingest</a>
+    <a href="#"><svg class="ico sm"><use href="#i-devices"/></svg>Devices</a>
+    <a href="#"><svg class="ico sm"><use href="#i-api"/></svg>API</a>
+    <a href="#"><svg class="ico sm"><use href="#i-reports"/></svg>Reports</a>
+    <a href="#"><svg class="ico sm"><use href="#i-settings"/></svg>Settings</a>
+  </nav>
+  <div class="header-search">
+    <button type="button" aria-label="Open global search">
+      <svg class="ico sm"><use href="#i-search"/></svg>
+      <span>Search catalog…</span>
+      <kbd>Ctrl K</kbd>
+    </button>
+  </div>
+  <div class="head-right">
+    <button type="button" class="btn icon ghost" aria-label="Notifications"><svg class="ico sm"><use href="#i-bell"/></svg></button>
+    <button type="button" class="btn icon ghost" aria-label="Appearance: dark theme"><svg class="ico sm"><use href="#i-moon"/></svg></button>
+    <div class="avatar" aria-label="Account">S</div>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <nav class="side-nav" aria-label="Administration">
+      <a href="#"><svg class="ico sm"><use href="#i-home"/></svg><span>Overview</span></a>
+      <a href="#" class="active"><svg class="ico sm"><use href="#i-library"/></svg><span>Library</span></a>
+      <a href="#" class="nested"><span>Tracks</span></a>
+      <a href="#" class="nested active"><span>Artists</span></a>
+      <a href="#" class="nested"><span>Artist merges</span></a>
+      <a href="#" class="nested"><span>Releases</span></a>
+      <a href="#" class="nested"><span>Release merges</span></a>
+      <a href="#" class="nested"><span>Shares</span></a>
+      <a href="#" class="nested"><span>Dynamic Playlists</span></a>
+      <a href="#" class="nested"><span>Virtual Releases</span></a>
+      <a href="#" class="nested"><span>Reviews</span></a>
+      <a href="#" class="nested"><span>Merge Tracks</span></a>
+      <a href="#" class="nested"><span>Correction Transfer</span></a>
+      <a href="#"><svg class="ico sm"><use href="#i-ingest"/></svg><span>Ingest / Jobs</span></a>
+      <a href="#"><svg class="ico sm"><use href="#i-devices"/></svg><span>Devices</span></a>
+      <a href="#"><svg class="ico sm"><use href="#i-user"/></svg><span>Users &amp; Access</span></a>
+      <a href="#"><svg class="ico sm"><use href="#i-api"/></svg><span>API &amp; Integrations</span></a>
+      <a href="#"><svg class="ico sm"><use href="#i-disc"/></svg><span>Storage</span></a>
+      <a href="#"><svg class="ico sm"><use href="#i-reports"/></svg><span>Reports</span></a>
+      <a href="#"><svg class="ico sm"><use href="#i-settings"/></svg><span>System</span></a>
+    </nav>
+    <div class="quick">
+      <h3>Quick Actions</h3>
+      <a class="btn primary" href="#"><svg class="ico sm"><use href="#i-plus"/></svg>Import Music</a>
+      <a class="btn" href="#"><svg class="ico sm"><use href="#i-shield"/></svg>Device Consent</a>
+      <a class="btn" href="#"><svg class="ico sm"><use href="#i-check"/></svg>Check API Health</a>
+    </div>
+    <div class="server">
+      <strong><span class="dot online" aria-hidden="true"></span>Session active</strong>
+      <div class="muted">Melodee server 1.14.0</div>
+      <div style="margin-top:7px"><a href="#">System status →</a></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-head">
+      <div class="title-block">
+        <div class="eyebrow">Canonical Artist</div>
+        <h1>Men at Work</h1>
+        <p class="mono">01a259cd-892d-74b6-9220-a3bf8b4d198f</p>
+      </div>
+      <div class="head-actions">
+        <a class="btn" href="#">Back to Artists</a>
+        <a class="btn" href="#">Artwork</a>
+        <a class="btn" href="#">Locks</a>
+        <a class="btn primary" href="#"><svg class="ico sm"><use href="#i-library"/></svg>Merge artist</a>
+        <a class="btn danger" href="#">Delete artist</a>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Artist views">
+      <span class="tab active" role="tab" aria-selected="true">Overview</span>
+      <span class="tab" role="tab" aria-selected="false">Curation</span>
+    </div>
+
+    <!-- Proposed: Releases owns the wide left column; compact Listener state moves to the right rail. -->
+    <div class="artist-layout">
+      <div class="artist-main stack">
+        <section class="panel" aria-labelledby="identity-title">
+          <div class="panel-head">
+            <h2 id="identity-title"><svg class="ico"><use href="#i-user"/></svg><span>Identity</span></h2>
+          </div>
+          <div class="panel-body">
+            <dl class="kv">
+              <div><dt>Canonical name</dt><dd><strong>Men at Work</strong></dd></div>
+              <div><dt>Artist id</dt><dd class="mono">01a259cd-892d-74b6-9220-a3bf8b4d198f</dd></div>
+              <div><dt>Kind</dt><dd>Group</dd></div>
+              <div><dt>Sort name</dt><dd>Not set</dd></div>
+              <div><dt>Revision</dt><dd>1</dd></div>
+              <div><dt>Participation</dt><dd>7 Releases · 46 Track credits</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="releases-title">
+          <div class="panel-head">
+            <h2 id="releases-title">
+              <svg class="ico"><use href="#i-disc"/></svg>
+              <span>Releases</span>
+              <span class="head-sub"><span class="warn-text">2</span> of 7 without artwork</span>
+            </h2>
+            <div class="release-controls">
+              <div class="segmented" role="group" aria-label="Filter Releases on this artist">
+                <button type="button" class="active" aria-pressed="true">All <span class="count">7</span></button>
+                <button type="button" aria-pressed="false"><span class="warn-dot" aria-hidden="true"></span>Missing artwork <span class="count">2</span></button>
+              </div>
+              <div class="segmented" role="group" aria-label="Release view">
+                <button type="button" class="active" aria-pressed="true"><svg class="ico sm"><use href="#i-grid"/></svg>Grid</button>
+                <button type="button" aria-pressed="false"><svg class="ico sm"><use href="#i-table"/></svg>Table</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="release-grid">
+            <a class="release-card" href="#">
+              <div class="release-cover cover-bau"><span class="cover-initial">Men at Work</span><span class="cover-mark" style="text-align:right">BAU</span></div>
+              <div class="release-body">
+                <span class="release-title">Business As Usual</span>
+                <span class="release-meta">1981 · Album</span>
+              </div>
+            </a>
+
+            <a class="release-card" href="#">
+              <div class="release-cover cover-cargo"><span class="cover-initial">Men at Work</span><span class="cover-mark">CGO</span></div>
+              <div class="release-body">
+                <span class="release-title">Cargo</span>
+                <span class="release-meta">1983 · Album</span>
+              </div>
+            </a>
+
+            <a class="release-card" href="#">
+              <div class="release-cover cover-hearts"><span class="cover-initial">Men at Work</span><span class="cover-mark" style="text-align:center;align-items:center">2H</span></div>
+              <div class="release-body">
+                <span class="release-title">Two Hearts</span>
+                <span class="release-meta">1985 · Album</span>
+              </div>
+            </a>
+
+            <a class="release-card" href="#">
+              <div class="release-cover cover-81"><span class="cover-initial">Men at Work</span><span class="cover-mark">’81</span></div>
+              <div class="release-body">
+                <span class="release-title">’81–’85</span>
+                <span class="release-meta">1985 · Compilation</span>
+              </div>
+            </a>
+
+            <a class="release-card missing" href="#">
+              <div class="release-cover missing-cover">
+                <svg class="ico"><use href="#i-image-off"/></svg>
+                <span>No artwork</span>
+                <span class="missing-flag">Missing</span>
+              </div>
+              <div class="release-body">
+                <span class="release-title">Brazil</span>
+                <span class="release-meta">1998 · Compilation</span>
+              </div>
+            </a>
+
+            <a class="release-card" href="#">
+              <div class="release-cover cover-simply"><span class="cover-initial">Men at Work</span><span class="cover-mark">STB</span></div>
+              <div class="release-body">
+                <span class="release-title">Simply The Best</span>
+                <span class="release-meta">1998 · Compilation</span>
+              </div>
+            </a>
+
+            <a class="release-card missing" href="#">
+              <div class="release-cover missing-cover">
+                <svg class="ico"><use href="#i-image-off"/></svg>
+                <span>No artwork</span>
+                <span class="missing-flag">Missing</span>
+              </div>
+              <div class="release-body">
+                <span class="release-title">Super Hits</span>
+                <span class="release-meta">2000 · Compilation</span>
+              </div>
+            </a>
+          </div>
+
+          <div class="release-foot">
+            <span>Releases where this Artist is main or credited</span>
+            <span>7 Releases · all on this page</span>
+          </div>
+        </section>
+      </div>
+
+      <aside class="artist-rail stack" aria-label="Artist context">
+        <section class="panel" aria-labelledby="listener-title">
+          <div class="panel-head">
+            <h2 id="listener-title"><svg class="ico"><use href="#i-heart"/></svg><span>Listener state</span></h2>
+          </div>
+          <div class="panel-body">
+            <div class="listener-grid">
+              <div class="listener-field">
+                <span class="listener-label">Heart</span>
+                <button type="button" class="btn primary"><svg class="ico sm"><use href="#i-heart"/></svg>Hearted</button>
+              </div>
+              <div class="listener-field">
+                <label for="rating">Rating</label>
+                <select id="rating">
+                  <option>Unrated</option>
+                  <option>1 — Lowest</option>
+                  <option>2</option>
+                  <option>3</option>
+                  <option>4</option>
+                  <option>5 — Highest</option>
+                </select>
+              </div>
+            </div>
+            <p class="listener-note">Scoped to the current account only.</p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="locks-title">
+          <div class="panel-head">
+            <h2 id="locks-title"><svg class="ico"><use href="#i-shield"/></svg><span>Field locks</span></h2>
+            <button type="button" class="btn compact">Manage</button>
+          </div>
+          <div class="panel-body">
+            <p class="field-locks-empty">No active Artist field locks were returned.</p>
+          </div>
+        </section>
+
+        <p class="page-note">This page loads the Artist from the API on a cold link and after reload; it never depends on in-memory list navigation. Last updated Dec 18, 2026, 09:01:18 PM CST.</p>
+      </aside>
+    </div>
+  </main>
+</div>
+</body>
+</html>

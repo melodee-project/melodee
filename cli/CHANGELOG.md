@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## 2026.12.9 — public profiles contract and artwork re-pin (2026-12-18)
+
+### Added
+
+- `melodee admin artwork upload` now accepts `.webp` files, inferring
+  `image/webp` from the extension (or from an explicit `--content-type
+  image/webp`). Avatar uploads remain JPEG/PNG only.
+- `melodee admin artwork fetch` now works against public HTTPS image URLs without
+  requiring a configured provider allowlist; `MELODEE_ARTWORK_PROVIDER_HOSTS`
+  remains an optional host restriction (ADR-0096). Help and documentation now
+  describe this behavior.
+
+### Changed
+
+- Re-pinned the vendored OpenAPI contract after the additive Release
+  `hasPrimaryArtwork` field. No CLI command or output changed; the generated
+  operation catalog now pins the updated contract digest.
+- Re-pinned the vendored OpenAPI contract after the additive public listener
+  profile, catalog artwork WebP upload and artwork URL fetch description changes
+  (contract `1.15.0`; 303 operations / 395 schemas; SHA-256
+  `8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9`) and
+  regenerated the operation catalog. No new CLI command is added by this change.
+
 ## 2026.12.8 — inbound action command and contract 1.14.0 re-pin (2026-12-18)
 
 ### Added

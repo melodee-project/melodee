@@ -1,8 +1,8 @@
 {
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
-    "contractVersion": "1.14.0",
-    "artifactSha256": "e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8",
+    "contractVersion": "1.15.0",
+    "artifactSha256": "8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -1345,8 +1345,19 @@
                     "revision": {
                       "type": "integer"
                     },
+                    "hasPrimaryArtwork": {
+                      "type": "boolean"
+                    },
                     "mainArtist": {
                       "$ref": "Artist"
+                    },
+                    "createdAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
                     },
                     "tracks": {
                       "type": "array",
@@ -3384,8 +3395,31 @@
               "in": "query",
               "required": false,
               "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "sort",
+              "in": "query",
+              "required": false,
+              "schema": {
                 "type": "string",
-                "format": "uuid"
+                "enum": [
+                  "artist",
+                  "created"
+                ]
+              }
+            },
+            {
+              "name": "direction",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "desc"
+                ]
               }
             }
           ],
@@ -3405,8 +3439,7 @@
                       }
                     },
                     "nextCursor": {
-                      "type": "string",
-                      "format": "uuid"
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -3800,8 +3833,31 @@
               "in": "query",
               "required": false,
               "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "sort",
+              "in": "query",
+              "required": false,
+              "schema": {
                 "type": "string",
-                "format": "uuid"
+                "enum": [
+                  "artist",
+                  "created"
+                ]
+              }
+            },
+            {
+              "name": "direction",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "desc"
+                ]
               }
             }
           ],
@@ -3821,8 +3877,7 @@
                       }
                     },
                     "nextCursor": {
-                      "type": "string",
-                      "format": "uuid"
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -4386,8 +4441,7 @@
                           }
                         },
                         "nextCursor": {
-                          "type": "string",
-                          "format": "uuid"
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -5236,8 +5290,7 @@
                           }
                         },
                         "nextCursor": {
-                          "type": "string",
-                          "format": "uuid"
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -6115,8 +6168,34 @@
               "in": "query",
               "required": false,
               "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "sort",
+              "in": "query",
+              "required": false,
+              "schema": {
                 "type": "string",
-                "format": "uuid"
+                "enum": [
+                  "mainArtist",
+                  "release",
+                  "originalYear",
+                  "created",
+                  "updated"
+                ]
+              }
+            },
+            {
+              "name": "direction",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "desc"
+                ]
               }
             }
           ],
@@ -6136,8 +6215,7 @@
                       }
                     },
                     "nextCursor": {
-                      "type": "string",
-                      "format": "uuid"
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -6328,8 +6406,19 @@
                     "revision": {
                       "type": "integer"
                     },
+                    "hasPrimaryArtwork": {
+                      "type": "boolean"
+                    },
                     "mainArtist": {
                       "$ref": "Artist"
+                    },
+                    "createdAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
                     },
                     "tracks": {
                       "type": "array",
@@ -6539,8 +6628,19 @@
                     "revision": {
                       "type": "integer"
                     },
+                    "hasPrimaryArtwork": {
+                      "type": "boolean"
+                    },
                     "mainArtist": {
                       "$ref": "Artist"
+                    },
+                    "createdAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
                     },
                     "tracks": {
                       "type": "array",
@@ -6878,6 +6978,10 @@
             "image/png": {
               "type": "string",
               "format": "binary"
+            },
+            "image/webp": {
+              "type": "string",
+              "format": "binary"
             }
           },
           "responses": [
@@ -6970,8 +7074,34 @@
               "in": "query",
               "required": false,
               "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "sort",
+              "in": "query",
+              "required": false,
+              "schema": {
                 "type": "string",
-                "format": "uuid"
+                "enum": [
+                  "mainArtist",
+                  "release",
+                  "originalYear",
+                  "created",
+                  "updated"
+                ]
+              }
+            },
+            {
+              "name": "direction",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "desc"
+                ]
               }
             }
           ],
@@ -6991,8 +7121,7 @@
                       }
                     },
                     "nextCursor": {
-                      "type": "string",
-                      "format": "uuid"
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -7061,8 +7190,19 @@
                     "revision": {
                       "type": "integer"
                     },
+                    "hasPrimaryArtwork": {
+                      "type": "boolean"
+                    },
                     "mainArtist": {
                       "$ref": "Artist"
+                    },
+                    "createdAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
                     },
                     "tracks": {
                       "type": "array",
@@ -15142,6 +15282,10 @@
               "format": "binary"
             },
             "image/png": {
+              "type": "string",
+              "format": "binary"
+            },
+            "image/webp": {
               "type": "string",
               "format": "binary"
             }

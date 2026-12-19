@@ -6,11 +6,11 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.8</code>. License MIT. Status: source candidate 2026.12.8; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.9</code>. License MIT. Status: source candidate 2026.12.9; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
-Implemented against the pinned native API contract **1.14.0** (242 paths
-/ 297 operations / 134 administrative operations). The recorded live verification
+Implemented against the pinned native API contract **1.15.0** (246 paths
+/ 303 operations / 134 administrative operations). The recorded live verification
 used the `v1.0.0` baseline; current-pin live re-qualification is pending. Run
 `melodee --help` for the exact current surface. There are no placeholder commands
 for unavailable contracts.
@@ -29,7 +29,7 @@ at the end apply to every command.
 |---|---|
 | `profile add NAME --url URL` | Add profile; no duplicate overwrite |
 | `profile list` / `use NAME` / `show [NAME]` | Manage/select a non-secret profile |
-| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned 1.14.0 artifact publishes no readiness operation, and the CLI does not call unpublished routes |
+| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned 1.15.0 artifact publishes no readiness operation, and the CLI does not call unpublished routes |
 | `server status` | Liveness + pinned-contract negotiation; authenticated capabilities when a token is present |
 | `server capabilities` | Authenticated server capability discovery |
 | `doctor` | Config/liveness; with a token or stored login, contract + capability + auth negotiation |
@@ -193,7 +193,7 @@ applies the owner's real archive.
 | `admin catalog artist merge-preview ID --target-artist-id ID` | Read-only Artist merge preview: source/target, Releases and mapping suggestions; no write occurs |
 | `admin catalog artist merge ID --target-artist-id ID --reason TEXT --mappings-file FILE --yes` | Reviewed one-way Artist merge; one explicit Release mapping per live source Release, `targetReleaseId: null` moves it under the target Artist; no split or undo |
 | `admin catalog reviews\|review-show\|review-resolve\|reviews-delete\|corrections\|legacy\|quality\|match-decision\|split` | Review/correction/legacy/quality/identity workflows; `reviews-delete` removes queue items and linked Tracks (interactive session only) |
-| `admin artwork upload\|fetch\|prune\|prune-cache\|owners\|owner-show` | Artwork administration and owner artwork inventory/detail; upload is raw JPEG/PNG (1 byte–10 MiB) |
+| `admin artwork upload\|fetch\|prune\|prune-cache\|owners\|owner-show` | Artwork administration and owner artwork inventory/detail; upload is raw JPEG/PNG/WebP (1 byte–10 MiB); fetch accepts public HTTPS image URLs (or a configured provider allowlist) |
 | `admin providers circuits\|reset` | Provider circuit inspection/reset |
 | `admin accounts list\|show\|profile\|update\|status\|grant\|revoke\|revoke-sessions` | Account lifecycle, profile/activity detail, display-name editing, capabilities and session revocation; disabling revokes sessions and automation credentials (interactive session only) |
 | `admin accounts avatar-upload ID --file ... --yes\|avatar-show ID --out FILE\|avatar-delete ID --yes` | Custom account avatar upload, download and removal; JPEG/PNG up to 10 MiB (interactive session only) |

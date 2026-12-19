@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-auth-ui" data-source-path="auth-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.1</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 Browser sign-in, explicit consent, account security and recovery for Melodee.
@@ -18,14 +18,14 @@ database.
 is pending.** The device grant, passkeys, Google (controlled provider), account
 contacts, sessions, automation credentials, compatibility credentials, recovery
 and installation bootstrap have automated real-browser evidence recorded against
-the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.13.0` (SHA-256
-`878a2aee90ed…`); its generated bindings, drift checks and the ordinary gate pass.
+the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.15.0` (SHA-256
+`8845ba3baac4…`); its generated bindings, drift checks and the ordinary gate pass.
 The next live run must re-qualify the browser suite against the current contract.
-No tagged application release is published; the candidate Auth UI image is
-pinned in the distribution lock and, with owner authorization, deployed to the
-production installation. Live Google, physical/synchronized authenticators and
+No tagged application release is published; the `2026.12.2` Auth UI image is
+pending publication and pinning in the distribution lock for this release and,
+with owner authorization, deployed to the production installation. Live Google, physical/synchronized authenticators and
 independent security approval remain external. The application version is CalVer
-`2026.12.1` (`initial-release`). See the
+`2026.12.2` (`initial-release`). See the
 [master completion audit](https://github.com/melodee-project/melodee/blob/main/auth-ui/design/evidence/MASTER-COMPLETION-AUDIT.md),
 [status](https://github.com/melodee-project/melodee/blob/main/auth-ui/design/STATUS.md) and [acceptance register](https://github.com/melodee-project/melodee/blob/main/auth-ui/design/ACCEPTANCE.md).
 
@@ -48,6 +48,7 @@ independent security approval remain external. The application version is CalVer
 | `/auth/account/sessions` | Current/other sessions, revoke one or sign out other sessions. |
 | `/auth/account/automation` | Scoped automation credentials with one-time secret reveal and revocation. |
 | `/auth/account/compatibility` | OpenSubsonic and Jellyfin per-device credentials, one-time secret reveal and revocation. |
+| `/user/{identifier}` | Anonymous public listener profile by stable profile key, account public id or verified email. Read-only; no account or session surface. |
 
 Unknown routes show a deliberate not-found page. Authentication is an API-owned
 HttpOnly cookie. The UI never stores a session bearer, refresh credential,
@@ -119,9 +120,9 @@ See [tests/integration/README.md](https://github.com/melodee-project/melodee/blo
 
 The authoritative OpenAPI artifact is vendored byte-for-byte at
 [`contracts/openapi/v1/openapi.json`](/api-reference/) from
-`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.13.0`,
+`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.15.0`,
 SHA-256
-`e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8` (854,202
+`8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9` (886,753
 bytes). The
 generated bindings are in `src/api/schema.d.ts`. `npm run contract:check` verifies
 the digest, surface, required operations/schemas and generated output. The
@@ -130,7 +131,7 @@ version in [`release-metadata.json`](https://github.com/melodee-project/melodee/
 
 Observed upstream gaps are recorded in the historical
 [contracts/API-BASELINE.md](https://github.com/melodee-project/melodee/blob/main/auth-ui/contracts/API-BASELINE.md) (the 1.0.1 banner lists
-what changed). The CLI now vendors the same `1.13.0` artifact. No route or field
+what changed). The CLI now vendors the same `1.15.0` artifact. No route or field
 is invented in this repository.
 
 ## Security model
@@ -177,9 +178,9 @@ is invented in this repository.
 
 Application releases use Calendar Versioning `YYYY.M.PATCH` with an unpadded
 month and a patch sequence starting at zero, as required by ecosystem ADR-0016.
-The current application version is `2026.12.1` with release status
+The current application version is `2026.12.2` with release status
 `initial-release`; no tagged application release is published, and the candidate
-image is pinned in the distribution lock.
+image is pending publication and pinning in the distribution lock for this release.
 `VERSION`, `package.json`, `package-lock.json`, `release-metadata.json`, the
 emitted `version.json`, the UI footer and OCI labels are checked by
 `npm run version:check`. `scripts/release-build.sh` builds and labels a local
@@ -199,7 +200,7 @@ Passkey verification is **virtual-authenticator only** in automated evidence.
 Physical security keys, platform biometrics, synchronized passkey providers,
 Android/iOS devices, protected-object recovery and hardware replacement are not
 qualified. Google is exercised against a controlled OpenID Connect fixture, not
-live Google. The CLI now vendors the same `1.13.0` contract; the device wire flow is proven with
+live Google. The CLI now vendors the same `1.15.0` contract; the device wire flow is proven with
 a deterministic native client.
 
 ## Documentation

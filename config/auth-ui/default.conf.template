@@ -15,6 +15,11 @@ server {
         include /etc/nginx/melodee-security-headers.conf;
         add_header Cache-Control "no-store" always;
     }
+    location ^~ /user/ {
+        try_files $uri /index.html;
+        include /etc/nginx/melodee-security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
     location = /index.html {
         include /etc/nginx/melodee-security-headers.conf;
         add_header Cache-Control "no-store" always;

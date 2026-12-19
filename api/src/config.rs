@@ -84,7 +84,10 @@ pub const ENV_TEST_AUTOMATION_ACCOUNT: &str = "MELODEE_TEST_AUTOMATION_ACCOUNT";
 /// Comma-separated scopes for the disposable credential (default `catalog.read`).
 #[cfg(debug_assertions)]
 pub const ENV_TEST_AUTOMATION_SCOPES: &str = "MELODEE_TEST_AUTOMATION_SCOPES";
-/// Comma-separated host allowlist for provider artwork fetching (empty disables it).
+/// Optional comma-separated host allowlist for artwork URL fetching.
+///
+/// Empty allows any public HTTPS image URL; a non-empty list restricts fetches
+/// to those hosts (and is how controlled tests allow a loopback HTTP fixture).
 pub const ENV_ARTWORK_PROVIDER_HOSTS: &str = "MELODEE_ARTWORK_PROVIDER_HOSTS";
 /// Primary registered public client id accepted by the device authorization grant.
 pub const ENV_DEVICE_CLIENT_ID: &str = "MELODEE_DEVICE_CLIENT_ID";
@@ -181,7 +184,7 @@ pub struct Settings {
     /// production artifact.
     #[cfg(debug_assertions)]
     pub test_credential: Option<TestCredential>,
-    /// Host allowlist for provider artwork fetching.
+    /// Optional host allowlist for artwork URL fetching (empty allows public HTTPS hosts).
     pub artwork_provider_hosts: Vec<String>,
     /// Registered public client id for the device grant.
     pub device_client_id: String,
@@ -258,7 +261,7 @@ impl Settings {
         self.test_credential.as_ref()
     }
 
-    /// Hosts allowed for provider artwork fetching.
+    /// Optional hosts that restrict artwork URL fetching; empty uses public HTTPS defaults.
     #[must_use]
     pub fn artwork_provider_hosts(&self) -> &[String] {
         &self.artwork_provider_hosts

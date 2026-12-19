@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { Select, Tabs, TextInput } from "@mantine/core";
 import {
   IconArrowsExchange,
   IconCheck,
-  IconDisc,
   IconEdit,
   IconPhoto,
   IconPlus,
@@ -35,14 +34,13 @@ import {
 } from "../../design-system/layout";
 import {
   AsyncBoundary,
-  EmptyState,
   ForbiddenState,
   MutationError,
 } from "../../design-system/AsyncBoundary";
-import { DataTable } from "../../design-system/DataTable";
 import { formatDateTime } from "../../shared/format";
 import { Button, LinkButton } from "../../design-system/Button";
 import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
+import { ArtistReleasesPanel } from "./ArtistReleasesPanel";
 import { ArtistRelationshipsPanel } from "./ArtistRelationshipsPanel";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { ArtistMergeDialog } from "./ArtistMergeDialog";
@@ -516,64 +514,17 @@ export function ArtistDetailPage() {
                     />
                   </Panel>
 
-                  <EntityListenerPanel kind="artist" id={artistId} />
+                  <ArtistReleasesPanel
+                    releases={artist.data.releases.items}
+                    releaseCount={artist.data.releaseCount}
+                    cursor={cursor}
+                    nextCursor={artist.data.releases.nextCursor ?? null}
+                    onCursorChange={setCursor}
+                  />
                 </div>
 
-                <div className="stack">
-                  <Panel
-                    title="Releases"
-                    icon={<IconDisc size={17} />}
-                    actions={
-                      <span className="button-row">
-                        {cursor ? (
-                          <Button onClick={() => setCursor(null)}>First page</Button>
-                        ) : null}
-                        {artist.data.releases.nextCursor ? (
-                          <Button
-                            onClick={() =>
-                              setCursor(artist.data?.releases.nextCursor ?? null)
-                            }
-                          >
-                            Next Releases page
-                          </Button>
-                        ) : null}
-                      </span>
-                    }
-                    flush
-                  >
-                    <DataTable
-                      rows={artist.data.releases.items}
-                      columns={[
-                        {
-                          key: "title",
-                          header: "Release",
-                          render: (release) => (
-                            <Link
-                              to={`/library/releases/${release.id}`}
-                              className="row-strong"
-                            >
-                              {release.title}
-                            </Link>
-                          ),
-                        },
-                        {
-                          key: "year",
-                          header: "Year",
-                          numeric: true,
-                          render: (release) => release.originalYear,
-                        },
-                        {
-                          key: "classification",
-                          header: "Classification",
-                          render: (release) => humanizeToken(release.classification),
-                        },
-                      ]}
-                      rowKey={(release) => release.id}
-                      caption="Releases where this Artist is main or credited"
-                      minWidth={560}
-                      empty={<EmptyState title="No Releases" />}
-                    />
-                  </Panel>
+                <aside className="stack" aria-label="Artist context">
+                  <EntityListenerPanel kind="artist" id={artistId} compact />
 
                   <Panel
                     title="Field locks"
@@ -622,7 +573,7 @@ export function ArtistDetailPage() {
                     reload; it never depends on in-memory list navigation. Last updated{" "}
                     {artist.updatedAt ? formatDateTime(artist.updatedAt) : "—"}.
                   </p>
-                </div>
+                </aside>
               </div>
             </Tabs.Panel>
             <Tabs.Panel value="curation" pt="md">

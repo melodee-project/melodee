@@ -229,7 +229,7 @@ closed and error messages name the variable, never the secret value.
 | `MELODEE_GOOGLE_CLIENT_ID`, `MELODEE_GOOGLE_CLIENT_SECRET` | non-empty literal |
 | `MELODEE_GOOGLE_REDIRECT_URI` | exact `http(s)` redirect URI |
 | `MELODEE_AUTH_BROWSER_RETURN_URL` | must stay on `https://<MELODEE_HOSTNAME>` |
-| `MELODEE_ARTWORK_PROVIDER_HOSTS` | 1–32 comma-separated bare hostnames; empty disables provider artwork |
+| `MELODEE_ARTWORK_PROVIDER_HOSTS` | optional 1–32 comma-separated bare hostnames; when set, restricts artwork URL fetching to those hosts (empty allows any public HTTPS image URL) |
 | `MELODEE_WEBAUTHN_ALLOWED_AAGUIDS` | comma-separated 32-hex AAGUIDs (empty allows any authenticator) |
 | `MELODEE_TELEGRAM_BOT_TOKEN` | Telegram bot-token shape |
 | `MELODEE_TELEGRAM_CHAT_ID` | numeric chat id |
@@ -237,6 +237,10 @@ closed and error messages name the variable, never the secret value.
 | `MELODEE_TELEGRAM_EVENTS` | lowercase comma-separated event names |
 | `MELODEE_TELEGRAM_MAX_PER_MINUTE` | 1–60 |
 | `MELODEE_TELEGRAM_API_BASE` | `https` URL (default `https://api.telegram.org`) |
+
+Artwork URL fetching accepts any public HTTPS image URL by default. Setting
+`MELODEE_ARTWORK_PROVIDER_HOSTS` restricts it to the listed hosts; loopback HTTP
+is accepted only for an explicitly allowlisted loopback test host.
 
 Provider settings reach the running API container through the service
 `env_file`; the qualification stack proves this with

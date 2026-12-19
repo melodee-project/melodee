@@ -71,6 +71,7 @@ mod portability;
 mod profile;
 mod providers;
 mod provisioning;
+mod public_profile;
 mod quality;
 mod recovery;
 mod refresh;
@@ -355,7 +356,7 @@ impl NativeApi {
                 .any(|allowed| allowed.eq_ignore_ascii_case(aaguid))
     }
 
-    /// Attach the provider artwork host allowlist.
+    /// Attach the optional provider artwork host allowlist.
     #[must_use]
     pub fn with_provider_artwork_hosts(mut self, hosts: &[String]) -> Self {
         self.provider_artwork_hosts = hosts.to_vec();
@@ -837,6 +838,14 @@ pub fn router() -> Router<AppState> {
             "/api/v1/public/shares/{token}/tracks/{track_id}/stream",
             get(shares::recipient_stream),
         )
+        .route(
+            "/api/v1/public/profiles/{identifier}",
+            get(public_profile::view),
+        )
+        .route(
+            "/api/v1/public/profiles/{identifier}/avatar",
+            get(public_profile::avatar),
+        )
         .route("/api/v1/user-state/export", get(portability::export))
         .route(
             "/api/v1/user-state/import/preview",
@@ -981,7 +990,16 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/search", get(catalog::search))
         .route("/api/v1/profile", get(profile::own))
-        .route("/api/v1/profile/avatar", get(profile::avatar))
+        .route(
+            "/api/v1/profile/settings",
+            get(profile::settings).patch(profile::update_settings),
+        )
+        .route(
+            "/api/v1/profile/avatar",
+            get(profile::avatar)
+                .post(profile::upload_avatar)
+                .delete(profile::delete_avatar),
+        )
         .route("/api/v1/plays", post(plays::record))
         .route("/api/v1/admin/metrics", get(metrics))
         .route(

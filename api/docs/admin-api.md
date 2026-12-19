@@ -1,8 +1,8 @@
 # Administrative API additions
 
-> The current candidate native contract is **1.14.0** (243 paths / 297 operations
-> / 134 administrative operations / 385 schemas; SHA-256
-> `e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8`). The
+> The current candidate native contract is **1.15.0** (246 paths / 303 operations
+> / 134 administrative operations / 395 schemas; SHA-256
+> `8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9`). The
 > authoritative surface and provenance are
 > [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and
 > [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json); release
@@ -152,9 +152,26 @@ and `format=json|csv`. JSON is `{"items": […], "count": n}` where `count` is t
 `hasAdditionalArtwork` included. Missing artwork means no current **primary**
 artwork; additional gallery imagery does not satisfy the report.
 
+Catalog Release summaries returned by `GET /api/v1/releases`, search, favorite
+Release listings and `GET /api/v1/artists/{artist_id}` include
+`hasPrimaryArtwork`. It is true only when the Release has a non-retired
+`primary` artwork row, matching the missing-artwork report rule above; retired
+revisions and additional-only imagery do not satisfy it. The field is additive
+(ADR-0016) and does not change the operation or schema counts.
+
 The catalog report (`GET /api/v1/admin/reports/catalog`) additionally exposes
 `tracksWithoutPreferredAsset`, so a zero `unknownDurationTracks` cannot hide
 Tracks with no preferred asset.
+
+`GET /api/v1/artists` and `GET /api/v1/releases` accept an optional `sort` and
+`direction` (`asc` or `desc`). Artists sort by `artist` or `created`; Releases
+sort by `mainArtist`, `release`, `originalYear`, `created` or `updated`. When
+`sort` is present the response cursor is opaque and must be reused with the same
+sort and direction; a legacy public-id cursor is upgraded under the requested
+sort. Omitting `sort` preserves the historical insertion order and public-id
+cursor. List responses include `createdAtMillis` and `updatedAtMillis`; the
+fields are additive and optional in the schema (ADR-0016), so existing clients
+that ignore unknown response fields continue to work.
 
 ## System (ADR-0073 — Accepted 2026-12-12)
 
@@ -208,6 +225,19 @@ credential state. No automation scope delegates the `admin_accounts` capability.
 Responses intentionally exclude contact addresses, token digests, protected
 object paths and listener state. A disabled account cannot authenticate by
 session, refresh, magic link, passkey, Google or automation credential.
+
+## Artwork upload
+
+`POST /api/v1/admin/artworks/{owner_kind}/{owner_id}` requires `admin_catalog`
+and a writable Storage Volume. Artist, Release, Track and Playlist owners accept
+`image/jpeg`, `image/png` or `image/webp` bytes (1 byte–10 MiB); decoded
+dimensions are bounded to 12,000 px and 80,000,000 pixels. The original is
+stored through the Storage Volume boundary with its declared media type and
+extension, while 100/250/500 px delivery derivatives remain JPEG. Account avatar
+uploads and provider artwork fetches remain JPEG/PNG only (ADR-0049-C04).
+`POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` accepts a public
+HTTPS image URL by default; a non-empty `MELODEE_ARTWORK_PROVIDER_HOSTS` list
+restricts it to those hosts (ADR-0096).
 
 ## Artist relationships (ADR-0063)
 

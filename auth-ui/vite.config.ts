@@ -48,6 +48,11 @@ export default defineConfig({
     __SUPPORTED_API_CONTRACT__: JSON.stringify(metadata.supportedApiContract),
     __SOURCE_REVISION__: JSON.stringify(sourceRevision),
   },
+  css: {
+    modules: {
+      localsConvention: "camelCaseOnly",
+    },
+  },
   build: {
     target: "es2022",
     sourcemap: false,

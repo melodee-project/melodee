@@ -233,10 +233,13 @@ async fn every_published_operation_is_mounted_in_the_router() {
                 .body(Body::empty())
                 .expect("request");
             let response = app.clone().oneshot(request).await.expect("router");
-            // A public share token route deliberately answers 404 for an unknown
-            // token, which is indistinguishable from an unmounted route; mounting
-            // is still proven by the absence of 405 and by the token route's tests.
-            if !path.starts_with("/api/v1/public/shares/") {
+            // Public token/identifier routes deliberately answer one 404 for an
+            // unknown value, which is indistinguishable from an unmounted route;
+            // mounting is still proven by the absence of 405 and by the public
+            // route tests.
+            if !path.starts_with("/api/v1/public/shares/")
+                && !path.starts_with("/api/v1/public/profiles/")
+            {
                 assert_ne!(
                     response.status(),
                     StatusCode::NOT_FOUND,

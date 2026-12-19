@@ -187,6 +187,15 @@ fn redact_log_path(path: &str) -> String {
             return format!("/api/v1/public/shares/<redacted>{}", &rest[token.len()..]);
         }
     }
+    if let Some(rest) = path.strip_prefix("/api/v1/public/profiles/") {
+        let identifier = rest.split('/').next().unwrap_or_default();
+        if !identifier.is_empty() {
+            return format!(
+                "/api/v1/public/profiles/<redacted>{}",
+                &rest[identifier.len()..]
+            );
+        }
+    }
     path.to_owned()
 }
 
@@ -379,6 +388,22 @@ mod log_redaction_tests {
         assert_eq!(
             redact_log_path("/api/v1/public/shares/"),
             "/api/v1/public/shares/"
+        );
+    }
+
+    #[test]
+    fn public_profile_identifiers_are_redacted_from_access_logs() {
+        assert_eq!(
+            redact_log_path("/api/v1/public/profiles/0123456789abcdef0123456789abcdef"),
+            "/api/v1/public/profiles/<redacted>"
+        );
+        assert_eq!(
+            redact_log_path("/api/v1/public/profiles/maya%40example.com/avatar"),
+            "/api/v1/public/profiles/<redacted>/avatar"
+        );
+        assert_eq!(
+            redact_log_path("/api/v1/public/profiles/"),
+            "/api/v1/public/profiles/"
         );
     }
 }

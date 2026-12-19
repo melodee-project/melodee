@@ -6,12 +6,12 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.8</code>. License MIT. Status: source candidate 2026.12.8; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.9</code>. License MIT. Status: source candidate 2026.12.9; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 `melodee admin` is the scriptable administrative surface over the published
 native API. It never accesses PostgreSQL or media volumes directly. Every one of
-the **134** administrative operations in the pinned 1.14.0 contract has a reviewed
+the **134** administrative operations in the pinned 1.15.0 contract has a reviewed
 command path; `melodee admin coverage` is the authoritative offline matrix
 ([committed copy](https://github.com/melodee-project/melodee/blob/main/cli/design/C6-COVERAGE.md)).
 
@@ -317,18 +317,23 @@ melodee admin providers circuits
 melodee admin providers reset <host> --yes
 ```
 
-`artwork upload` sends the file bytes unchanged as `image/jpeg` or `image/png`
-(1 byte–10 MiB); the server rejects malformed images, dimensions above 12,000 px
-and images above 80,000,000 pixels without creating artwork rows. `artwork fetch`
-uses the typed provider URL request. `artwork show` retrieves a published
+`artwork upload` sends the file bytes unchanged as `image/jpeg`, `image/png` or
+`image/webp` (1 byte–10 MiB; a `.webp` file is sent as `image/webp`); the server
+rejects malformed images, dimensions above 12,000 px and images above
+80,000,000 pixels without creating artwork rows. `artwork fetch`
+uses the typed image URL request and downloads a public HTTPS image for the
+owner. `artwork show` retrieves a published
 100/250/500 px immutable JPEG variant with a private `--out` file, reports bytes,
 `ETag` and cache headers, and supports `--if-none-match`; a 304 leaves an
 existing destination untouched.
 
-Provider artwork fetch requires configured allowlisted hosts
-(`MELODEE_ARTWORK_PROVIDER_HOSTS`) and is unavailable when the API has none. Only
-HTTPS hosts (or loopback HTTP for controlled tests) are accepted; repeated
-failures open the host circuit and `providers reset` clears it.
+Artwork fetch accepts any public HTTPS image URL by default. Setting
+`MELODEE_ARTWORK_PROVIDER_HOSTS` restricts it to the listed hosts; loopback HTTP
+is accepted only for an explicitly allowlisted loopback host in controlled
+tests. Private, loopback and link-local destinations, credentials in URLs and
+redirects are rejected, and responses are bounded to 10 MiB and validated as
+JPEG/PNG. Repeated failures open the host circuit and `providers reset` clears
+it.
 
 ## Low-level operation access
 

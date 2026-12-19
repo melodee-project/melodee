@@ -1030,7 +1030,7 @@ pub enum QualityCommand {
 
 #[derive(Subcommand, Debug)]
 pub enum ArtworkCommand {
-    /// Upload raw JPEG/PNG artwork (1 byte..10 MiB) for an artist, release or track.
+    /// Upload raw JPEG/PNG/WebP artwork (1 byte..10 MiB) for an artist, release or track.
     Upload {
         #[arg(value_parser = ["artist", "release", "track"])]
         owner_kind: String,
@@ -1042,7 +1042,7 @@ pub enum ArtworkCommand {
         #[arg(long)]
         yes: bool,
     },
-    /// Fetch artwork from an allowlisted provider URL.
+    /// Fetch artwork from a public HTTPS image URL (or configured provider allowlist).
     Fetch {
         #[arg(value_parser = ["artist", "release", "track"])]
         owner_kind: String,
@@ -3053,13 +3053,17 @@ fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> 
                     .unwrap_or("")
                 {
                     "png" => "image/png",
+                    "webp" => "image/webp",
                     _ => "image/jpeg",
                 }
                 .to_owned()
             });
-            if content_type != "image/jpeg" && content_type != "image/png" {
+            if content_type != "image/jpeg"
+                && content_type != "image/png"
+                && content_type != "image/webp"
+            {
                 return Err(CliError::input(
-                    "artwork content type must be image/jpeg or image/png",
+                    "artwork content type must be image/jpeg, image/png or image/webp",
                 ));
             }
             let value = client
@@ -4184,7 +4188,7 @@ fn coverage_limitation(id: &str) -> &'static str {
             "retirement is idempotent, hides the schedule from active listings and retains occurrence/job history"
         }
         "adminUploadArtwork" => {
-            "raw JPEG/PNG body of 1 byte..10 MiB; decoded dimensions are server-bounded to 12,000 px and 80,000,000 pixels"
+            "raw JPEG/PNG/WebP body of 1 byte..10 MiB; decoded dimensions are server-bounded to 12,000 px and 80,000,000 pixels"
         }
         "adminReportIngestion" => {
             "inclusive epoch-ms range defaults to 30 days, maximum 366 days; IANA timezone defaults to UTC and invalid zones are 422"
@@ -4197,7 +4201,7 @@ fn coverage_limitation(id: &str) -> &'static str {
             "live-verified with two loopback-mounted volumes and a synthetic asset; real NAS/mount-loss qualification is external"
         }
         "adminFetchProviderArtwork" | "adminResetProviderCircuit" => {
-            "live-verified with a loopback allowlisted provider host; real provider-host qualification is external"
+            "public HTTPS image URLs are fetched with SSRF bounds; loopback hosts require an explicit provider allowlist; real provider-host qualification is external"
         }
         "enqueueIngest" | "enqueueNormalize" => {
             "requires an active volume and a safety-checked inbound path"

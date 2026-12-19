@@ -12,15 +12,18 @@
 //! digests, protected objects or credential secrets.
 
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, path_id, require_capability, system_now_ms};
-use crate::artwork::{self, ArtworkError, OwnerKind};
+use super::admin_accounts::AccountAvatarDto;
+use super::{ApiError, Authenticated, path_id, require_capability, require_recent, system_now_ms};
+use crate::artwork::{self, ArtworkError, ArtworkRole, OwnerKind};
 use crate::http::AppState;
 use crate::store::profile::{self, ProfileCounts, ProfileData};
+use crate::store::public_profile as public_profile_store;
 use melodee_domain::public_id::kind;
 use melodee_domain::reporting::Timestamp;
 
@@ -30,6 +33,72 @@ use melodee_domain::reporting::Timestamp;
 pub struct ProfileQuery {
     /// IANA timezone used for the statistics day buckets (default UTC).
     pub timezone: Option<String>,
+}
+
+/// Public-profile settings for the authenticated account.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileSettingsDto {
+    /// Stable public profile key.
+    pub profile_key: String,
+    /// Canonical public profile path.
+    pub profile_path: String,
+    /// Public email path, when a verified email is selected.
+    pub email_path: Option<String>,
+    /// Whether the public profile is enabled.
+    pub is_public: bool,
+    /// Account display name.
+    pub display_name: String,
+    /// Public tagline, when set.
+    pub tagline: Option<String>,
+    /// Whether the selected email is displayed publicly.
+    pub show_email: bool,
+    /// Selected verified email, even when not displayed.
+    pub email: Option<String>,
+    /// Public website URL, even when not displayed.
+    pub website_url: Option<String>,
+    /// Whether the website URL is displayed publicly.
+    pub show_website_url: bool,
+    /// Current avatar revision, when present.
+    pub avatar_revision: Option<i32>,
+    /// Last settings update epoch milliseconds.
+    pub updated_at_millis: i64,
+}
+
+#[allow(clippy::option_option)] // absent and explicit null are distinct PATCH inputs
+fn deserialize_present_option<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
+/// Partial public-profile settings update. Absent fields are unchanged; an
+/// explicit `null` clears a nullable field.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ProfileSettingsUpdateRequest {
+    /// New public visibility.
+    pub is_public: Option<bool>,
+    /// New display name.
+    pub display_name: Option<String>,
+    /// New tagline; null clears it.
+    #[allow(clippy::option_option)] // absent and explicit null are distinct PATCH inputs
+    #[serde(default, deserialize_with = "deserialize_present_option")]
+    pub tagline: Option<Option<String>>,
+    /// New email display switch.
+    pub show_email: Option<bool>,
+    /// Selected verified email; null clears it.
+    #[allow(clippy::option_option)] // absent and explicit null are distinct PATCH inputs
+    #[serde(default, deserialize_with = "deserialize_present_option")]
+    pub email: Option<Option<String>>,
+    /// New website URL; null clears it.
+    #[allow(clippy::option_option)] // absent and explicit null are distinct PATCH inputs
+    #[serde(default, deserialize_with = "deserialize_present_option")]
+    pub website_url: Option<Option<String>>,
+    /// New website display switch.
+    pub show_website_url: Option<bool>,
 }
 
 /// Account lifecycle and administrative summary.
@@ -467,6 +536,83 @@ fn profile_dto(data: ProfileData, is_self: bool) -> ProfileDto {
     }
 }
 
+fn encode_path_segment(value: &str) -> String {
+    form_urlencoded::byte_serialize(value.as_bytes()).collect()
+}
+
+fn settings_dto(settings: public_profile_store::ProfileSettings) -> ProfileSettingsDto {
+    let profile_path = format!("/user/{}", settings.profile_key);
+    let email_path = settings
+        .email
+        .as_deref()
+        .map(|email| format!("/user/{}", encode_path_segment(email)));
+    ProfileSettingsDto {
+        profile_key: settings.profile_key,
+        profile_path,
+        email_path,
+        is_public: settings.is_public,
+        display_name: settings.display_name,
+        tagline: settings.tagline,
+        show_email: settings.show_email,
+        email: settings.email,
+        website_url: settings.website_url,
+        show_website_url: settings.show_website_url,
+        avatar_revision: settings.avatar_revision,
+        updated_at_millis: settings.updated_at_ms,
+    }
+}
+
+/// `GET /api/v1/profile/settings`
+///
+/// The authenticated account's public-profile settings. This is an interactive
+/// account surface; an automation credential is denied because the response can
+/// contain a selected contact address.
+pub async fn settings(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+) -> Result<Json<ProfileSettingsDto>, ApiError> {
+    let api = api(&state)?;
+    let settings = public_profile_store::settings(api.pool(), authenticated.account.public_id())
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("account"))?;
+    Ok(Json(settings_dto(settings)))
+}
+
+/// `PATCH /api/v1/profile/settings`
+///
+/// Partial update of the authenticated account's public-profile settings. The
+/// mutation requires recent interactive authentication and is audited.
+pub async fn update_settings(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Json(body): Json<ProfileSettingsUpdateRequest>,
+) -> Result<Json<ProfileSettingsDto>, ApiError> {
+    require_recent(&authenticated)?;
+    let api = api(&state)?;
+    let update = public_profile_store::ProfileSettingsUpdate {
+        is_public: body.is_public,
+        display_name: body.display_name,
+        tagline: body.tagline,
+        show_email: body.show_email,
+        email: body.email,
+        website_url: body.website_url,
+        show_website_url: body.show_website_url,
+    };
+    let settings = public_profile_store::update_settings(
+        api.pool(),
+        authenticated.account.public_id(),
+        &update,
+        &authenticated.account_public(),
+    )
+    .await
+    .map_err(|error| match error {
+        crate::store::StoreError::NotFound => ApiError::not_found("account"),
+        other => ApiError::from_store(other),
+    })?;
+    Ok(Json(settings_dto(settings)))
+}
+
 fn api(state: &AppState) -> Result<std::sync::Arc<super::NativeApi>, ApiError> {
     state
         .api()
@@ -589,4 +735,94 @@ fn set_avatar_headers(response: &mut Response, etag: &str) {
     if let Ok(value) = header::HeaderValue::from_str(etag) {
         response.headers_mut().insert(header::ETAG, value);
     }
+}
+
+const MAX_AVATAR_BYTES: usize = 10 * 1024 * 1024;
+
+/// `POST /api/v1/profile/avatar` — upload or replace the account avatar.
+///
+/// The account comes from the credential, never from a parameter. The bytes use
+/// the existing artwork/Storage Volume pipeline and are never stored in the
+/// database.
+pub async fn upload_avatar(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Result<(StatusCode, Json<AccountAvatarDto>), ApiError> {
+    require_recent(&authenticated)?;
+    let api = api(&state)?;
+    if bytes.is_empty() || bytes.len() > MAX_AVATAR_BYTES {
+        return Err(ApiError::bad_request(
+            "invalid_avatar",
+            "avatar body must be between 1 byte and 10 MiB",
+        ));
+    }
+    let media_type = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    let prepared =
+        tokio::task::spawn_blocking(move || artwork::prepare(bytes.as_ref(), &media_type))
+            .await
+            .map_err(|error| ApiError::internal(format!("avatar worker failed: {error}")))?
+            .map_err(avatar_error)?;
+    let (volume_id, volume) = api
+        .volumes()
+        .writable()
+        .ok_or_else(|| ApiError::unavailable("no writable storage volume is mounted"))?;
+    let volume = volume.clone();
+    let record = artwork::import(
+        api.pool(),
+        &volume,
+        volume_id,
+        OwnerKind::Account,
+        authenticated.account.public_id().as_uuid(),
+        &prepared,
+        "upload",
+        ArtworkRole::Primary,
+        Timestamp::from_millis(system_now_ms()),
+    )
+    .await
+    .map_err(avatar_error)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(AccountAvatarDto {
+            revision: record.revision,
+            width: record.width,
+            height: record.height,
+            media_type: prepared.media_type,
+        }),
+    ))
+}
+
+/// `DELETE /api/v1/profile/avatar` — remove the account avatar.
+pub async fn delete_avatar(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+) -> Result<StatusCode, ApiError> {
+    require_recent(&authenticated)?;
+    let api = api(&state)?;
+    let account = authenticated.account.public_id();
+    let paths = artwork::delete_owner(api.pool(), OwnerKind::Account, account.as_uuid())
+        .await
+        .map_err(avatar_error)?;
+    if paths.is_empty() {
+        return Err(ApiError::not_found("avatar"));
+    }
+    for (volume_id, relative_path) in paths {
+        if artwork::path_referenced_any(api.pool(), volume_id, &relative_path)
+            .await
+            .map_err(avatar_error)?
+        {
+            continue;
+        }
+        if let Some(volume) = api.volumes().get(volume_id)
+            && let Err(error) = volume.remove_object(&relative_path)
+        {
+            tracing::warn!(%error, volume_id, path = %relative_path, "avatar file cleanup failed");
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

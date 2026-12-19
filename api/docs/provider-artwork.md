@@ -1,30 +1,39 @@
-# Provider artwork acquisition
+# Artwork URL acquisition
 
-Provider artwork fetching is opt-in and bounded. Configure one or more explicit
-hosts:
-
-```bash
-export MELODEE_ARTWORK_PROVIDER_HOSTS=coverartarchive.org,archive.org
-```
-
-Then an admin with `admin_catalog` may request:
+An administrator with `admin_catalog` may ask the API to download an image from a
+URL:
 
 ```http
 POST /api/v1/admin/artworks/release/{release_id}/fetch
 Content-Type: application/json
 
-{"url":"https://coverartarchive.org/release/.../front-500"}
+{"url":"https://imgs.search.brave.com/.../cover.jpg"}
 ```
 
-The URL is fetched only when its host is in the allowlist. HTTPS is required for
-non-loopback hosts, redirects are disabled, credentials in URLs are refused, and
-the body is bounded to 10 MiB with a JPEG/PNG content type. Fetched bytes still
-pass the normal `ffprobe` validation, square cropping and 100/250/500 derivative
-publication; no provider bytes bypass the artwork pipeline.
+Any public HTTPS image URL is accepted by default. Public HTTP, credentials in
+URLs and redirects are refused. Resolution must produce public addresses;
+loopback, private, link-local, multicast and reserved destinations are rejected.
+The resolved address is pinned into the request client, the request has a
+15-second timeout, and the body is bounded to 10 MiB. Fetched bytes must be
+JPEG/PNG and still pass the normal `ffprobe` validation, square cropping and
+100/250/500 derivative publication; no downloaded bytes bypass the artwork
+pipeline.
 
-Transient provider failures (429/5xx/transport) are retried at most twice with
-`Retry-After`-aware, capped backoff (2 s maximum per delay). There is no
-persistent circuit breaker yet, and DNS rebinding/private-address resolution is not
-independently checked beyond the explicit host allowlist. Real provider terms,
-rate limits and coverage remain qualification work (S2-03/S2-05). Loopback HTTP is
-accepted only so controlled tests can serve a local image.
+An optional allowlist restricts outbound hosts when an operator wants that:
+
+```bash
+export MELODEE_ARTWORK_PROVIDER_HOSTS=coverartarchive.org,archive.org
+```
+
+When set, only the listed hosts are accepted. Leaving the variable unset or empty
+does not disable artwork URL fetching; it allows any public HTTPS image URL.
+Loopback HTTP is available only for an explicitly allowlisted loopback host so
+controlled tests can serve a local image.
+
+Transient failures (429/5xx/transport) are retried at most twice with
+`Retry-After`-aware, capped backoff (2 s maximum per delay). The provider circuit
+tracks repeated transport/status/content failures per host and administrators can
+list or reset it; client-policy rejections such as malformed, credentialed or
+non-public URLs do not open the circuit. Real provider terms, rate limits and
+coverage remain qualification work (S2-03/S2-05). See
+[ADR-0096](../../design/ADR/0096-public-https-artwork-image-fetch.md).

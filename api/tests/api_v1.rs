@@ -220,7 +220,16 @@ impl Harness {
         count: u16,
         google: melodee_api::config::GoogleSettings,
     ) -> Self {
-        Self::create_full(tag, track_seconds, count, None, None, Some(google)).await
+        Self::create_full(
+            tag,
+            track_seconds,
+            count,
+            None,
+            None,
+            Some(google),
+            vec!["127.0.0.1".to_owned()],
+        )
+        .await
     }
 
     async fn create_with_options(
@@ -230,7 +239,20 @@ impl Harness {
         delivery: Option<melodee_api::auth::magic_link::MagicLinkDelivery>,
         allowed_aaguids: Option<Vec<String>>,
     ) -> Self {
-        Self::create_full(tag, track_seconds, count, delivery, allowed_aaguids, None).await
+        Self::create_full(
+            tag,
+            track_seconds,
+            count,
+            delivery,
+            allowed_aaguids,
+            None,
+            vec!["127.0.0.1".to_owned()],
+        )
+        .await
+    }
+
+    async fn create_without_provider_allowlist(tag: &str, track_seconds: u32, count: u16) -> Self {
+        Self::create_full(tag, track_seconds, count, None, None, None, Vec::new()).await
     }
 
     #[allow(clippy::too_many_lines)]
@@ -241,6 +263,7 @@ impl Harness {
         delivery: Option<melodee_api::auth::magic_link::MagicLinkDelivery>,
         allowed_aaguids: Option<Vec<String>>,
         google: Option<melodee_api::config::GoogleSettings>,
+        provider_artwork_hosts: Vec<String>,
     ) -> Self {
         let db = TestDb::create().await;
         let space = Space::create(&db, tag).await;
@@ -366,7 +389,7 @@ impl Harness {
             origin: "https://example.test".to_owned(),
             allowed_aaguids: allowed_aaguids.unwrap_or_default(),
         });
-        api = api.with_provider_artwork_hosts(&["127.0.0.1".to_owned()]);
+        api = api.with_provider_artwork_hosts(&provider_artwork_hosts);
         let api = Arc::new(api);
         let token_a = api
             .issue_session(account_a, "test", 3_600_000, 86_400_000)
@@ -1466,6 +1489,632 @@ async fn profile_is_self_or_admin_scoped_and_reports_activity_and_devices() {
             ),
             Some(&harness.token_b),
             None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end owner/public-profile/validation flow
+async fn public_profile_settings_and_projection_are_opt_in_and_owner_controlled() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link;
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("public-profile", 35, 1).await;
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let account = AccountId::from_public(harness.account_a);
+    let first_contact = magic_link::add_contact(
+        &harness.db.pool,
+        account,
+        "public-profile-maya@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("first verified contact");
+    let _second_contact = magic_link::add_contact(
+        &harness.db.pool,
+        account,
+        "public-profile-maya-alt@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("second verified contact");
+    let _unverified = magic_link::add_contact(
+        &harness.db.pool,
+        account,
+        "public-profile-unverified@example.test",
+        false,
+        now,
+    )
+    .await
+    .expect("unverified contact");
+    let _other = magic_link::add_contact(
+        &harness.db.pool,
+        AccountId::from_public(harness.account_b),
+        "public-profile-other@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("other account contact");
+
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let track = harness.track_ids[0].to_hyphenated();
+
+    // Private facts that the public projection must never expose.
+    sqlx::query(
+        "INSERT INTO track_favorite (account_id, track_id, source)          SELECT a.id, t.id, 'test' FROM account a, track t          WHERE a.public_id = $1 AND t.public_id = $2 ON CONFLICT DO NOTHING",
+    )
+    .bind(harness.account_a.as_uuid())
+    .bind(harness.track_ids[0].as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("favorite");
+
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/compatibility-credentials",
+            Some(&harness.token_a),
+            Some(json!({ "protocol": "subsonic", "label": "Profile Phone" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+
+    let (status, play) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": "public-profile-play-1",
+                "trackId": track,
+                "playedMs": 35_000,
+                "completion": "completed",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{play}");
+
+    let (status, settings) = harness
+        .json(
+            "GET",
+            "/api/v1/profile/settings",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{settings}");
+    validate_against_published(&document, "/api/v1/profile/settings", "get", 200, &settings)
+        .expect("profile settings schema");
+    assert_eq!(settings["isPublic"], false);
+    assert_eq!(settings["displayName"], "Api Tester A");
+    assert_eq!(settings["tagline"], Value::Null);
+    assert_eq!(settings["showEmail"], false);
+    assert_eq!(settings["email"], Value::Null);
+    assert_eq!(settings["emailPath"], Value::Null);
+    assert_eq!(settings["websiteUrl"], Value::Null);
+    assert_eq!(settings["showWebsiteUrl"], false);
+    assert_eq!(settings["avatarRevision"], Value::Null);
+    let profile_key = settings["profileKey"]
+        .as_str()
+        .expect("profile key")
+        .to_owned();
+    assert_eq!(profile_key.len(), 32, "{profile_key}");
+    assert_eq!(settings["profilePath"], format!("/user/{profile_key}"));
+
+    // A private profile is indistinguishable from an unknown one.
+    for identifier in [
+        profile_key.clone(),
+        harness.account_a.to_hyphenated(),
+        "public-profile-maya@example.test".to_owned(),
+        "0".repeat(32),
+    ] {
+        let (status, _) = harness
+            .json(
+                "GET",
+                &format!("/api/v1/public/profiles/{identifier}"),
+                None,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{identifier}");
+    }
+
+    // Validation failures do not partially update the profile.
+    let invalid_updates = [
+        (
+            json!({ "displayName": "Api Tester B" }),
+            StatusCode::CONFLICT,
+        ),
+        (
+            json!({ "websiteUrl": "javascript:alert(1)" }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            json!({ "email": "public-profile-unverified@example.test" }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            json!({ "email": "public-profile-other@example.test" }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            json!({ "tagline": "x".repeat(201) }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            json!({ "showEmail": true, "email": null }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+    ];
+    for (body, expected) in invalid_updates {
+        let (status, response) = harness
+            .json(
+                "PATCH",
+                "/api/v1/profile/settings",
+                Some(&harness.token_a),
+                Some(body),
+            )
+            .await;
+        assert_eq!(status, expected, "{response}");
+    }
+
+    let (status, updated) = harness
+        .json(
+            "PATCH",
+            "/api/v1/profile/settings",
+            Some(&harness.token_a),
+            Some(json!({
+                "isPublic": true,
+                "displayName": "Maya Public",
+                "tagline": "Warm synths and quiet B-sides.",
+                "showEmail": true,
+                "email": "public-profile-maya@example.test",
+                "websiteUrl": "https://example.test/maya",
+                "showWebsiteUrl": true,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    validate_against_published(
+        &document,
+        "/api/v1/profile/settings",
+        "patch",
+        200,
+        &updated,
+    )
+    .expect("updated settings schema");
+    assert_eq!(updated["profileKey"], profile_key.as_str());
+    assert_eq!(updated["isPublic"], true);
+    assert_eq!(updated["displayName"], "Maya Public");
+    assert_eq!(updated["tagline"], "Warm synths and quiet B-sides.");
+    assert_eq!(updated["showEmail"], true);
+    assert_eq!(updated["email"], "public-profile-maya@example.test");
+    assert_eq!(
+        updated["emailPath"],
+        "/user/public-profile-maya%40example.test"
+    );
+    assert_eq!(updated["websiteUrl"], "https://example.test/maya");
+    assert_eq!(updated["showWebsiteUrl"], true);
+
+    let (status, public) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/profiles/{profile_key}?timezone=UTC"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{public}");
+    validate_against_published(
+        &document,
+        "/api/v1/public/profiles/{identifier}",
+        "get",
+        200,
+        &public,
+    )
+    .expect("public profile schema");
+    assert_public_identifiers(&public);
+    assert_eq!(public["profileKey"], profile_key.as_str());
+    assert_eq!(public["profilePath"], format!("/user/{profile_key}"));
+    assert_eq!(public["displayName"], "Maya Public");
+    assert_eq!(public["tagline"], "Warm synths and quiet B-sides.");
+    assert_eq!(public["email"], "public-profile-maya@example.test");
+    assert_eq!(public["websiteUrl"], "https://example.test/maya");
+    assert_eq!(public["avatarUrl"], Value::Null);
+    assert_eq!(public["counts"]["qualifiedPlays"], 1);
+    assert_eq!(public["stats"]["totals"]["plays"], 1);
+    assert_eq!(public["stats"]["timezone"], "UTC");
+    assert_eq!(public["stats"]["topTracks"][0]["trackId"], track);
+    assert_eq!(public["stats"]["topTracks"][0]["artistName"], "Api Artist");
+    assert_eq!(public["stats"]["topReleases"][0]["title"], "Api Album");
+    assert_eq!(
+        public["recentActivity"].as_array().expect("activity").len(),
+        1
+    );
+    assert!(public.get("devices").is_none());
+    assert!(public.get("nowPlaying").is_none());
+    assert!(public.get("account").is_none());
+    assert!(public["counts"].get("favoriteTracks").is_none());
+    assert_eq!(public["playlists"].as_array().expect("playlists").len(), 0);
+
+    // The account public id and the verified email are accepted identifiers too.
+    for identifier in [
+        harness.account_a.to_hyphenated(),
+        "public-profile-maya@example.test".to_owned(),
+    ] {
+        let (status, resolved) = harness
+            .json(
+                "GET",
+                &format!("/api/v1/public/profiles/{identifier}"),
+                None,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{resolved}");
+        assert_eq!(resolved["profileKey"], profile_key.as_str());
+    }
+
+    // Hiding email and website keeps the email URL resolving but removes both
+    // values from the public document.
+    let (status, hidden) = harness
+        .json(
+            "PATCH",
+            "/api/v1/profile/settings",
+            Some(&harness.token_a),
+            Some(json!({ "showEmail": false, "showWebsiteUrl": false })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{hidden}");
+    assert_eq!(hidden["showEmail"], false);
+    assert_eq!(hidden["showWebsiteUrl"], false);
+    assert_eq!(hidden["email"], "public-profile-maya@example.test");
+    let (status, public_hidden) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/profiles/{profile_key}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{public_hidden}");
+    assert_eq!(public_hidden["email"], Value::Null);
+    assert_eq!(public_hidden["websiteUrl"], Value::Null);
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/public/profiles/public-profile-maya@example.test",
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, cleared) = harness
+        .json(
+            "PATCH",
+            "/api/v1/profile/settings",
+            Some(&harness.token_a),
+            Some(json!({ "tagline": null })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["tagline"], Value::Null);
+
+    // Retiring the selected contact clears the selection and email display.
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/auth/contacts/{}", first_contact.to_hyphenated()),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, after_retire) = harness
+        .json(
+            "GET",
+            "/api/v1/profile/settings",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{after_retire}");
+    assert_eq!(after_retire["showEmail"], false);
+    assert_eq!(after_retire["email"], Value::Null);
+    assert_eq!(after_retire["emailPath"], Value::Null);
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/public/profiles/public-profile-maya@example.test",
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, by_second_email) = harness
+        .json(
+            "GET",
+            "/api/v1/public/profiles/public-profile-maya-alt@example.test",
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{by_second_email}");
+    assert_eq!(by_second_email["email"], Value::Null);
+
+    // Enabling display with no explicit selection auto-selects a verified email.
+    let (status, shown_again) = harness
+        .json(
+            "PATCH",
+            "/api/v1/profile/settings",
+            Some(&harness.token_a),
+            Some(json!({ "showEmail": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{shown_again}");
+    assert_eq!(shown_again["showEmail"], true);
+    assert_eq!(shown_again["email"], "public-profile-maya-alt@example.test");
+    let (status, public_alt) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/profiles/{profile_key}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{public_alt}");
+    assert_eq!(public_alt["email"], "public-profile-maya-alt@example.test");
+
+    // An automation credential is not permitted on the interactive settings surface.
+    let automation = melodee_api::auth::automation::issue(
+        &harness.db.pool,
+        account,
+        "public-profile-settings",
+        "public profile automation denial",
+        &["listener.read".to_owned(), "listener.write".to_owned()],
+        Timestamp::from_millis(now.as_millis().saturating_add(3_600_000)),
+        "test",
+        now,
+    )
+    .await
+    .expect("automation token");
+    let automation_token = automation.token.expose();
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/profile/settings",
+            Some(automation_token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = harness
+        .json(
+            "PATCH",
+            "/api/v1/profile/settings",
+            Some(automation_token),
+            Some(json!({ "isPublic": false })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // A stale interactive session cannot mutate settings; a read still works.
+    sqlx::query(
+        "UPDATE auth_session_family          SET created_at = now() - interval '10 minutes',              reauthenticated_at = now() - interval '10 minutes'          WHERE account_id = (SELECT id FROM account WHERE public_id = $1)",
+    )
+    .bind(harness.account_a.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("age session");
+    let (status, stale) = harness
+        .json(
+            "PATCH",
+            "/api/v1/profile/settings",
+            Some(&harness.token_a),
+            Some(json!({ "isPublic": false })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{stale}");
+    assert_eq!(stale["error"]["code"], "reauthentication_required");
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/profile/settings",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A disabled account is not publicly resolvable.
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_b,
+        "admin_accounts",
+        "test",
+    )
+    .await
+    .expect("admin capability");
+    let (status, disabled) = harness
+        .json(
+            "PUT",
+            &format!(
+                "/api/v1/admin/accounts/{}/status",
+                harness.account_a.to_hyphenated()
+            ),
+            Some(&harness.token_b),
+            Some(json!({ "status": "disabled" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{disabled}");
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/profiles/{profile_key}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end avatar lifecycle
+async fn self_and_public_profile_avatars_use_the_avatar_pipeline() {
+    let harness = Harness::create("public-avatar", 1, 1).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let avatar_bytes = std::fs::read("assets/artwork/artist.jpg").expect("avatar fixture");
+
+    let (status, settings) = harness
+        .json(
+            "GET",
+            "/api/v1/profile/settings",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{settings}");
+    let profile_key = settings["profileKey"]
+        .as_str()
+        .expect("profile key")
+        .to_owned();
+
+    let (status, _, body) = harness
+        .call_raw(
+            "POST",
+            "/api/v1/profile/avatar",
+            Some(&harness.token_a),
+            "image/jpeg",
+            avatar_bytes.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let uploaded: Value = serde_json::from_slice(&body).expect("avatar json");
+    validate_against_published(&document, "/api/v1/profile/avatar", "post", 201, &uploaded)
+        .expect("avatar schema");
+    assert_eq!(uploaded["mediaType"], "image/jpeg");
+
+    // A private profile's avatar is not anonymously readable.
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/public/profiles/{profile_key}/avatar"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = harness
+        .json(
+            "PATCH",
+            "/api/v1/profile/settings",
+            Some(&harness.token_a),
+            Some(json!({ "isPublic": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, public) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/profiles/{profile_key}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{public}");
+    assert_eq!(
+        public["avatarUrl"],
+        format!("/api/v1/public/profiles/{profile_key}/avatar")
+    );
+
+    let (status, headers, bytes) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/public/profiles/{profile_key}/avatar"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers
+            .get("content-type")
+            .and_then(|value| value.to_str().ok()),
+        Some("image/jpeg")
+    );
+    assert_eq!(
+        headers
+            .get("cache-control")
+            .and_then(|value| value.to_str().ok()),
+        Some("no-store")
+    );
+    assert_eq!(bytes, avatar_bytes);
+
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            "/api/v1/public/profiles/unknown-profile/avatar",
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            "/api/v1/profile/avatar",
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/public/profiles/{profile_key}/avatar"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            "/api/v1/profile/avatar",
+            Some(&harness.token_a),
+            None,
+            &[],
         )
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -3711,6 +4360,26 @@ async fn missing_artwork_reports_clear_after_primary_artwork_upload() {
         .as_str()
         .expect("main artist")
         .to_owned();
+    assert_eq!(
+        detail["hasPrimaryArtwork"], false,
+        "a Release without artwork must report no primary artwork"
+    );
+    let (status, artist_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists/{artist}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{artist_detail}");
+    let artist_release = artist_detail["releases"]["items"]
+        .as_array()
+        .expect("artist releases")
+        .iter()
+        .find(|row| row["id"] == release.as_str())
+        .expect("artist release row");
+    assert_eq!(artist_release["hasPrimaryArtwork"], false);
 
     // The harness ingests a release and tracks but no artwork, so both reports
     // list the new catalog rows with hasAdditionalArtwork=false.
@@ -3873,6 +4542,36 @@ async fn missing_artwork_reports_clear_after_primary_artwork_upload() {
             .is_empty(),
         "{artists}"
     );
+
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(
+        detail["hasPrimaryArtwork"], true,
+        "a Release with current primary artwork must report it"
+    );
+    let (status, artist_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists/{artist}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{artist_detail}");
+    let artist_release = artist_detail["releases"]["items"]
+        .as_array()
+        .expect("artist releases")
+        .iter()
+        .find(|row| row["id"] == release.as_str())
+        .expect("artist release row");
+    assert_eq!(artist_release["hasPrimaryArtwork"], true);
 
     harness.cleanup().await;
 }
@@ -5945,6 +6644,112 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn webp_artwork_uploads_are_accepted_for_release_and_artist() {
+    use melodee_api::store::operations;
+    use std::process::Command;
+
+    let harness = Harness::create("artwork-webp", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let release = harness.release_id.to_hyphenated();
+    let (status, release_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{release_detail}");
+    let artist = release_detail["mainArtist"]["id"]
+        .as_str()
+        .expect("main artist")
+        .to_owned();
+
+    let source = std::env::temp_dir().join(format!(
+        "melodee-webp-source-{}-{}.webp",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=green:s=480x360:d=1",
+        ])
+        .args(["-frames:v", "1", "-c:v", "libwebp"])
+        .arg(&source)
+        .status()
+        .expect("ffmpeg");
+    assert!(generated.success());
+    let bytes = std::fs::read(&source).expect("webp source");
+    let _ = std::fs::remove_file(&source);
+    assert_eq!(&bytes[..4], b"RIFF", "synthetic WebP container");
+    assert_eq!(&bytes[8..12], b"WEBP");
+
+    for (owner_kind, owner) in [("release", release.as_str()), ("artist", artist.as_str())] {
+        let (status, _, body) = harness
+            .call_raw(
+                "POST",
+                &format!("/api/v1/admin/artworks/{owner_kind}/{owner}"),
+                Some(&harness.token_a),
+                "image/webp",
+                bytes.clone(),
+            )
+            .await;
+        assert_eq!(
+            status,
+            StatusCode::CREATED,
+            "{owner_kind}: {}",
+            String::from_utf8_lossy(&body)
+        );
+        let dto: Value = serde_json::from_slice(&body).expect("dto");
+        assert_eq!(dto["width"], 480);
+        assert_eq!(dto["height"], 360);
+        let base = dto["basePath"].as_str().expect("base path");
+        let (status, headers, derivative) = harness
+            .call_raw("GET", &format!("{base}/100"), None, "", Vec::new())
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers["content-type"], "image/jpeg");
+        assert_eq!(&derivative[..2], &[0xFF, 0xD8], "JPEG derivative magic");
+    }
+
+    let stored: Vec<(String, String)> = sqlx::query_as(
+        "SELECT media_type, relative_path FROM artwork \
+         WHERE owner_kind IN ('artist', 'release') ORDER BY owner_kind",
+    )
+    .fetch_all(&harness.db.pool)
+    .await
+    .expect("stored artwork");
+    assert_eq!(stored.len(), 2);
+    for (media_type, relative_path) in stored {
+        assert_eq!(media_type, "image/webp");
+        assert!(
+            std::path::Path::new(&relative_path)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("webp")),
+            "original path must carry its WebP extension: {relative_path}"
+        );
+    }
 
     harness.cleanup().await;
 }
@@ -13035,6 +13840,56 @@ async fn jellyfin_music_surface_uses_canonical_items_and_revocable_credentials()
 }
 
 #[tokio::test]
+async fn provider_artwork_fetch_is_enabled_without_an_allowlist_and_rejects_non_public_targets() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create_without_provider_allowlist("artwork-fetch-public", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let release = harness.release_id.to_hyphenated();
+
+    // With no allowlist configured the operation is enabled; malformed,
+    // credentialed and non-public URLs are rejected by policy before any
+    // network request rather than by the old "not configured" 503 gate.
+    for url in [
+        "not-a-url",
+        "https://user:secret@imgs.search.brave.com/cover.jpg",
+        "http://127.0.0.1:1/cover.png",
+        "https://127.0.0.1/cover.png",
+        "https://10.0.0.1/cover.png",
+    ] {
+        let (status, error) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/admin/artworks/release/{release}/fetch"),
+                Some(&harness.token_a),
+                Some(serde_json::json!({ "url": url })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{url}: {error}");
+        assert_eq!(
+            error["error"]["code"], "invalid_provider_url",
+            "{url}: {error}"
+        );
+    }
+    let circuits = melodee_api::store::provider_circuit::list(&harness.db.pool)
+        .await
+        .expect("circuits");
+    assert!(
+        circuits.is_empty(),
+        "client-policy rejections must not open the host circuit: {circuits:?}"
+    );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
 #[allow(clippy::too_many_lines)]
 async fn provider_artwork_fetch_is_allowlisted_bounded_and_imported() {
     use axum::routing::get;
@@ -17945,6 +18800,260 @@ async fn track_filters_sort_and_search_continuation_cover_the_full_catalog() {
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn artist_and_release_lists_sort_with_timestamps_and_stable_continuation() {
+    let harness = Harness::create("catalog-sort", 1, 2).await;
+    let token = harness.token_a.as_str();
+
+    // Normalize fixture timestamps, then add Artists with known creation times.
+    sqlx::query(
+        "UPDATE artist SET created_at = TIMESTAMPTZ '2020-01-01 00:00:00+00' + id * interval '1 minute', \
+                updated_at = TIMESTAMPTZ '2020-01-01 00:00:00+00' + id * interval '1 minute'",
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("normalize Artist timestamps");
+    sqlx::query(
+        "INSERT INTO artist (public_id, kind, display_name, name_key, created_at, updated_at) VALUES \
+         (gen_random_uuid(), 'person', 'Zebra Artist', 'zebra artist', \
+          TIMESTAMPTZ '2021-01-01 00:00:00+00', TIMESTAMPTZ '2021-01-02 00:00:00+00'), \
+         (gen_random_uuid(), 'person', 'Alpha Artist', 'alpha artist', \
+          TIMESTAMPTZ '2022-01-01 00:00:00+00', TIMESTAMPTZ '2022-01-02 00:00:00+00'), \
+         (gen_random_uuid(), 'group', 'Mid Artist', 'mid artist', \
+          TIMESTAMPTZ '2023-01-01 00:00:00+00', TIMESTAMPTZ '2023-01-02 00:00:00+00')",
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("seed sorted Artists");
+
+    let (status, first) = harness
+        .json(
+            "GET",
+            "/api/v1/artists?sort=created&direction=desc&limit=2",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let items = first["items"].as_array().expect("items");
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["name"], "Mid Artist");
+    assert_eq!(items[1]["name"], "Alpha Artist");
+    assert_eq!(
+        items[0]["createdAtMillis"].as_i64(),
+        Some(1_672_531_200_000)
+    );
+    assert_eq!(
+        items[0]["updatedAtMillis"].as_i64(),
+        Some(1_672_617_600_000)
+    );
+    let artist_cursor = first["nextCursor"].as_str().expect("cursor").to_owned();
+
+    let (status, second) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists?sort=created&direction=desc&limit=2&cursor={artist_cursor}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(second["items"][0]["name"], "Zebra Artist");
+
+    let (status, by_name) = harness
+        .json(
+            "GET",
+            "/api/v1/artists?sort=artist&direction=asc&limit=100",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{by_name}");
+    let names: Vec<&str> = by_name["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| item["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "Alpha Artist",
+            "Api Artist",
+            "Mid Artist",
+            "Various Artists",
+            "Zebra Artist"
+        ]
+    );
+
+    let (status, _) = harness
+        .json("GET", "/api/v1/artists?sort=random", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = harness
+        .json("GET", "/api/v1/artists?direction=desc", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, mismatch) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists?sort=artist&direction=desc&limit=2&cursor={artist_cursor}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{mismatch}");
+    assert_eq!(mismatch["error"]["code"], "invalid_cursor");
+
+    // A legacy public-id cursor is upgraded under the requested sort.
+    let mid_artist_id: String =
+        sqlx::query_scalar("SELECT public_id::text FROM artist WHERE display_name = 'Mid Artist'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("Mid Artist id");
+    let (status, legacy) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/artists?sort=created&direction=desc&limit=100&cursor={mid_artist_id}"
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{legacy}");
+    assert_eq!(legacy["items"][0]["name"], "Alpha Artist");
+
+    // Releases have distinct title, Artist, year and timestamp orders.
+    sqlx::query(
+        "UPDATE release SET created_at = TIMESTAMPTZ '2020-01-01 00:00:00+00', \
+                updated_at = TIMESTAMPTZ '2020-01-01 00:00:00+00'",
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("normalize Release timestamps");
+    sqlx::query(
+        "INSERT INTO release (public_id, title, title_key, release_kind, classification, \
+                              main_artist_id, original_year, created_at, updated_at) \
+         SELECT gen_random_uuid(), data.title, data.title_key, 'real', 'studio', \
+                (SELECT id FROM artist WHERE display_name = data.artist), \
+                data.year::smallint, data.created_at, data.updated_at \
+         FROM (VALUES \
+           ('Alpha Album', 'alpha album', 'Zebra Artist', 2005, \
+            TIMESTAMPTZ '2021-01-01 00:00:00+00', TIMESTAMPTZ '2023-01-01 00:00:00+00'), \
+           ('Zulu Album', 'zulu album', 'Alpha Artist', 2023, \
+            TIMESTAMPTZ '2022-01-01 00:00:00+00', TIMESTAMPTZ '2022-01-01 00:00:00+00'), \
+           ('Beta Album', 'beta album', 'Mid Artist', 2010, \
+            TIMESTAMPTZ '2023-01-01 00:00:00+00', TIMESTAMPTZ '2021-01-01 00:00:00+00') \
+         ) AS data(title, title_key, artist, year, created_at, updated_at)",
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("seed sorted Releases");
+
+    let (status, updated) = harness
+        .json(
+            "GET",
+            "/api/v1/releases?sort=updated&direction=desc&limit=100",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    let titles: Vec<&str> = updated["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| item["title"].as_str().expect("title"))
+        .collect();
+    assert_eq!(
+        titles,
+        vec!["Alpha Album", "Zulu Album", "Beta Album", "Api Album"]
+    );
+    assert_eq!(
+        updated["items"][0]["createdAtMillis"].as_i64(),
+        Some(1_609_459_200_000)
+    );
+    assert_eq!(
+        updated["items"][0]["updatedAtMillis"].as_i64(),
+        Some(1_672_531_200_000)
+    );
+
+    let (status, first_page) = harness
+        .json(
+            "GET",
+            "/api/v1/releases?sort=updated&direction=desc&limit=2",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first_page}");
+    let release_cursor = first_page["nextCursor"]
+        .as_str()
+        .expect("cursor")
+        .to_owned();
+    let (status, second_page) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/releases?sort=updated&direction=desc&limit=2&cursor={release_cursor}"
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second_page}");
+    assert_eq!(second_page["items"][0]["title"], "Beta Album");
+    assert_eq!(second_page["items"][1]["title"], "Api Album");
+    assert!(second_page.get("nextCursor").is_none());
+
+    for (query, expected) in [
+        (
+            "sort=created&direction=desc",
+            vec!["Beta Album", "Zulu Album", "Alpha Album", "Api Album"],
+        ),
+        (
+            "sort=mainArtist&direction=asc",
+            vec!["Zulu Album", "Api Album", "Beta Album", "Alpha Album"],
+        ),
+        (
+            "sort=release&direction=asc",
+            vec!["Alpha Album", "Api Album", "Beta Album", "Zulu Album"],
+        ),
+        (
+            "sort=originalYear&direction=asc",
+            vec!["Alpha Album", "Beta Album", "Zulu Album", "Api Album"],
+        ),
+    ] {
+        let uri = format!("/api/v1/releases?{query}&limit=100");
+        let (status, page) = harness.json("GET", &uri, Some(token), None).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {page}");
+        let titles: Vec<&str> = page["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["title"].as_str().expect("title"))
+            .collect();
+        assert_eq!(titles, expected, "{uri}");
+    }
+
+    let (status, mismatch) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/releases?sort=release&direction=desc&limit=2&cursor={release_cursor}"
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{mismatch}");
+    assert_eq!(mismatch["error"]["code"], "invalid_cursor");
 
     harness.cleanup().await;
 }

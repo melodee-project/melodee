@@ -1719,3 +1719,260 @@ p a,
   font-size: 0.82rem;
   line-height: 1.35;
 }
+
+/* Artist Overview — thumbnail Releases in the main column, compact Listener state
+   in the right rail. The card selectors are scoped to the new grid so the older
+   .media-card.release-card treatment on other screens is unchanged. */
+.release-panel .panel-head {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.release-panel .panel-head h2 {
+  flex-wrap: wrap;
+}
+.release-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-alt);
+}
+.segmented button {
+  height: 28px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.segmented button:hover {
+  background: var(--hover);
+}
+.segmented button.active {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+.segmented .count {
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+}
+.segmented button.active .count {
+  color: var(--primary-text);
+}
+.warn-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+  display: inline-block;
+  flex: none;
+}
+.release-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+  padding: 16px;
+}
+.release-grid .release-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: inherit;
+  background: transparent;
+  text-decoration: none;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+.release-grid .release-card:hover {
+  background: var(--hover);
+  border-color: var(--border);
+  text-decoration: none;
+}
+.release-grid .release-card.missing {
+  border-color: var(--warning);
+  background: var(--surface-alt);
+}
+.release-grid .release-card.missing:hover {
+  background: var(--warning-bg);
+}
+.release-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+.release-cover > .cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+}
+.missing-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px dashed var(--warning);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--surface-alt) 0 8px,
+    var(--surface) 8px 16px
+  );
+  color: var(--warning);
+  text-align: center;
+}
+.missing-cover span {
+  font-size: 12px;
+  font-weight: 700;
+}
+.missing-flag {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--warning);
+  color: var(--surface);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.release-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 2px 2px;
+}
+.release-title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.release-meta {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.release-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--subtle);
+  font-size: 12px;
+}
+.release-foot-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.release-empty {
+  padding: 16px;
+}
+.cover-missing {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--warning);
+  border-radius: 5px;
+  background: var(--surface-alt);
+  color: var(--warning);
+}
+.release-title-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.art-missing-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warning);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+/* Compact Listener state. Only the Artist Overview passes compact; the Release
+   detail keeps its existing full panel. */
+.listener-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+.listener-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.listener-field label,
+.listener-field .listener-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.listener-field select {
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+.listener-field .btn {
+  min-height: 34px;
+  height: 34px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.listener-note {
+  margin-top: 9px;
+  color: var(--subtle);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+@media (max-width: 620px) {
+  .release-grid {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  }
+  .release-controls {
+    justify-content: flex-start;
+  }
+}

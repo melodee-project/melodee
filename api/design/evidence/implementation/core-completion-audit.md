@@ -18,7 +18,7 @@ not a production or real-corpus qualification claim.
   Various Artists, canonical Track identity, live-performance separation,
   contradictory/incomplete review, Unicode/punctuation, concurrent convergence.
 - **Providers/artwork:** versioned local snapshots, cache/budget/decisions,
-  artwork revisions and derivatives, provider host allowlist/retry/circuit,
+  artwork revisions and derivatives, optional provider host allowlist/retry/circuit,
   DecentDB export adapter and read-only CLI boundary.
 - **Auth/C6:** durable sessions, device grant, absolute verification URI,
   approval details, HttpOnly cookies/CSRF/Origin checks, granular scopes

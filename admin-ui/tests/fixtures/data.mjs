@@ -73,6 +73,8 @@ export const artists = artistNames.map((name, i) => ({
   id: ids.artists[i],
   name,
   kind: i === 0 ? "group" : i === 2 ? "ensemble" : "person",
+  createdAtMillis: 1_700_000_000_000 + i * 86_400_000,
+  updatedAtMillis: 1_700_000_000_000 + i * 86_400_000 + 3_600_000,
 }));
 
 export const releases = releaseTitles.map((title, i) => ({
@@ -82,7 +84,10 @@ export const releases = releaseTitles.map((title, i) => ({
   classification: i === 6 ? "live" : i === 5 ? "compilation" : "studio",
   originalYear: 1998 + i,
   revision: i + 1,
+  hasPrimaryArtwork: i !== 6,
   mainArtist: artists[i % artists.length],
+  createdAtMillis: 1_700_000_000_000 + i * 86_400_000,
+  updatedAtMillis: 1_700_500_000_000 + i * 86_400_000,
 }));
 
 export const tracks = trackTitles.map((title, i) => ({

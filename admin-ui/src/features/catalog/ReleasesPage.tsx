@@ -2,12 +2,18 @@ import { useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconDisc, IconRefresh, IconSearch } from "@tabler/icons-react";
-import { getRelease, getReportCatalog, listReleases } from "../../api/endpoints";
+import {
+  getRelease,
+  getReportCatalog,
+  listReleases,
+  type ReleaseSort,
+  type SortDirection,
+} from "../../api/endpoints";
 import type { Release, ReleaseDetail } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useListNavigation } from "../../shared/useListNavigation";
 import { usePageTitle } from "../../shared/usePageTitle";
-import { formatCount, humanizeToken } from "../../shared/format";
+import { formatCount, formatDateTime, humanizeToken } from "../../shared/format";
 import { PageHeader, Panel, StatusPill } from "../../design-system/layout";
 import { MetricGrid, type Metric } from "../../design-system/MetricGrid";
 import { CatalogTabs } from "./CatalogTabs";
@@ -16,6 +22,30 @@ import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { CursorFooter } from "../../design-system/Pagination";
 import { Button, LinkButton } from "../../design-system/Button";
+
+const DEFAULT_RELEASE_SORT: ReleaseSort = "updated";
+const DEFAULT_RELEASE_DIRECTION: SortDirection = "desc";
+const RELEASE_SORTS: ReadonlyArray<{ value: ReleaseSort; label: string }> = [
+  { value: "updated", label: "Updated" },
+  { value: "created", label: "Created" },
+  { value: "mainArtist", label: "Main Artist" },
+  { value: "release", label: "Release" },
+  { value: "originalYear", label: "Original Year" },
+];
+const DIRECTIONS: ReadonlyArray<{ value: SortDirection; label: string }> = [
+  { value: "desc", label: "Descending" },
+  { value: "asc", label: "Ascending" },
+];
+
+function parseReleaseSort(value: string | null): ReleaseSort {
+  return RELEASE_SORTS.some((option) => option.value === value)
+    ? (value as ReleaseSort)
+    : DEFAULT_RELEASE_SORT;
+}
+
+function parseDirection(value: string | null): SortDirection {
+  return value === "asc" || value === "desc" ? value : DEFAULT_RELEASE_DIRECTION;
+}
 
 const COLUMNS: ReadonlyArray<Column<Release>> = [
   {
@@ -61,6 +91,16 @@ const COLUMNS: ReadonlyArray<Column<Release>> = [
     render: (release) => release.originalYear,
   },
   {
+    key: "created",
+    header: "Created",
+    render: (release) => formatDateTime(release.createdAtMillis),
+  },
+  {
+    key: "updated",
+    header: "Updated",
+    render: (release) => formatDateTime(release.updatedAtMillis),
+  },
+  {
     key: "revision",
     header: "Revision",
     numeric: true,
@@ -80,14 +120,17 @@ export function ReleasesPage() {
   const [localFilter, setLocalFilter] = useState("");
   const [debouncedFilter] = useDebouncedValue(localFilter, 300);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const sort = parseReleaseSort(navigation.params.get("sort"));
+  const direction = parseDirection(navigation.params.get("direction"));
   const catalog = useApiResource(
     (signal) => getReportCatalog(signal),
     "releases-catalog-report",
   );
 
   const releases = useApiResource(
-    (signal) => listReleases(navigation.limit, navigation.cursor, signal),
-    `releases:${navigation.limit}:${navigation.cursor ?? ""}`,
+    (signal) =>
+      listReleases(navigation.limit, navigation.cursor, signal, sort, direction),
+    `releases:${navigation.limit}:${navigation.cursor ?? ""}:${sort}:${direction}`,
   );
   const rows = releases.data?.items ?? [];
   const filtered = debouncedFilter
@@ -161,6 +204,43 @@ export function ReleasesPage() {
             aria-label="Filter Releases on this page"
           />
         </label>
+        <label className="field-inline">
+          <span>Sort</span>
+          <select
+            aria-label="Sort Releases"
+            value={sort}
+            onChange={(event) => {
+              const next = parseReleaseSort(event.currentTarget.value);
+              navigation.setFilter("sort", next === DEFAULT_RELEASE_SORT ? null : next);
+            }}
+          >
+            {RELEASE_SORTS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field-inline">
+          <span>Direction</span>
+          <select
+            aria-label="Sort direction for Releases"
+            value={direction}
+            onChange={(event) => {
+              const next = parseDirection(event.currentTarget.value);
+              navigation.setFilter(
+                "direction",
+                next === DEFAULT_RELEASE_DIRECTION ? null : next,
+              );
+            }}
+          >
+            {DIRECTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <span className="filter-count">
           {filtered.length} of {rows.length} loaded rows
         </span>
@@ -191,7 +271,7 @@ export function ReleasesPage() {
               selectedKey={effectiveSelectedId}
               onSelect={(release) => setSelectedId(release.id)}
               onOpen={(release) => navigate(`/library/releases/${release.id}`)}
-              minWidth={950}
+              minWidth={1120}
               empty={
                 <EmptyState
                   title="No Release matches the filter"
