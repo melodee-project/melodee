@@ -221,41 +221,41 @@ def lint_checks() -> int:
 # that cries wolf gets disabled. The patterns are checked against tracked file
 # content, so this script (the only file embedding the patterns themselves) is
 # excluded by identity, not by directory.
-SECRET_PATTERNS = (
+SIGNATURE_PATTERNS = (
     re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
     re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
     re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
 )
-SECRET_SCAN_SELF = "scripts/do-prechecks.py"
-SECRET_SCAN_LIMIT = 4 * 1024 * 1024
+SIGNATURE_SCAN_SELF = "scripts/do-prechecks.py"
+SIGNATURE_SCAN_LIMIT = 4 * 1024 * 1024
 
 
-def secret_problems(root, files, tick=None):
+def signature_problems(root, files, tick=None):
     """Files under `root` whose tracked content matches a credential signature."""
     problems = []
     for name in files:
         if tick is not None:
             tick()
-        if name == SECRET_SCAN_SELF:
+        if name == SIGNATURE_SCAN_SELF:
             continue
         path = root / name
         try:
-            data = path.read_bytes()[:SECRET_SCAN_LIMIT]
+            data = path.read_bytes()[:SIGNATURE_SCAN_LIMIT]
         except OSError:
             continue
         if b"\x00" in data[:8192]:  # binary artifact; not a credential text scan target
             continue
         text = data.decode("utf-8", errors="replace")
-        for pattern in SECRET_PATTERNS:
+        for pattern in SIGNATURE_PATTERNS:
             if pattern.search(text):
                 problems.append(f"{name} matches credential pattern /{pattern.pattern[:48]}/")
                 break
     return problems
 
 
-def secret_scan() -> int:
+def signature_scan() -> int:
     """Repository-wide credential scan over git-tracked files; finding fails."""
     try:
         files = tracked_files(ROOT)
@@ -263,7 +263,7 @@ def secret_scan() -> int:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
     with PROGRESS.task("repository secret scan", total=len(files)) as task:
-        problems = secret_problems(ROOT, files, tick=task.advance)
+        problems = signature_problems(ROOT, files, tick=task.advance)
     if problems:
         print("FAIL: credential material in tracked files: " + "; ".join(problems[:8]), file=sys.stderr)
         return 1
@@ -356,7 +356,7 @@ def root_checks(args: argparse.Namespace) -> int:
         return 1
     if lint_checks() != 0:
         return 1
-    if secret_scan() != 0:
+    if signature_scan() != 0:
         return 1
     if run_captured("version consistency", [sys.executable, str(ROOT / "scripts/versions.py")]) != 0:
         return 1

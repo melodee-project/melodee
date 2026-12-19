@@ -147,7 +147,7 @@ class SecretScanTests(unittest.TestCase):
             (root / "config").mkdir()
             token = "gh" + "p" + "_" + "A" * 24  # assembled at runtime, never literal
             (root / "config" / "app.py").write_text(f"KEY = {token!r}\n", encoding="utf-8")
-            problems = self.gate.secret_problems(root, ["config/app.py"])
+            problems = self.gate.signature_problems(root, ["config/app.py"])
         self.assertEqual(len(problems), 1)
         self.assertIn("config/app.py", problems[0])
 
@@ -156,12 +156,12 @@ class SecretScanTests(unittest.TestCase):
             root = Path(directory)
             (root / "README.md").write_text("# melodee\nNo secrets here.\n", encoding="utf-8")
             (root / "blob.bin").write_bytes(b"\x00binary\x00" + b"x" * 100)
-            self.assertEqual(self.gate.secret_problems(root, ["README.md", "blob.bin"]), [])
+            self.assertEqual(self.gate.signature_problems(root, ["README.md", "blob.bin"]), [])
 
     def test_current_repository_is_scanned_clean(self):
         files = self.gate.tracked_files(self.gate.ROOT)
         self.assertGreater(len(files), 100)
-        self.assertEqual(self.gate.secret_problems(self.gate.ROOT, files), [])
+        self.assertEqual(self.gate.signature_problems(self.gate.ROOT, files), [])
 
 
 class ApiGateHarnessTests(unittest.TestCase):
