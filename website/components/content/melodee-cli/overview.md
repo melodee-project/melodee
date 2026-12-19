@@ -6,27 +6,27 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.8</code>. License MIT. Status: source candidate 2026.12.8; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.9</code>. License MIT. Status: source candidate 2026.12.9; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 > Native command-line access to Melodee's Canonical Music Architecture.
 
 [![API design](https://img.shields.io/badge/CMA-design%200.2.0-285e9a)](https://github.com/melodee-project/melodee/tree/main/api)
-[![Contract](https://img.shields.io/badge/OpenAPI-1.14.0-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
-[![Version](https://img.shields.io/badge/CLI-2026.12.8-6f42c1)](https://github.com/melodee-project/melodee/blob/main/cli/VERSION)
+[![Contract](https://img.shields.io/badge/OpenAPI-1.15.0-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
+[![Version](https://img.shields.io/badge/CLI-2026.12.9-6f42c1)](https://github.com/melodee-project/melodee/blob/main/cli/VERSION)
 [![Rust](https://img.shields.io/badge/Rust-1.100.1-orange?logo=rust)](https://github.com/melodee-project/melodee/blob/main/cli/rust-toolchain.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/melodee-project/melodee/blob/main/cli/LICENSE)
 
-**Status: distribution 1.14.0, CLI source 2026.12.8.** The `2026.12.8` CLI
-container image is published to GHCR and pinned by immutable digest in
-[`versions.lock.json`](https://github.com/melodee-project/melodee/blob/main/versions.lock.json). Native release archives remain
+**Status: distribution 1.15.0, CLI source 2026.12.9.** The `2026.12.9` CLI
+container image is pending publication to GHCR and pinning by immutable digest in
+[`versions.lock.json`](https://github.com/melodee-project/melodee/blob/main/versions.lock.json) for this release. Native release archives remain
 unpublished and unsigned. The unfiltered gate is the local qualification
 authority. Live-qualification evidence was recorded at the `v1.0.0` baseline, and
-re-qualification against the current 1.14.0 pin is pending. The executable is `melodee`; it
+re-qualification against the current 1.15.0 pin is pending. The executable is `melodee`; it
 never accesses the Catalog database or media volumes directly and never evaluates
 MQL or canonical identity locally.
 
-The CLI implements the native API **1.14.0** contract surface authorized for a client:
+The CLI implements the native API **1.15.0** contract surface authorized for a client:
 
 - **C0–C2** configuration profiles, environment/CLI overrides, bounded transport,
   doctor/health, shell completion, local playlist/concert drafts, and schema-1

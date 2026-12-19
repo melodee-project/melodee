@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.14.0",
+    "version": "1.15.0",
     "summary": "Versioned native client API",
-    "description": "Melodee native API. Release 1.14.0: a MINOR release over the published 1.13.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0094. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+    "description": "Melodee native API. Release 1.15.0: a MINOR release over the published 1.14.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0049, ADR-0054, ADR-0095, ADR-0096. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -35516,13 +35516,13 @@
   },
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
-    "sourceDevelopmentRevision": "767c02c8bad4dd24b17add731569aced530903d1",
-    "contractVersion": "1.14.0",
+    "sourceDevelopmentRevision": "9c3fb927f0053b5e811d83d671fa230ef461989a",
+    "contractVersion": "1.15.0",
     "contractStatus": "release-baseline",
     "releaseBaseline": false,
     "releaseKind": "increment",
-    "previousArtifactVersion": "1.13.0",
-    "previousArtifactSha256": "878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1",
-    "note": "Release metadata regeneration for a MINOR release over 1.13.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+    "previousArtifactVersion": "1.14.0",
+    "previousArtifactSha256": "84131665de3ad37b7318576c7bd0d636d05e271b0f43b66669f2d9a0a9c5e9b2",
+    "note": "Release metadata regeneration for a MINOR release over 1.14.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
   }
 }

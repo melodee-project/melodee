@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 2026.12.9 — public profiles contract and artwork re-pin (2026-12-18)
+
 ### Added
 
 - `melodee admin artwork upload` now accepts `.webp` files, inferring

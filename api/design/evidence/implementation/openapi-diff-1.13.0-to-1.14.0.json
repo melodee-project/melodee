@@ -4,48 +4,28 @@
   "oldVersion": "1.13.0",
   "newVersion": "1.14.0",
   "oldSha256": "878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1",
-  "newSha256": "1c92b65274964af38b63d325e81ae6fe83a28531e59a714b383165b894c9ab9b",
+  "newSha256": "e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8",
   "oldBytes": 849484,
-  "newBytes": 883711,
+  "newBytes": 854202,
   "oldCounts": {
     "paths": 242,
     "operations": 296,
     "administrativeOperations": 133
   },
   "newCounts": {
-    "paths": 246,
-    "operations": 303,
+    "paths": 243,
+    "operations": 297,
     "administrativeOperations": 134
   },
   "functionalIdentical": false,
   "oldFunctionalSha256": "d648f90faa454a4c04d48e1eded13ef5731adb5f3c8b933b2ae4ab23b9e6929c",
-  "newFunctionalSha256": "6f3d46833e4e92f91e66cd0589bec71b6bde41f3816724c75a2dcbac9afc036e",
+  "newFunctionalSha256": "8d92cd6a3adf2b54fc6dcb915be24f162b8c8e27e237cab9518a43fa6a53f02e",
   "functionalChanges": [
-    "added operation DELETE /api/v1/profile/avatar",
-    "added operation GET /api/v1/profile/settings",
-    "added operation GET /api/v1/public/profiles/{identifier}",
-    "added operation GET /api/v1/public/profiles/{identifier}/avatar",
-    "added operation PATCH /api/v1/profile/settings",
     "added operation POST /api/v1/admin/storage/inbound/actions",
-    "added operation POST /api/v1/profile/avatar",
-    "changed operation POST /api/v1/admin/artworks/{owner_kind}/{owner_id}",
-    "changed operation POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch",
     "added schema InboundAction",
     "added schema InboundActionBody",
-    "added schema ProfileSettings",
-    "added schema ProfileSettingsUpdate",
-    "added schema PublicProfile",
-    "added schema PublicProfileActivity",
-    "added schema PublicProfileArtist",
-    "added schema PublicProfileCounts",
-    "added schema PublicProfilePlaylist",
-    "added schema PublicProfileRelease",
-    "added schema PublicProfileStats",
-    "added schema PublicProfileTrack",
-    "changed schema ArtworkFetchRequest",
     "changed schema InboundIngestState",
-    "changed schema InboundLatestScan",
-    "changed schema Release"
+    "changed schema InboundLatestScan"
   ],
   "metadataChanges": [
     {
@@ -85,17 +65,8 @@
     }
   ],
   "addedOperations": [
-    "DELETE /api/v1/profile/avatar",
-    "GET /api/v1/profile/settings",
-    "GET /api/v1/public/profiles/{identifier}",
-    "GET /api/v1/public/profiles/{identifier}/avatar",
-    "PATCH /api/v1/profile/settings",
-    "POST /api/v1/admin/storage/inbound/actions",
-    "POST /api/v1/profile/avatar"
+    "POST /api/v1/admin/storage/inbound/actions"
   ],
   "removedOperations": [],
-  "changedOperations": [
-    "POST /api/v1/admin/artworks/{owner_kind}/{owner_id}",
-    "POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch"
-  ]
+  "changedOperations": []
 }

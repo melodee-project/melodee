@@ -1,0 +1,102 @@
+{
+  "comparison": "contract-change",
+  "oldRef": "v1.14.0",
+  "oldVersion": "1.14.0",
+  "newVersion": "1.15.0",
+  "oldSha256": "e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8",
+  "newSha256": "8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9",
+  "oldBytes": 854202,
+  "newBytes": 886753,
+  "oldCounts": {
+    "paths": 243,
+    "operations": 297,
+    "administrativeOperations": 134
+  },
+  "newCounts": {
+    "paths": 246,
+    "operations": 303,
+    "administrativeOperations": 134
+  },
+  "functionalIdentical": false,
+  "oldFunctionalSha256": "8d92cd6a3adf2b54fc6dcb915be24f162b8c8e27e237cab9518a43fa6a53f02e",
+  "newFunctionalSha256": "8af0e1a6f6da69cac8ae9792891bb819c94818beea0ca09a0482c942adc0213e",
+  "functionalChanges": [
+    "added operation DELETE /api/v1/profile/avatar",
+    "added operation GET /api/v1/profile/settings",
+    "added operation GET /api/v1/public/profiles/{identifier}",
+    "added operation GET /api/v1/public/profiles/{identifier}/avatar",
+    "added operation PATCH /api/v1/profile/settings",
+    "added operation POST /api/v1/profile/avatar",
+    "changed operation GET /api/v1/artists",
+    "changed operation GET /api/v1/releases",
+    "changed operation POST /api/v1/admin/artworks/{owner_kind}/{owner_id}",
+    "changed operation POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch",
+    "added schema ProfileSettings",
+    "added schema ProfileSettingsUpdate",
+    "added schema PublicProfile",
+    "added schema PublicProfileActivity",
+    "added schema PublicProfileArtist",
+    "added schema PublicProfileCounts",
+    "added schema PublicProfilePlaylist",
+    "added schema PublicProfileRelease",
+    "added schema PublicProfileStats",
+    "added schema PublicProfileTrack",
+    "changed schema Artist",
+    "changed schema ArtworkFetchRequest",
+    "changed schema PageArtist",
+    "changed schema PageRelease",
+    "changed schema Release"
+  ],
+  "metadataChanges": [
+    {
+      "field": "info.description",
+      "old": "Melodee native API. Release 1.14.0: a MINOR release over the published 1.13.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0094. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+      "new": "Melodee native API. Release 1.15.0: a MINOR release over the published 1.14.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0049, ADR-0054, ADR-0095, ADR-0096. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions."
+    },
+    {
+      "field": "info.version",
+      "old": "1.14.0",
+      "new": "1.15.0"
+    },
+    {
+      "field": "x-melodee-contract-provenance",
+      "old": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "767c02c8bad4dd24b17add731569aced530903d1",
+        "contractVersion": "1.14.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.13.0",
+        "previousArtifactSha256": "878a2aee90edaae99712b4a678e087bc590cd14649b8f0ebdb94dd78dbab0ae1",
+        "note": "Release metadata regeneration for a MINOR release over 1.13.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      },
+      "new": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "9c3fb927f0053b5e811d83d671fa230ef461989a",
+        "contractVersion": "1.15.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.14.0",
+        "previousArtifactSha256": "84131665de3ad37b7318576c7bd0d636d05e271b0f43b66669f2d9a0a9c5e9b2",
+        "note": "Release metadata regeneration for a MINOR release over 1.14.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      }
+    }
+  ],
+  "addedOperations": [
+    "DELETE /api/v1/profile/avatar",
+    "GET /api/v1/profile/settings",
+    "GET /api/v1/public/profiles/{identifier}",
+    "GET /api/v1/public/profiles/{identifier}/avatar",
+    "PATCH /api/v1/profile/settings",
+    "POST /api/v1/profile/avatar"
+  ],
+  "removedOperations": [],
+  "changedOperations": [
+    "GET /api/v1/artists",
+    "GET /api/v1/releases",
+    "POST /api/v1/admin/artworks/{owner_kind}/{owner_id}",
+    "POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch"
+  ]
+}

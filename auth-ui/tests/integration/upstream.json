@@ -5,17 +5,17 @@
     "sourcePath": "../api",
     "tag": null,
     "commit": null,
-    "contractVersion": "1.14.0",
-    "artifactSha256": "84131665de3ad37b7318576c7bd0d636d05e271b0f43b66669f2d9a0a9c5e9b2"
+    "contractVersion": "1.15.0",
+    "artifactSha256": "8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9"
   },
   "cli": {
     "repository": "cli",
     "sourcePath": "../cli",
     "commit": null,
-    "version": "2026.12.7",
-    "pinnedContractVersion": "1.14.0",
+    "version": "2026.12.9",
+    "pinnedContractVersion": "1.15.0",
     "compatibleWithPinnedApi": true,
-    "note": "The CLI vendors the same 1.14.0 contract artifact. Joint CLI device-authorization verification remains separate work; this suite exercises the browser grant with tests/integration/device-client.mjs, a deterministic native client of the API."
+    "note": "The CLI vendors the same 1.15.0 contract artifact. Joint CLI device-authorization verification remains separate work; this suite exercises the browser grant with tests/integration/device-client.mjs, a deterministic native client of the API."
   },
   "deviceClient": "tests/integration/device-client.mjs",
   "googleFixture": "tests/integration/google-fixture.mjs",

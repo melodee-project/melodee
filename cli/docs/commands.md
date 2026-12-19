@@ -1,6 +1,6 @@
 # Commands
 
-Implemented against the pinned native API contract **1.14.0** (246 paths
+Implemented against the pinned native API contract **1.15.0** (246 paths
 / 303 operations / 134 administrative operations). The recorded live verification
 used the `v1.0.0` baseline; current-pin live re-qualification is pending. Run
 `melodee --help` for the exact current surface. There are no placeholder commands
@@ -20,7 +20,7 @@ at the end apply to every command.
 |---|---|
 | `profile add NAME --url URL` | Add profile; no duplicate overwrite |
 | `profile list` / `use NAME` / `show [NAME]` | Manage/select a non-secret profile |
-| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned 1.14.0 artifact publishes no readiness operation, and the CLI does not call unpublished routes |
+| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned 1.15.0 artifact publishes no readiness operation, and the CLI does not call unpublished routes |
 | `server status` | Liveness + pinned-contract negotiation; authenticated capabilities when a token is present |
 | `server capabilities` | Authenticated server capability discovery |
 | `doctor` | Config/liveness; with a token or stored login, contract + capability + auth negotiation |

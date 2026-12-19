@@ -8,6 +8,8 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+## 1.15.0 — Public listener profiles, artwork and catalog sorting (2026-12-18)
+
 ### Added
 
 - `GET/PATCH /api/v1/profile/settings` (ADR-0095) for owner-controlled public
