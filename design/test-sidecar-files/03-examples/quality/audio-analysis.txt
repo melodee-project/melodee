@@ -1,0 +1,4 @@
+FILE: 01 - Opening Track.flac
+  Result: CDDA 100%
+FILE: 02 - Second Track.flac
+  Result: CDDA 99%

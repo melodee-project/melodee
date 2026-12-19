@@ -1,0 +1,21 @@
+{
+  "album": "Two Signals",
+  "albumArtist": "Various Artists",
+  "year": 2001,
+  "tracks": [
+    {
+      "file": "01 - Opening Track.flac",
+      "number": 1,
+      "disc": 1,
+      "title": "Opening Track",
+      "artist": "Wave Unit"
+    },
+    {
+      "file": "02 - Second Track.flac",
+      "number": 2,
+      "disc": 1,
+      "title": "Second Track",
+      "artist": "Static Club"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 2,
+  "generatedBy": "melodee",
+  "release": {
+    "artist": "Example Artist",
+    "title": "Example Album",
+    "year": 2001
+  },
+  "tracks": [
+    {
+      "file": "01 - Opening Track.flac",
+      "number": 1,
+      "disc": 1,
+      "title": "Opening Track",
+      "artist": "Example Artist"
+    },
+    {
+      "file": "02 - Second Track.flac",
+      "number": 2,
+      "disc": 1,
+      "title": "Second Track",
+      "artist": "Example Artist"
+    }
+  ],
+  "overrides": {},
+  "provenance": {
+    "release.year": {
+      "source": "album.cue",
+      "parser": "cue",
+      "line": 1,
+      "confidence": "high"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+REM GENRE "Rock"
+REM DATE 1999
+REM DISCID 0A0B0C0D
+REM COMMENT "ExactAudioCopy v1.6"
+CATALOG 0000000000000
+PERFORMER "Example Band"
+TITLE "Single File Album"
+FILE "example-album-image.flac" WAVE
+  TRACK 01 AUDIO
+    TITLE "First Song"
+    PERFORMER "Example Band"
+    ISRC USXYZ9900001
+    INDEX 01 00:00:00
+  TRACK 02 AUDIO
+    TITLE "Second Song"
+    PERFORMER "Example Band"
+    ISRC USXYZ9900002
+    INDEX 00 03:45:00
+    INDEX 01 03:47:00
+  TRACK 03 AUDIO
+    TITLE "Third Song"
+    PERFORMER "Example Band"
+    ISRC USXYZ9900003
+    INDEX 00 07:10:00
+    INDEX 01 07:12:00

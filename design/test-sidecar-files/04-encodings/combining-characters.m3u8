@@ -1,0 +1,8 @@
+#EXTM3U
+#EXTALB:Café
+#EXTART:Example Artist
+#EXTDATE:2001
+#EXTINF:12,Example Artist - Opening Track
+01 - Opening Track.flac
+#EXTINF:12,Example Artist - Second Track
+02 - Second Track.flac

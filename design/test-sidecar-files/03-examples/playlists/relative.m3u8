@@ -1,0 +1,8 @@
+#EXTM3U
+#EXTALB:Example Album
+#EXTART:Example Artist
+#EXTDATE:2001
+#EXTINF:12,Example Artist - Opening Track
+CD1/01 - Opening Track.flac
+#EXTINF:12,Example Artist - Second Track
+CD1/02 - Second Track.flac

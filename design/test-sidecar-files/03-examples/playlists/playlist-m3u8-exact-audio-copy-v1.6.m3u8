@@ -1,0 +1,9 @@
+#EXTM3U
+#PLAYLIST:Example Album (UTF-8)
+#EXTART:Example Artist
+#EXTALB:Example Album
+#EXTDATE:2001
+#EXTINF:7,Example Artist - Café Opening
+01 - Café Opening.flac
+#EXTINF:6,Example Artist - Second Track
+02 - Second Track.flac

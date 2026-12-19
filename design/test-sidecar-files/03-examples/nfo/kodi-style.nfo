@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<album>
+  <title>Example Album</title>
+  <artist>Example Artist</artist>
+  <year>2001</year>
+  <genre>Rock</genre>
+  <track>
+    <position>1</position>
+    <title>Opening Track</title>
+  </track>
+  <track>
+    <position>2</position>
+    <title>Second Track</title>
+  </track>
+</album>

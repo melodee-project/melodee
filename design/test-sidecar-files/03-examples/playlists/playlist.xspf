@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<playlist version="1" xmlns="http://xspf.org/ns/0/">
+  <trackList>
+    <track><location>01%20-%20Opening%20Track.flac</location><title>Opening Track</title><creator>Example Artist</creator><duration>12000</duration></track>
+    <track><location>02%20-%20Second%20Track.flac</location><title>Second Track</title><creator>Example Artist</creator><duration>12000</duration></track>
+  </trackList>
+</playlist>

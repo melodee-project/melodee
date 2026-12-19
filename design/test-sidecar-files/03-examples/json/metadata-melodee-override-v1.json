@@ -1,0 +1,9 @@
+{
+  "title": "Example Album (Override)",
+  "artist": "Example Override Artist",
+  "year": 2002,
+  "tracks": [
+    {"file": "01 - Opening Track.flac", "number": 1, "title": "Opening Track (Override)"},
+    {"file": "02 - Second Track.flac", "number": 2, "title": "Second Track (Override)"}
+  ]
+}
