@@ -1,7 +1,7 @@
 # Commands
 
-Implemented against the pinned native API contract **1.15.0** (246 paths
-/ 303 operations / 134 administrative operations). The recorded live verification
+Implemented against the pinned native API contract **1.15.0** (248 paths
+/ 307 operations / 138 administrative operations). The recorded live verification
 used the `v1.0.0` baseline; current-pin live re-qualification is pending. Run
 `melodee --help` for the exact current surface. There are no placeholder commands
 for unavailable contracts.

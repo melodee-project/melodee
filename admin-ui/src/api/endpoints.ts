@@ -111,6 +111,8 @@ import type {
   PlaylistPage,
   Playlist,
   SearchResponse,
+  ReleaseAlias,
+  ReleaseAliasPage,
   ShareCreated,
   ShareSummary,
   ShareTargetKind,
@@ -390,6 +392,44 @@ export const repairReleaseFeatures = (
     "adminRepairReleaseFeatures",
     `/api/v1/admin/releases/${enc(releaseId)}/feature-repair`,
   );
+
+export const listReleaseAliases = (
+  releaseId: string,
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<ReleaseAliasPage> =>
+  getJson(
+    "adminListReleaseAliases",
+    `/api/v1/admin/releases/${enc(releaseId)}/aliases${query({ limit, cursor })}`,
+    signal,
+  );
+
+export const createReleaseAlias = (
+  releaseId: string,
+  name: string,
+  scope: string,
+): Promise<ReleaseAlias> =>
+  postJson(
+    "adminCreateReleaseAlias",
+    `/api/v1/admin/releases/${enc(releaseId)}/aliases`,
+    { name, scope },
+  );
+
+export const updateReleaseAlias = (
+  releaseId: string,
+  aliasId: string,
+  name: string,
+  scope: string,
+): Promise<ReleaseAlias> =>
+  patchJson(
+    "adminUpdateReleaseAlias",
+    `/api/v1/admin/releases/${enc(releaseId)}/aliases/${enc(aliasId)}`,
+    { name, scope },
+  );
+
+export const deleteReleaseAlias = (releaseId: string, aliasId: string) =>
+  deleteNoContent(`/api/v1/admin/releases/${enc(releaseId)}/aliases/${enc(aliasId)}`);
 
 export const getReleaseLocks = (
   releaseId: string,

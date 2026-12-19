@@ -219,9 +219,9 @@ credentials instead.
 |---|---|
 | `GET /api/v1/capabilities` | API version, auth scheme, page bound, stream validator and play-policy revision |
 | `GET /api/v1/artists`, `/releases`, `/tracks` | Bounded keyset-paginated browse |
-| `GET /api/v1/releases/{id}` | Release with ordered memberships |
+| `GET /api/v1/releases/{id}` | Release with ordered memberships and a bounded alias view |
 | `GET /api/v1/tracks/{id}` | Track, preferred asset revision and explicit stream URL |
-| `GET /api/v1/search?q=&type=` | Bounded Artist/Release/Track search |
+| `GET /api/v1/search?q=&type=` | Bounded Artist/Release/Track search with complete per-type match totals independent of the page |
 | `GET /api/v1/favorites` | Account-scoped favorite Tracks |
 | `GET|PUT|DELETE /api/v1/tracks/{id}/favorite` | Idempotent account-scoped favorite state |
 | `GET /api/v1/tracks/{id}/stream[?asset=]` | Direct bytes with `Range`, `ETag`, `If-None-Match`, `If-Range`; explicit asset keeps an active playback on its immutable revision. Serving bytes refreshes Now Playing presence but **never** creates a play |

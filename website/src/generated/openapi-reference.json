@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9"
+    "sha256": "a295189b8e403a010b0dd6f398f24786c7e92c22cbee8c95e77100fa224a0f5b"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 134
+      "count": 138
     },
     {
       "name": "favorites",
@@ -75,8 +75,8 @@
       "count": 2
     }
   ],
-  "pathCount": 246,
-  "operationCount": 303,
+  "pathCount": 248,
+  "operationCount": 307,
   "operations": [
     {
       "method": "GET",
@@ -5456,6 +5456,332 @@
         {
           "status": "409",
           "description": "Conflict",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/releases/{release_id}/aliases",
+      "operationId": "adminListReleaseAliases",
+      "anchor": "operation-adminlistreleasealiases",
+      "tag": "admin",
+      "summary": "List Release aliases",
+      "description": "Administrative page of alternate names for one canonical Release. Aliases are discovery metadata and never resolve identities.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "release_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Alias page",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid page request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Release not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/releases/{release_id}/aliases",
+      "operationId": "adminCreateReleaseAlias",
+      "anchor": "operation-admincreatereleasealias",
+      "tag": "admin",
+      "summary": "Create a Release alias",
+      "description": "Add an alternate discovery name to a Release. The same scoped name may be shared by different Releases.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "release_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "AliasRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "201",
+          "description": "Created alias",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Release not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Alias already exists in this scope",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Invalid alias",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/releases/{release_id}/aliases/{alias_id}",
+      "operationId": "adminDeleteReleaseAlias",
+      "anchor": "operation-admindeletereleasealias",
+      "tag": "admin",
+      "summary": "Delete a Release alias",
+      "description": "Remove an alternate discovery name owned by the path Release.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "release_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "alias_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "204",
+          "description": "Deleted",
+          "contentTypes": []
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Release or alias not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/releases/{release_id}/aliases/{alias_id}",
+      "operationId": "adminUpdateReleaseAlias",
+      "anchor": "operation-adminupdatereleasealias",
+      "tag": "admin",
+      "summary": "Update a Release alias",
+      "description": "Replace the name and scope of an alias owned by the path Release.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "release_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "alias_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "AliasRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Updated alias",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Release or alias not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Alias already exists in this scope",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Invalid alias",
           "contentTypes": [
             "application/json"
           ]

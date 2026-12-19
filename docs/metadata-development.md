@@ -1,7 +1,7 @@
 # Developing metadata parsers
 
 The shared implementation is the Rust crate
-[`shared/melodee-metadata`](../shared/melodee-metadata/README.md). It is used by
+[`shared/melodee-metadata`](https://github.com/melodee-project/melodee/blob/main/shared/melodee-metadata/README.md). It is used by
 the API and by the local CLI commands. It has its own workspace and lockfile and
 depends only on serialization and Unicode normalization. It has no filesystem,
 network, database, async-runtime, media or credential dependency.
@@ -90,9 +90,9 @@ Serialization is deterministic; arrays have semantic ordering and maps are
 ordered.
 
 The canonical schema is
-[`metadata-v2.schema.json`](../shared/melodee-metadata/schema/metadata-v2.schema.json).
+[`metadata-v2.schema.json`](https://github.com/melodee-project/melodee/blob/main/shared/melodee-metadata/schema/metadata-v2.schema.json).
 The CLI report has a separate schema,
-[`diagnostic-report-v1.schema.json`](../shared/melodee-metadata/schema/diagnostic-report-v1.schema.json).
+[`diagnostic-report-v1.schema.json`](https://github.com/melodee-project/melodee/blob/main/shared/melodee-metadata/schema/diagnostic-report-v1.schema.json).
 JSON Schema covers shape and scalar ranges. The Rust semantic validator
 additionally checks duplicate positions, safe paths, authority context, override
 targets, unsupported versions and bounded output. A document can be valid and

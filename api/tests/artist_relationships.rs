@@ -451,6 +451,10 @@ async fn colin_hay_e2e_acceptance_search_ranking_inverse_non_recursion_and_lifec
         vec!["Colin Hay", "Colin Hay Band", "Men at Work"],
         "Searching 'Colin Hay' must return Colin Hay (rank 0), Colin Hay Band (rank 2), Men at Work (rank 4), without 2-hop Greg Ham or Unverified Project"
     );
+    assert_eq!(
+        page.counts.artists, 3,
+        "the total must match the complete bounded relationship result set"
+    );
 
     // --- Acceptance Check 2: Centralized compat search (OpenSubsonic search3 / Jellyfin) ---
     let compat_ids = query::search_artist_ids_ranked(&pool, "Colin Hay", 20, 0)

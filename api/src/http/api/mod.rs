@@ -1149,6 +1149,14 @@ pub fn router() -> Router<AppState> {
             put(editing::update_release).delete(deletion::delete_release),
         )
         .route(
+            "/api/v1/admin/releases/{release_id}/aliases",
+            get(admin_catalog::list_release_aliases).post(admin_catalog::create_release_alias),
+        )
+        .route(
+            "/api/v1/admin/releases/{release_id}/aliases/{alias_id}",
+            patch(admin_catalog::update_release_alias).delete(admin_catalog::delete_release_alias),
+        )
+        .route(
             "/api/v1/admin/releases/{release_id}/locks",
             get(admin_catalog::release_locks),
         )
@@ -2418,6 +2426,12 @@ impl ApiError {
                 "membership_position_taken",
                 "another Track occupies this membership position",
             ),
+            StoreError::AliasAlreadyExists | StoreError::ReleaseAliasAlreadyExists => {
+                Self::conflict(
+                    "alias_already_exists",
+                    "that alias already exists in this scope",
+                )
+            }
             other => {
                 tracing::error!(reason = other.reason_code(), "native API store failure");
                 Self::internal("the request could not be completed")

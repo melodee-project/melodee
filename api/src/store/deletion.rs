@@ -438,6 +438,10 @@ async fn delete_release_in_tx(
             .await?
             .rows_affected(),
     );
+    sqlx::query("DELETE FROM release_alias WHERE release_id = $1")
+        .bind(release_id)
+        .execute(&mut **tx)
+        .await?;
     for table in [
         "release_field_lock",
         "release_favorite",

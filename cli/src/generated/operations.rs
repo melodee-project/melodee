@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.15.0";
 pub const CONTRACT_SHA256: &str =
-    "8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9";
-pub const OPERATION_COUNT: usize = 303;
+    "a295189b8e403a010b0dd6f398f24786c7e92c22cbee8c95e77100fa224a0f5b";
+pub const OPERATION_COUNT: usize = 307;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -1246,6 +1246,62 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: Some("ReleaseEditRequest"),
         request_content: &["application/json"],
         response_schema: Some("EditResult"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminListReleaseAliases",
+        method: "GET",
+        path: "/api/v1/admin/releases/{release_id}/aliases",
+        tag: "admin",
+        scope: Some("catalog.admin.read"),
+        path_params: &["release_id"],
+        query_params: &["limit", "cursor"],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("ReleaseAliasPage"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminCreateReleaseAlias",
+        method: "POST",
+        path: "/api/v1/admin/releases/{release_id}/aliases",
+        tag: "admin",
+        scope: Some("catalog.admin.write"),
+        path_params: &["release_id"],
+        query_params: &[],
+        request_schema: Some("AliasRequest"),
+        request_content: &["application/json"],
+        response_schema: Some("ReleaseAlias"),
+        response_content: &["application/json"],
+        success_status: Some(201),
+    },
+    Operation {
+        id: "adminDeleteReleaseAlias",
+        method: "DELETE",
+        path: "/api/v1/admin/releases/{release_id}/aliases/{alias_id}",
+        tag: "admin",
+        scope: Some("catalog.admin.write"),
+        path_params: &["release_id", "alias_id"],
+        query_params: &[],
+        request_schema: None,
+        request_content: &[],
+        response_schema: None,
+        response_content: &[],
+        success_status: Some(204),
+    },
+    Operation {
+        id: "adminUpdateReleaseAlias",
+        method: "PATCH",
+        path: "/api/v1/admin/releases/{release_id}/aliases/{alias_id}",
+        tag: "admin",
+        scope: Some("catalog.admin.write"),
+        path_params: &["release_id", "alias_id"],
+        query_params: &[],
+        request_schema: Some("AliasRequest"),
+        request_content: &["application/json"],
+        response_schema: Some("ReleaseAlias"),
         response_content: &["application/json"],
         success_status: Some(200),
     },

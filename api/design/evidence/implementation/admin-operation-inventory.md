@@ -1,12 +1,12 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.15.0** by `scripts/admin_inventory.py`.
-Total: **134** administrative operations.
+Total: **138** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 24 |
-| `catalog.admin.write` | 46 |
+| `catalog.admin.read` | 25 |
+| `catalog.admin.write` | 49 |
 | `interactive-only` | 30 |
 | `operations.read` | 9 |
 | `operations.write` | 11 |
@@ -101,6 +101,10 @@ Total: **134** administrative operations.
 | `adminGetReleaseMerge` | GET | `/api/v1/admin/release-merges/{merge_id}` | `catalog.admin.read` | `admin_catalog` |
 | `deleteAdminRelease` | DELETE | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateRelease` | PUT | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin_catalog` |
+| `adminListReleaseAliases` | GET | `/api/v1/admin/releases/{release_id}/aliases` | `catalog.admin.read` | `admin_catalog` |
+| `adminCreateReleaseAlias` | POST | `/api/v1/admin/releases/{release_id}/aliases` | `catalog.admin.write` | `admin_catalog` |
+| `adminDeleteReleaseAlias` | DELETE | `/api/v1/admin/releases/{release_id}/aliases/{alias_id}` | `catalog.admin.write` | `admin_catalog` |
+| `adminUpdateReleaseAlias` | PATCH | `/api/v1/admin/releases/{release_id}/aliases/{alias_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetReleaseClassification` | PUT | `/api/v1/admin/releases/{release_id}/classification` | `catalog.admin.write` | `admin_catalog` |
 | `adminRepairReleaseFeatures` | POST | `/api/v1/admin/releases/{release_id}/feature-repair` | `catalog.admin.write` | `admin_catalog` |
 | `adminReleaseLocks` | GET | `/api/v1/admin/releases/{release_id}/locks` | `catalog.admin.read` | `admin_catalog` |

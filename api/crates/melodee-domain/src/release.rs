@@ -315,6 +315,96 @@ impl core::fmt::Display for ReleaseError {
 
 impl core::error::Error for ReleaseError {}
 
+/// Construction failures for a Release alias.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReleaseAliasError {
+    /// The alias is not publishable text.
+    Name(TextError),
+    /// The alias has no usable search key.
+    UnusableNameKey,
+    /// The scope assertion is blank.
+    BlankScope,
+    /// The scope exceeds the stored bound.
+    ScopeTooLong,
+}
+
+impl core::fmt::Display for ReleaseAliasError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Name(error) => write!(formatter, "invalid Release alias: {error}"),
+            Self::UnusableNameKey => {
+                formatter.write_str("Release alias produces no usable normalized search key")
+            }
+            Self::BlankScope => formatter.write_str("Release alias scope must not be blank"),
+            Self::ScopeTooLong => {
+                formatter.write_str("Release alias scope must be at most 200 characters")
+            }
+        }
+    }
+}
+
+impl core::error::Error for ReleaseAliasError {}
+
+/// An alternate name for the same canonical Release.
+///
+/// Scope is part of the key. A Release alias is discovery metadata only: it
+/// never resolves, merges or renames canonical catalog identities.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseAlias {
+    release_id: ReleaseId,
+    name: DisplayText,
+    name_key: SearchKey,
+    scope: String,
+}
+
+impl ReleaseAlias {
+    /// Construct an alias for a Release.
+    ///
+    /// # Errors
+    /// Rejects invalid alias text, an unusable key, and a blank scope.
+    pub fn new(release_id: ReleaseId, name: &str, scope: &str) -> Result<Self, ReleaseAliasError> {
+        let name = DisplayText::parse(name).map_err(ReleaseAliasError::Name)?;
+        let name_key = search_key(name.as_str()).ok_or(ReleaseAliasError::UnusableNameKey)?;
+        let scope = scope.trim();
+        if scope.is_empty() {
+            return Err(ReleaseAliasError::BlankScope);
+        }
+        if scope.chars().count() > 200 {
+            return Err(ReleaseAliasError::ScopeTooLong);
+        }
+        Ok(Self {
+            release_id,
+            name,
+            name_key,
+            scope: scope.to_owned(),
+        })
+    }
+
+    /// Owning Release internal key.
+    #[must_use]
+    pub fn release_id(&self) -> ReleaseId {
+        self.release_id
+    }
+
+    /// Alias display text.
+    #[must_use]
+    pub fn name(&self) -> &DisplayText {
+        &self.name
+    }
+
+    /// Alias lookup key.
+    #[must_use]
+    pub fn name_key(&self) -> &SearchKey {
+        &self.name_key
+    }
+
+    /// Scope in which the alias is asserted.
+    #[must_use]
+    pub fn scope(&self) -> &str {
+        &self.scope
+    }
+}
+
 /// A canonical Release.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {

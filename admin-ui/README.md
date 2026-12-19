@@ -6,8 +6,8 @@ device consent and recent-auth step-up belong to the separately served
 `melodee-auth-ui`.
 
 **Release status:** initial release `2026.12.9`, pinned to the native API
-contract **1.15.0** (`api/openapi/v1/openapi.json`, SHA-256 `8845ba3baac4…`,
-886,753 bytes) in this consolidated repository. No independent application git
+contract **1.15.0** (`api/openapi/v1/openapi.json`, SHA-256 `a295189b8e40…`,
+899,330 bytes) in this consolidated repository. No independent application git
 tag is published; the `2026.12.9` image is published to GHCR and pinned by immutable digest
 in the distribution lock. Not production qualified or
 independently security-reviewed. Read
@@ -135,8 +135,8 @@ suite; `--allow-missing-tools` records a missing browser as a gap instead.
 
 `contracts/openapi/v1/openapi.json` is vendored verbatim from the authoritative
 API artifact at contract `1.15.0` (SHA-256
-`8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9`, 886,753
-bytes; 246 paths, 303 operations, 395 schemas, 134 administrative operations).
+`a295189b8e403a010b0dd6f398f24786c7e92c22cbee8c95e77100fa224a0f5b`, 899,330
+bytes; 248 paths, 307 operations, 398 schemas, 138 administrative operations).
 `contracts/openapi/PROVENANCE.json` records the digest, size, version and
 surface. Re-vendor with `cp ../api/openapi/v1/openapi.json
 contracts/openapi/v1/openapi.json`, then regenerate types, validators and the

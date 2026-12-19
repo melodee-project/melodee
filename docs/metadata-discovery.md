@@ -62,7 +62,7 @@ Invalid invocation, including an unknown parser ID or a server option on a local
 command, exits 2. A parse failure still produces the machine or human report.
 The diagnostic report schema is versioned separately from the metadata document
 schema and is published at
-[`diagnostic-report-v1.schema.json`](../shared/melodee-metadata/schema/diagnostic-report-v1.schema.json).
+[`diagnostic-report-v1.schema.json`](https://github.com/melodee-project/melodee/blob/main/shared/melodee-metadata/schema/diagnostic-report-v1.schema.json).
 
 ## Recognize what was understood
 

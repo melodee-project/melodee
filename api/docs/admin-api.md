@@ -1,8 +1,8 @@
 # Administrative API additions
 
-> The current candidate native contract is **1.15.0** (246 paths / 303 operations
-> / 134 administrative operations / 395 schemas; SHA-256
-> `8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9`). The
+> The current candidate native contract is **1.15.0** (248 paths / 307 operations
+> / 138 administrative operations / 398 schemas; SHA-256
+> `a295189b8e403a010b0dd6f398f24786c7e92c22cbee8c95e77100fa224a0f5b`). The
 > authoritative surface and provenance are
 > [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and
 > [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json); release
@@ -251,6 +251,17 @@ uploads and provider artwork fetches remain JPEG/PNG only (ADR-0049-C04).
 `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` accepts a public
 HTTPS image URL by default; a non-empty `MELODEE_ARTWORK_PROVIDER_HOSTS` list
 restricts it to those hosts (ADR-0096).
+
+## Release aliases (ADR-0098)
+
+`GET /api/v1/admin/releases/{release_id}/aliases` returns a public-id keyset page
+of scoped alternate names; `POST` creates one and `PATCH`/`DELETE` on the alias
+id update or remove it. All four operations require `admin_catalog` and mutations
+are audited. Release detail includes a bounded alias view. Native search matches
+aliases only in the explicit allowlisted scopes and counts each Release once.
+Aliases never participate in ingestion, identity resolution, edition folding or
+merge-preview equality. A Release merge transfers unique aliases and deletion
+removes owned aliases.
 
 ## Artist relationships (ADR-0063)
 

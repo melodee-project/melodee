@@ -2,7 +2,7 @@
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
     "contractVersion": "1.15.0",
-    "artifactSha256": "8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9",
+    "artifactSha256": "a295189b8e403a010b0dd6f398f24786c7e92c22cbee8c95e77100fa224a0f5b",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -1117,13 +1117,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -1382,6 +1406,12 @@
                     "runtimeKnownTrackCount": {
                       "type": "integer",
                       "format": "int64"
+                    },
+                    "aliases": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ReleaseAlias"
+                      }
                     }
                   },
                   "required": [
@@ -1395,7 +1425,8 @@
                     "tracks",
                     "trackCount",
                     "runtimeMs",
-                    "runtimeKnownTrackCount"
+                    "runtimeKnownTrackCount",
+                    "aliases"
                   ]
                 }
               }
@@ -1651,13 +1682,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -3559,13 +3614,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -3997,13 +4076,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -5457,13 +5560,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -6335,13 +6462,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -6443,6 +6594,12 @@
                     "runtimeKnownTrackCount": {
                       "type": "integer",
                       "format": "int64"
+                    },
+                    "aliases": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ReleaseAlias"
+                      }
                     }
                   },
                   "required": [
@@ -6456,7 +6613,8 @@
                     "tracks",
                     "trackCount",
                     "runtimeMs",
-                    "runtimeKnownTrackCount"
+                    "runtimeKnownTrackCount",
+                    "aliases"
                   ]
                 }
               }
@@ -6665,6 +6823,12 @@
                     "runtimeKnownTrackCount": {
                       "type": "integer",
                       "format": "int64"
+                    },
+                    "aliases": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ReleaseAlias"
+                      }
                     }
                   },
                   "required": [
@@ -6678,7 +6842,8 @@
                     "tracks",
                     "trackCount",
                     "runtimeMs",
-                    "runtimeKnownTrackCount"
+                    "runtimeKnownTrackCount",
+                    "aliases"
                   ]
                 }
               }
@@ -7227,6 +7392,12 @@
                     "runtimeKnownTrackCount": {
                       "type": "integer",
                       "format": "int64"
+                    },
+                    "aliases": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ReleaseAlias"
+                      }
                     }
                   },
                   "required": [
@@ -7240,7 +7411,8 @@
                     "tracks",
                     "trackCount",
                     "runtimeMs",
-                    "runtimeKnownTrackCount"
+                    "runtimeKnownTrackCount",
+                    "aliases"
                   ]
                 }
               }
@@ -7356,13 +7528,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }

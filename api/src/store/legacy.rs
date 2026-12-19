@@ -13,8 +13,8 @@ use crate::store::StoreError;
 
 /// Maximum rows reconciled in one request.
 pub const MAX_RECONCILE_ROWS: usize = 2_000;
-/// Duration tolerance for a candidate hint.
-const DURATION_TOLERANCE_MS: i64 = 2_000;
+/// Native candidates may be this much shorter than the legacy duration.
+const NATIVE_SHORTFALL_TOLERANCE_MS: i64 = 2_000;
 
 /// One Catalog candidate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -99,7 +99,7 @@ pub async fn reconcile(
             .into_iter()
             .filter(|(_, _, duration)| match (row.duration_ms, *duration) {
                 (Some(expected), Some(actual)) => {
-                    (actual - expected).abs() <= DURATION_TOLERANCE_MS
+                    actual >= expected - NATIVE_SHORTFALL_TOLERANCE_MS
                 }
                 _ => true,
             })

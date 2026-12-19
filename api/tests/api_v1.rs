@@ -723,6 +723,9 @@ async fn browse_search_detail_and_paging_are_bounded() {
     assert_eq!(found["artists"].as_array().expect("artists").len(), 1);
     assert_eq!(found["releases"].as_array().expect("releases").len(), 1);
     assert_eq!(found["tracks"].as_array().expect("tracks").len(), 3);
+    assert_eq!(found["counts"]["artists"], 1);
+    assert_eq!(found["counts"]["releases"], 1);
+    assert_eq!(found["counts"]["tracks"], 3);
 
     let (status, filtered) = harness
         .json("GET", "/api/v1/search?q=Api&type=tracks", Some(token), None)
@@ -730,6 +733,34 @@ async fn browse_search_detail_and_paging_are_bounded() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(filtered["artists"].as_array().expect("artists").len(), 0);
     assert_eq!(filtered["tracks"].as_array().expect("tracks").len(), 3);
+    assert_eq!(filtered["counts"]["artists"], 1);
+    assert_eq!(filtered["counts"]["releases"], 1);
+    assert_eq!(filtered["counts"]["tracks"], 3);
+
+    let (status, bounded) = harness
+        .json("GET", "/api/v1/search?q=Api&limit=1", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bounded["tracks"].as_array().expect("tracks").len(), 1);
+    assert_eq!(bounded["counts"]["tracks"], 3);
+    assert_eq!(bounded["counts"]["artists"], 1);
+    assert_eq!(bounded["counts"]["releases"], 1);
+    let cursor = bounded["nextCursors"]["tracks"]
+        .as_str()
+        .expect("Track continuation");
+    let (status, continued) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/search?q=Api&type=tracks&limit=1&cursor={cursor}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(continued["tracks"].as_array().expect("tracks").len(), 1);
+    assert_eq!(continued["counts"]["tracks"], 3);
+    assert_eq!(continued["counts"]["artists"], 1);
+    assert_eq!(continued["counts"]["releases"], 1);
 
     let (status, _) = harness
         .json("GET", "/api/v1/search?q=", Some(token), None)
@@ -11474,6 +11505,112 @@ async fn user_state_import_matches_legacy_evidence_and_is_repeatable() {
 }
 
 #[tokio::test]
+async fn user_state_import_duration_evidence_accepts_longer_native_tracks() {
+    let harness = Harness::create("portability-duration", 12, 1).await;
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let title = detail["title"].as_str().expect("title").to_owned();
+    let duration_ms = detail["durationMs"].as_i64().expect("duration");
+
+    // A longer native Track is positive evidence regardless of the difference;
+    // a shorter native Track remains acceptable within the two-second tolerance.
+    let document = json!({
+        "schema": "melodee-user-state/1",
+        "source": {
+            "namespace": "legacy-csharp",
+            "instance": "duration-evidence",
+            "exportedAtMillis": 1_700_000_000_000_i64
+        },
+        "favorites": [{
+            "track": {
+                "legacyRef": "duration-longer-native",
+                "title": title,
+                "artist": "Api Artist",
+                "durationMs": duration_ms - 5_000
+            },
+            "favoritedAtMillis": 1_650_000_000_000_i64
+        }],
+        "ratings": [{
+            "track": {
+                "legacyRef": "duration-within-shorter-tolerance",
+                "title": title,
+                "artist": "Api Artist",
+                "durationMs": duration_ms + 1_000
+            },
+            "rating": 4,
+            "ratedAtMillis": 1_650_000_000_000_i64
+        }]
+    });
+    let (status, preview) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(json!({ "document": document, "idempotencyKey": "duration-1" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{preview}");
+    assert_eq!(
+        preview["unresolved"].as_array().expect("unresolved").len(),
+        0,
+        "{preview}"
+    );
+    assert_eq!(preview["stats"]["total"], 2);
+    assert_eq!(preview["stats"]["pending"], 2);
+    assert_eq!(preview["stats"]["unresolved"], 0);
+    assert_eq!(preview["stats"]["missingTracks"], 0);
+
+    // A native Track more than two seconds shorter still lacks enough evidence.
+    let too_short = json!({
+        "schema": "melodee-user-state/1",
+        "source": {
+            "namespace": "legacy-csharp",
+            "instance": "duration-evidence",
+            "exportedAtMillis": 1_700_000_000_000_i64
+        },
+        "favorites": [{
+            "track": {
+                "legacyRef": "duration-native-too-short",
+                "title": title,
+                "artist": "Api Artist",
+                "durationMs": duration_ms + 5_000
+            },
+            "favoritedAtMillis": 1_650_000_000_000_i64
+        }]
+    });
+    let (status, unresolved) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(json!({ "document": too_short, "idempotencyKey": "duration-2" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{unresolved}");
+    assert_eq!(
+        unresolved["unresolved"]
+            .as_array()
+            .expect("unresolved")
+            .len(),
+        1,
+        "{unresolved}"
+    );
+    assert_eq!(unresolved["stats"]["total"], 1);
+    assert_eq!(unresolved["stats"]["unresolved"], 1);
+    assert_eq!(unresolved["stats"]["missingTracks"], 1);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
 #[allow(clippy::too_many_lines)]
 async fn s4_vertical_proof_preserves_listener_state_across_releases_import_and_replacement() {
     use melodee_api::store::operations;
@@ -14449,6 +14586,70 @@ async fn legacy_reconciliation_reports_candidates_without_writing_catalog() {
         .await
         .expect("tracks");
     assert_eq!(after, before, "reconciliation must not write Catalog rows");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn legacy_reconciliation_duration_hints_follow_asymmetric_rule() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("legacy-reconcile-duration", 12, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let title = detail["title"].as_str().expect("title").to_owned();
+    let duration_ms = detail["durationMs"].as_i64().expect("duration");
+    let (status, report) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/legacy/reconcile",
+            Some(&harness.token_a),
+            Some(json!({
+                "schemaVersion": 1,
+                "tracks": [
+                    {
+                        "Id": "legacy-longer-native",
+                        "Title": title,
+                        "Duration": duration_ms - 5_000,
+                    },
+                    {
+                        "Id": "legacy-native-too-short",
+                        "Title": title,
+                        "Duration": duration_ms + 5_000,
+                    },
+                ],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["rows"], 2);
+    assert_eq!(report["matched"], 1);
+    assert_eq!(report["unmatched"], 1);
+    assert_eq!(report["ambiguous"], 0);
+    assert_eq!(report["writes"], false);
+    assert_eq!(report["outcomes"][0]["status"], "matched");
+    assert_eq!(
+        report["outcomes"][0]["candidates"][0]["trackId"],
+        harness.track_ids[0].to_hyphenated()
+    );
+    assert_eq!(report["outcomes"][1]["status"], "unmatched");
+    assert_eq!(report["outcomes"][1]["candidates"], json!([]));
 
     harness.cleanup().await;
 }
@@ -22042,6 +22243,342 @@ async fn favorite_releases_self_avatar_and_track_artwork_fallback() {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(principal["avatarRevision"], 1);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end lifecycle test
+async fn release_aliases_are_admin_managed_and_contribute_to_native_search() {
+    let harness = Harness::create("release-aliases", 1, 2).await;
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test",
+    )
+    .await
+    .expect("grant capability");
+    let token = harness.token_a.as_str();
+    let release = harness.release_id.to_hyphenated();
+    let aliases = format!("/api/v1/admin/releases/{release}/aliases");
+
+    let (status, created) = harness
+        .json(
+            "POST",
+            &aliases,
+            Some(token),
+            Some(json!({ "name": "Old Release Alias", "scope": "editorial" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let alias_id = created["id"].as_str().expect("alias id").to_owned();
+    assert_eq!(created["name"], "Old Release Alias");
+    assert_eq!(created["scope"], "editorial");
+
+    let (status, duplicate) = harness
+        .json(
+            "POST",
+            &aliases,
+            Some(token),
+            Some(json!({ "name": "old release alias", "scope": "editorial" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(duplicate["error"]["code"], "alias_already_exists");
+
+    let (status, found) = harness
+        .json(
+            "GET",
+            "/api/v1/search?q=Old%20Release%20Alias",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(found["counts"]["releases"], 1);
+    assert_eq!(found["releases"].as_array().expect("releases").len(), 1);
+    assert_eq!(found["releases"][0]["id"], release);
+
+    let (status, filtered) = harness
+        .json(
+            "GET",
+            "/api/v1/search?q=Old%20Release%20Alias&type=tracks",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(filtered["tracks"].as_array().expect("tracks").len(), 0);
+    assert_eq!(filtered["counts"]["tracks"], 0);
+    assert_eq!(filtered["counts"]["releases"], 1);
+
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        detail["aliases"]
+            .as_array()
+            .expect("aliases")
+            .iter()
+            .any(|alias| alias["name"] == "Old Release Alias")
+    );
+
+    let (status, page) = harness
+        .json("GET", &format!("{aliases}?limit=1"), Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"].as_array().expect("items").len(), 1);
+
+    let (status, _) = harness
+        .json(
+            "POST",
+            &aliases,
+            Some(token),
+            Some(json!({ "name": "Hidden Api", "scope": "provider.synthetic" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, hidden_search) = harness
+        .json("GET", "/api/v1/search?q=Hidden", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(hidden_search["counts"]["releases"], 0);
+
+    let (status, updated) = harness
+        .json(
+            "PATCH",
+            &format!("{aliases}/{alias_id}"),
+            Some(token),
+            Some(json!({ "name": "New Release Alias", "scope": "historical" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["name"], "New Release Alias");
+    let (_, old_search) = harness
+        .json(
+            "GET",
+            "/api/v1/search?q=Old%20Release%20Alias",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(old_search["counts"]["releases"], 0);
+    let (_, new_search) = harness
+        .json(
+            "GET",
+            "/api/v1/search?q=New%20Release%20Alias",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(new_search["counts"]["releases"], 1);
+
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("{aliases}/{alias_id}"),
+            Some(token),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("{aliases}/{alias_id}"),
+            Some(token),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, after_delete) = harness
+        .json(
+            "GET",
+            "/api/v1/search?q=New%20Release%20Alias",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(after_delete["counts"]["releases"], 0);
+
+    let (status, denied) = harness
+        .json("GET", &aliases, Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(denied["error"]["code"], "forbidden");
+    let (_, visible_hidden) = harness
+        .json("GET", "/api/v1/search?q=Hidden", Some(token), None)
+        .await;
+    assert_eq!(visible_hidden["counts"]["releases"], 0);
+
+    // A Release merge transfers unique aliases and drops scoped duplicates.
+    let source = PublicId::<kind::Release>::generate();
+    sqlx::query(
+        "INSERT INTO release (public_id, title, title_key, release_kind, classification, \
+                              main_artist_id, original_year) \
+         SELECT $1, 'Alias Merge Source', 'alias merge source', 'real', 'studio', \
+                r.main_artist_id, 2020 FROM release r WHERE r.public_id = $2",
+    )
+    .bind(source.as_uuid())
+    .bind(harness.release_id.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("source Release");
+    let source_aliases = format!("/api/v1/admin/releases/{}/aliases", source.to_hyphenated());
+    for (name, scope) in [
+        ("Moved Release Alias", "editorial"),
+        ("Unique Release Alias", "editorial"),
+    ] {
+        let (status, _) = harness
+            .json(
+                "POST",
+                &source_aliases,
+                Some(token),
+                Some(json!({ "name": name, "scope": scope })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    let (status, _) = harness
+        .json(
+            "POST",
+            &aliases,
+            Some(token),
+            Some(json!({ "name": "Moved Release Alias", "scope": "editorial" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, preview) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/releases/{}/merge/preview",
+                source.to_hyphenated()
+            ),
+            Some(token),
+            Some(json!({ "targetReleaseId": release })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let fingerprint = preview["previewFingerprint"]
+        .as_str()
+        .expect("merge fingerprint")
+        .to_owned();
+    let (status, merged) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/releases/{}/merge", source.to_hyphenated()),
+            Some(token),
+            Some(json!({
+                "targetReleaseId": release,
+                "reason": "alias transfer test",
+                "previewFingerprint": fingerprint,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(merged["targetReleaseId"], release);
+    let (_, target_aliases) = harness.json("GET", &aliases, Some(token), None).await;
+    let names: Vec<&str> = target_aliases["items"]
+        .as_array()
+        .expect("target aliases")
+        .iter()
+        .filter_map(|alias| alias["name"].as_str())
+        .collect();
+    assert_eq!(
+        names
+            .iter()
+            .filter(|name| **name == "Moved Release Alias")
+            .count(),
+        1
+    );
+    assert!(names.contains(&"Unique Release Alias"));
+    let source_left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM release_alias a JOIN release r ON r.id = a.release_id \
+         WHERE r.public_id = $1",
+    )
+    .bind(source.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("source aliases");
+    assert_eq!(source_left, 0);
+    let (status, merged_search) = harness
+        .json(
+            "GET",
+            "/api/v1/search?q=Unique%20Release%20Alias",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(merged_search["counts"]["releases"], 1);
+    assert_eq!(merged_search["releases"][0]["id"], release);
+
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/admin/releases/{release}?delete_tracks=true"),
+            Some(token),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let aliases_left: i64 = sqlx::query_scalar("SELECT count(*) FROM release_alias")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("release aliases");
+    assert_eq!(aliases_left, 0, "hard delete must remove owned aliases");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn search_reports_totals_beyond_the_page_size() {
+    let harness = Harness::create("search-totals", 1, 1).await;
+    sqlx::query(
+        "INSERT INTO track (public_id, title, title_key) \
+         SELECT gen_random_uuid(), 'Bulk Match ' || value, 'bulk match ' || value \
+         FROM generate_series(1, 55) AS value",
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("bulk Tracks");
+    let token = harness.token_a.as_str();
+    let (status, first) = harness
+        .json(
+            "GET",
+            "/api/v1/search?q=Bulk%20Match&type=tracks&limit=50",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(first["tracks"].as_array().expect("tracks").len(), 50);
+    assert_eq!(first["counts"]["tracks"], 55);
+    let cursor = first["nextCursors"]["tracks"]
+        .as_str()
+        .expect("Track continuation");
+    let (status, second) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/search?q=Bulk%20Match&type=tracks&limit=50&cursor={cursor}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(second["tracks"].as_array().expect("tracks").len(), 5);
+    assert_eq!(second["counts"]["tracks"], 55);
 
     harness.cleanup().await;
 }

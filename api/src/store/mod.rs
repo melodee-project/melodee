@@ -48,6 +48,7 @@ pub mod provider_circuit;
 pub mod public_profile;
 pub mod quality;
 pub mod query;
+pub mod release_alias;
 pub mod release_merge;
 pub mod reporting;
 pub mod reports;
@@ -77,6 +78,8 @@ pub enum StoreError {
     },
     /// The same scoped alias already exists for this Artist.
     AliasAlreadyExists,
+    /// The same scoped alias already exists for this Release.
+    ReleaseAliasAlreadyExists,
     /// Another Artist already owns this accepted external identity.
     ExternalIdentifierConflict {
         /// Provider namespace.
@@ -187,6 +190,7 @@ impl StoreError {
             Self::InvalidInput(_) => "store.invalid_input",
             Self::AmbiguousArtist { .. } => "store.artist.ambiguous",
             Self::AliasAlreadyExists => "store.artist_alias.duplicate",
+            Self::ReleaseAliasAlreadyExists => "store.release_alias.duplicate",
             Self::ExternalIdentifierConflict { .. } => "store.external_identifier.conflict",
             Self::MembershipPositionTaken { .. } => "store.membership.position_taken",
             Self::CreditConflict => "store.credit.conflict",
@@ -229,6 +233,9 @@ impl core::fmt::Display for StoreError {
             ),
             Self::AliasAlreadyExists => {
                 formatter.write_str("this Artist already has that alias in this scope")
+            }
+            Self::ReleaseAliasAlreadyExists => {
+                formatter.write_str("this Release already has that alias in this scope")
             }
             Self::ExternalIdentifierConflict { namespace, value } => write!(
                 formatter,
@@ -356,6 +363,8 @@ impl From<migrate::MigrationError> for StoreError {
 pub(crate) mod constraints {
     /// `artist_alias_scoped_unique`
     pub const ARTIST_ALIAS_SCOPED_UNIQUE: &str = "artist_alias_scoped_unique";
+    /// `release_alias_scoped_unique`
+    pub const RELEASE_ALIAS_SCOPED_UNIQUE: &str = "release_alias_scoped_unique";
     /// `artist_external_accepted_unique`
     pub const ARTIST_EXTERNAL_ACCEPTED_UNIQUE: &str = "artist_external_accepted_unique";
     /// `release_membership_position_unique`

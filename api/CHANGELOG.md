@@ -10,6 +10,18 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Native search responses now include a required `counts` object with complete
+  `artists`, `releases` and `tracks` match totals. Counts ignore page size and
+  cursors, are populated for every type regardless of the `type` filter, and use
+  the same eligibility, deduplication and bounded Artist relationship discovery as
+  the result pages. This is an additive response field (ADR-0016).
+- Release aliases (ADR-0098, migration 0109) are scoped alternate names stored in
+  `release_alias`. Administrative operations list, create, update and delete them
+  at `/api/v1/admin/releases/{release_id}/aliases`; Release detail exposes a bounded
+  alias collection. Native search matches aliases only in explicitly allowlisted
+  scopes and counts each Release once. Aliases are discovery metadata and never
+  resolve, merge, rename or feed ingestion identity. Release merge transfers
+  unique scoped aliases and deletion removes owned aliases.
 - Sidecar parsing and per-source field resolution now use the shared
   `melodee-metadata` crate (ADR-0097). The API retains technical source identity
   and CUE split authority. EAC application/version recognition is separated from
@@ -24,6 +36,22 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   error and cancellation; a staging failure is diagnostic and does not block
   otherwise valid audio. Technical CUE boundaries, source identity, cover work
   and publication remain outside the document's authority.
+
+### Changed
+
+- Legacy user-state Track resolution now accepts a native media duration equal
+  to or longer than the legacy duration, including remasters and re-releases with
+  no upper bound, while a shorter native duration remains eligible only within
+  2 s. Title, primary-Artist fallback, retired-Track exclusion and
+  unique-candidate rules are unchanged. `POST /api/v1/admin/legacy/reconcile`
+  candidate hints use the same duration comparator and remain review-only. No
+  contract change (ADR-0011, ADR-0041; owner instruction, 2026-12-19).
+
+### Fixed
+
+- `POST /api/v1/admin/artists/{artist_id}/aliases` now reports a duplicate scoped
+  alias as HTTP 409 with `alias_already_exists` instead of an internal error.
+  Release alias mutations use the same conflict response.
 
 ## 1.15.0 — Public listener profiles, artwork and catalog sorting (2026-12-18)
 

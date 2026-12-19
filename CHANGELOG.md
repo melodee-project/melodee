@@ -13,6 +13,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Search now reports the complete number of matching Artists, Releases and Tracks
+  for the query, independent of the requested page size or result-type filter. The
+  Admin UI shows these totals in its summary and result panels and keeps reporting
+  the total while continuation pages are loaded. The counts use the same rules as
+  the results, including allowlisted Artist and Release aliases and bounded Artist
+  relationship discovery (ADR-0016, ADR-0063, ADR-0098).
+- Release aliases are now administrable on the Release curation page. Operators
+  can add, change and remove scoped alternate names; native search finds a Release
+  through its aliases without changing its title, identity or Track memberships.
+  Alias management requires the server-issued `admin_catalog` capability and
+  changes are audited (ADR-0098). Merge transfers unique aliases and deletion
+  removes them.
 - Offline sidecar diagnostics (ADR-0097): `melodee --parse-sidecar FILE` and
   `melodee metadata parse-sidecar FILE` report the recognized application,
   selected parser, extracted values with source lines, ignored values, conflicts
@@ -30,6 +42,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   validates/reads it back for Release and Track construction, and cleans up on
   success, error and cancellation without changing watcher or receipt
   signatures.
+
+### Changed
+
+- Legacy user-state import now treats a native Track that is longer than the
+  legacy recording as positive duration evidence, so remasters and re-releases
+  resolve when the title and primary Artist match exactly and one candidate
+  remains; a native Track up to 2 s shorter is still acceptable. Legacy
+  reconciliation reports candidate hints using the same duration rule
+  (ADR-0011, ADR-0041; owner instruction, 2026-12-19).
+
+### Fixed
+
+- Creating an Artist alias that already exists in the same scope now returns a
+  conflict response instead of an internal server error.
 
 ## [1.15.0] - 2026-12-18
 
