@@ -18,9 +18,8 @@ documentation and system qualification.
 > administrative sidecar File Inspector (ADR-0099), plus the legacy user-state
 > duration reconciliation correction (ADR-0011, ADR-0041).
 > `versions.lock.json` pins all six images by immutable digest; the 1.16.0
-> component images are pending publication for this release and the lock-update
-> follow-up replaces the previous 1.15.0 image digests with registry-confirmed
-> 1.16.0 digests. Manifest status remains `candidate` (not
+> component images are published to GHCR and pinned by registry-confirmed
+> multi-arch index digest. Manifest status remains `candidate` (not
 > production-qualified). See [status](design/STATUS.md) and
 > [qualification evidence](design/evidence/qualification/) for the qualification
 > state. The established C# implementation remains at

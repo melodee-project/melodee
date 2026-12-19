@@ -9,7 +9,7 @@ component is supported or qualified for production. This page records what each 
 actually declares, which documentation revision the website imports and which compatibility
 claims are still unqualified. The current distribution is **1.16.0**; its manifest
 status is `candidate`, so it is not a qualified release. The 1.16.0 component images are
-pending publication to GHCR and pinning by immutable digest in the distribution manifest for this release.
+published to GHCR and pinned by immutable digest in the distribution manifest.
 
 The website's [component documentation](/components/melodee-api/) is a deterministic import of
 selected user-facing files from this repository (paths under `api/`, `admin-ui/`, `auth-ui/`
@@ -26,26 +26,26 @@ and `cli/`). Internal `design/`, evidence and review packages are not published.
 | Planned | Not implemented or not yet accepted for publication. |
 
 These are separate. For example, the API `1.16.0` release is implemented and verified by the
-repository gates for local scope; its image publication and lock pin are pending for this release,
-while the manifest status remains `candidate`: production qualification remains a separate owner-authorized gate and
+repository gates for local scope; its image is published and pinned by digest, while the manifest
+status remains `candidate`: production qualification remains a separate owner-authorized gate and
 no coordinated runtime acceptance exists.
 
 ## Component inventory
 
 | Component | Source version | Source path | Component status | Published artifact | Distribution manifest |
 | --- | --- | --- | --- | --- | --- |
-| [API](/components/melodee-api/) | `1.16.0` | `api/` | MINOR additive release over the published 1.15.0 contract (ADR-0097, ADR-0098, ADR-0099); repository gates pass. Image publication and lock pin pending for this release; not production-qualified. | GHCR `ghcr.io/melodee-project/melodee-api:1.16.0`, pending publication and digest pin. | `source_version` 1.16.0, image pin pending |
-| [CLI](/components/melodee-cli/) | `2026.12.10` | [`cli/`](../../cli/) | Contract 1.16.0 re-pin with Release alias and read-only server-side sidecar inspection commands plus offline metadata diagnostics (ADR-0097, ADR-0098, ADR-0099); component gate passes. Live re-qualification against the current contract remains a separate step. | GHCR `ghcr.io/melodee-project/melodee-cli:2026.12.10`, pending publication and digest pin. | `source_version` 2026.12.10, image pin pending |
-| [Admin UI](/components/melodee-admin-ui/) | `2026.12.10` | `admin-ui/` | Read-only File Inspector for sidecar metadata, Release alias management and complete search totals (ADR-0098, ADR-0099); component tests, typecheck and build pass. Not production-qualified. | GHCR `ghcr.io/melodee-project/melodee-admin-ui:2026.12.10`, pending publication and digest pin. | `source_version` 2026.12.10, image pin pending |
-| [Auth UI](/components/melodee-auth-ui/) | `2026.12.2` | `auth-ui/` | Version unchanged; API contract artifact re-vendored for 1.16.0 and generated bindings refreshed. Previously verified on a disposable real API stack. Live Google, physical authenticators and independent security approval remain external. | GHCR `ghcr.io/melodee-project/melodee-auth-ui:2026.12.2`, pending publication and digest pin. | `source_version` 2026.12.2, image pin pending |
+| [API](/components/melodee-api/) | `1.16.0` | `api/` | MINOR additive release over the published 1.15.0 contract (ADR-0097, ADR-0098, ADR-0099); repository gates pass. Image published and pinned by multi-arch index digest; not production-qualified. | GHCR `ghcr.io/melodee-project/melodee-api:1.16.0`, pinned by multi-arch index digest. | `source_version` 1.16.0, image pinned by digest |
+| [CLI](/components/melodee-cli/) | `2026.12.10` | [`cli/`](../../cli/) | Contract 1.16.0 re-pin with Release alias and read-only server-side sidecar inspection commands plus offline metadata diagnostics (ADR-0097, ADR-0098, ADR-0099); component gate passes. Live re-qualification against the current contract remains a separate step. | GHCR `ghcr.io/melodee-project/melodee-cli:2026.12.10`, pinned by multi-arch index digest. | `source_version` 2026.12.10, image pinned by digest |
+| [Admin UI](/components/melodee-admin-ui/) | `2026.12.10` | `admin-ui/` | Read-only File Inspector for sidecar metadata, Release alias management and complete search totals (ADR-0098, ADR-0099); component tests, typecheck and build pass. Not production-qualified. | GHCR `ghcr.io/melodee-project/melodee-admin-ui:2026.12.10`, pinned by multi-arch index digest. | `source_version` 2026.12.10, image pinned by digest |
+| [Auth UI](/components/melodee-auth-ui/) | `2026.12.2` | `auth-ui/` | Version unchanged; API contract artifact re-vendored for 1.16.0 and generated bindings refreshed. Previously verified on a disposable real API stack. Live Google, physical authenticators and independent security approval remain external. | GHCR `ghcr.io/melodee-project/melodee-auth-ui:2026.12.2`, pinned by multi-arch index digest. | `source_version` 2026.12.2, image pinned by digest |
 | [Android app](/components/melodee-android-app/) | `0.1.0-starter` | [`cb66e26b`](https://github.com/melodee-project/melodee-android-app/tree/cb66e26b08441a8e80688f72b3720bb5e30ea6fc) | Implemented and verified against a supplied production instance; Android Auto DHU-verified. Physical-vehicle testing, refresh fault injection, endurance and release signing remain outstanding. | No tag or release. | Independent; not bundled |
 | [MeloAmp](/components/meloamp/) | `1.5.0` source changelog | [`0c3aed5f`](https://github.com/melodee-project/meloamp/tree/0c3aed5f39ba73b48b9bb9ff00e3ede02c6f56eb) | Independent desktop client; source and older release history exist, but the distribution has not qualified it. | GitHub release `v1.2.0` has desktop artifacts; `v1.3.0` has no assets; `1.5.0` is source-only. | Independent; not bundled |
 | PostgreSQL | `17` | — | Distribution dependency; upstream image pinned by multi-arch index digest. | `docker.io/library/postgres:17`, pinned by digest. | `source_version` 17, image pinned by digest |
 | HTTPS edge (nginx) | `1.29` | — | Distribution dependency; upstream image pinned by multi-arch index digest. | `docker.io/library/nginx:1.29`, pinned by digest. | `source_version` 1.29, image pinned by digest |
 
 The committed distribution manifest is [`versions.lock.json`](https://github.com/melodee-project/melodee/blob/main/versions.lock.json).
-Its status is `candidate`; all six image references carry immutable multi-arch index digests, and
-the 1.16.0 first-party image publication and lock pin are pending for this release. Publication and pinning are not
+Its status is `candidate`; all six image references are pinned by an immutable multi-arch
+index digest, including the published 1.16.0 first-party images. Publication and pinning are not
 qualification. The authoritative contract is
 `1.16.0` (SHA-256 `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360`;
 250 paths / 309 operations / 140 administrative operations / 409 schemas). Do not invent a tag, digest or
@@ -55,9 +55,9 @@ qualification. The authoritative contract is
 
 | Relationship | Declared | Qualified? |
 | --- | --- | --- |
-| CLI → native API | Vendors the authoritative API **1.16.0** OpenAPI artifact byte-for-byte (`make contracts-check`). | 1.16.0 images are pending publication and lock pinning; coordinated runtime compatibility is not qualified. |
-| Admin UI → native API | Vendors the authoritative API **1.16.0** artifact and generated bindings. | 1.16.0 images are pending publication and lock pinning; coordinated runtime compatibility is not qualified. |
-| Auth UI → native API | Vendors the authoritative API **1.16.0** artifact and declares the supported contract range. | 1.16.0 images are pending publication and lock pinning; coordinated runtime compatibility is not qualified. |
+| CLI → native API | Vendors the authoritative API **1.16.0** OpenAPI artifact byte-for-byte (`make contracts-check`). | Published pinned 1.16.0 images exist; coordinated runtime compatibility is not qualified. |
+| Admin UI → native API | Vendors the authoritative API **1.16.0** artifact and generated bindings. | Published pinned 1.16.0 images exist; coordinated runtime compatibility is not qualified. |
+| Auth UI → native API | Vendors the authoritative API **1.16.0** artifact and declares the supported contract range. | Published pinned 1.16.0 images exist; coordinated runtime compatibility is not qualified. |
 | Android app → native API | Uses the native API surface described in its repository. | No distribution-level certification. |
 | MeloAmp → Melodee API | Desktop client for the Melodee API. | No distribution-level certification. |
 | OpenSubsonic clients → API adapter | API documents an OpenSubsonic **1.16.1** surface. | Not a certification for every Subsonic/OpenSubsonic player. |

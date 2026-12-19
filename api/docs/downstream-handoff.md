@@ -18,8 +18,8 @@
   engine and offline diagnostics (ADR-0097), administrable Release aliases and
   complete native-search counts (ADR-0098), and the read-only administrative
   sidecar File Inspector (ADR-0099); nothing removed or redefined. Component
-  images are pending publication for this release; production qualification
-  remains a separate gate.
+  images are published and pinned by registry-confirmed multi-arch index digest;
+  production qualification remains a separate gate.
 - **ADRs:** governed by ADR-0097, ADR-0098 and ADR-0099; the contract is
   additive under `/api/v1` per ADR-0016.
 
