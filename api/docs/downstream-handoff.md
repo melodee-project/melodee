@@ -18,8 +18,9 @@
   self-service profile settings/avatar controls (ADR-0095), public HTTPS artwork
   URL fetching (ADR-0096), WebP catalog artwork uploads (ADR-0049-C04), and
   server-sorted Release/Artist views with the additive `hasPrimaryArtwork` field
-  (ADR-0054); nothing removed or redefined. Component images are pending
-  publication for this release; production qualification remains a separate gate.
+  (ADR-0054); nothing removed or redefined. Component images are published
+  and pinned by registry-confirmed multi-arch index digest; production
+  qualification remains a separate gate.
 - **ADRs:** governed by ADR-0095, ADR-0096, ADR-0049-C04 and ADR-0054; the
   contract is additive under `/api/v1` per ADR-0016.
 
