@@ -1510,7 +1510,7 @@ dependencies = [
 
 [[package]]
 name = "melodee-api"
-version = "1.15.0"
+version = "1.16.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1541,7 +1541,7 @@ dependencies = [
 
 [[package]]
 name = "melodee-domain"
-version = "1.15.0"
+version = "1.16.0"
 dependencies = [
  "serde_json",
  "unicode-normalization",

@@ -2,7 +2,16 @@
 
 ## [Unreleased]
 
+## 2026.12.10 — offline metadata diagnostics and sidecar parsers (2026-12-19)
+
 ### Added
+
+- `melodee admin catalog release alias-list|alias-add|alias-update|alias-delete`
+  manage scoped Release aliases through the additive ADR-0098 operations
+  (mutations require `--yes`), and `melodee admin ingest sidecar-inspector` /
+  `sidecar-inspect FILE` expose the read-only ADR-0099 sidecar manifest and
+  bounded multipart parse. `admin coverage` maps all 140 administrative
+  operations to reviewed command paths.
 
 - Local `metadata` discovery (`scan`, `inspect`, `parse-sidecar`, `parsers`)
   now supports `.pls`, `.xspf`, `.md5`, `.sha1`, `.sha256`, `.ffp`, `.lrc`,

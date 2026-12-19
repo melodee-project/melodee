@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-19
+
 ### Added
 
 - Sidecar metadata discovery now includes parsers for whipper (`whipper.log`),
@@ -52,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Alias management requires the server-issued `admin_catalog` capability and
   changes are audited (ADR-0098). Merge transfers unique aliases and deletion
   removes them.
+- The CLI now exposes the same Release alias administration and read-only
+  server-side sidecar inspection: `melodee admin catalog release
+  alias-list|alias-add|alias-update|alias-delete` and `melodee admin ingest
+  sidecar-inspector|sidecar-inspect FILE` (ADR-0098, ADR-0099).
 - Offline sidecar diagnostics (ADR-0097): `melodee --parse-sidecar FILE` and
   `melodee metadata parse-sidecar FILE` report the recognized application,
   selected parser, extracted values with source lines, ignored values, conflicts

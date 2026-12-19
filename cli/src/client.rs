@@ -647,6 +647,62 @@ impl ApiClient {
             .map_err(|_| CliError::contract("artwork response does not match the contract"))
     }
 
+    /// Upload one bounded multipart file field (used by admin sidecar inspection).
+    pub(crate) fn admin_upload_multipart(
+        &self,
+        path: &str,
+        field: &str,
+        filename: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Value> {
+        let url = self.endpoint(path)?;
+        let token = self.token.as_ref().ok_or_else(|| {
+            CliError::config("sidecar inspection requires an authentication credential")
+        })?;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let boundary = format!("----melodee-{:x}-{nanos:x}", std::process::id());
+        let mut body = Vec::with_capacity(bytes.len() + 512);
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+        body.extend_from_slice(
+            format!(
+                "Content-Disposition: form-data; name=\"{field}\"; filename=\"{filename}\"\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(b"Content-Type: application/octet-stream\r\n\r\n");
+        body.extend_from_slice(&bytes);
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        let response = self
+            .http
+            .post(url)
+            .header(header::ACCEPT, "application/json")
+            .header(
+                header::CONTENT_TYPE,
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .bearer_auth(token.expose())
+            .body(body)
+            .send()
+            .map_err(|_| CliError::transport("sidecar inspection upload failed"))?;
+        if !response.status().is_success() {
+            let status = response.status().as_u16();
+            let request_id = request_id(&response);
+            let bytes = read_limit(response, ERROR_LIMIT).map_err(|_| {
+                CliError::contract("sidecar inspection error exceeds the client limit")
+            })?;
+            return Err(server_error(status, &bytes, request_id));
+        }
+        let bytes = read_limit(response, ADMIN_JSON_LIMIT).map_err(|_| {
+            CliError::contract("sidecar inspection response exceeds the client limit")
+        })?;
+        serde_json::from_slice(&bytes).map_err(|_| {
+            CliError::contract("sidecar inspection response does not match the contract")
+        })
+    }
+
     /// Request one immutable public artwork variant. The operation is
     /// unauthenticated, returns `image/jpeg`, and may answer `304` for a
     /// matching `If-None-Match` validator.

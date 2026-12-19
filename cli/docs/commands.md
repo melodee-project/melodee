@@ -1,7 +1,7 @@
 # Commands
 
-Implemented against the pinned native API contract **1.15.0** (248 paths
-/ 307 operations / 138 administrative operations). The recorded live verification
+Implemented against the pinned native API contract **1.16.0** (250 paths
+/ 309 operations / 140 administrative operations). The recorded live verification
 used the `v1.0.0` baseline; current-pin live re-qualification is pending. Run
 `melodee --help` for the exact current surface. There are no placeholder commands
 for unavailable contracts.
@@ -20,7 +20,7 @@ at the end apply to every command.
 |---|---|
 | `profile add NAME --url URL` | Add profile; no duplicate overwrite |
 | `profile list` / `use NAME` / `show [NAME]` | Manage/select a non-secret profile |
-| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned 1.15.0 artifact publishes no readiness operation, and the CLI does not call unpublished routes |
+| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned 1.16.0 artifact publishes no readiness operation, and the CLI does not call unpublished routes |
 | `server status` | Liveness + pinned-contract negotiation; authenticated capabilities when a token is present |
 | `server capabilities` | Authenticated server capability discovery |
 | `doctor` | Config/liveness; with a token or stored login, contract + capability + auth negotiation |
@@ -164,7 +164,7 @@ applies the owner's real archive.
 | `notification list [--limit] [--unread-only]` / `read ID` / `read-all` | Personal in-app inbox (`listener.read`, or an interactive session) |
 | `notification subscriptions` / `set-subscriptions FILE` / `subscribe --channel CHANNEL [--event-kind KIND ...] [--minimum-severity LEVEL] [--disabled]` / `unsubscribe --channel` | Complete or targeted subscription management (`listener.read|write`, or an interactive session) |
 
-## Administration (all 134 published admin operations)
+## Administration (all 140 published admin operations)
 
 | Command | Behavior |
 |---|---|
@@ -179,6 +179,8 @@ applies the owner's real archive.
 | `admin storage volumes\|assets\|asset\|inbound\|inbound-reviews\|volume-update` | Volume, asset inventory/detail, inbound browse/diagnostics and inbound policy (interactive session only); `inbound-reviews` is read-only and requires both `admin_storage` and `admin_catalog` |
 | `admin storage move\|enqueue-move\|quarantine\|release` | Verified move, queued move and quarantine lifecycle (interactive session only) |
 | `admin catalog artist\|release\|track ...` | Aliases, locks, classification, metadata edits, Track credits/tags/write-back, asset lock, preferred asset, merge, quality, editorial genres, edit vocabulary, and permanent deletion (`delete ID [--delete-releases\|--delete-tracks] --yes`) |
+| `admin catalog release alias-list ID [--limit] [--cursor]` / `alias-add ID --name NAME --scope SCOPE --yes` / `alias-update ID ALIAS --name NAME --scope SCOPE --yes` / `alias-delete ID ALIAS --yes` | Scoped Release alias administration (ADR-0098); mutations require `admin_catalog` and recent interactive authentication, and aliases never change Release identity |
+| `admin ingest sidecar-inspector` / `admin ingest sidecar-inspect FILE` | Read-only sidecar format/bound manifest and bounded parse through the authoritative ingest parsers (ADR-0099); requires `admin_storage` and an interactive session, and the uploaded bytes are not stored or applied |
 | `admin catalog merges\|merge-show ID` | Track merge journal and reversible entry detail; reversal uses `admin catalog split` |
 | `admin catalog artist merges [--limit] [--cursor]` / `artist merge-show ID` | Artist merge report inventory and saved report detail (ADR-0074); reports are read-only |
 | `admin catalog artist merge-preview ID --target-artist-id ID` | Read-only Artist merge preview: source/target, Releases and mapping suggestions; no write occurs |
@@ -214,18 +216,19 @@ provider and listener routes:
   corrections, quality, artwork, Artist merge preview/apply and both merge
   journals.
 - `providers.read|write` + `admin_providers` covers provider circuits.
-- Account, storage and authentication-mail administration, report snapshot
-  creation and review bulk-delete are **interactive-session-only**; no automation
-  scope delegates them.
+- Account, storage, ingest-sidecar-inspection and authentication-mail
+  administration, report snapshot creation and review bulk-delete are
+  **interactive-session-only**; no automation scope delegates them.
 - Listener scopes (`listener.read|write`) cover the owning account's MQL,
   playlists, preferences/ratings/dislikes, user state, history, shares and
   personal notifications. Automation-token and compatibility-credential
   management require an interactive session.
 - Sensitive catalog and administration mutations additionally require a recent
   interactive authentication (five-minute step-up window): merge, split,
-  classification, aliases, locks, asset lock, preferred asset, credits, genres,
-  review resolution, match decisions, corrections, quality reassessment, legacy
-  reconcile, provider reset, artwork prune and every account/storage mutation.
+  classification, aliases (Artist and Release), locks, asset lock, preferred
+  asset, credits, genres, review resolution, match decisions, corrections,
+  quality reassessment, legacy reconcile, provider reset, artwork prune and
+  every account/storage mutation.
   An automation credential never satisfies step-up; `403
   reauthentication_required` is preserved as `server_code` and never retried.
 

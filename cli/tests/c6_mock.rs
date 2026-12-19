@@ -20,11 +20,11 @@ fn request_text(requests: &[Vec<u8>], index: usize) -> String {
 fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
-    assert_eq!(value["contract"], "1.15.0");
-    assert_eq!(value["operation_count"], 303);
-    assert_eq!(value["admin_operation_count"], 134);
+    assert_eq!(value["contract"], "1.16.0");
+    assert_eq!(value["operation_count"], 309);
+    assert_eq!(value["admin_operation_count"], 140);
     let rows = value["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 134);
+    assert_eq!(rows.len(), 140);
     for row in rows {
         let command = row["cli_command"].as_str().unwrap();
         assert!(
@@ -38,7 +38,8 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
             || path.starts_with("/api/v1/admin/storage/")
             || path == "/api/v1/admin/auth/mail-diagnostics"
             || (path.starts_with("/api/v1/admin/reports/") && method != "GET")
-            || path == "/api/v1/admin/reviews/bulk-delete";
+            || path == "/api/v1/admin/reviews/bulk-delete"
+            || path.starts_with("/api/v1/admin/ingest/sidecar-inspector");
         if interactive_only {
             assert!(
                 row["required_scope"].is_null(),
@@ -1832,4 +1833,178 @@ fn artist_merge_commands_use_published_paths_and_bodies() {
     assert!(request_text(&mock.requests(), 0).starts_with(
         "GET /api/v1/admin/artist-merges/88888888-8888-4888-8888-888888888888 HTTP/1.1"
     ));
+}
+
+#[test]
+fn release_alias_commands_use_published_paths_and_bodies() {
+    let release = "44444444-4444-4444-8444-444444444444";
+    let alias = "55555555-5555-4555-8555-555555555555";
+
+    let mock = serve_one(Response::json(r#"{"items":[],"nextCursor":null}"#));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "release",
+            "alias-list",
+            release,
+            "--limit",
+            "5",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(json_stdout(&out)["items"].as_array().unwrap().len(), 0);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!("GET /api/v1/admin/releases/{release}/aliases?")));
+    assert!(request.contains("limit=5"));
+
+    let body = format!(r#"{{"id":"{alias}","name":"Alt","scope":"release"}}"#);
+    let mock = serve_one(Response::json(&body));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "release",
+            "alias-add",
+            release,
+            "--name",
+            "Alt",
+            "--scope",
+            "release",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(json_stdout(&out)["name"], "Alt");
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!(
+        "POST /api/v1/admin/releases/{release}/aliases HTTP/1.1"
+    )));
+    assert!(request.contains(r#""name":"Alt""#));
+    assert!(request.contains(r#""scope":"release""#));
+
+    let body = format!(r#"{{"id":"{alias}","name":"New","scope":"release"}}"#);
+    let mock = serve_one(Response::json(&body));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "release",
+            "alias-update",
+            release,
+            alias,
+            "--name",
+            "New",
+            "--scope",
+            "release",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(json_stdout(&out)["name"], "New");
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!(
+        "PATCH /api/v1/admin/releases/{release}/aliases/{alias} HTTP/1.1"
+    )));
+    assert!(request.contains(r#""name":"New""#));
+
+    let mock = serve_one(Response::json("null"));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "release",
+            "alias-delete",
+            release,
+            alias,
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(json_stdout(&out)["deleted"], true);
+    assert!(request_text(&mock.requests(), 0).starts_with(&format!(
+        "DELETE /api/v1/admin/releases/{release}/aliases/{alias} HTTP/1.1"
+    )));
+}
+
+#[test]
+fn sidecar_inspector_commands_use_published_paths_and_multipart() {
+    let manifest = r#"{"maxBytes":1048576,"maxTableRows":100,"maxDiagnostics":100,"formats":[]}"#;
+    let mock = serve_one(Response::json(manifest));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "ingest",
+            "sidecar-inspector",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(json_stdout(&out)["maxBytes"], 1_048_576);
+    assert!(
+        request_text(&mock.requests(), 0)
+            .starts_with("GET /api/v1/admin/ingest/sidecar-inspector HTTP/1.1")
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("album.cue");
+    std::fs::write(&file, b"FILE \"album.wav\" WAVE\n  TRACK 01 AUDIO\n").unwrap();
+    let report = r#"{"reportVersion":1,"file":{},"parser":{},"outcome":{},"metrics":[],"sections":[],"diagnostics":{},"notes":[]}"#;
+    let mock = serve(vec![Response::json(manifest), Response::json(report)]);
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "ingest",
+            "sidecar-inspect",
+            file.to_str().unwrap(),
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(json_stdout(&out)["reportVersion"], 1);
+    let requests = mock.requests();
+    assert!(
+        request_text(&requests, 0)
+            .starts_with("GET /api/v1/admin/ingest/sidecar-inspector HTTP/1.1")
+    );
+    let upload = request_text(&requests, 1);
+    assert!(upload.starts_with("POST /api/v1/admin/ingest/sidecar-inspector/parse HTTP/1.1"));
+    assert!(
+        upload.contains("Content-Disposition: form-data; name=\"file\"; filename=\"album.cue\"")
+    );
+    assert!(upload.contains("TRACK 01 AUDIO"));
 }

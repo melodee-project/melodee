@@ -10,16 +10,17 @@ place. Install one product, not four source repositories. The distribution suppl
 a single-host Docker Compose deployment, configuration, administration tools,
 documentation and system qualification.
 
-> **Current distribution: 1.15.0.**
-> `1.15.0` is the current product and contract version, a MINOR additive release
-> over the published `1.14.0` contract (tag `v1.14.0`): opt-in public listener
-> profiles and self-service profile settings/avatar controls (ADR-0095), public
-> HTTPS artwork URL fetching (ADR-0096), WebP catalog artwork uploads
-> (ADR-0049-C04), and server-sorted Release/Artist views with the additive
-> `hasPrimaryArtwork` field (ADR-0054).
-> `versions.lock.json` pins all six images by immutable digest; the 1.15.0
-> component images are published to GHCR and pinned by registry-confirmed
-> multi-arch index digest. Manifest status remains `candidate` (not
+> **Current distribution: 1.16.0.**
+> `1.16.0` is the current product and contract version, a MINOR additive release
+> over the published `1.15.0` contract (tag `v1.15.0`): a shared bounded sidecar
+> metadata engine with offline diagnostics (ADR-0097), administrable Release
+> aliases and complete native-search counts (ADR-0098), and a read-only
+> administrative sidecar File Inspector (ADR-0099), plus the legacy user-state
+> duration reconciliation correction (ADR-0011, ADR-0041).
+> `versions.lock.json` pins all six images by immutable digest; the 1.16.0
+> component images are pending publication for this release and the lock-update
+> follow-up replaces the previous 1.15.0 image digests with registry-confirmed
+> 1.16.0 digests. Manifest status remains `candidate` (not
 > production-qualified). See [status](design/STATUS.md) and
 > [qualification evidence](design/evidence/qualification/) for the qualification
 > state. The established C# implementation remains at
@@ -41,7 +42,9 @@ counts and bulk deletion, Releases-without-artwork and Artists-without-artwork
 reports, read-only inbound review/ingest diagnostics with row-level open-review
 badges and a reason/watch-state dialog, server-sorted Release and Artist views
 with the Artist Overview Releases grid and missing-artwork filter, artwork
-uploads from WebP or any public HTTPS image URL, a read-only System Doctor, a read-only
+uploads from WebP or any public HTTPS image URL, Release alias management and
+complete search totals, a read-only File Inspector for sidecar metadata, a
+read-only System Doctor, a read-only
 effective Configuration view (secrets are shown only as configured or absent,
 and changes need a restart), and the in-app notification bell for security and
 operations events.

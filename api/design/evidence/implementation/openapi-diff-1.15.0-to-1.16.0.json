@@ -1,0 +1,94 @@
+{
+  "comparison": "contract-change",
+  "oldRef": "v1.15.0",
+  "oldVersion": "1.15.0",
+  "newVersion": "1.16.0",
+  "oldSha256": "8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9",
+  "newSha256": "a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360",
+  "oldBytes": 886753,
+  "newBytes": 911768,
+  "oldCounts": {
+    "paths": 246,
+    "operations": 303,
+    "administrativeOperations": 134
+  },
+  "newCounts": {
+    "paths": 250,
+    "operations": 309,
+    "administrativeOperations": 140
+  },
+  "functionalIdentical": false,
+  "oldFunctionalSha256": "8af0e1a6f6da69cac8ae9792891bb819c94818beea0ca09a0482c942adc0213e",
+  "newFunctionalSha256": "55bf4b81e81055932490c45bf5b2f08a5c85a19290f2dfa973bbf3d8def9782d",
+  "functionalChanges": [
+    "added operation DELETE /api/v1/admin/releases/{release_id}/aliases/{alias_id}",
+    "added operation GET /api/v1/admin/ingest/sidecar-inspector",
+    "added operation GET /api/v1/admin/releases/{release_id}/aliases",
+    "added operation PATCH /api/v1/admin/releases/{release_id}/aliases/{alias_id}",
+    "added operation POST /api/v1/admin/ingest/sidecar-inspector/parse",
+    "added operation POST /api/v1/admin/releases/{release_id}/aliases",
+    "added schema ReleaseAlias",
+    "added schema ReleaseAliasPage",
+    "added schema SearchCounts",
+    "added schema SidecarFormat",
+    "added schema SidecarInspectionDiagnostic",
+    "added schema SidecarInspectionDiagnostics",
+    "added schema SidecarInspectionField",
+    "added schema SidecarInspectionFile",
+    "added schema SidecarInspectionMetric",
+    "added schema SidecarInspectionOutcome",
+    "added schema SidecarInspectionParser",
+    "added schema SidecarInspectionReport",
+    "added schema SidecarInspectionSection",
+    "added schema SidecarInspectorManifest",
+    "changed schema ReleaseDetail",
+    "changed schema Search"
+  ],
+  "metadataChanges": [
+    {
+      "field": "info.description",
+      "old": "Melodee native API. Release 1.15.0: a MINOR release over the published 1.14.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0049, ADR-0054, ADR-0095, ADR-0096. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+      "new": "Melodee native API. Release 1.16.0: a MINOR release over the published 1.15.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0097, ADR-0098, ADR-0099. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions."
+    },
+    {
+      "field": "info.version",
+      "old": "1.15.0",
+      "new": "1.16.0"
+    },
+    {
+      "field": "x-melodee-contract-provenance",
+      "old": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "9c3fb927f0053b5e811d83d671fa230ef461989a",
+        "contractVersion": "1.15.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.14.0",
+        "previousArtifactSha256": "84131665de3ad37b7318576c7bd0d636d05e271b0f43b66669f2d9a0a9c5e9b2",
+        "note": "Release metadata regeneration for a MINOR release over 1.14.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      },
+      "new": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "03489e5e709734521a469bc107dcd94b750b6ec6",
+        "contractVersion": "1.16.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.15.0",
+        "previousArtifactSha256": "473aeca7ef56b513a99623fab7bfee4b24b5755870b6ac6bd31dabe3701480ef",
+        "note": "Release metadata regeneration for a MINOR release over 1.15.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      }
+    }
+  ],
+  "addedOperations": [
+    "DELETE /api/v1/admin/releases/{release_id}/aliases/{alias_id}",
+    "GET /api/v1/admin/ingest/sidecar-inspector",
+    "GET /api/v1/admin/releases/{release_id}/aliases",
+    "PATCH /api/v1/admin/releases/{release_id}/aliases/{alias_id}",
+    "POST /api/v1/admin/ingest/sidecar-inspector/parse",
+    "POST /api/v1/admin/releases/{release_id}/aliases"
+  ],
+  "removedOperations": [],
+  "changedOperations": []
+}

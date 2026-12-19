@@ -1,5 +1,30 @@
 # Status
 
+## 1.16.0 — Sidecar discovery, Release aliases and File Inspector (2026-12-19)
+
+- Source identity: product and API `1.16.0`; Admin UI `2026.12.10`; Auth UI
+  `2026.12.2`; CLI `2026.12.10`. MINOR additive contract over the published
+  1.15.0 baseline (ADR-0016, ADR-0097, ADR-0098, ADR-0099). Release preparation
+  is in progress; component image publication and the lock digest update remain
+  pending.
+- Contract `1.16.0`, SHA-256
+  `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360`, 911,768 bytes,
+  250 paths / 309 operations / 140 administrative operations / 409 schemas. The
+  1.15.0 → 1.16.0 diff is additive: six added operations, fourteen added schemas,
+  the required native-search `counts` object and the bounded Release detail alias
+  collection
+  ([evidence](../api/design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.md)).
+- Additions: shared bounded sidecar metadata engine, added parsers and offline
+  diagnostics (`melodee metadata ...`, ADR-0097); administrable Release aliases
+  (migration `0109_release_alias.sql`, ADR-0098) and complete native-search
+  totals; read-only Admin UI File Inspector backed by the bounded ingest parsers
+  (ADR-0099); CLI Release alias and server-side sidecar inspection commands plus
+  offline metadata diagnostics; legacy user-state duration reconciliation accepts
+  longer native Tracks (ADR-0011, ADR-0041). Duplicate Artist aliases now return
+  a conflict response.
+- Qualification status is unchanged (`candidate`); production qualification
+  remains a separate owner-authorized step.
+
 ## 1.15.0 — Public listener profiles, artwork and sorted catalog views (2026-12-18)
 
 - Source identity: product and API `1.15.0`; Admin UI `2026.12.9`; Auth UI
