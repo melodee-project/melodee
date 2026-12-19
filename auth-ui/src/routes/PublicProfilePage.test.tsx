@@ -146,7 +146,7 @@ describe("public listener profile page", () => {
       "https://example.test/maya",
     );
     expect(screen.getByText("2 h ago")).toBeInTheDocument();
-    expect(document.title).toBe("Maya Public · Melodee");
+    await waitFor(() => expect(document.title).toBe("Maya Public · Melodee"));
 
     const requested = fetchMock.mock.calls.map((call) => String(call[0]));
     expect(requested.some((url) => url.includes("/auth/capabilities"))).toBe(false);
@@ -171,7 +171,7 @@ describe("public listener profile page", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/may be private, turned off/i)).toBeInTheDocument();
     expect(screen.queryByText("Maya Public")).not.toBeInTheDocument();
-    expect(document.title).toBe("Profile not available · Melodee");
+    await waitFor(() => expect(document.title).toBe("Profile not available · Melodee"));
   });
 
   it("reports rate limiting without retrying automatically", async () => {
