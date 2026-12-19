@@ -90,6 +90,7 @@ jobs:
             --build-arg "SOURCE_REVISION=${{ steps.prov.outputs.revision }}" \
             --build-arg "SOURCE_DIRTY=false" \
             --build-arg "SOURCE_SHA256=${{ steps.prov.outputs.sha256 }}" \
+            --build-context "melodee-metadata=shared/melodee-metadata" \
             --tag "${TAG}" \
             --push \
             "${{ matrix.component }}"

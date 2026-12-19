@@ -11,6 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Offline sidecar diagnostics (ADR-0097): `melodee --parse-sidecar FILE` and
+  `melodee metadata parse-sidecar FILE` report the recognized application,
+  selected parser, extracted values with source lines, ignored values, conflicts
+  and next action without a server or audio. Companion commands list parsers,
+  inspect or generate a release contribution, validate legacy/v2 metadata and
+  run a bounded recursive coverage scan. Outcomes and exit codes are documented
+  in the [sidecar guide](docs/metadata-discovery.md).
+- One shared, bounded metadata engine for API discovery and local diagnostics.
+  EAC layouts observed in supplied samples (legacy, 0.99, 1.0 beta, 1.5, 1.6 and
+  1.8) and XLD samples are recognized separately from EZ-CD and the conservative
+  generic log fallback. Extraction dates no longer establish release years.
+  Strong conflicts remain visible, generated or ordinary v2 documents cannot
+  grant correction authority, and unsafe references and DTD entities are refused.
+  Automatic ingestion stages the canonical document outside watched inputs,
+  validates/reads it back for Release and Track construction, and cleans up on
+  success, error and cancellation without changing watcher or receipt
+  signatures.
+
 ## [1.15.0] - 2026-12-18
 
 ### Added

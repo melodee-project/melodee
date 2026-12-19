@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.7
 # CLI image. The CLI is an on-demand API client: no daemon, no server ports and
 # no bundled browser. Configuration and any issued token live in the mounted
 # workspace (HOME), never in the image.
@@ -6,6 +6,7 @@
 FROM rust:1.100-bookworm@sha256:49b7b30d7c9511319995d1d5f6ad7a1859588064d6d8cb67dac487c548d71d86 AS build
 ARG VERSION=2026.12.9
 WORKDIR /src
+COPY --from=melodee-metadata . /shared/melodee-metadata
 COPY Cargo.toml Cargo.lock rust-toolchain.toml VERSION ./
 COPY src ./src
 RUN test "$(cat VERSION)" = "${VERSION}" \

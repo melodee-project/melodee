@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://melodee.invalid/schema/sidecar-diagnostic-report-v1.json",
+  "title": "Melodee sidecar diagnostic report",
+  "description": "Diagnostic execution and resolution evidence. This is not the normalized metadata document.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reportVersion",
+    "outcome",
+    "summary",
+    "reasonCodes",
+    "file",
+    "parser",
+    "diagnostics",
+    "counts",
+    "metadataAvailable",
+    "nextAction"
+  ],
+  "properties": {
+    "reportVersion": { "const": 1 },
+    "outcome": {
+      "enum": [
+        "SUCCESS",
+        "PARTIAL",
+        "UNSUPPORTED_FORMAT",
+        "UNSUPPORTED_VERSION",
+        "AMBIGUOUS",
+        "MALFORMED",
+        "NO_METADATA",
+        "DECODE_FAILED",
+        "LIMIT_EXCEEDED",
+        "IO_ERROR"
+      ]
+    },
+    "summary": { "type": "string" },
+    "reasonCodes": { "type": "array", "items": { "type": "string" } },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "bytes", "encodingInferred"],
+      "properties": {
+        "name": { "type": "string" },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "encoding": { "type": "string" },
+        "encodingInferred": { "type": "boolean" },
+        "lines": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "parser": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["family", "application", "version", "selectedBy", "rationale", "forced", "supportedVersion"],
+      "properties": {
+        "id": { "type": "string" },
+        "family": { "type": ["string", "null"] },
+        "application": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "selectedBy": { "enum": ["detection", "forced", "none"] },
+        "rationale": { "type": "string" },
+        "forced": { "type": "boolean" },
+        "supportedVersion": { "type": "boolean" }
+      }
+    },
+    "selection": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parser", "family", "evidenceRank", "selected", "supportedVersion", "reason"],
+        "properties": {
+          "parser": { "type": "string" },
+          "family": { "type": "string" },
+          "evidenceRank": { "type": "integer", "minimum": 0, "maximum": 255 },
+          "selected": { "type": "boolean" },
+          "supportedVersion": { "type": "boolean" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "rejectedParsers": { "type": "array", "items": { "type": "string" } },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field", "value", "source", "parser", "confidence"],
+        "properties": {
+          "field": { "type": "string" },
+          "value": { "type": "string" },
+          "source": { "type": "string" },
+          "parser": { "type": "string" },
+          "location": {},
+          "confidence": { "type": "string" }
+        }
+      }
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "disc": { "type": "integer" },
+          "number": { "type": "integer" },
+          "file": { "type": "string" },
+          "title": { "type": "string" },
+          "artist": { "type": "string" }
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "severity", "message"],
+        "properties": {
+          "code": { "type": "string" },
+          "severity": { "enum": ["info", "warning", "error"] },
+          "message": { "type": "string" },
+          "field": { "type": "string" },
+          "location": {}
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trackEntries", "usableTitles", "warnings", "errors", "conflicts", "unresolvedConflicts", "diagnostics"],
+      "properties": {
+        "trackEntries": { "type": "integer", "minimum": 0 },
+        "usableTitles": { "type": "integer", "minimum": 0 },
+        "warnings": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "integer", "minimum": 0 },
+        "conflicts": { "type": "integer", "minimum": 0 },
+        "unresolvedConflicts": { "type": "integer", "minimum": 0 },
+        "diagnostics": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "metadataAvailable": { "type": "boolean" },
+    "nextAction": { "type": "string" },
+    "explain": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stage", "code", "detail"],
+        "properties": {
+          "stage": { "type": "string" },
+          "code": { "type": "string" },
+          "detail": { "type": "string" },
+          "parser": { "type": "string" },
+          "location": {}
+        }
+      }
+    }
+  }
+}

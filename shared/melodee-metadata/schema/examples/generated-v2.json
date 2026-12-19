@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "generatedBy": "melodee",
+  "release": {
+    "title": "Example Album",
+    "artist": "Example Artist",
+    "year": 2001,
+    "genre": "Rock"
+  },
+  "tracks": [
+    {
+      "number": 1,
+      "file": "Example Album.flac",
+      "segment": 1,
+      "title": "Opening Track",
+      "artist": "Example Artist"
+    },
+    {
+      "number": 2,
+      "file": "Example Album.flac",
+      "segment": 2,
+      "title": "Second Track",
+      "artist": "Example Artist"
+    }
+  ],
+  "sources": [
+    {
+      "id": "single-image.cue",
+      "path": "single-image.cue",
+      "parser": "cue",
+      "application": "CUE sheet"
+    }
+  ],
+  "provenance": {
+    "release.artist": {
+      "source": "single-image.cue",
+      "parser": "cue",
+      "line": 3,
+      "confidence": "medium"
+    },
+    "release.genre": {
+      "source": "single-image.cue",
+      "parser": "cue",
+      "line": 2,
+      "confidence": "medium"
+    },
+    "release.title": {
+      "source": "single-image.cue",
+      "parser": "cue",
+      "line": 4,
+      "confidence": "medium"
+    },
+    "release.year": {
+      "source": "single-image.cue",
+      "parser": "cue",
+      "line": 1,
+      "confidence": "high"
+    },
+    "track[number=1,file=Example Album.flac,segment=1].artist": {
+      "source": "single-image.cue",
+      "parser": "cue",
+      "confidence": "medium"
+    },
+    "track[number=1,file=Example Album.flac,segment=1].title": {
+      "source": "single-image.cue",
+      "parser": "cue",
+      "confidence": "medium"
+    },
+    "track[number=2,file=Example Album.flac,segment=2].artist": {
+      "source": "single-image.cue",
+      "parser": "cue",
+      "confidence": "medium"
+    },
+    "track[number=2,file=Example Album.flac,segment=2].title": {
+      "source": "single-image.cue",
+      "parser": "cue",
+      "confidence": "medium"
+    }
+  }
+}

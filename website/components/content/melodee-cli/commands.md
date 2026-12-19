@@ -238,6 +238,88 @@ provider and listener routes:
   An automation credential never satisfies step-up; `403
   reauthentication_required` is preserved as `server_code` and never retried.
 
+## Local metadata diagnostics
+
+These commands operate only on explicitly supplied local files. They do not read
+profiles, credentials, server URLs or configuration, do not contact a server and
+do not start an ingest. Server-oriented global flags are rejected with exit 2.
+
+```bash
+melodee --parse-sidecar "/home/steven/Music/Incoming/Example Album/rip.log"
+melodee metadata parse-sidecar "/tmp/Example Album/rip.log"
+melodee metadata parse-sidecar rip.log --verbose
+melodee metadata parse-sidecar rip.log --explain
+melodee metadata parse-sidecar rip.log -o json
+melodee metadata parse-sidecar rip.log --parser generic.log
+melodee metadata parse-sidecar rip.log --show-metadata
+melodee metadata parse-sidecar rip.log --show-metadata --out /tmp/preview.json
+```
+
+The root shorthand and subcommand are one execution path. Single-file mode reads
+only the named file even when it references other files. It does not inspect
+adjacent audio. The default table reports the outcome and reason first, then file
+size, encoding (marked inferred when appropriate), line count, parser and selection
+rationale, application/version when known, fields with source locations, track
+rows, warnings/errors, counts and the next action. Unknown values are shown as
+`unknown`; text is sanitized for terminal controls and bidirectional overrides.
+`--verbose` adds candidate and rejected-parser evidence. `--explain` prints the
+recorded decode, detection, parsing and resolution events.
+
+`--parser ID` forces one registered parser for diagnosis, records that it was
+forced and still reports normal detection. Limits and validation are unchanged.
+Unknown IDs are usage errors. `-o json` emits the versioned diagnostic report,
+including unsuccessful parses, with stable outcome and reason codes, severity,
+location, field, parser, counts and bounded evidence. It is not the metadata
+document schema. No ANSI is emitted in machine output.
+
+`--show-metadata` emits only the validated normalized v2 contribution. Warnings
+go to stderr. If no descriptive contribution exists (for example an SFV/AccurateRip
+inventory), it emits nothing and explains why. It never creates overrides or
+imports unrelated evidence. `--out FILE` writes the selected report or document
+atomically and refuses an existing file, a symlink or the input itself. It writes
+only when requested and never writes into an inbound directory automatically.
+
+Outcome and exit mapping:
+
+| Outcome | Exit |
+|---|---:|
+| `SUCCESS` | 0 |
+| `PARTIAL` | 0, or 4 with `--strict` |
+| `UNSUPPORTED_FORMAT`, `UNSUPPORTED_VERSION`, `AMBIGUOUS`, `MALFORMED`, `NO_METADATA`, `DECODE_FAILED`, `LIMIT_EXCEEDED` | 4 |
+| `IO_ERROR` | 5 |
+| Invalid invocation, unknown parser, incompatible output combination | 2 |
+
+Companion commands:
+
+```bash
+melodee metadata parsers list [-o json]
+melodee metadata parsers show eac.log [-o json]
+melodee metadata inspect "/tmp/Example Album" [-o json]
+melodee metadata generate "/tmp/Example Album" [--out /tmp/release.md.json]
+melodee metadata validate /tmp/release.md.json [-o json]
+melodee metadata scan /home/steven/Music --recursive --report-unsupported [-o json]
+```
+
+`parsers list` reports actual registered IDs, supported observed versions,
+extensions and capabilities. `parsers show` explains the family, detection,
+limitations and fields. `inspect` is read-only and reports source outcomes,
+resolved fields, tracks, conflicts, missing required fields and likely review
+reasons. It also reports that local directory inspection did not probe embedded
+tags. `generate` emits v2 JSON only when there is a contribution and refuses empty
+output. `validate` distinguishes schema validity from release readiness, reports
+field paths, handles legacy and explicit v2 separately, and does not apply
+corrections. `scan` has aggregate entry/candidate/release/byte budgets, skips
+symlinks, continues after malformed files, sorts locations deterministically and
+reports truncation. Its exit is 0 when all inspected candidates are successful or
+partial, 4 when any is unsupported/failing or the survey truncated, and 5 when
+traversal or a file read failed.
+
+Paths in the native binary are local host paths. The `./melodee` wrapper runs the
+CLI container with its mounted workspace; use paths inside that mount (typically
+relative to the workspace). The wrapper does not mount arbitrary host directories
+or secrets to imitate native access. A container command cannot diagnose a host
+path outside the mounted workspace.
+
 ## Global behavior
 
 Global flags: `--output/-o table|json|csv`, `--config`, `--server`, `--profile`,

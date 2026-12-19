@@ -158,6 +158,44 @@ request accepts 1–100 review ids; already-closed or unknown ids are skipped, s
 a replay is idempotent. The equivalent CLI command is
 `melodee admin catalog reviews-delete ID... --yes`.
 
+## Sidecar metadata diagnostics
+
+Automatic ingestion reads bounded CUE, JSON, NFO, playlist, rip-log, quality and
+integrity sidecars together with tags and name evidence. The shared parser and
+field resolver are also available locally:
+
+```bash
+melodee --parse-sidecar "/home/steven/Music/Incoming/Example Album/rip.log"
+melodee metadata parse-sidecar rip.log --explain
+melodee metadata parse-sidecar rip.log -o json
+melodee metadata parsers list
+melodee metadata inspect "/home/steven/Music/Incoming/Example Album"
+melodee metadata scan /home/steven/Music --recursive --report-unsupported
+```
+
+These commands do not need a server, credentials, PostgreSQL, audio or a network.
+The report identifies the application and version when evidence supports it, the
+selected parser and why, extracted values with line locations, ignored dates,
+conflicts, counts and the next step. `--show-metadata` emits only the normalized
+v2 contribution; warnings stay on stderr. Outcomes and exit codes are stable:
+`SUCCESS`, `PARTIAL`, `UNSUPPORTED_FORMAT`, `UNSUPPORTED_VERSION`, `AMBIGUOUS`,
+`MALFORMED`, `NO_METADATA`, `DECODE_FAILED` and `LIMIT_EXCEEDED` use the meanings
+documented in the [sidecar guide](metadata-discovery.md); invocation errors exit
+2 and I/O errors exit 5.
+
+A generic extraction or verification date is never a release year. An unsupported
+optional log does not block valid audio, while unresolved strong conflicts and
+missing required fields retain the existing review flow. The visible
+`melodee-metadata.json` remains the operator correction file; generated JSON does
+not grant authority and must not be placed in inbound storage. Local directory
+inspection does not probe embedded audio tags and says so explicitly.
+
+See [sidecar metadata discovery](metadata-discovery.md) for the family/version
+matrix, confidence and precedence rules, encoding caveats, correction behavior,
+limits, safe sample submission and the worked rip-date example. Parser extension
+and schema evolution are covered in the
+[metadata development guide](metadata-development.md).
+
 ## Inbound review and ingest diagnostics
 
 Admin UI → Ingest → Inbound can explain why a directory or file is not being

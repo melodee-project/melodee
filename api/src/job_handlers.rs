@@ -1068,7 +1068,7 @@ impl JobHandler for IngestHandler {
             Err(_) => return HandlerOutcome::TransientFailure("job.volume.unavailable".to_owned()),
         };
         let describe_root = source_root.clone();
-        let source = match context
+        let mut source = match context
             .run_blocking(move || crate::ingest::source::describe(&describe_root))
             .await
         {
@@ -1095,14 +1095,49 @@ impl JobHandler for IngestHandler {
                 return HandlerOutcome::TransientFailure("job.source.read".to_owned());
             }
         };
-        let input = match source.to_release_input(
+        // Stage the canonical document outside every watched input and read the
+        // validated representation back before constructing Release/Track input.
+        // A staging failure is diagnostic only and never blocks otherwise valid
+        // audio; the in-memory canonical result is already typed and bounded.
+        let stage_source = source.clone();
+        let stage_run = context.job.public_id().to_hyphenated();
+        let staged_document = match context
+            .run_blocking(move || stage_source.stage_metadata_document(&stage_run))
+            .await
+        {
+            Ok(Ok(staged)) => {
+                source.metadata_document = staged.document.clone();
+                Some(staged)
+            }
+            Ok(Err(error)) => {
+                tracing::warn!(
+                    job = %context.job.public_id().to_hyphenated(),
+                    source = source_path,
+                    reason = error.reason_code(),
+                    "canonical metadata document staging failed; continuing from the typed result"
+                );
+                None
+            }
+            Err(_) => {
+                tracing::warn!(
+                    job = %context.job.public_id().to_hyphenated(),
+                    source = source_path,
+                    reason = "job.metadata.stage",
+                    "canonical metadata document staging task failed"
+                );
+                None
+            }
+        };
+        let input_result = source.to_release_input(
             operation,
             generation,
             "inbound-job",
             current_year,
             main_artist_kind,
             credit_kind,
-        ) {
+        );
+        drop(staged_document);
+        let input = match input_result {
             Ok(input) => input,
             Err(error) => {
                 // ADR-0079/ADR-0084/ADR-0094: a spoken-word/audiobook source is

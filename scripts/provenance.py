@@ -437,6 +437,7 @@ def build_component(component: str, tag: str, *, candidate: bool, allow_dirty: b
         "--build-arg", f"SOURCE_REVISION={before['revision']}",
         "--build-arg", f"SOURCE_DIRTY={'true' if before['dirty'] else 'false'}",
         "--build-arg", f"SOURCE_SHA256={before['sha256']}",
+        "--build-context", f"melodee-metadata={ROOT / 'shared' / 'melodee-metadata'}",
         "--tag", tag,
         directory,
     ]

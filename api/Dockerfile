@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.7
 # Reproducible, non-root API image. Build the Auth UI and Admin UI separately and
 # deploy them behind the same origin; this image serves only the headless API.
 # Base images are pinned to a multi-arch index digest; the tag stays readable and
@@ -9,6 +9,7 @@
 FROM rust:1.100-bookworm@sha256:49b7b30d7c9511319995d1d5f6ad7a1859588064d6d8cb67dac487c548d71d86 AS build
 ARG VERSION=1.15.0
 WORKDIR /src
+COPY --from=melodee-metadata . /shared/melodee-metadata
 COPY Cargo.toml Cargo.lock rust-toolchain.toml VERSION ./
 COPY crates ./crates
 COPY src ./src

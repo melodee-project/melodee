@@ -27,3 +27,6 @@ artifacts/
 /dev/
 design/SETUP-SERVER.md
 .dsh-tmp/
+# Shared metadata crate build and packaging output.
+shared/melodee-metadata/target/
+shared/melodee-metadata/dist/

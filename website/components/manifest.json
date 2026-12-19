@@ -173,8 +173,8 @@
           "slug": "overview",
           "title": "Melodee CLI",
           "sidebarLabel": "Overview",
-          "sourceSha256": "ed0a85d7ce962ad3776fa3339c138e85ea2f65d90ca611d5f1b5578f60863884",
-          "outputSha256": "d2d1ca910d8ce03c668ff4c3a769005ffbf21d30cc74bb771933f7193c244911",
+          "sourceSha256": "4832c90e9ae6fee0685b581e77614ab997372441be601360bfaf88773ea21d8a",
+          "outputSha256": "f7cc756cfca0dfd439591a4d4a3e3189d24c94c360122b22ce8463c0b0a4f331",
           "assets": []
         },
         {
@@ -203,8 +203,8 @@
           "slug": "commands",
           "title": "Commands",
           "sidebarLabel": "Commands",
-          "sourceSha256": "aa1048a89b1d641ecc3fc16d09d7bac275eced1ec471e4482fcb558700637853",
-          "outputSha256": "8dae6ff19b5f4fb3ba2e06664f94d7d887e701ff3a476ac439390c93d022499a",
+          "sourceSha256": "13f88ecd306fe83238ae7cfc530baa6f89534876a2dc722cf53d29d8babfbfef",
+          "outputSha256": "ea18622a681bd0f7cddad5e1084a41cd37dda8693844c956c5156e4e755e4e14",
           "assets": []
         },
         {

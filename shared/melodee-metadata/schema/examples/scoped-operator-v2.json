@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "overrides": {
+    "release.title": "Corrected Release Title",
+    "track[disc=1,number=2,file=Example Album.flac,segment=2].title": "Corrected Track"
+  }
+}

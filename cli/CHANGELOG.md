@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- Local metadata diagnostics (ADR-0097) that need no server, profile, credential,
+  PostgreSQL, audio or network: `--parse-sidecar`, `metadata parse-sidecar`,
+  `metadata parsers list|show`, `metadata inspect|generate|validate` and
+  `metadata scan --recursive --report-unsupported`. Reports include stable
+  outcomes and reason codes, source locations, counts, conflicts and bounded
+  verbose/explain traces. `--show-metadata` exports only the normalized v2
+  contribution, and `--out` writes atomically without replacing inputs or
+  existing files. The CLI source archive and image build now include the shared
+  crate source without duplicating it.
+
 ## 2026.12.9 — public profiles contract and artwork re-pin (2026-12-18)
 
 ### Added

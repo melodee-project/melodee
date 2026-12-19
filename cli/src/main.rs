@@ -17,6 +17,7 @@ mod legacy;
 mod legacy_package;
 mod legacy_schema;
 mod listener;
+mod local_metadata;
 mod mql;
 mod notification;
 mod output;
@@ -53,6 +54,9 @@ struct Cli {
     /// Output format. Completion scripts are always raw shell text.
     #[arg(long, short = 'o', global = true, value_enum, default_value = "table")]
     output: Output,
+    /// Diagnose one local sidecar without a server (same as `metadata parse-sidecar`).
+    #[arg(long, value_name = "FILE")]
+    parse_sidecar: Option<PathBuf>,
     /// Override XDG configuration path.
     #[arg(long, global = true)]
     config: Option<PathBuf>,
@@ -77,7 +81,7 @@ struct Cli {
     #[arg(long, global = true, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..=120))]
     timeout_secs: u64,
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -198,6 +202,11 @@ enum Command {
     Legacy {
         #[command(subcommand)]
         command: LegacyCommand,
+    },
+    /// Diagnose local sidecars using the automatic-ingestion metadata engine.
+    Metadata {
+        #[command(subcommand)]
+        command: local_metadata::MetadataCommand,
     },
     /// Generate shell completions to stdout.
     Completion { shell: clap_complete::Shell },
@@ -823,6 +832,7 @@ fn version_report() -> Value {
 
 enum Outcome {
     Done,
+    Exit(u8),
     Report { value: Value, exit: u8 },
 }
 
@@ -841,7 +851,15 @@ macro_rules! value_or_return {
 }
 
 fn execute(cli: &Cli) -> Result<Outcome> {
-    let value = match &cli.command {
+    if cli.parse_sidecar.is_some() || matches!(cli.command, Some(Command::Metadata { .. })) {
+        return local_metadata::execute(cli);
+    }
+    let Some(command) = &cli.command else {
+        return Err(CliError::usage(
+            "a command is required; use `melodee --help` or `melodee metadata --help`",
+        ));
+    };
+    let value = match command {
         Command::Profile { command } => {
             if cli.profile.is_some() || cli.server.is_some() || cli.token_file.is_some() {
                 return Err(CliError::config(
@@ -1211,6 +1229,7 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                 exit: if verified { 0 } else { 4 },
             });
         }
+        Command::Metadata { .. } => return local_metadata::execute(cli),
         Command::Completion { shell } => {
             let mut script = Vec::new();
             clap_complete::generate(*shell, &mut Cli::command(), "melodee", &mut script);
@@ -1257,7 +1276,7 @@ fn main() -> ExitCode {
     // failure is surfaced, never looped.
     if let Err(error) = &outcome
         && error.http_status == Some(401)
-        && !matches!(cli.command, Command::Auth { .. })
+        && !matches!(cli.command, Some(Command::Auth { .. }))
         && refresh_session_after_401(&cli)
     {
         outcome = execute(&cli);
@@ -1274,6 +1293,7 @@ fn main() -> ExitCode {
     };
     match outcome {
         Outcome::Done => ExitCode::SUCCESS,
+        Outcome::Exit(exit) => ExitCode::from(exit),
         Outcome::Report { value, exit } => {
             if let Err(error) = output::emit(&value, cli.output) {
                 if error.code == "BROKEN_PIPE" {

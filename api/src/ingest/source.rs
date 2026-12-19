@@ -47,17 +47,16 @@ use melodee_domain::membership::{DiscNumber, TrackNumber};
 use melodee_domain::quality::FieldName;
 use melodee_domain::release::{ReleaseClassification, ReleaseKind, ReleaseYear};
 use melodee_domain::reporting::{OperationId, SourceGeneration};
+use melodee_metadata::{FieldKey, FieldKind, Location, SourceClass, TrackRef};
 
 use crate::ingest::metadata::cue::{CueSheet, CueSheetParser};
 #[cfg(test)]
 pub(crate) use crate::ingest::metadata::directory::parse_year_from_name;
 use crate::ingest::metadata::directory::{
     DirectoryMetadata, DirectoryNameParser, is_various_marker, parse_directory_year,
-    strip_trailing_album_marks,
 };
 use crate::ingest::metadata::equivalence::MetadataEquivalence;
 use crate::ingest::metadata::filename::FilenameParser;
-use crate::ingest::metadata::sidecar::SidecarTextDecoder;
 use crate::ingest::pipeline::{CreditLine, MainArtistInput, ReleaseInput, TrackInput};
 use crate::media::{MediaSegment, tags};
 
@@ -488,6 +487,25 @@ pub struct SourceTrack {
     pub segment: Option<MediaSegment>,
 }
 
+/// Run-owned staged metadata file. Dropping it removes the file on success,
+/// error, retry and cancellation paths in the ingest job.
+#[derive(Debug)]
+pub struct StagedMetadataDocument {
+    path: PathBuf,
+    /// Document read back and validated from the staged file.
+    pub document: melodee_metadata::MetadataDocumentV2,
+}
+
+impl Drop for StagedMetadataDocument {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+        if let Some(directory) = self.path.parent() {
+            // Succeeds when this was the last run-owned file in the directory.
+            let _ = std::fs::remove_dir(directory);
+        }
+    }
+}
+
 /// Merged Release-level source description.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceRelease {
@@ -507,6 +525,8 @@ pub struct SourceRelease {
     pub various_artists: bool,
     /// Sidecars observed.
     pub sidecars: SidecarPresence,
+    /// Shared normalized resolution consumed by release/Track construction.
+    pub metadata_document: melodee_metadata::MetadataDocumentV2,
 }
 
 /// Which sidecars were present and parsed.
@@ -597,7 +617,7 @@ fn describe_with_probe(
     // Operator metadata overrides use a visible `melodee-metadata.json` sidecar
     // written by the inbound action API. It is authoritative for the fields it
     // supplies (ADR-0094) and is excluded from ordinary JSON evidence selection.
-    let override_metadata = sidecars
+    let override_text = sidecars
         .get("json")
         .and_then(|paths| {
             paths.iter().find(|path| {
@@ -606,8 +626,11 @@ fn describe_with_probe(
                     .is_some_and(|name| name.eq_ignore_ascii_case(OVERRIDE_JSON_NAME))
             })
         })
-        .and_then(|path| read_sidecar(path, "json").ok())
-        .map(|text| parse_json_metadata(&text));
+        .and_then(|path| read_sidecar(path, "json").ok());
+    let override_metadata = override_text.as_deref().map(parse_json_metadata);
+    let override_claims = override_text.as_deref().map_or_else(Vec::new, |text| {
+        crate::ingest::metadata::shared::operator_claims(text, OVERRIDE_JSON_NAME)
+    });
     let json = sidecars
         .get("json")
         .and_then(|paths| {
@@ -1008,14 +1031,14 @@ fn describe_with_probe(
             ("cue", cue_for_release.and_then(|sheet| sheet.title.clone())),
             ("json", json.as_ref().and_then(|meta| meta.title.clone())),
             ("nfo", nfo.as_ref().and_then(|info| info.title.clone())),
-            ("tags", dominant_text(album_claims)),
+            ("tags", dominant_text(album_claims.clone())),
         ],
         &mut release_conflicts,
     )
     .or_else(|| m3u.title.clone())
     .or_else(|| log_meta.title.clone())
     .or_else(|| text_meta.title.clone())
-    .or(directory_title);
+    .or(directory_title.clone());
     let main_artist = choose_text(
         "main_artist",
         [
@@ -1028,14 +1051,14 @@ fn describe_with_probe(
                 json.as_ref().and_then(|meta| meta.main_artist.clone()),
             ),
             ("nfo", nfo.as_ref().and_then(|info| info.artist.clone())),
-            ("tags", dominant_text(main_artist_claims)),
+            ("tags", dominant_text(main_artist_claims.clone())),
         ],
         &mut release_conflicts,
     )
     .or_else(|| m3u.artist.clone())
     .or_else(|| log_meta.artist.clone())
     .or_else(|| text_meta.artist.clone())
-    .or(directory_artist);
+    .or(directory_artist.clone());
     let (mut main_artist, mut various_artists) = match main_artist {
         Some(value) if is_various_marker(&value) => (Some("Various Artists".to_owned()), true),
         other => (other, false),
@@ -1150,6 +1173,481 @@ fn describe_with_probe(
         }
     }
 
+    let mut shared_claims: Vec<melodee_metadata::Claim> = Vec::new();
+    let mut shared_sources: Vec<crate::ingest::metadata::shared::SharedSource> = Vec::new();
+    let mut add_source = |id: &str, parser: &str| {
+        if !shared_sources.iter().any(|source| source.id == id) {
+            shared_sources.push(crate::ingest::metadata::shared::SharedSource {
+                id: id.to_owned(),
+                parser: parser.to_owned(),
+            });
+        }
+    };
+    add_source("cue", "cue");
+    add_source("json", "json");
+    add_source("nfo", "nfo");
+    add_source("playlist", "playlist.m3u");
+    add_source("log", "rip-log");
+    add_source("quality", "quality.text");
+    add_source("tags", "tag");
+    add_source("filename", "filename");
+    add_source(".", "directory");
+    add_source("ancestor", "ancestor");
+    add_source(OVERRIDE_JSON_NAME, "json");
+
+    // Release evidence: the same source order as the established API merge is
+    // represented as typed claims and decided by the shared resolver.
+    if let Some(sheet) = cue_for_release {
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseTitle,
+            sheet.title.as_deref(),
+            SourceClass::Cue,
+            "cue",
+        );
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseArtist,
+            sheet.performer.as_deref(),
+            SourceClass::Cue,
+            "cue",
+        );
+        add_release_year_claim(&mut shared_claims, sheet.year, SourceClass::Cue, "cue");
+    }
+    if let Some(meta) = &json {
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseTitle,
+            meta.title.as_deref(),
+            SourceClass::Json,
+            "json",
+        );
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseArtist,
+            meta.main_artist.as_deref(),
+            SourceClass::Json,
+            "json",
+        );
+        add_release_year_claim(&mut shared_claims, meta.year, SourceClass::Json, "json");
+    }
+    if let Some(info) = &nfo {
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseTitle,
+            info.title.as_deref(),
+            SourceClass::Nfo,
+            "nfo",
+        );
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseArtist,
+            info.artist.as_deref(),
+            SourceClass::Nfo,
+            "nfo",
+        );
+        add_release_year_claim(&mut shared_claims, info.year, SourceClass::Nfo, "nfo");
+    }
+    add_release_text_claim(
+        &mut shared_claims,
+        FieldKind::ReleaseTitle,
+        dominant_text(album_claims.clone()).as_deref(),
+        SourceClass::EmbeddedTag,
+        "tags",
+    );
+    add_release_text_claim(
+        &mut shared_claims,
+        FieldKind::ReleaseArtist,
+        dominant_text(main_artist_claims.clone()).as_deref(),
+        SourceClass::EmbeddedTag,
+        "tags",
+    );
+    add_release_year_claim(
+        &mut shared_claims,
+        dominant(year_claims.clone()),
+        SourceClass::EmbeddedTag,
+        "tags",
+    );
+    if let Some(value) = m3u.title.as_deref() {
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseTitle,
+            Some(value),
+            SourceClass::Playlist,
+            "playlist",
+        );
+    }
+    if let Some(value) = m3u.artist.as_deref() {
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseArtist,
+            Some(value),
+            SourceClass::Playlist,
+            "playlist",
+        );
+    }
+    add_release_year_claim(
+        &mut shared_claims,
+        m3u.year,
+        SourceClass::Playlist,
+        "playlist",
+    );
+    {
+        let meta = &log_meta;
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseTitle,
+            meta.title.as_deref(),
+            SourceClass::RipLog,
+            "log",
+        );
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseArtist,
+            meta.artist.as_deref(),
+            SourceClass::RipLog,
+            "log",
+        );
+        add_release_year_claim(&mut shared_claims, meta.year, SourceClass::RipLog, "log");
+    }
+    {
+        let meta = &text_meta;
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseTitle,
+            meta.title.as_deref(),
+            SourceClass::QualityText,
+            "quality",
+        );
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseArtist,
+            meta.artist.as_deref(),
+            SourceClass::QualityText,
+            "quality",
+        );
+        add_release_year_claim(
+            &mut shared_claims,
+            meta.year,
+            SourceClass::QualityText,
+            "quality",
+        );
+    }
+    add_release_text_claim(
+        &mut shared_claims,
+        FieldKind::ReleaseTitle,
+        directory_title.as_deref(),
+        SourceClass::Directory,
+        ".",
+    );
+    add_release_text_claim(
+        &mut shared_claims,
+        FieldKind::ReleaseArtist,
+        directory_artist.as_deref(),
+        SourceClass::Directory,
+        ".",
+    );
+    add_release_year_claim(
+        &mut shared_claims,
+        directory_year,
+        SourceClass::Directory,
+        ".",
+    );
+    add_release_text_claim(
+        &mut shared_claims,
+        FieldKind::ReleaseArtist,
+        ancestor_artist.as_deref(),
+        SourceClass::Ancestor,
+        "ancestor",
+    );
+    add_release_year_claim(
+        &mut shared_claims,
+        ancestor_year,
+        SourceClass::Ancestor,
+        "ancestor",
+    );
+
+    // Track evidence is bound to the already verified audio/material identity
+    // (relative path and CUE segment). The shared resolver decides the values,
+    // not the file split or source identity.
+    for (index, track) in tracks.iter().enumerate() {
+        let segment = if track.segment.is_some() {
+            u16::try_from(
+                tracks[..=index]
+                    .iter()
+                    .filter(|candidate| candidate.relative_path == track.relative_path)
+                    .count(),
+            )
+            .ok()
+        } else {
+            None
+        };
+        let reference = melodee_metadata::TrackRef {
+            disc: track.disc.map(DiscNumber::get),
+            number: track.position.map(TrackNumber::get),
+            file: Some(track.relative_path.clone()),
+            segment,
+        };
+        if let Some(sheet) = cue.as_ref()
+            && let Some(cue_track) =
+                cue_track_for_track(sheet, track, index, single_file_split.is_some())
+        {
+            add_track_text_claim(
+                &mut shared_claims,
+                &reference,
+                FieldKind::TrackTitle,
+                cue_track.title.as_deref(),
+                SourceClass::Cue,
+                "cue",
+            );
+            add_track_text_claim(
+                &mut shared_claims,
+                &reference,
+                FieldKind::TrackArtist,
+                cue_track.performer.as_deref(),
+                SourceClass::Cue,
+                "cue",
+            );
+            add_track_number_claim(
+                &mut shared_claims,
+                &reference,
+                Some(cue_track.number),
+                SourceClass::Cue,
+                "cue",
+            );
+        }
+        if let Some(meta) = &json
+            && let Some(json_track) = json_track_for_track(meta, track)
+        {
+            add_track_text_claim(
+                &mut shared_claims,
+                &reference,
+                FieldKind::TrackTitle,
+                json_track.title.as_deref(),
+                SourceClass::Json,
+                "json",
+            );
+            add_track_text_claim(
+                &mut shared_claims,
+                &reference,
+                FieldKind::TrackArtist,
+                json_track.performer.as_deref(),
+                SourceClass::Json,
+                "json",
+            );
+            add_track_number_claim(
+                &mut shared_claims,
+                &reference,
+                json_track.number,
+                SourceClass::Json,
+                "json",
+            );
+            add_track_disc_claim(
+                &mut shared_claims,
+                &reference,
+                json_track.disc,
+                SourceClass::Json,
+                "json",
+            );
+        }
+        for playlist in &m3us {
+            for (entry_index, entry) in playlist.entries.iter().enumerate() {
+                if path_matches(&entry.relative_path, &track.relative_path) {
+                    let title = strip_affix_for_known_artist(
+                        entry.title.as_deref(),
+                        main_artist.as_deref(),
+                    );
+                    add_track_text_claim(
+                        &mut shared_claims,
+                        &reference,
+                        FieldKind::TrackTitle,
+                        title.as_deref(),
+                        SourceClass::Playlist,
+                        "playlist",
+                    );
+                    add_track_number_claim(
+                        &mut shared_claims,
+                        &reference,
+                        u16::try_from(entry_index + 1).ok(),
+                        SourceClass::Playlist,
+                        "playlist",
+                    );
+                }
+            }
+        }
+        if let Some(position) = track.position {
+            let number = position.get();
+            for meta in &logs {
+                if let Some(found) = meta
+                    .tracks
+                    .iter()
+                    .find(|entry| entry.number == Some(number))
+                    .or_else(|| {
+                        meta.tracks
+                            .get(index)
+                            .filter(|entry| entry.number.is_none())
+                    })
+                {
+                    add_track_text_claim(
+                        &mut shared_claims,
+                        &reference,
+                        FieldKind::TrackTitle,
+                        strip_affix_for_known_artist(
+                            found.title.as_deref(),
+                            main_artist.as_deref(),
+                        )
+                        .as_deref(),
+                        SourceClass::RipLog,
+                        "log",
+                    );
+                }
+            }
+            for meta in &text_metas {
+                if let Some(found) = meta
+                    .tracks
+                    .iter()
+                    .find(|entry| entry.number == Some(number))
+                    .or_else(|| {
+                        meta.tracks
+                            .get(index)
+                            .filter(|entry| entry.number.is_none())
+                    })
+                {
+                    add_track_text_claim(
+                        &mut shared_claims,
+                        &reference,
+                        FieldKind::TrackTitle,
+                        strip_affix_for_known_artist(
+                            found.title.as_deref(),
+                            main_artist.as_deref(),
+                        )
+                        .as_deref(),
+                        SourceClass::QualityText,
+                        "quality",
+                    );
+                }
+            }
+            if let Some(info) = &nfo
+                && let Some(found) = info
+                    .tracks
+                    .iter()
+                    .find(|entry| entry.number == Some(number))
+                    .or_else(|| {
+                        info.tracks
+                            .get(index)
+                            .filter(|entry| entry.number.is_none())
+                    })
+            {
+                add_track_text_claim(
+                    &mut shared_claims,
+                    &reference,
+                    FieldKind::TrackTitle,
+                    strip_affix_for_known_artist(found.title.as_deref(), main_artist.as_deref())
+                        .as_deref(),
+                    SourceClass::Nfo,
+                    "nfo",
+                );
+            }
+        }
+        if let Some(idx) = audio
+            .iter()
+            .position(|(_, relative, _)| relative == &track.relative_path)
+            && let Some(embedded) = embedded_tags.get(idx)
+        {
+            add_track_text_claim(
+                &mut shared_claims,
+                &reference,
+                FieldKind::TrackTitle,
+                embedded.title.as_deref(),
+                SourceClass::EmbeddedTag,
+                "tags",
+            );
+            add_track_text_claim(
+                &mut shared_claims,
+                &reference,
+                FieldKind::TrackArtist,
+                embedded.artist.as_deref(),
+                SourceClass::EmbeddedTag,
+                "tags",
+            );
+            add_track_number_claim(
+                &mut shared_claims,
+                &reference,
+                embedded.track_number,
+                SourceClass::EmbeddedTag,
+                "tags",
+            );
+            add_track_disc_claim(
+                &mut shared_claims,
+                &reference,
+                embedded.disc_number,
+                SourceClass::EmbeddedTag,
+                "tags",
+            );
+        }
+        let file_name = Path::new(&track.relative_path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        let guess = infer_filename(file_name);
+        add_track_text_claim(
+            &mut shared_claims,
+            &reference,
+            FieldKind::TrackTitle,
+            guess.title.as_deref(),
+            SourceClass::Filename,
+            "filename",
+        );
+        add_track_number_claim(
+            &mut shared_claims,
+            &reference,
+            guess.position,
+            SourceClass::Filename,
+            "filename",
+        );
+        add_track_disc_claim(
+            &mut shared_claims,
+            &reference,
+            guess.disc,
+            SourceClass::Filename,
+            "filename",
+        );
+        add_track_disc_claim(
+            &mut shared_claims,
+            &reference,
+            path_disc,
+            SourceClass::Directory,
+            ".",
+        );
+    }
+    shared_claims.extend(override_claims.iter().cloned());
+    let shared_input = melodee_metadata::ResolutionInput {
+        claims: shared_claims,
+        sources: shared_sources
+            .iter()
+            .map(|source| melodee_metadata::SourceInfo {
+                id: source.id.clone(),
+                path: source.id.clone(),
+                parser: source.parser.clone(),
+                application: None,
+                version: None,
+            })
+            .collect(),
+        audio_files: audio
+            .iter()
+            .map(|(_, relative, _)| relative.clone())
+            .collect(),
+    };
+    let shared_resolution = melodee_metadata::resolve(shared_input);
+    apply_shared_resolution(
+        &mut title,
+        &mut main_artist,
+        &mut year,
+        &mut tracks,
+        &mut release_conflicts,
+        &shared_resolution,
+    );
+    let metadata_document = shared_resolution.document.clone();
     let _ = sfv;
     Ok(SourceRelease {
         root: root.to_path_buf(),
@@ -1168,7 +1666,312 @@ fn describe_with_probe(
             log: !logs.is_empty(),
             txt: !text_metas.is_empty(),
         },
+        metadata_document,
     })
+}
+
+fn classification_confidence(class: SourceClass) -> melodee_metadata::Confidence {
+    match class {
+        SourceClass::Operator | SourceClass::Cue => melodee_metadata::Confidence::High,
+        SourceClass::Json | SourceClass::Nfo | SourceClass::EmbeddedTag | SourceClass::RipLog => {
+            melodee_metadata::Confidence::Medium
+        }
+        _ => melodee_metadata::Confidence::Low,
+    }
+}
+
+fn add_release_text_claim(
+    claims: &mut Vec<melodee_metadata::Claim>,
+    field: FieldKind,
+    value: Option<&str>,
+    class: SourceClass,
+    source_id: &str,
+) {
+    if let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) {
+        claims.push(
+            melodee_metadata::Claim::text(
+                FieldKey::Release(field),
+                value,
+                class,
+                source_id,
+                Location::File,
+            )
+            .with_confidence(classification_confidence(class)),
+        );
+    }
+}
+
+fn add_release_year_claim(
+    claims: &mut Vec<melodee_metadata::Claim>,
+    value: Option<u16>,
+    class: SourceClass,
+    source_id: &str,
+) {
+    if let Some(value) = value {
+        claims.push(
+            melodee_metadata::Claim::year(
+                FieldKey::Release(FieldKind::ReleaseYear),
+                value,
+                class,
+                source_id,
+                Location::File,
+            )
+            .with_confidence(classification_confidence(class)),
+        );
+    }
+}
+
+fn add_track_text_claim(
+    claims: &mut Vec<melodee_metadata::Claim>,
+    reference: &TrackRef,
+    field: FieldKind,
+    value: Option<&str>,
+    class: SourceClass,
+    source_id: &str,
+) {
+    if let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) {
+        claims.push(
+            melodee_metadata::Claim::text(
+                FieldKey::Track {
+                    track: reference.clone(),
+                    field,
+                },
+                value,
+                class,
+                source_id,
+                Location::File,
+            )
+            .with_confidence(classification_confidence(class)),
+        );
+    }
+}
+
+fn add_track_number_claim(
+    claims: &mut Vec<melodee_metadata::Claim>,
+    reference: &TrackRef,
+    value: Option<u16>,
+    class: SourceClass,
+    source_id: &str,
+) {
+    if let Some(value) = value.filter(|value| (1..=5_000).contains(value)) {
+        claims.push(
+            melodee_metadata::Claim::numeric(
+                FieldKey::Track {
+                    track: reference.clone(),
+                    field: FieldKind::TrackNumber,
+                },
+                u32::from(value),
+                class,
+                source_id,
+                Location::File,
+            )
+            .with_confidence(classification_confidence(class)),
+        );
+    }
+}
+
+fn add_track_disc_claim(
+    claims: &mut Vec<melodee_metadata::Claim>,
+    reference: &TrackRef,
+    value: Option<u16>,
+    class: SourceClass,
+    source_id: &str,
+) {
+    if let Some(value) = value.filter(|value| (1..=1_000).contains(value)) {
+        claims.push(
+            melodee_metadata::Claim::numeric(
+                FieldKey::Track {
+                    track: reference.clone(),
+                    field: FieldKind::TrackDisc,
+                },
+                u32::from(value),
+                class,
+                source_id,
+                Location::File,
+            )
+            .with_confidence(classification_confidence(class)),
+        );
+    }
+}
+
+fn strip_affix_for_known_artist(raw: Option<&str>, main_artist: Option<&str>) -> Option<String> {
+    let raw = raw?;
+    let known: Vec<String> = main_artist.map_or_else(Vec::new, |value| vec![value.to_owned()]);
+    strip_known_artist_affix(raw, &known)
+}
+
+fn path_matches(left: &str, right: &str) -> bool {
+    if left.eq_ignore_ascii_case(right) {
+        return true;
+    }
+    let left_name = left.rsplit('/').next().unwrap_or(left);
+    let right_name = right.rsplit('/').next().unwrap_or(right);
+    left_name.eq_ignore_ascii_case(right_name)
+}
+
+fn cue_track_for_track<'a>(
+    sheet: &'a CueSheet,
+    track: &SourceTrack,
+    index: usize,
+    single_file: bool,
+) -> Option<&'a crate::ingest::metadata::cue::CueTrack> {
+    if single_file {
+        return sheet.tracks.get(index);
+    }
+    let position = track.position.map(TrackNumber::get);
+    if sheet
+        .tracks
+        .iter()
+        .all(|candidate| candidate.file.is_none())
+    {
+        return sheet.tracks.get(index);
+    }
+    let basename = track
+        .relative_path
+        .rsplit('/')
+        .next()
+        .unwrap_or(&track.relative_path);
+    let mut candidates = sheet.tracks.iter().filter(|candidate| {
+        candidate
+            .file
+            .as_deref()
+            .is_some_and(|file| file.eq_ignore_ascii_case(basename))
+    });
+    let first = candidates.next()?;
+    if candidates.next().is_some() {
+        sheet.tracks.iter().find(|candidate| {
+            candidate
+                .file
+                .as_deref()
+                .is_some_and(|file| file.eq_ignore_ascii_case(basename))
+                && Some(candidate.number) == position
+        })
+    } else {
+        Some(first)
+    }
+}
+
+fn json_track_for_track<'a>(meta: &'a JsonMetadata, track: &SourceTrack) -> Option<&'a JsonTrack> {
+    let basename = track
+        .relative_path
+        .rsplit('/')
+        .next()
+        .unwrap_or(&track.relative_path);
+    let position = track.position.map(TrackNumber::get);
+    meta.tracks
+        .iter()
+        .find(|candidate| {
+            candidate
+                .file
+                .as_deref()
+                .is_some_and(|file| path_matches(file, basename))
+                && candidate.number == position
+        })
+        .or_else(|| {
+            meta.tracks.iter().find(|candidate| {
+                candidate
+                    .file
+                    .as_deref()
+                    .is_some_and(|file| path_matches(file, basename))
+            })
+        })
+        .or_else(|| {
+            let matches: Vec<_> = meta
+                .tracks
+                .iter()
+                .filter(|candidate| candidate.number == position)
+                .collect();
+            (matches.len() == 1).then(|| matches[0])
+        })
+}
+
+fn apply_shared_resolution(
+    title: &mut Option<String>,
+    artist: &mut Option<String>,
+    year: &mut Option<u16>,
+    tracks: &mut [SourceTrack],
+    conflicts: &mut Vec<&'static str>,
+    resolution: &melodee_metadata::Resolution,
+) {
+    title.clone_from(&resolution.document.release.title);
+    artist.clone_from(&resolution.document.release.artist);
+    *year = resolution.document.release.year;
+    conflicts.retain(|name| !matches!(*name, "release_title" | "main_artist" | "release_year"));
+    for conflict in &resolution.document.conflicts {
+        if conflict.target != "release" || conflict.resolution != "unresolved" {
+            continue;
+        }
+        let name = match conflict.field.as_str() {
+            "title" => "release_title",
+            "artist" => "main_artist",
+            "year" => "release_year",
+            _ => continue,
+        };
+        if !conflicts.contains(&name) {
+            conflicts.push(name);
+        }
+    }
+    let segment_ordinals: Vec<Option<u16>> = tracks
+        .iter()
+        .enumerate()
+        .map(|(index, track)| {
+            track
+                .segment
+                .is_some()
+                .then(|| {
+                    u16::try_from(
+                        tracks[..=index]
+                            .iter()
+                            .filter(|candidate| candidate.relative_path == track.relative_path)
+                            .count(),
+                    )
+                    .ok()
+                })
+                .flatten()
+        })
+        .collect();
+    for (index, track) in tracks.iter_mut().enumerate() {
+        let segment = segment_ordinals[index];
+        let reference = TrackRef {
+            disc: track.disc.map(DiscNumber::get),
+            number: track.position.map(TrackNumber::get),
+            file: Some(track.relative_path.clone()),
+            segment,
+        };
+        track
+            .conflicts
+            .retain(|name| !matches!(*name, "track_title" | "track_number" | "disc_number"));
+        for conflict in &resolution.document.conflicts {
+            if conflict.target != reference.key() || conflict.resolution != "unresolved" {
+                continue;
+            }
+            let name = match conflict.field.as_str() {
+                "title" => "track_title",
+                "number" => "track_number",
+                "disc" => "disc_number",
+                _ => continue,
+            };
+            if !track.conflicts.contains(&name) {
+                track.conflicts.push(name);
+            }
+        }
+        let Some(document_track) = resolution.document.tracks.iter().find(|candidate| {
+            candidate
+                .file
+                .as_deref()
+                .is_some_and(|file| file.eq_ignore_ascii_case(&track.relative_path))
+                && candidate.segment == segment
+        }) else {
+            continue;
+        };
+        track.title.clone_from(&document_track.title);
+        track.position = document_track
+            .number
+            .and_then(|number| TrackNumber::new(number).ok());
+        track.disc = document_track
+            .disc
+            .and_then(|disc| DiscNumber::new(disc).ok());
+    }
 }
 
 fn find_fallback_track<'a>(
@@ -1193,6 +1996,131 @@ fn find_fallback_track<'a>(
 }
 
 impl SourceRelease {
+    /// Serialize the canonical document to a private run-owned staging file
+    /// outside watched inputs, validate the serialized bytes and read them back
+    /// for the actual release/Track decisions. The guard removes the file on
+    /// every normal return, error and future cancellation.
+    ///
+    /// # Errors
+    /// Returns a bounded source failure if staging cannot be written or the
+    /// serialized document fails its own v2 validation.
+    pub fn stage_metadata_document(
+        &self,
+        run_id: &str,
+    ) -> Result<StagedMetadataDocument, SourceError> {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+        let run: String = run_id
+            .chars()
+            .filter(|character| character.is_ascii_alphanumeric() || *character == '-')
+            .take(80)
+            .collect();
+        let run = if run.is_empty() {
+            "run".to_owned()
+        } else {
+            run
+        };
+        let directory =
+            std::env::temp_dir().join(format!("melodee-ingest-metadata-{}", std::process::id()));
+        match std::fs::symlink_metadata(&directory) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                return Err(SourceError::Malformed {
+                    kind: "metadata-document",
+                    detail: "staging directory is not a private regular directory".to_owned(),
+                });
+            }
+            Ok(metadata) => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if metadata.permissions().mode() & 0o077 != 0 {
+                        return Err(SourceError::Malformed {
+                            kind: "metadata-document",
+                            detail: "staging directory is accessible to other users".to_owned(),
+                        });
+                    }
+                }
+                let _ = metadata;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::create_dir(&directory)?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))?;
+                }
+            }
+            Err(error) => return Err(error.into()),
+        }
+        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let path = directory.join(format!("document-{run}-{sequence}.json"));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let json = self
+            .metadata_document
+            .to_json()
+            .map_err(|detail| SourceError::Malformed {
+                kind: "metadata-document",
+                detail,
+            })?;
+        let mut file = options.open(&path)?;
+        let mut staged = StagedMetadataDocument {
+            path: path.clone(),
+            document: melodee_metadata::MetadataDocumentV2::default(),
+        };
+        file.write_all(json.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        let mut readback = Vec::new();
+        std::fs::File::open(&path)?.read_to_end(&mut readback)?;
+        let text = std::str::from_utf8(&readback).map_err(|_| SourceError::Malformed {
+            kind: "metadata-document",
+            detail: "staged document is not UTF-8".to_owned(),
+        })?;
+        let document = melodee_metadata::MetadataDocumentV2::from_json(
+            text,
+            melodee_metadata::document::DocumentContext::Generated,
+        )
+        .map_err(|detail| SourceError::Malformed {
+            kind: "metadata-document",
+            detail,
+        })?;
+        staged.document = document;
+        Ok(staged)
+    }
+
+    fn document_track_for(&self, track: &SourceTrack) -> Option<&melodee_metadata::TrackRecord> {
+        let segment = if track.segment.is_some() {
+            let ordinal = self
+                .tracks
+                .iter()
+                .take_while(|candidate| {
+                    candidate.relative_path != track.relative_path
+                        || candidate.segment != track.segment
+                })
+                .filter(|candidate| candidate.relative_path == track.relative_path)
+                .count()
+                + 1;
+            u16::try_from(ordinal).ok()
+        } else {
+            None
+        };
+        self.metadata_document.tracks.iter().find(|candidate| {
+            candidate
+                .file
+                .as_deref()
+                .is_some_and(|file| file.eq_ignore_ascii_case(&track.relative_path))
+                && candidate.segment == segment
+        })
+    }
+
     /// Build a pipeline [`ReleaseInput`] from complete discovered evidence.
     ///
     /// Callers choose the Artist kind and classification because a source
@@ -1203,6 +2131,7 @@ impl SourceRelease {
     /// # Errors
     /// Returns [`SourceError::Incomplete`] when a required field is absent or
     /// contradictory, and [`SourceError`] for an invalid year/position.
+    #[allow(clippy::too_many_lines)] // one bounded conversion with explicit missing/conflict checks
     pub fn to_release_input(
         &self,
         operation: OperationId,
@@ -1212,14 +2141,17 @@ impl SourceRelease {
         main_artist_kind: ArtistKind,
         credit_kind: ArtistKind,
     ) -> Result<ReleaseInput, SourceError> {
+        let document_title = self.metadata_document.release.title.as_deref();
+        let document_artist = self.metadata_document.release.artist.as_deref();
+        let document_year = self.metadata_document.release.year;
         let mut missing: Vec<&'static str> = Vec::new();
-        if self.title.is_none() || self.conflicts.contains(&"release_title") {
+        if document_title.is_none() || self.conflicts.contains(&"release_title") {
             missing.push("release_title");
         }
-        if self.main_artist.is_none() || self.conflicts.contains(&"main_artist") {
+        if document_artist.is_none() || self.conflicts.contains(&"main_artist") {
             missing.push("main_artist");
         }
-        let year = self.year.and_then(|year| {
+        let year = document_year.and_then(|year| {
             ReleaseYear::year_only(year, current_year)
                 .ok()
                 .filter(|_| !self.conflicts.contains(&"release_year"))
@@ -1230,19 +2162,31 @@ impl SourceRelease {
 
         let mut tracks = Vec::with_capacity(self.tracks.len());
         for track in &self.tracks {
-            if track.title.is_none() || track.conflicts.contains(&"track_title") {
+            let document_track = self.document_track_for(track);
+            let title = document_track
+                .and_then(|document| document.title.clone())
+                .or_else(|| track.title.clone());
+            let disc = document_track
+                .and_then(|document| document.disc)
+                .and_then(|disc| DiscNumber::new(disc).ok())
+                .or(track.disc);
+            let position = document_track
+                .and_then(|document| document.number)
+                .and_then(|number| TrackNumber::new(number).ok())
+                .or(track.position);
+            if title.is_none() || track.conflicts.contains(&"track_title") {
                 missing.push("track_title");
             }
-            if track.position.is_none() || track.conflicts.contains(&"track_number") {
+            if position.is_none() || track.conflicts.contains(&"track_number") {
                 missing.push("track_number");
             }
-            let Some(title) = track.title.clone() else {
+            let Some(title) = title else {
                 continue;
             };
             if track.conflicts.contains(&"track_title") {
                 continue;
             }
-            let Some(position) = track.position else {
+            let Some(position) = position else {
                 continue;
             };
             if track.conflicts.contains(&"track_number") {
@@ -1259,10 +2203,10 @@ impl SourceRelease {
                 })
                 .collect();
             if credits.is_empty()
-                && let Some(main) = &self.main_artist
+                && let Some(main) = document_artist
             {
                 credits.push(CreditLine {
-                    billing: main.clone(),
+                    billing: main.to_owned(),
                     role: CreditRole::PrimaryArtist,
                     kind: credit_kind,
                 });
@@ -1271,7 +2215,7 @@ impl SourceRelease {
                 source: track.path.clone(),
                 source_identity: track.identity,
                 title,
-                disc: track.disc.unwrap_or_else(DiscNumber::single),
+                disc: disc.unwrap_or_else(DiscNumber::single),
                 position,
                 credits,
                 is_addition: false,
@@ -1444,11 +2388,16 @@ fn read_sidecar(path: &Path, kind: &'static str) -> Result<String, SourceError> 
         });
     }
     let bytes = std::fs::read(path)?;
-    Ok(decode_sidecar_bytes(&bytes))
+    decode_sidecar_bytes(&bytes, kind)
 }
 
-fn decode_sidecar_bytes(bytes: &[u8]) -> String {
-    SidecarTextDecoder::decode(bytes)
+fn decode_sidecar_bytes(bytes: &[u8], kind: &'static str) -> Result<String, SourceError> {
+    melodee_metadata::decode(bytes)
+        .map(|decoded| decoded.text)
+        .map_err(|error| SourceError::Malformed {
+            kind,
+            detail: format!("bounded text decoding failed: {error:?}"),
+        })
 }
 
 /// Parse a CUE sheet using the focused resilient parser component.
@@ -1510,142 +2459,27 @@ fn single_file_segments(sheet: &CueSheet) -> Result<Vec<MediaSegment>, SourceErr
 /// ingestion, because a release may legitimately contain unrelated JSON files.
 #[must_use]
 pub fn parse_json_metadata(input: &str) -> JsonMetadata {
-    let Ok(document) = serde_json::from_str::<serde_json::Value>(input) else {
+    let Some(shared) = crate::ingest::metadata::shared::parse(input, "metadata.json", Some("json"))
+    else {
         return JsonMetadata::default();
     };
-    let Some(object) = document.as_object() else {
-        return JsonMetadata::default();
-    };
-    let title = json_string(
-        object,
-        &[
-            "title",
-            "album",
-            "release_title",
-            "releasetitle",
-            "album_title",
-            "albumtitle",
-        ],
-    );
-    let main_artist = json_string(
-        object,
-        &[
-            "artist",
-            "album_artist",
-            "albumartist",
-            "main_artist",
-            "mainartist",
-            "performer",
-            "album_artist_name",
-        ],
-    );
-    let year = json_year(object);
-    let mut tracks = Vec::new();
-    if let Some(entries) = object.get("tracks").and_then(serde_json::Value::as_array)
-        && entries.len() <= MAX_CUE_TRACKS
-    {
-        for entry in entries {
-            let Some(track) = entry.as_object() else {
-                continue;
-            };
-            let file = json_string(track, &["file", "filename", "file_name", "path"]);
-            let number = json_u16(
-                track,
-                &["number", "track_number", "tracknumber", "position", "track"],
-                5_000,
-            );
-            let track_title = json_string(track, &["title", "name"]);
-            let performer = json_string(
-                track,
-                &["artist", "performer", "album_artist", "albumartist"],
-            );
-            let disc = json_u16(track, &["disc", "disc_number", "discnumber"], 1_000);
-            if file.is_none() && number.is_none() && track_title.is_none() && performer.is_none() {
-                continue;
-            }
-            tracks.push(JsonTrack {
-                file,
-                number,
-                title: track_title,
-                performer,
-                disc,
-            });
-        }
-    }
+    let document = shared.resolution.document;
     JsonMetadata {
-        title,
-        main_artist,
-        year,
-        tracks,
+        title: document.release.title,
+        main_artist: document.release.artist,
+        year: document.release.year,
+        tracks: document
+            .tracks
+            .into_iter()
+            .map(|track| JsonTrack {
+                file: track.file,
+                number: track.number,
+                title: track.title,
+                performer: track.artist,
+                disc: track.disc,
+            })
+            .collect(),
     }
-}
-
-fn json_lookup<'a>(
-    object: &'a serde_json::Map<String, serde_json::Value>,
-    keys: &[&str],
-) -> Option<&'a serde_json::Value> {
-    keys.iter().find_map(|key| {
-        object
-            .iter()
-            .find(|(candidate, _)| candidate.eq_ignore_ascii_case(key))
-            .map(|(_, value)| value)
-    })
-}
-
-fn json_string(
-    object: &serde_json::Map<String, serde_json::Value>,
-    keys: &[&str],
-) -> Option<String> {
-    let value = match json_lookup(object, keys)? {
-        serde_json::Value::String(value) => value.clone(),
-        serde_json::Value::Number(value) => value.to_string(),
-        _ => return None,
-    };
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > MAX_LINE_CHARS {
-        return None;
-    }
-    Some(trimmed.to_owned())
-}
-
-fn json_u16(
-    object: &serde_json::Map<String, serde_json::Value>,
-    keys: &[&str],
-    max: u16,
-) -> Option<u16> {
-    let value = json_lookup(object, keys)?;
-    let parsed = match value {
-        serde_json::Value::Number(number) => {
-            number.as_u64().and_then(|value| u16::try_from(value).ok())
-        }
-        serde_json::Value::String(text) => text
-            .trim()
-            .split('/')
-            .next()
-            .and_then(|head| head.parse::<u16>().ok()),
-        _ => None,
-    }?;
-    (parsed > 0 && parsed <= max).then_some(parsed)
-}
-
-fn json_year(object: &serde_json::Map<String, serde_json::Value>) -> Option<u16> {
-    let value = json_lookup(
-        object,
-        &[
-            "year",
-            "date",
-            "release_year",
-            "releaseyear",
-            "original_year",
-            "originalyear",
-        ],
-    )?;
-    let text = match value {
-        serde_json::Value::Number(number) => number.to_string(),
-        serde_json::Value::String(text) => text.clone(),
-        _ => return None,
-    };
-    parse_year(&text)
 }
 
 /// Low-confidence Artist/title/year parsed from a release directory name.
@@ -1677,147 +2511,36 @@ fn ancestor_directory_year(root: &Path) -> Option<u16> {
 /// Returns [`SourceError::Malformed`] for DTD/entity declarations or oversized
 /// lines.
 pub fn parse_nfo(input: &str) -> Result<NfoInfo, SourceError> {
-    let lower = input.to_ascii_lowercase();
-    if lower.contains("<!doctype") || lower.contains("<!entity") {
+    let Some(shared) = crate::ingest::metadata::shared::parse(input, "sidecar.nfo", Some("nfo"))
+    else {
+        return Ok(NfoInfo::default());
+    };
+    if shared
+        .parsed
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == "EXTERNAL_ENTITY_REFUSED")
+    {
         return Err(malformed(
             "nfo",
             0,
             "DTD/entity declarations are not accepted",
         ));
     }
-    let mut info = NfoInfo::default();
-    for (line_number, raw) in input.lines().enumerate() {
-        if raw.chars().count() > MAX_LINE_CHARS {
-            return Err(malformed("nfo", line_number, "line too long"));
-        }
-        let mut matched_tag = false;
-        for tag in ["title", "artist", "album", "year"] {
-            if let Some(value) = simple_tag(raw, tag) {
-                matched_tag = true;
-                match tag {
-                    "title" | "album" => info.title.get_or_insert(value),
-                    "artist" => info.artist.get_or_insert(value),
-                    "year" => {
-                        if let Some(year) = parse_year(&value) {
-                            info.year.get_or_insert(year);
-                        }
-                        continue;
-                    }
-                    _ => continue,
-                };
-            }
-        }
-        if !matched_tag
-            && !raw.contains('<')
-            && info.tracks.len() < MAX_CUE_TRACKS
-            && let Some(track) = parse_numbered_track_line(raw)
-        {
-            info.tracks.push(track);
-        }
-    }
-    Ok(info)
-}
-
-/// Parse one numbered tracklist line such as `01 - Title` or a DR row ending
-/// `01-Title`. The first candidate is preferred; otherwise the last
-/// whitespace-delimited numbered segment is used.
-fn numbered_track_at_start(candidate: &str) -> Option<TextTrack> {
-    let digits: String = candidate.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() || digits.len() > 3 {
-        return None;
-    }
-    let rest = &candidate[digits.len()..];
-    let first = rest.chars().next()?;
-    if !matches!(first, ' ' | '.' | '-' | '_' | ')') {
-        return None;
-    }
-    let title = rest.trim_start_matches([' ', '.', '-', '_', ')']).trim();
-    if title.is_empty() {
-        return None;
-    }
-    let number: u16 = digits.parse().ok()?;
-    if number == 0 || number > 5_000 {
-        return None;
-    }
-    Some(TextTrack {
-        number: Some(number),
-        title: Some(title.to_owned()),
+    let document = shared.resolution.document;
+    Ok(NfoInfo {
+        title: document.release.title,
+        artist: document.release.artist,
+        year: document.release.year,
+        tracks: document
+            .tracks
+            .into_iter()
+            .map(|track| TextTrack {
+                number: track.number,
+                title: track.title,
+            })
+            .collect(),
     })
-}
-
-fn parse_numbered_track_line(line: &str) -> Option<TextTrack> {
-    let trimmed = line.trim().trim_start_matches('\u{feff}').trim();
-    if trimmed.is_empty() || trimmed.chars().count() > MAX_LINE_CHARS {
-        return None;
-    }
-    if let Some(track) = numbered_track_at_start(trimmed) {
-        return Some(track);
-    }
-    let mut found = None;
-    let chars: Vec<(usize, char)> = trimmed.char_indices().collect();
-    for (position, (byte_index, character)) in chars.iter().enumerate() {
-        if position == 0 || !character.is_ascii_digit() {
-            continue;
-        }
-        let previous = chars[position - 1].1;
-        if !previous.is_whitespace() {
-            continue;
-        }
-        if let Some(track) = numbered_track_at_start(&trimmed[*byte_index..]) {
-            found = Some(track);
-        }
-    }
-    found
-}
-
-fn simple_tag(line: &str, tag: &str) -> Option<String> {
-    let lower = line.to_ascii_lowercase();
-    let open = format!("<{tag}>");
-    let close = format!("</{tag}>");
-    let start = lower.find(&open)?;
-    let end = lower[start + open.len()..].find(&close)?;
-    let body = &line[start + open.len()..start + open.len() + end];
-    if body.contains('<') {
-        return None;
-    }
-    Some(decode_entities(body.trim()))
-}
-
-fn decode_entities(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    let mut rest = value;
-    while let Some(index) = rest.find('&') {
-        out.push_str(&rest[..index]);
-        let tail = &rest[index..];
-        let Some(end) = tail.find(';') else {
-            out.push_str(tail);
-            return out;
-        };
-        let entity = &tail[1..end];
-        let decoded = match entity {
-            "amp" => Some('&'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            "quot" => Some('"'),
-            "apos" => Some('\''),
-            _ if entity.starts_with("#x") || entity.starts_with("#X") => {
-                u32::from_str_radix(&entity[2..], 16)
-                    .ok()
-                    .and_then(char::from_u32)
-            }
-            _ if entity.starts_with('#') => {
-                entity[1..].parse::<u32>().ok().and_then(char::from_u32)
-            }
-            _ => None,
-        };
-        match decoded {
-            Some(character) => out.push(character),
-            None => out.push_str(&tail[..=end]),
-        }
-        rest = &tail[end + 1..];
-    }
-    out.push_str(rest);
-    out
 }
 
 /// Parse bounded release metadata from an EAC/XLD/EZ-CD rip log.
@@ -1827,132 +2550,47 @@ fn decode_entities(value: &str) -> String {
 /// and English key/value lines when present. It never fails a release.
 #[must_use]
 pub fn parse_log_metadata(input: &str) -> TextSidecarMetadata {
-    let mut meta = TextSidecarMetadata::default();
-    for raw in input.lines() {
-        let line = raw.trim().trim_start_matches('\u{feff}').trim();
-        if line.is_empty() || line.chars().count() > MAX_LINE_CHARS {
-            continue;
-        }
-        if let Some((key, value)) = line.split_once(':') {
-            let key = key.trim().to_ascii_lowercase();
-            let value = value.trim().trim_matches('"').trim();
-            if value.is_empty() {
-                continue;
-            }
-            match key.as_str() {
-                "title" | "album" => {
-                    meta.title.get_or_insert_with(|| value.to_owned());
-                }
-                "performer" | "artist" => {
-                    meta.artist.get_or_insert_with(|| value.to_owned());
-                }
-                "year" | "date" => {
-                    if let Some(year) = parse_year(value) {
-                        meta.year.get_or_insert(year);
-                    }
-                }
-                _ => {}
-            }
-            continue;
-        }
-        if meta.artist.is_some() && meta.title.is_some() {
-            continue;
-        }
-        if !line.contains("://")
-            && let Some((left, right)) = line.split_once(" / ")
-        {
-            let left = left.trim();
-            let right = right.trim().trim_matches('"').trim();
-            if !left.is_empty()
-                && !right.is_empty()
-                && left.chars().count() <= 200
-                && right.chars().count() <= 300
-            {
-                meta.artist.get_or_insert_with(|| left.to_owned());
-                meta.title
-                    .get_or_insert_with(|| strip_trailing_album_marks(right));
-                continue;
-            }
-        }
-        if let Some((left, right)) = line.split_once(" - ") {
-            let right_trimmed = right.trim();
-            if right_trimmed.len() >= 2
-                && right_trimmed.starts_with('"')
-                && right_trimmed.ends_with('"')
-            {
-                let left = left.trim();
-                let right = right_trimmed.trim_matches('"').trim();
-                if !left.is_empty()
-                    && !right.is_empty()
-                    && left.chars().count() <= 200
-                    && right.chars().count() <= 300
-                {
-                    meta.artist.get_or_insert_with(|| left.to_owned());
-                    meta.title
-                        .get_or_insert_with(|| strip_trailing_album_marks(right));
-                }
-            }
-        }
+    let Some(shared) = crate::ingest::metadata::shared::parse(input, "rip.log", None) else {
+        return TextSidecarMetadata::default();
+    };
+    let document = shared.resolution.document;
+    TextSidecarMetadata {
+        title: document.release.title,
+        artist: document.release.artist,
+        year: document.release.year,
+        tracks: document
+            .tracks
+            .into_iter()
+            .map(|track| TextTrack {
+                number: track.number,
+                title: track.title,
+            })
+            .collect(),
     }
-    meta
-}
-
-fn strip_prefix_ignore_ascii_case<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
-    value
-        .get(..prefix.len())
-        .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
-        .then(|| &value[prefix.len()..])
 }
 
 /// Parse bounded metadata from DR/quality text logs and auCDtect-style files.
 #[must_use]
 pub fn parse_text_metadata(input: &str) -> TextSidecarMetadata {
-    let mut meta = TextSidecarMetadata::default();
-    let quality_log = input.lines().any(|line| {
-        let line = line.trim().trim_start_matches('\u{feff}');
-        strip_prefix_ignore_ascii_case(line, "Analyzed:").is_some()
-            || strip_prefix_ignore_ascii_case(line, "FILE:").is_some()
-            || (line.starts_with("DR") && line.contains(" dB "))
-    });
-    for raw in input.lines() {
-        let line = raw.trim().trim_start_matches('\u{feff}').trim();
-        if line.is_empty() || line.chars().count() > MAX_LINE_CHARS {
-            continue;
-        }
-        if let Some(value) = strip_prefix_ignore_ascii_case(line, "Analyzed:") {
-            let value = value.trim();
-            if let Some((left, right)) = value.split_once(" / ") {
-                let left = left.trim();
-                let right = right.trim();
-                if !left.is_empty() && !right.is_empty() {
-                    meta.artist.get_or_insert_with(|| left.to_owned());
-                    meta.title
-                        .get_or_insert_with(|| strip_trailing_album_marks(right));
-                }
-            }
-            continue;
-        }
-        if let Some(value) = strip_prefix_ignore_ascii_case(line, "FILE:") {
-            let name = value.trim().rsplit(['/', '\\']).next().unwrap_or_default();
-            let guess = infer_filename(name);
-            if let Some(title) = guess.title
-                && meta.tracks.len() < MAX_CUE_TRACKS
-            {
-                meta.tracks.push(TextTrack {
-                    number: guess.position,
-                    title: Some(title),
-                });
-            }
-            continue;
-        }
-        if quality_log
-            && meta.tracks.len() < MAX_CUE_TRACKS
-            && let Some(track) = parse_numbered_track_line(line)
-        {
-            meta.tracks.push(track);
-        }
+    let Some(shared) =
+        crate::ingest::metadata::shared::parse(input, "quality.txt", Some("quality.text"))
+    else {
+        return TextSidecarMetadata::default();
+    };
+    let document = shared.resolution.document;
+    TextSidecarMetadata {
+        title: document.release.title,
+        artist: document.release.artist,
+        year: document.release.year,
+        tracks: document
+            .tracks
+            .into_iter()
+            .map(|track| TextTrack {
+                number: track.number,
+                title: track.title,
+            })
+            .collect(),
     }
-    meta
 }
 
 fn merge_text_release<'a>(
@@ -1973,91 +2611,40 @@ fn merge_text_release<'a>(
 /// Returns [`SourceError::Malformed`] for a URL/absolute/escaping entry or too
 /// many entries.
 pub fn parse_m3u(input: &str) -> Result<M3uPlaylist, SourceError> {
-    let mut playlist = M3uPlaylist::default();
-    let mut pending_title: Option<String> = None;
-    for (line_number, raw) in input.lines().enumerate() {
-        if raw.chars().count() > MAX_LINE_CHARS {
-            return Err(malformed("m3u", line_number, "line too long"));
-        }
-        let line = raw.trim().trim_start_matches('\u{feff}');
-        if line.is_empty() {
-            continue;
-        }
-        if let Some(info) = line.strip_prefix("#EXTINF:") {
-            pending_title = info
-                .split_once(',')
-                .map(|(_, title)| title.trim().to_owned())
-                .filter(|title| !title.is_empty());
-            continue;
-        }
-        if let Some(value) =
-            m3u_tag_value(line, "#EXTALB:").or_else(|| m3u_tag_value(line, "#ALBUM:"))
-        {
-            playlist.title.get_or_insert(value);
-            continue;
-        }
-        if let Some(value) = m3u_tag_value(line, "#PLAYLIST:") {
-            playlist.title.get_or_insert(value);
-            continue;
-        }
-        if let Some(value) =
-            m3u_tag_value(line, "#EXTART:").or_else(|| m3u_tag_value(line, "#ARTIST:"))
-        {
-            playlist.artist.get_or_insert(value);
-            continue;
-        }
-        if let Some(value) = m3u_tag_value(line, "#EXTDATE:")
-            .or_else(|| m3u_tag_value(line, "#DATE:"))
-            .or_else(|| m3u_tag_value(line, "#EXTYEAR:"))
-            .or_else(|| m3u_tag_value(line, "#YEAR:"))
-            && let Some(year) = parse_year(&value)
-        {
-            playlist.year.get_or_insert(year);
-            continue;
-        }
-        if line.starts_with('#') {
-            continue;
-        }
-        if line.contains("://") || line.starts_with('/') || line.contains('\\') {
-            return Err(SourceError::Malformed {
-                kind: "m3u",
-                detail: format!("line {} is not a relative local path", line_number + 1),
-            });
-        }
-        let normalized = line.trim_start_matches("./");
-        if normalized.is_empty()
-            || Path::new(normalized)
-                .components()
-                .any(|component| !matches!(component, Component::Normal(_)))
-        {
-            return Err(SourceError::Malformed {
-                kind: "m3u",
-                detail: format!("line {} escapes the release root", line_number + 1),
-            });
-        }
-        if playlist.entries.len() >= MAX_PLAYLIST_ENTRIES {
-            return Err(SourceError::Malformed {
-                kind: "m3u",
-                detail: "too many entries".to_owned(),
-            });
-        }
-        playlist.entries.push(M3uEntry {
-            relative_path: normalized.replace('\\', "/"),
-            title: pending_title.take(),
-        });
+    let Some(shared) =
+        crate::ingest::metadata::shared::parse(input, "playlist.m3u", Some("playlist.m3u"))
+    else {
+        return Ok(M3uPlaylist::default());
+    };
+    if shared
+        .parsed
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == "UNSAFE_REFERENCE")
+    {
+        return Err(malformed(
+            "m3u",
+            0,
+            "playlist contains an unsafe external or escaping reference",
+        ));
     }
-    Ok(playlist)
-}
-
-/// Read a bounded extended-M3U directive value (`#TAG:value`), case-insensitively.
-fn m3u_tag_value(line: &str, prefix: &str) -> Option<String> {
-    let trimmed = line.trim();
-    let head = trimmed.get(..prefix.len())?;
-    if !head.eq_ignore_ascii_case(prefix) {
-        return None;
-    }
-    let value = trimmed.get(prefix.len()..)?.trim().trim_matches('"').trim();
-    (!value.is_empty() && value.chars().count() <= MAX_LINE_CHARS).then(|| value.to_owned())
+    let document = shared.resolution.document;
+    let mut tracks = document.tracks;
+    tracks.sort_by_key(|track| track.order.unwrap_or(u32::MAX));
+    Ok(M3uPlaylist {
+        title: document.release.title,
+        artist: document.release.artist,
+        year: document.release.year,
+        entries: tracks
+            .into_iter()
+            .filter_map(|track| {
+                track.file.map(|relative_path| M3uEntry {
+                    relative_path,
+                    title: track.title,
+                })
+            })
+            .collect(),
+    })
 }
 
 /// Merge release metadata and order entries from every playlist sidecar.
@@ -2116,41 +2703,40 @@ fn strip_known_artist_affix(raw: &str, known_artists: &[String]) -> Option<Strin
 /// # Errors
 /// Returns [`SourceError::Malformed`] for an invalid CRC/line.
 pub fn parse_sfv(input: &str) -> Result<SfvInventory, SourceError> {
-    let mut inventory = SfvInventory::default();
-    for (line_number, raw) in input.lines().enumerate() {
-        let line = raw.trim().trim_start_matches('\u{feff}');
-        if line.is_empty() || line.starts_with(';') {
-            continue;
-        }
-        if raw.chars().count() > MAX_LINE_CHARS {
-            return Err(malformed("sfv", line_number, "line too long"));
-        }
-        let Some((name, crc)) = line.rsplit_once(char::is_whitespace) else {
-            return Err(malformed("sfv", line_number, "missing CRC"));
-        };
-        let name = name.trim();
-        let crc = crc.trim().to_ascii_lowercase();
-        if name.is_empty()
-            || crc.len() != 8
-            || !crc.bytes().all(|byte| byte.is_ascii_hexdigit())
-            || name.contains("://")
-        {
-            return Err(malformed("sfv", line_number, "invalid inventory entry"));
-        }
-        if inventory.entries.len() >= MAX_SOURCE_FILES {
-            return Err(SourceError::TooManyEntries {
-                limit: MAX_SOURCE_FILES,
-            });
-        }
-        inventory.entries.push(SfvEntry {
-            relative_path: name.replace('\\', "/"),
-            crc32: crc,
+    let Some(shared) = crate::ingest::metadata::shared::parse(input, "checksums.sfv", Some("sfv"))
+    else {
+        return Ok(SfvInventory::default());
+    };
+    if shared.parsed.outcome == melodee_metadata::Outcome::LimitExceeded {
+        return Err(SourceError::TooManyEntries {
+            limit: MAX_SOURCE_FILES,
         });
     }
-    Ok(inventory)
+    let entries: Vec<SfvEntry> = match shared.parsed.structure {
+        melodee_metadata::Structure::Inventory { items, .. } => items
+            .into_iter()
+            .map(|item| SfvEntry {
+                relative_path: item.path,
+                crc32: item.declared,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let has_content = input
+        .lines()
+        .map(str::trim)
+        .any(|line| !line.is_empty() && !line.starts_with(';'));
+    if entries.is_empty() && has_content {
+        return Err(malformed(
+            "sfv",
+            0,
+            "no valid CRC32 and relative path entry was found",
+        ));
+    }
+    Ok(SfvInventory { entries })
 }
 
-/// Infer track/disc/title hints from a filename using the focused parser.
+/// Infer a low-confidence position, disc and title from one filename.
 #[must_use]
 pub fn infer_filename(file_name: &str) -> FilenameGuess {
     let parsed = FilenameParser::parse(file_name);
@@ -2265,19 +2851,6 @@ fn malformed(kind: &'static str, line_number: usize, detail: &str) -> SourceErro
         kind,
         detail: format!("line {}: {detail}", line_number.saturating_add(1)),
     }
-}
-
-fn parse_year(value: &str) -> Option<u16> {
-    let head = value
-        .trim()
-        .split(['-', '/', 'T', ' '])
-        .next()
-        .unwrap_or_default();
-    if head.len() != 4 || !head.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let year: u16 = head.parse().ok()?;
-    (1877..=2200).contains(&year).then_some(year)
 }
 
 #[cfg(test)]
@@ -3095,6 +3668,66 @@ FILE "album.flac" WAVE
         assert!(!source.conflicts.contains(&"release_title"));
         assert_eq!(source.tracks.len(), 1);
         assert_eq!(source.tracks[0].title.as_deref(), Some("Price of Love"));
+        let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
+
+    #[test]
+    fn canonical_document_stages_outside_inputs_round_trips_and_cleans_up() {
+        let root = temporary_root("canonical-stage").join("Example Album 音");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("01.flac"), b"fixture").expect("audio");
+        std::fs::write(
+            root.join("album.cue"),
+            "PERFORMER \"Example Artist\"\nTITLE \"Example Album\"\nFILE \"01.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"Opening Track\"\n    INDEX 01 00:00:00\n",
+        )
+        .expect("cue");
+        let probe = |_: &Path| Ok(tags::EmbeddedTags::default());
+        let source = describe_with_probe(&root, &probe).expect("describe");
+        let directory =
+            std::env::temp_dir().join(format!("melodee-ingest-metadata-{}", std::process::id()));
+        let count = |directory: &Path| {
+            std::fs::read_dir(directory).map_or(0, |entries| {
+                entries
+                    .filter_map(std::result::Result::ok)
+                    .filter(|entry| entry.file_name().to_string_lossy().ends_with(".json"))
+                    .count()
+            })
+        };
+        let before = count(&directory);
+        let staged = source
+            .stage_metadata_document("source-unit-test")
+            .expect("stage");
+        assert_eq!(staged.document, source.metadata_document);
+        assert_eq!(count(&directory), before + 1);
+        assert!(
+            staged
+                .document
+                .sources
+                .iter()
+                .all(|source| !source.path.starts_with('/'))
+        );
+        drop(staged);
+        assert_eq!(count(&directory), before);
+        let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
+
+    #[test]
+    fn versioned_scoped_operator_correction_applies_to_one_track() {
+        let root = temporary_root("metadata-override-v2").join("Artist - Album");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("01.flac"), b"fixture").expect("audio");
+        std::fs::write(root.join("album.cue"), "PERFORMER \"Artist\"\nTITLE \"Wrong Album\"\nFILE \"01.flac\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"Wrong Track\"\n    INDEX 01 00:00:00\n").expect("cue");
+        std::fs::write(
+            root.join("melodee-metadata.json"),
+            r#"{"schemaVersion":2,"overrides":{"release.title":"Corrected Album","track[number=1,file=01.flac].title":"Corrected Track"}}"#,
+        )
+        .expect("override");
+        let probe = |_: &Path| Ok(tags::EmbeddedTags::default());
+        let source = describe_with_probe(&root, &probe).expect("describe");
+        assert_eq!(source.title.as_deref(), Some("Corrected Album"));
+        assert_eq!(source.tracks.len(), 1);
+        assert_eq!(source.tracks[0].title.as_deref(), Some("Corrected Track"));
+        assert!(!source.conflicts.contains(&"release_title"));
         let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
     }
 

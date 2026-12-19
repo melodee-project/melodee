@@ -23,8 +23,9 @@ container image is published to GHCR and pinned by immutable digest in
 unpublished and unsigned. The unfiltered gate is the local qualification
 authority. Live-qualification evidence was recorded at the `v1.0.0` baseline, and
 re-qualification against the current 1.15.0 pin is pending. The executable is `melodee`; it
-never accesses the Catalog database or media volumes directly and never evaluates
-MQL or canonical identity locally.
+never accesses the Catalog database or storage volumes through server operations and never
+evaluates MQL or canonical identity locally. Local metadata diagnostics read only the
+explicitly named files and have no catalog or ingest authority.
 
 The CLI implements the native API **1.15.0** contract surface authorized for a client:
 
@@ -56,6 +57,25 @@ A disposable harness pins the committed API revision (`HEAD` by default), builds
 an isolated PostgreSQL cluster, temporary Storage Volumes and synthetic media,
 then drives the compiled CLI over HTTP only. See
 [live qualification](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/C3-LIVE.md).
+
+## Local metadata diagnostics
+
+```bash
+melodee --parse-sidecar "/home/steven/Music/Incoming/Example Album/rip.log"
+melodee metadata parse-sidecar rip.log --explain
+melodee metadata parse-sidecar rip.log -o json
+melodee metadata inspect "/path/to/Example Album"
+melodee metadata scan /path/to/Music --recursive --report-unsupported
+```
+
+These commands work without a server, credentials, PostgreSQL, audio or a network.
+They use the same parsers and field resolver as automatic metadata discovery. The
+default report explains the selected parser, extracted values and source lines,
+ignored values, issues and next action; `--show-metadata` emits only a normalized
+v2 contribution. No local command ingests anything. See
+[commands](/components/melodee-cli/commands/#local-metadata-diagnostics) for outcomes, exit codes,
+safe export and the parser/validation/scan companions. The `./melodee` container
+wrapper sees only its mounted workspace, not arbitrary host paths.
 
 ## Start here
 

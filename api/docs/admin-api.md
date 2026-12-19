@@ -86,6 +86,19 @@ unsafe paths, missing volumes or watchers are rejected; every action is audited
 and returns the normalized path, action, optional job id, content signature and
 ignored flag (ADR-0094).
 
+The operator sidecar remains authoritative only because the server writes and reads
+it as the reserved correction file. It is never replaced by metadata discovery.
+Legacy fields keep their existing priority; explicit v2 overrides use scoped
+`release.<field>` or uniquely identified `track[...].<field>` targets. A numeric
+track target that is repeated across files is ambiguous and is not applied to the
+first match. A correction may fill an absent field but cannot invent a track,
+redirect its file, create a CUE cut or grant a validation bypass. Generated v2
+output, ordinary JSON sidecars and self-declared parser/provenance fields have no
+override authority and are not recursively ingested. Unsupported or malformed
+optional logs produce diagnostics without invalidating otherwise valid audio;
+required unsafe CUE boundaries remain hard errors. The local CLI uses the same
+parser and evidence model for diagnosis only and cannot initiate these actions.
+
 ## Review evidence
 
 `GET /api/v1/admin/reviews/{id}` requires `admin_catalog`. It returns subject,

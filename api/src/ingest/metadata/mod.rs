@@ -9,4 +9,5 @@ pub mod cue;
 pub mod directory;
 pub mod equivalence;
 pub mod filename;
+pub mod shared;
 pub mod sidecar;

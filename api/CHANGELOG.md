@@ -8,6 +8,23 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Added
+
+- Sidecar parsing and per-source field resolution now use the shared
+  `melodee-metadata` crate (ADR-0097). The API retains technical source identity
+  and CUE split authority. EAC application/version recognition is separated from
+  EZ-CD, XLD and the generic log fallback; extraction dates are not release years.
+- Versioned v2 metadata validation and scoped operator targets are supported by
+  the shared model. Ordinary or generated v2 documents are not evidence and are
+  never recursively ingested. Legacy operator sidecars and retry/review behavior
+  remain in place.
+- Automatic ingestion now stages the resolved v2 document in a private run-owned
+  file outside watched inputs, validates and reads it back, and constructs
+  Release/Track input from that representation. Staging is removed on success,
+  error and cancellation; a staging failure is diagnostic and does not block
+  otherwise valid audio. Technical CUE boundaries, source identity, cover work
+  and publication remain outside the document's authority.
+
 ## 1.15.0 — Public listener profiles, artwork and catalog sorting (2026-12-18)
 
 ### Added

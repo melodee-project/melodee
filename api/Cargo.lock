@@ -1503,6 +1503,7 @@ dependencies = [
  "lettre",
  "libc",
  "melodee-domain",
+ "melodee-metadata",
  "passkey-auth",
  "reqwest 0.12.28",
  "serde",
@@ -1524,6 +1525,15 @@ dependencies = [
  "serde_json",
  "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "melodee-metadata"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "unicode-normalization",
 ]
 
 [[package]]

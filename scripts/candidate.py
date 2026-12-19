@@ -112,6 +112,14 @@ def build_snapshot(component: str, tag: str, out: Path, require_clean: bool) -> 
             break
     else:
         raise CandidateError(f"{component}: repository changed while snapshotting; retry later")
+    shared_snapshot = snapshots / "shared" / "melodee-metadata"
+    if shared_snapshot.exists():
+        shutil.rmtree(shared_snapshot)
+    shutil.copytree(
+        ROOT / "shared" / "melodee-metadata",
+        shared_snapshot,
+        ignore=shutil.ignore_patterns("target", "dist", ".git", "__pycache__", "*.pyc"),
+    )
     identity = snapshot_identity(destination, revision=before["revision"],
                                  dirty=before["dirty"], repo_dirty_files=before["dirtyFiles"])
     info = provenance.COMPONENTS[component]
@@ -121,6 +129,7 @@ def build_snapshot(component: str, tag: str, out: Path, require_clean: bool) -> 
         "--build-arg", f"SOURCE_REVISION={identity['revision']}",
         "--build-arg", f"SOURCE_DIRTY={'true' if identity['dirty'] else 'false'}",
         "--build-arg", f"SOURCE_SHA256={identity['sha256']}",
+        "--build-context", f"melodee-metadata={shared_snapshot}",
         "--tag", tag, str(destination),
     ]
     print(f"building {component} -> {tag} from immutable snapshot "

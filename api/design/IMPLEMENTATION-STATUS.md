@@ -16,6 +16,7 @@
 | OpenAPI contract 1.7.0 candidate | VERIFIED artifact + generated consumers | 234 paths / 287 operations / 126 administrative operations / 363 schemas; SHA-256 `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`; source development revision `498505d`; `PROVENANCE.json` records `not-published` / `not-qualified` |
 | Component image publication | PUBLISHED (candidate) | `api:1.7.0` image published to GHCR from `main` (publish-images run 48884134150, source `5d68cb8`) and pinned by digest in `versions.lock.json`; the OpenAPI artifact remains `not-published`, and no tagged API release or hosted CI certification exists |
 | Production deployment | OWNER-AUTHORIZED 2026-12-11; QUALIFICATION OPEN | deployment authorized for the pinned candidate; production qualification and the external ledger remain open |
+| ADR-0097 shared sidecar metadata engine | **IMPLEMENTED / VERIFIED (disposable ingestion)** — shared decoding, parsers and final resolution; canonical v2 staging/readback consumed by Release/Track construction; 37 source tests and 307 API library tests pass; 59 ingest and 7 auto-ingest tests pass with the disposable harness; technical CUE boundaries and source identity remain API-owned | [metadata-discovery evidence](../../design/evidence/metadata-discovery/README.md), [behavior matrix](../../design/evidence/metadata-discovery/behavior-matrix.md) |
 | Production qualification | OPEN | external ledger unchanged |
 
 The 1.7.0 candidate is owner-authorized to proceed toward deployment but is

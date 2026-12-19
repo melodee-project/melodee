@@ -31,6 +31,7 @@ form_urlencoded = "1"
 # Pure Catalog domain contracts (S0-02). This crate has no HTTP, async-runtime,
 # database or filesystem dependency; `tests/domain_layering.rs` keeps it that way.
 melodee-domain = { path = "crates/melodee-domain", version = "1.0.0" }
+melodee-metadata = { path = "../shared/melodee-metadata", version = "0.1.0" }
 # HTTP transport (SPEC "HTTP and async runtime" candidate shortlist).
 axum = "0.8.9"
 # JSON serialization of the API contract (SPEC "Data access and serialization").

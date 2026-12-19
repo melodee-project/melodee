@@ -156,6 +156,7 @@ release installation.
 | [Configuration and storage](docs/configuration.md) | [Architecture](design/ARCHITECTURE.md) |
 | [Command line](docs/cli.md) | [Runtime contracts](design/COMPONENT-CONTRACTS.md) |
 | [Operations and troubleshooting](docs/operations.md) | [Roadmap and acceptance](design/ROADMAP.md) |
+| [Sidecar metadata discovery](docs/metadata-discovery.md) | [Metadata parser development](docs/metadata-development.md) |
 | [Backup and recovery](docs/backup-restore.md) | [Release and qualification policy](design/RELEASE.md) |
 | [Upgrades and rollback](docs/upgrades.md) | [Implementation status](design/STATUS.md) |
 | [Legacy transition](docs/legacy-migration.md) | [Coding-agent instructions](AGENTS.md) |

@@ -166,7 +166,32 @@ def packaging():
     result = run_command([str(script), "--check"])
     if result.returncode != 0:
         raise ValueError("packaged artifact verification failed")
-    return "deterministic Linux x86_64 binary/source archives built and checksum-verified"
+    # The source archive keeps cli/ and shared/melodee-metadata/ as siblings so
+    # the reviewed path dependency needs no generated manifest or copied crate.
+    # Build from the extracted archive, not from the working tree.
+    import tarfile
+    import tempfile
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    archive_path = ROOT / "dist" / f"melodee-cli-{version}-source.tar.gz"
+    if not archive_path.is_file():
+        raise ValueError("current CLI source archive is missing")
+    with tempfile.TemporaryDirectory(prefix="melodee-cli-source-") as temporary:
+        with tarfile.open(archive_path, "r:gz") as archive:
+            archive.extractall(temporary, filter="data")
+        manifests = sorted(Path(temporary).glob("melodee-cli-*/cli/Cargo.toml"))
+        if len(manifests) != 1:
+            raise ValueError("source archive does not contain the sibling cli and shared layout")
+        result = subprocess.run(
+            ["cargo", "check", "--locked", "--quiet"],
+            cwd=manifests[0].parent,
+            capture_output=True,
+            text=True,
+            timeout=1200,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise ValueError("extracted CLI source archive does not build")
+    return "deterministic Linux x86_64 binary/source archives built, checksum-verified and source archive compiled"
 
 
 def run_command(argv, timeout=600, quiet=False, extra_env=None):
@@ -272,6 +297,15 @@ def advisories():
     )
 
 
+def shared_metadata():
+    """Run the shared crate's own locked tests and hygiene checks."""
+    manifest = "../shared/melodee-metadata/Cargo.toml"
+    command(["cargo", "fmt", "--manifest-path", manifest, "--", "--check"])
+    command(["cargo", "clippy", "--manifest-path", manifest, "--locked", "--all-targets", "--", "-D", "warnings"])
+    command(["cargo", "test", "--manifest-path", manifest, "--locked"])
+    return "fmt, clippy and locked tests passed for melodee-metadata"
+
+
 def main():
     if len(sys.argv) != 1:
         print("Only the complete, unfiltered gate is supported.", file=sys.stderr)
@@ -291,6 +325,7 @@ def main():
         ("fmt", lambda: command(["cargo", "fmt", "--all", "--", "--check"])),
         ("clippy", lambda: command(["cargo", "clippy", "--locked", "--all-targets", "--", "-D", "warnings"])),
         ("build", lambda: command(["cargo", "build", "--locked"])),
+        ("shared-metadata", shared_metadata),
         ("test", lambda: command(["cargo", "test", "--locked"])),
         ("packaging", packaging),
         ("deny", deny),
