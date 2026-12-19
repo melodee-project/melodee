@@ -13677,6 +13677,350 @@
             "description": "Opaque alias-id continuation cursor."
           }
         }
+      },
+      "SidecarFormat": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable format identifier."
+          },
+          "label": {
+            "type": "string"
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Accepted filename extensions without dots."
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "extensions",
+          "description"
+        ]
+      },
+      "SidecarInspectionDiagnostic": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "location": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ]
+      },
+      "SidecarInspectionDiagnostics": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "info": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "warning": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SidecarInspectionDiagnostic"
+            }
+          }
+        },
+        "required": [
+          "info",
+          "warning",
+          "error",
+          "total",
+          "truncated",
+          "items"
+        ]
+      },
+      "SidecarInspectionField": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ]
+      },
+      "SidecarInspectionFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Safe basename supplied with the upload."
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "encoding": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decoder-selected encoding label when the content was decoded."
+          },
+          "encodingInferred": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "lineCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "nonBlankLineCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "longestLineChars": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name",
+          "bytes"
+        ]
+      },
+      "SidecarInspectionMetric": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value"
+        ]
+      },
+      "SidecarInspectionOutcome": {
+        "type": "string",
+        "enum": [
+          "parsed",
+          "parsedWithWarnings",
+          "unparsed"
+        ]
+      },
+      "SidecarInspectionParser": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "evidence",
+              "operatorMetadata"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "role"
+        ]
+      },
+      "SidecarInspectionReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reportVersion": {
+            "type": "integer",
+            "const": 1
+          },
+          "file": {
+            "$ref": "#/components/schemas/SidecarInspectionFile"
+          },
+          "parser": {
+            "$ref": "#/components/schemas/SidecarInspectionParser"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SidecarInspectionOutcome"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SidecarInspectionMetric"
+            }
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SidecarInspectionSection"
+            }
+          },
+          "diagnostics": {
+            "$ref": "#/components/schemas/SidecarInspectionDiagnostics"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "reportVersion",
+          "file",
+          "parser",
+          "outcome",
+          "metrics",
+          "sections",
+          "diagnostics",
+          "notes"
+        ]
+      },
+      "SidecarInspectionSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SidecarInspectionField"
+            }
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "totalRows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "title"
+        ]
+      },
+      "SidecarInspectorManifest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "maxBytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxTableRows": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxDiagnostics": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SidecarFormat"
+            }
+          }
+        },
+        "required": [
+          "maxBytes",
+          "maxTableRows",
+          "maxDiagnostics",
+          "formats"
+        ]
       }
     }
   },
@@ -35987,6 +36331,151 @@
           },
           "404": {
             "description": "Release or alias not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ingest/sidecar-inspector": {
+      "get": {
+        "operationId": "adminGetSidecarInspector",
+        "summary": "Read sidecar inspector formats and limits",
+        "description": "Returns the supported sidecar formats, extensions and bounded report limits for the read-only File Inspector. Requires admin_storage. The response is not cached.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Supported sidecar formats and limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SidecarInspectorManifest"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ingest/sidecar-inspector/parse": {
+      "post": {
+        "operationId": "adminInspectSidecar",
+        "summary": "Inspect one sidecar file",
+        "description": "Parses one bounded sidecar in request memory with the same parser used by inbound discovery and returns its statistics, parsed fields, diagnostics and explanatory notes. The file is not stored, enqueued, logged as content or applied to a Release, and the response is not cached. A supported file whose content cannot be parsed still returns 200 with an unparsed outcome. Requires admin_storage.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "One supported sidecar; its filename selects the parser."
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sidecar inspection report",
+            "headers": {
+              "Cache-Control": {
+                "description": "Always no-store.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SidecarInspectionReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid multipart request or filename",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "413": {
+            "description": "Sidecar exceeds the byte limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported sidecar format",
             "content": {
               "application/json": {
                 "schema": {

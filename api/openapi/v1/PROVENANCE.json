@@ -5,8 +5,8 @@
   "contractStatus": "release-baseline",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "a295189b8e403a010b0dd6f398f24786c7e92c22cbee8c95e77100fa224a0f5b",
-  "artifactBytes": 899330,
+  "artifactSha256": "473aeca7ef56b513a99623fab7bfee4b24b5755870b6ac6bd31dabe3701480ef",
+  "artifactBytes": 911778,
   "sourceDevelopmentRevision": "9c3fb927f0053b5e811d83d671fa230ef461989a",
   "sourceDevelopmentRevisionShort": "9c3fb92",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -25,10 +25,10 @@
     "status": "published release contract; a supported public API version"
   },
   "counts": {
-    "paths": 248,
-    "operations": 307,
-    "administrativeOperations": 138,
-    "schemas": 398
+    "paths": 250,
+    "operations": 309,
+    "administrativeOperations": 140,
+    "schemas": 409
   },
   "note": "1.15.0 is a MINOR release over the published 1.14.0 contract (ADR-0016: backward-compatible additions). Governing records: ADR-0049, ADR-0054, ADR-0095, ADR-0096. The previous artifact's digest and source revision are recorded here and in the checked-in contract comparison.",
   "comparison": {

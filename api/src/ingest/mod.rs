@@ -21,6 +21,7 @@ pub mod janitor;
 pub mod metadata;
 pub mod pipeline;
 pub mod receipt;
+pub mod sidecar_inspection;
 pub mod source;
 
 use melodee_domain::jobs::{FailureClass, JobId, JobKind};

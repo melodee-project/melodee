@@ -1,13 +1,13 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.15.0** by `scripts/admin_inventory.py`.
-Total: **138** administrative operations.
+Total: **140** administrative operations.
 
 | Scope | Count |
 |---|---:|
 | `catalog.admin.read` | 25 |
 | `catalog.admin.write` | 49 |
-| `interactive-only` | 30 |
+| `interactive-only` | 32 |
 | `operations.read` | 9 |
 | `operations.write` | 11 |
 | `providers.read` | 1 |
@@ -67,6 +67,8 @@ Total: **138** administrative operations.
 | `adminSetDynamicPlaylistActive` | PUT | `/api/v1/admin/dynamic-playlists/{playlist_id}/active` | `catalog.admin.write` | `admin_catalog` |
 | `adminExportDynamicPlaylistDefinition` | GET | `/api/v1/admin/dynamic-playlists/{playlist_id}/definition` | `catalog.admin.read` | `admin_catalog` |
 | `getAdminEditingVocabulary` | GET | `/api/v1/admin/editing/vocabulary` | `catalog.admin.read` | `admin_catalog` |
+| `adminGetSidecarInspector` | GET | `/api/v1/admin/ingest/sidecar-inspector` | `interactive-only` | `admin_storage` |
+| `adminInspectSidecar` | POST | `/api/v1/admin/ingest/sidecar-inspector/parse` | `interactive-only` | `admin_storage` |
 | `adminListJobControls` | GET | `/api/v1/admin/job-controls` | `operations.read` | `admin_jobs` |
 | `adminUpdateJobControl` | PUT | `/api/v1/admin/job-controls/{kind}` | `operations.write` | `admin_jobs` |
 | `adminListJobSchedules` | GET | `/api/v1/admin/job-schedules` | `operations.read` | `admin_jobs` |

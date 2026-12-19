@@ -1,6 +1,6 @@
 # Route → operation → capability matrix
 
-Generated from the pinned OpenAPI 1.15.0 artifact (`a295189b8e403a010b0dd6f398f24786c7e92c22cbee8c95e77100fa224a0f5b`, consolidated content origin).
+Generated from the pinned OpenAPI 1.15.0 artifact (`473aeca7ef56b513a99623fab7bfee4b24b5755870b6ac6bd31dabe3701480ef`, consolidated content origin).
 
 Capability and automation-scope columns are derived from the committed
 `melodee-api` `src/http/api` routing prefixes and `required_automation_scope`.
@@ -133,6 +133,8 @@ the server still enforces every request and a 403 is the enforcement result.
 | enqueue-normalize | `/ingest/normalize` | Core | admin_jobs | `enqueueNormalize` | POST | `/api/v1/admin/jobs/normalize` | yes |
 | enqueue-normalize | `/ingest/normalize` | Core | admin_storage | `adminBrowseInbound` | GET | `/api/v1/admin/storage/inbound` | yes |
 | enqueue-normalize | `/ingest/normalize` | Core | admin_storage | `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | yes |
+| file-inspector | `/ingest/file-inspector` | Core | admin_catalog | `adminGetSidecarInspector` | GET | `/api/v1/admin/ingest/sidecar-inspector` | yes |
+| file-inspector | `/ingest/file-inspector` | Core | admin_catalog | `adminInspectSidecar` | POST | `/api/v1/admin/ingest/sidecar-inspector/parse` | yes |
 | cancel-job | `/operations/jobs/:jobId?action=cancel` | Core | admin_jobs | `adminCancelJob` | POST | `/api/v1/admin/jobs/{job_id}/cancel` | yes |
 | cancel-job | `/operations/jobs/:jobId?action=cancel` | Core | admin_jobs | `adminRetryJob` | POST | `/api/v1/admin/jobs/{job_id}/retry` | yes |
 | cancel-job | `/operations/jobs/:jobId?action=cancel` | Core | admin_jobs | `adminGetJob` | GET | `/api/v1/admin/jobs/{job_id}` | yes |
@@ -307,7 +309,7 @@ the server still enforces every request and a 403 is the enforcement result.
 
 ## Operations without documented success bodies
 
-30 of 166 referenced operations publish no 2xx response content.
+30 of 168 referenced operations publish no 2xx response content.
 The UI must not guess these shapes. Each is either a documented empty (204)
 operation or is implemented against the committed Rust response type and
 verified by disposable real-stack integration; see `contract-gaps.md`.

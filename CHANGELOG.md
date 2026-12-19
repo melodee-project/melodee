@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Admin UI now has a **File Inspector** under Ingest. An administrator can
+  drag or choose one sidecar (CUE, NFO, M3U/M3U8, SFV, LOG, TXT or JSON) and see
+  its decoded-file statistics, recognized release fields and tracks or entries,
+  parser diagnostics, and the limits of what was checked. The API parses the
+  bounded file with the ingest parsers in request memory; it is not stored,
+  enqueued, logged as content or applied to a Release. The tool requires
+  `admin_storage` (ADR-0099).
 - Search now reports the complete number of matching Artists, Releases and Tracks
   for the query, independent of the requested page size or result-type filter. The
   Admin UI shows these totals in its summary and result panels and keeps reporting

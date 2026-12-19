@@ -30,8 +30,8 @@
           "slug": "versioning",
           "title": "Native API versioning and OpenAPI contract",
           "sidebarLabel": "Versioning",
-          "sourceSha256": "fa120a9d8fcb119c54d98463a7305aa1460ea5f5281e4a4eb864e75a5b2f822d",
-          "outputSha256": "0e88d4e8dfd2c45e37961fc1f8e372eb0a5d2ba81bf415d7ac42240cd888cc84",
+          "sourceSha256": "e3f0c3e6ac71c0e0135d365ddd8b79c99cb40967d25e4af3120c6d131068a148",
+          "outputSha256": "74ed778de6e33951227d077105c7a32713701668c22bf9728f668474da4b260f",
           "assets": []
         },
         {
@@ -256,8 +256,8 @@
           "slug": "overview",
           "title": "melodee-admin-ui",
           "sidebarLabel": "Overview",
-          "sourceSha256": "ef69e7df3fc70be90922e9670792c8e1bfd47795eb414fef4cfb662039643057",
-          "outputSha256": "0dc3ec542fd9d1c339078b1d0adb8469c6660fd94c62f5c171a88b8a48fe465f",
+          "sourceSha256": "a8c3c555f14203d1c8e02e77ddfddc48f9e75deff89cf0521bd985ec38df0585",
+          "outputSha256": "4249e14412674ccbde001f11b9b630745c7f90af07ecaf71daf303bc6126445f",
           "assets": []
         },
         {

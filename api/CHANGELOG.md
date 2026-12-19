@@ -10,6 +10,17 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Read-only sidecar inspection operations are available to administrators with
+  `admin_storage` and interactive sessions: `GET /api/v1/admin/ingest/sidecar-inspector` describes the
+  supported formats and bounds, and `POST
+  /api/v1/admin/ingest/sidecar-inspector/parse` accepts one multipart file and
+  returns a bounded report of file statistics, fields or tables and parser
+  diagnostics. CUE, NFO, M3U/M3U8, SFV, LOG, TXT and JSON use the same bounded
+  parsers as inbound discovery; the reserved `melodee-metadata.json` name is
+  identified separately. The file is held in request memory only and is not
+  stored, enqueued, logged as content or applied to a Release. Supported content
+  with parse failures returns a report rather than an HTTP error. Additive
+  administrative operations under ADR-0016 (ADR-0099).
 - Native search responses now include a required `counts` object with complete
   `artists`, `releases` and `tracks` match totals. Counts ignore page size and
   cursors, are populated for every type regardless of the `type` filter, and use

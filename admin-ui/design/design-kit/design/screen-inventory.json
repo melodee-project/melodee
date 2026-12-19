@@ -461,6 +461,23 @@
     "html": "preview/enqueue-normalize.html"
   },
   {
+    "id": "file-inspector",
+    "title": "File Inspector",
+    "group": "Ingest",
+    "subtitle": "Drop one sidecar to see how Melodee reads it, without storing or applying it.",
+    "ops": [
+      "adminGetSidecarInspector",
+      "adminInspectSidecar"
+    ],
+    "route": "/ingest/file-inspector",
+    "scope": "Core",
+    "note": "One multipart file; the server selects the parser, bounds the report and returns diagnostics. Supported malformed content is still a report. Never persist, cache or apply the file.",
+    "state": "ready",
+    "light": "mockups/light/file-inspector.png",
+    "dark": "mockups/dark/file-inspector.png",
+    "html": "preview/file-inspector.html"
+  },
+  {
     "id": "cancel-job",
     "title": "Cancel or retry a job",
     "group": "Ingest",

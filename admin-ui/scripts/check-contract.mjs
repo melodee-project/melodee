@@ -15,10 +15,10 @@ const generatedPath = path.join(root, "src/api/schema.d.ts");
 const inventoryPath = path.join(root, "design/design-kit/design/screen-inventory.json");
 
 const EXPECTED_SURFACE = {
-  paths: 248,
-  operations: 307,
-  schemas: 398,
-  administrativeOperations: 138,
+  paths: 250,
+  operations: 309,
+  schemas: 409,
+  administrativeOperations: 140,
 };
 
 const REQUIRED_SCHEMAS = [
@@ -118,8 +118,8 @@ for (const operationId of [...referenced].sort()) {
     fail(`screen-inventory operation ${operationId} is missing from the artifact`);
   }
 }
-if (referenced.size !== 166) {
-  fail(`screen-inventory references ${referenced.size} operations, expected 166`);
+if (referenced.size !== 168) {
+  fail(`screen-inventory references ${referenced.size} operations, expected 168`);
 }
 
 const schemaNames = new Set(Object.keys(document.components?.schemas ?? {}));

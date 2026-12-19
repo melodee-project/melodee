@@ -66,7 +66,9 @@ def classify(path: str, method: str) -> tuple[str, str]:
         return ("catalog.admin.read" if read else "catalog.admin.write", "admin_catalog")
     if path.startswith("/api/v1/admin/accounts"):
         return ("interactive-only", "admin_accounts")
-    if path.startswith("/api/v1/admin/storage/"):
+    if path.startswith("/api/v1/admin/storage/") or path.startswith(
+        "/api/v1/admin/ingest/sidecar-inspector"
+    ):
         return ("interactive-only", "admin_storage")
     return (
         ("catalog.admin.read", "admin_catalog")

@@ -168,6 +168,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         match: ["/ingest/normalize"],
         requires: ["admin_storage"],
       },
+      {
+        label: "File Inspector",
+        to: "/ingest/file-inspector",
+        match: ["/ingest/file-inspector"],
+        requires: ["admin_storage"],
+      },
       { label: "Jobs", to: "/operations/jobs", match: ["/operations/jobs"] },
       {
         label: "Job Controls",

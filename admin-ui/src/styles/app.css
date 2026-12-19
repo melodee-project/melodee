@@ -1976,3 +1976,55 @@ p a,
     justify-content: flex-start;
   }
 }
+
+/* File Inspector: a drag target that also contains an ordinary file button. */
+.file-inspector-drop {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 20px;
+  border: 1px dashed var(--border-control);
+  border-radius: 10px;
+  background: var(--surface-alt);
+}
+
+.file-inspector-drop.dragging {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+
+.file-inspector-drop p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.file-inspector-report {
+  display: grid;
+  gap: 16px;
+}
+
+.file-inspector-fields {
+  max-width: 760px;
+}
+
+.file-inspector-truncation {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+.file-inspector-report td,
+.file-inspector-report .kv dd {
+  overflow-wrap: anywhere;
+}
+
+.file-inspector-notes {
+  margin: 0;
+  padding-left: 20px;
+}
+
+@media (max-width: 720px) {
+  .file-inspector-drop {
+    grid-template-columns: 1fr;
+  }
+}

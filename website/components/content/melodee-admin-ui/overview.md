@@ -180,7 +180,9 @@ reconciliation is in
 - The API mount path is deliberately not displayed. Relative asset paths are
   displayed only as returned by the server.
 - No filesystem access, binary database payload, arbitrary upload path, direct
-  file delete or worker control is implemented.
+  file delete or worker control is implemented. The bounded, read-only File
+  Inspector upload is the only route that sends selected file content to the API
+  (ADR-0099).
 - Inbound review diagnostics are read-only and require both `admin_storage` and
   `admin_catalog`; no resolve/reject action is offered.
 
@@ -189,15 +191,17 @@ and [`docs/operations.md`](/components/melodee-admin-ui/operations/).
 
 ## Screens and evidence
 
-The design kit contains **63 visual references**: 61 route/action-state views and
-two design-only boards, retained as the historical `1.0.0` baseline. The
-implementation inventory has **76 entries** (74 product/action views plus the two
-design-only boards). The **13 post-baseline screens** are the five DP-06/DP-07
-Dynamic Playlist screens, Now Playing, the account profile, the Artist merge
-action, Artist merges, the two missing-artwork reports, Doctor and Configuration;
-they have dedicated component tests for the merge, diagnostics and missing-artwork
-screens; Now Playing and the account profile currently have no dedicated test.
-Visual capture for all 13 is pending.
+The design kit contains **64 visual references**: 62 route/action-state views and
+two design-only boards, retained as the historical `1.0.0` baseline plus the File
+Inspector. The implementation inventory has **77 entries** (75 product/action views
+plus the two design-only boards). The **14 post-baseline screens** are the five
+DP-06/DP-07 Dynamic Playlist screens, Now Playing, the account profile, the Artist
+merge action, Artist merges, the two missing-artwork reports, Doctor,
+Configuration and the File Inspector. The File Inspector has component tests and
+rendered mockups; the others retain their prior verification notes: dedicated
+component tests cover the merge, diagnostics and missing-artwork screens, while
+Now Playing and the account profile have no dedicated test. Visual capture for the
+other 13 remains pending.
 The implementation covers every applicable product route; design-only boards are
 mapped to the shared components/state patterns rather than served as routes.
 Coverage, contract constraints and disabled states are recorded in:

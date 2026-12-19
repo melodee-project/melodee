@@ -16,14 +16,14 @@ featured-artist repair and storage volume detail. The policy is in
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | a295189b8e403a010b0dd6f398f24786c7e92c22cbee8c95e77100fa224a0f5b |
+| SHA-256 | 473aeca7ef56b513a99623fab7bfee4b24b5755870b6ac6bd31dabe3701480ef |
 | Artifact bytes | 899,330 |
 | Source development revision | `9c3fb92` |
 | Served | `GET /api/v1/openapi.json` |
 | Version header | `X-Melodee-API-Version: 1.15.0` |
 | ETag | `"openapi-1.15.0"` |
 | URL major | `/api/v1` |
-| Paths / operations | 248 / 307 (**138 administrative**) |
+| Paths / operations | 250 / 309 (**140 administrative**) |
 | Schemas | 398 |
 | Comparison | [1.14.0 → 1.15.0 diff](../design/evidence/implementation/openapi-diff-1.14.0-to-1.15.0.md) — additive: 6 added operations, 10 added schemas, additive fields/parameters |
 

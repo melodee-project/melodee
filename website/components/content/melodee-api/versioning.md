@@ -58,9 +58,9 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.15.0` |
 | URL major | `1` |
-| SHA-256 | a295189b8e403a010b0dd6f398f24786c7e92c22cbee8c95e77100fa224a0f5b |
+| SHA-256 | 473aeca7ef56b513a99623fab7bfee4b24b5755870b6ac6bd31dabe3701480ef |
 | Artifact bytes | 899,330 |
-| Paths / operations | 248 / 307 |
+| Paths / operations | 250 / 309 |
 | Administrative operations | 138 |
 | Schemas | 398 |
 | Source development revision | `9c3fb92` (the revision embedded in the artifact; the release commit is created later by the repository server) |

@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.15.0";
 pub const CONTRACT_SHA256: &str =
-    "a295189b8e403a010b0dd6f398f24786c7e92c22cbee8c95e77100fa224a0f5b";
-pub const OPERATION_COUNT: usize = 307;
+    "473aeca7ef56b513a99623fab7bfee4b24b5755870b6ac6bd31dabe3701480ef";
+pub const OPERATION_COUNT: usize = 309;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -760,6 +760,34 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: None,
         request_content: &[],
         response_schema: Some("AdminEditingVocabulary"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminGetSidecarInspector",
+        method: "GET",
+        path: "/api/v1/admin/ingest/sidecar-inspector",
+        tag: "admin",
+        scope: None,
+        path_params: &[],
+        query_params: &[],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("SidecarInspectorManifest"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminInspectSidecar",
+        method: "POST",
+        path: "/api/v1/admin/ingest/sidecar-inspector/parse",
+        tag: "admin",
+        scope: None,
+        path_params: &[],
+        query_params: &[],
+        request_schema: None,
+        request_content: &["multipart/form-data"],
+        response_schema: Some("SidecarInspectionReport"),
         response_content: &["application/json"],
         success_status: Some(200),
     },

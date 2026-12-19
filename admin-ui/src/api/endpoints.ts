@@ -7,6 +7,7 @@ import {
   getText,
   patchJson,
   postBinary,
+  postForm,
   postJson,
   postJsonNoBody,
   postNoContent,
@@ -56,6 +57,8 @@ import type {
   ImportPlanList,
   ImportPreviewResponse,
   InboundAction,
+  SidecarInspectionReport,
+  SidecarInspectorManifest,
   InboundEntry,
   InboundReviewSummary,
   InboxNotification,
@@ -2149,3 +2152,25 @@ export const validateMql = (
 
 export const trackStreamUrl = (trackId: string): string =>
   `/api/v1/tracks/${enc(trackId)}/stream`;
+
+/** Read the supported sidecar formats and limits. */
+export const getSidecarInspectorManifest = (
+  signal?: AbortSignal,
+): Promise<SidecarInspectorManifest> =>
+  getJson("adminGetSidecarInspector", "/api/v1/admin/ingest/sidecar-inspector", signal);
+
+/** Inspect one local sidecar through the API. The file is sent in the request
+ * body and is never retained by the Admin UI or the API. */
+export const inspectSidecar = (
+  file: File,
+  signal?: AbortSignal,
+): Promise<SidecarInspectionReport> => {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  return postForm(
+    "adminInspectSidecar",
+    "/api/v1/admin/ingest/sidecar-inspector/parse",
+    form,
+    signal,
+  );
+};
