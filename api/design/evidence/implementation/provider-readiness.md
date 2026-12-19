@@ -2,22 +2,28 @@
 
 ## Implemented boundaries
 
-- Explicit artwork-provider host allowlist; HTTPS except loopback HTTP in tests.
-- Credentials in provider URLs rejected; redirects disabled.
-- DNS results must be public for non-loopback hosts; URL is pre-resolved.
+- Public HTTPS image URLs are accepted by default; an optional
+  `MELODEE_ARTWORK_PROVIDER_HOSTS` allowlist restricts hosts when set.
+- Loopback HTTP is accepted only for an explicitly allowlisted loopback host used
+  by controlled tests.
+- Credentials in URLs rejected; redirects disabled.
+- DNS results must be public unless an explicitly allowlisted loopback test host
+  applies; the address is pre-resolved and pinned.
 - 15 s request timeout; at most two retries for `429`/`5xx`/transport errors with
   bounded `Retry-After`/backoff (≤2 s per delay).
 - 10 MiB response cap, JPEG/PNG content type, bounded streaming body.
-- SSH? no subprocess here; provider circuit tracks failures and opens after
-  repeated errors, with admin list/reset.
+- Provider circuit tracks failures and opens after repeated errors, with admin
+  list/reset.
 - Provider wait occurs in the fetch operation, not unbounded ingestion: artwork
   failure is classified/retried by the caller.
 
 ## Verified locally
 
+- Public HTTPS URL policy accepted without an allowlist; private, loopback,
+  credential-bearing and public HTTP URLs rejected with `invalid_provider_url`.
 - Allowlisted loopback fetch, validation, publication and derivative serving.
-- Non-allowlisted host, hostname suffix spoofing and public HTTP rejected with
-  `invalid_provider_url`.
+- Unlisted host when an allowlist is configured, hostname suffix spoofing and
+  public HTTP rejected with `invalid_provider_url`.
 - Circuit opens after repeated failures, cooldown blocks, success resets.
 - Credentials/URLs are not persisted in reports.
 

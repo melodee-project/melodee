@@ -93,6 +93,19 @@ function pageOf(items, limit, cursor) {
   return nextCursor ? { items: slice, nextCursor } : { items: slice };
 }
 
+function sortRecords(items, sort, direction, keys) {
+  if (!sort || !keys[sort]) return items;
+  const extract = keys[sort];
+  const factor = direction === "desc" ? -1 : 1;
+  return [...items].sort((left, right) => {
+    const leftValue = extract(left);
+    const rightValue = extract(right);
+    if (leftValue < rightValue) return -factor;
+    if (leftValue > rightValue) return factor;
+    return 0;
+  });
+}
+
 function isAdminPath(pathname) {
   return pathname.startsWith("/api/v1/admin/");
 }
@@ -635,12 +648,21 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (method === "GET" && pathname === "/api/v1/artists") {
+      const artists = sortRecords(
+        data.artists,
+        url.searchParams.get("sort"),
+        url.searchParams.get("direction"),
+        {
+          artist: (artist) => artist.name.toLowerCase(),
+          created: (artist) => artist.createdAtMillis,
+        },
+      );
       respond(
         200,
         empty
           ? { items: [] }
           : pageOf(
-              data.artists,
+              artists,
               url.searchParams.get("limit"),
               url.searchParams.get("cursor"),
             ),
@@ -652,25 +674,54 @@ const server = createServer(async (request, response) => {
       const artist = data.artists.find((item) => item.id === id);
       if (!artist) notFound();
       else {
+        const artistReleases = data.releases.filter(
+          (release) => release.mainArtist.id === artist.id,
+        );
         respond(200, {
           ...artist,
           sortName: artist.name,
           revision: 1,
           aliases: [],
-          releases: { items: [], nextCursor: null },
-          releaseCount: 0,
+          releases: { items: artistReleases },
+          releaseCount: artistReleases.length,
           trackCreditCount: 0,
         });
       }
       return;
     }
+    if (
+      method === "GET" &&
+      /^\/api\/v1\/artists\/[^/]+\/listener-state$/.test(pathname)
+    ) {
+      respond(200, { favorite: true, rating: null, disliked: false, pinned: false });
+      return;
+    }
+    if (
+      method === "GET" &&
+      /^\/api\/v1\/releases\/[^/]+\/listener-state$/.test(pathname)
+    ) {
+      respond(200, { favorite: false, rating: null, disliked: false, pinned: false });
+      return;
+    }
     if (method === "GET" && pathname === "/api/v1/releases") {
+      const releases = sortRecords(
+        data.releases,
+        url.searchParams.get("sort"),
+        url.searchParams.get("direction"),
+        {
+          mainArtist: (release) => release.mainArtist.name.toLowerCase(),
+          release: (release) => release.title.toLowerCase(),
+          originalYear: (release) => release.originalYear,
+          created: (release) => release.createdAtMillis,
+          updated: (release) => release.updatedAtMillis,
+        },
+      );
       respond(
         200,
         empty
           ? { items: [] }
           : pageOf(
-              data.releases,
+              releases,
               url.searchParams.get("limit"),
               url.searchParams.get("cursor"),
             ),

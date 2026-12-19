@@ -503,6 +503,16 @@ pub async fn retire_contact(
     .bind(at)
     .execute(&mut *tx)
     .await?;
+    // ADR-0095: a retired contact must never remain the public profile's
+    // displayed email. Clear the selection and switch display off atomically.
+    sqlx::query(
+        "UPDATE account_public_profile \
+         SET public_email_contact_id = NULL, show_email = FALSE, updated_at = now() \
+         WHERE public_email_contact_id = $1",
+    )
+    .bind(contact_id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     super::management::record_event(
         pool,

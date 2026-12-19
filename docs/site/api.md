@@ -13,7 +13,7 @@ The Rust API owns its native contract. The major native path is `/api/v1`; the U
 - [Auth UI component](https://github.com/melodee-project/melodee/tree/main/auth-ui)
 - [Admin UI component](https://github.com/melodee-project/melodee/tree/main/admin-ui)
 
-The website publishes a [rendered native API reference](/api-reference/) generated from a verified, pinned OpenAPI artifact. The current import is contract **1.14.0** from the repository-local artifact `api/openapi/v1/openapi.json` (SHA-256 `e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8`; 854,202 bytes; 243 paths / 297 operations / 134 administrative operations / 385 schemas). The page is static: it makes no live API calls, needs no credentials and does not enable example mutations. The same page reports the import provenance; a missing or changed artifact fails the website build.
+The website publishes a [rendered native API reference](/api-reference/) generated from a verified, pinned OpenAPI artifact. The current import is contract **1.14.0** from the repository-local artifact `api/openapi/v1/openapi.json` (SHA-256 `1c92b65274964af38b63d325e81ae6fe83a28531e59a714b383165b894c9ab9b`; 883,711 bytes; 246 paths / 303 operations / 134 administrative operations / 395 schemas). The page is static: it makes no live API calls, needs no credentials and does not enable example mutations. The same page reports the import provenance; a missing or changed artifact fails the website build.
 
 The [component documentation](/docs/site/components/) records component versions, status and compatibility. The CLI, Admin UI and Auth UI all vendor the same **1.14.0** contract artifact as the API. The pinned images are published, but runtime cross-component compatibility is **not qualified**.
 

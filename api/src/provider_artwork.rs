@@ -1,9 +1,12 @@
-//! Bounded provider artwork acquisition with an explicit host allowlist.
+//! Bounded artwork acquisition from a user-supplied image URL.
 //!
-//! No provider URL is fetched unless its host is configured. Redirects are
-//! disabled, only HTTPS (or loopback HTTP for controlled tests) is accepted,
-//! and the response is bounded. Fetched bytes still pass the normal artwork
-//! validation/derivative pipeline before publication.
+//! Public HTTPS hosts are accepted by default. A configured host allowlist
+//! restricts fetches to those hosts; an explicitly allowlisted loopback host is
+//! also how controlled tests use loopback HTTP. Redirects are disabled,
+//! credentials in URLs are rejected, private/loopback destinations are refused
+//! unless explicitly allowlisted for tests, and the response is bounded. Fetched
+//! bytes still pass the normal artwork validation/derivative pipeline before
+//! publication.
 
 use reqwest::Url;
 
@@ -134,7 +137,62 @@ pub fn host_of(url: &str) -> Result<String, ProviderArtworkError> {
         .ok_or(ProviderArtworkError::Invalid("missing host"))
 }
 
-/// Fetch an allowlisted provider image into bounded memory.
+/// Validate the URL and apply the optional host allowlist.
+///
+/// With an empty allowlist any HTTPS host is admitted here and then checked by
+/// resolution/public-address policy; with a non-empty allowlist only listed
+/// hosts are admitted. Loopback HTTP is available only for an explicitly
+/// allowlisted loopback host so controlled tests can use a local server without
+/// opening the production path to local services.
+fn validate_url(
+    parsed: &Url,
+    allowed_hosts: &[String],
+) -> Result<(String, u16, bool), ProviderArtworkError> {
+    if parsed.username() != "" || parsed.password().is_some() {
+        return Err(ProviderArtworkError::Invalid("credentials are not allowed"));
+    }
+    let host = parsed
+        .host_str()
+        .ok_or(ProviderArtworkError::Invalid("missing host"))?
+        .to_ascii_lowercase();
+    let allowlisted = allowed_hosts
+        .iter()
+        .any(|allowed| allowed.eq_ignore_ascii_case(&host));
+    if !allowed_hosts.is_empty() && !allowlisted {
+        return Err(ProviderArtworkError::Invalid("host is not allowlisted"));
+    }
+    let scheme = parsed.scheme();
+    if scheme != "https" && !(scheme == "http" && allowlisted && loopback(&host)) {
+        let detail = if scheme == "http" && loopback(&host) {
+            "loopback HTTP requires an explicitly allowlisted host"
+        } else {
+            "only HTTPS (or explicitly allowlisted loopback HTTP) is accepted"
+        };
+        return Err(ProviderArtworkError::Invalid(detail));
+    }
+    let literal_host = host
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+        .unwrap_or(&host);
+    if let Ok(address) = literal_host.parse::<std::net::IpAddr>()
+        && !(allowlisted && loopback(&host))
+        && !public_address(address)
+    {
+        return Err(ProviderArtworkError::Invalid(
+            "provider host resolves to a non-public address",
+        ));
+    }
+    let port = parsed
+        .port_or_known_default()
+        .ok_or(ProviderArtworkError::Invalid("missing port"))?;
+    Ok((host, port, allowlisted))
+}
+
+/// Fetch an artwork image into bounded memory.
+///
+/// A public HTTPS URL is accepted without configuration. When `allowed_hosts`
+/// is non-empty, only those hosts are accepted; an explicitly allowlisted
+/// loopback host may use loopback HTTP for controlled tests.
 ///
 /// # Errors
 /// Returns [`ProviderArtworkError`] for disallowed URLs, transport/status
@@ -145,26 +203,12 @@ pub async fn fetch(
     allowed_hosts: &[String],
 ) -> Result<(Vec<u8>, String), ProviderArtworkError> {
     let parsed = Url::parse(url).map_err(|_| ProviderArtworkError::Invalid("malformed URL"))?;
-    if parsed.username() != "" || parsed.password().is_some() {
-        return Err(ProviderArtworkError::Invalid("credentials are not allowed"));
-    }
-    let host = parsed
-        .host_str()
-        .ok_or(ProviderArtworkError::Invalid("missing host"))?
-        .to_ascii_lowercase();
-    if !allowed_hosts.iter().any(|allowed| allowed == &host) {
-        return Err(ProviderArtworkError::Invalid("host is not allowlisted"));
-    }
-    let scheme = parsed.scheme();
-    if scheme != "https" && !(scheme == "http" && loopback(&host)) {
-        return Err(ProviderArtworkError::Invalid(
-            "only HTTPS (or loopback HTTP) is accepted",
-        ));
-    }
-    let port = parsed
-        .port_or_known_default()
-        .ok_or(ProviderArtworkError::Invalid("missing port"))?;
-    let resolved: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
+    let (host, port, allowlisted) = validate_url(&parsed, allowed_hosts)?;
+    let lookup_name = host
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+        .unwrap_or(host.as_str());
+    let resolved: Vec<std::net::SocketAddr> = tokio::net::lookup_host((lookup_name, port))
         .await
         .map_err(|error| ProviderArtworkError::Fetch(error.to_string()))?
         .collect();
@@ -173,8 +217,9 @@ pub async fn fetch(
             "provider host did not resolve".to_owned(),
         ));
     }
+    let loopback_allowed = allowlisted && loopback(&host);
     for address in &resolved {
-        if !loopback(&host) && !public_address(address.ip()) {
+        if !loopback_allowed && !public_address(address.ip()) {
             return Err(ProviderArtworkError::Invalid(
                 "provider host resolves to a non-public address",
             ));
@@ -184,7 +229,7 @@ pub async fn fetch(
         .timeout(std::time::Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
         .user_agent("melodee-artwork/1");
-    if host.parse::<std::net::IpAddr>().is_err()
+    if lookup_name.parse::<std::net::IpAddr>().is_err()
         && let Some(first) = resolved.first()
     {
         builder = builder.resolve(&host, *first);
@@ -314,6 +359,39 @@ mod tests {
         assert_eq!(bytes, b"image");
         assert_eq!(media_type, "image/png");
         assert_eq!(attempts.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn public_https_urls_work_without_an_allowlist_and_private_targets_stay_blocked() {
+        let public = Url::parse("https://imgs.search.brave.com/example/cover.jpg").expect("URL");
+        let (host, port, allowlisted) =
+            validate_url(&public, &[]).expect("public HTTPS URL needs no allowlist");
+        assert_eq!(host, "imgs.search.brave.com");
+        assert_eq!(port, 443);
+        assert!(!allowlisted);
+
+        let restricted = vec!["coverartarchive.org".to_owned()];
+        assert!(validate_url(&public, &restricted).is_err());
+        let listed = Url::parse("https://coverartarchive.org/release/front.jpg").expect("URL");
+        assert!(validate_url(&listed, &restricted).is_ok());
+
+        for url in [
+            "https://user:secret@imgs.search.brave.com/cover.jpg",
+            "http://imgs.search.brave.com/cover.jpg",
+            "http://127.0.0.1:8080/cover.png",
+            "https://127.0.0.1/cover.png",
+            "https://10.0.0.1/cover.png",
+            "https://[::1]/cover.png",
+        ] {
+            let parsed = Url::parse(url).expect("URL");
+            assert!(validate_url(&parsed, &[]).is_err(), "{url}");
+        }
+
+        let loopback = Url::parse("http://127.0.0.1:8080/cover.png").expect("URL");
+        assert!(
+            validate_url(&loopback, &["127.0.0.1".to_owned()]).is_ok(),
+            "explicit loopback test host remains the only HTTP exception"
+        );
     }
 }
 

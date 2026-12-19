@@ -12,12 +12,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::listener::ListenerStateDto;
-use super::{
-    ApiError, Authenticated, ListResponse, MAX_PAGE_SIZE, MAX_SEARCH_CHARS, PageQuery, path_id,
-};
+use super::{ApiError, Authenticated, ListResponse, MAX_PAGE_SIZE, MAX_SEARCH_CHARS, path_id};
 use crate::http::AppState;
 use crate::store::query;
-use crate::store::query::TrackSort;
+use crate::store::query::{ArtistSort, ReleaseSort, TrackSort};
 use crate::store::{catalog as catalog_store, listener};
 
 /// Artist summary DTO.
@@ -28,6 +26,12 @@ pub struct ArtistDto {
     pub id: String,
     /// Display name.
     pub name: String,
+    /// Epoch milliseconds when the Artist record was created.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_millis: Option<i64>,
+    /// Epoch milliseconds when the Artist record was last updated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at_millis: Option<i64>,
 }
 
 impl From<query::ArtistRow> for ArtistDto {
@@ -35,7 +39,18 @@ impl From<query::ArtistRow> for ArtistDto {
         Self {
             id: row.public_id.to_hyphenated(),
             name: row.display_name,
+            created_at_millis: None,
+            updated_at_millis: None,
         }
+    }
+}
+
+impl ArtistDto {
+    fn from_list_row(row: query::ArtistListRow) -> Self {
+        let mut dto = Self::from(row.artist);
+        dto.created_at_millis = Some(row.created_at_ms);
+        dto.updated_at_millis = Some(row.updated_at_ms);
+        dto
     }
 }
 
@@ -55,8 +70,16 @@ pub struct ReleaseDto {
     pub original_year: i16,
     /// Optimistic revision for conditional editorial updates.
     pub revision: i64,
+    /// Whether a current primary artwork exists for the Release.
+    pub has_primary_artwork: bool,
     /// Main Artist summary.
     pub main_artist: ArtistDto,
+    /// Epoch milliseconds when the Release record was created.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_millis: Option<i64>,
+    /// Epoch milliseconds when the Release record was last updated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at_millis: Option<i64>,
 }
 
 impl From<query::ReleaseRow> for ReleaseDto {
@@ -68,11 +91,25 @@ impl From<query::ReleaseRow> for ReleaseDto {
             classification: row.classification,
             original_year: row.original_year,
             revision: row.revision,
+            has_primary_artwork: row.has_primary_artwork,
             main_artist: ArtistDto {
                 id: row.main_artist_id.to_hyphenated(),
                 name: row.main_artist,
+                created_at_millis: None,
+                updated_at_millis: None,
             },
+            created_at_millis: None,
+            updated_at_millis: None,
         }
+    }
+}
+
+impl ReleaseDto {
+    fn from_list_row(row: query::ReleaseListRow) -> Self {
+        let mut dto = Self::from(row.release);
+        dto.created_at_millis = Some(row.created_at_ms);
+        dto.updated_at_millis = Some(row.updated_at_ms);
+        dto
     }
 }
 
@@ -319,36 +356,281 @@ pub struct SearchResponse {
     pub next_cursors: SearchCursorsDto,
 }
 
+/// Common Artist and Release list query.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogListQuery {
+    /// Requested page size.
+    pub limit: Option<u32>,
+    /// Public-id cursor for the historical order or an opaque sort cursor.
+    pub cursor: Option<String>,
+    /// Selected sort key; omit for the historical insertion order.
+    pub sort: Option<String>,
+    /// `asc` or `desc` (default `asc`) when a sort key is selected.
+    pub direction: Option<String>,
+}
+
+/// Opaque Artist/Release sort cursor payload.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CatalogCursorPayload {
+    v: u8,
+    sort: String,
+    direction: String,
+    key: String,
+    id: String,
+}
+
+fn catalog_limit(limit: Option<u32>) -> Result<i64, ApiError> {
+    let limit = limit.unwrap_or(super::DEFAULT_PAGE_SIZE);
+    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+        return Err(ApiError::bad_request(
+            "invalid_page",
+            format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+        ));
+    }
+    Ok(i64::from(limit))
+}
+
+fn catalog_direction(direction: Option<&str>) -> Result<(&'static str, bool), ApiError> {
+    match direction.unwrap_or("asc") {
+        "asc" => Ok(("asc", false)),
+        "desc" => Ok(("desc", true)),
+        _ => Err(ApiError::bad_request(
+            "invalid_direction",
+            "direction must be asc or desc",
+        )),
+    }
+}
+
+fn encode_catalog_cursor(payload: &CatalogCursorPayload) -> Result<String, ApiError> {
+    let json = serde_json::to_vec(payload)
+        .map_err(|_| ApiError::internal("list cursor could not be encoded"))?;
+    Ok(URL_SAFE_NO_PAD.encode(json))
+}
+
+fn decode_catalog_cursor(value: &str) -> Result<CatalogCursorPayload, ApiError> {
+    let bytes = URL_SAFE_NO_PAD
+        .decode(value.as_bytes())
+        .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
+    if bytes.len() > 4_096 {
+        return Err(ApiError::bad_request(
+            "invalid_cursor",
+            "cursor is too large",
+        ));
+    }
+    let payload: CatalogCursorPayload = serde_json::from_slice(&bytes)
+        .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
+    if payload.v != 1 || payload.key.chars().count() > 4_000 {
+        return Err(ApiError::bad_request(
+            "invalid_cursor",
+            "cursor is not valid",
+        ));
+    }
+    Ok(payload)
+}
+
+fn decode_catalog_cursor_optional(value: &str) -> Result<Option<CatalogCursorPayload>, ApiError> {
+    match decode_catalog_cursor(value) {
+        Ok(payload) => Ok(Some(payload)),
+        Err(error) => {
+            if sqlx::types::Uuid::parse_str(value).is_ok() {
+                Ok(None)
+            } else {
+                Err(error)
+            }
+        }
+    }
+}
+
+fn legacy_cursor_after(value: &str) -> Result<sqlx::types::Uuid, ApiError> {
+    sqlx::types::Uuid::parse_str(value)
+        .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not a valid id"))
+}
+
 /// `GET /api/v1/artists`
+#[allow(clippy::too_many_lines)] // legacy and sorted keyset paths share one handler
 pub async fn list_artists(
     State(state): State<AppState>,
-    Query(page): Query<PageQuery>,
+    Query(query): Query<CatalogListQuery>,
 ) -> Result<Json<ListResponse<ArtistDto>>, ApiError> {
     let api = api(&state)?;
-    let page = page.parse()?;
-    let rows = query::list_artists(api.pool(), page.after, page.limit)
-        .await
-        .map_err(ApiError::from_store)?;
-    let items: Vec<ArtistDto> = rows.into_iter().map(ArtistDto::from).collect();
-    Ok(Json(ListResponse::paginate(items, page.limit, |row| {
-        row.id.clone()
-    })))
+    let limit = catalog_limit(query.limit)?;
+    let Some(sort_token) = query.sort.as_deref() else {
+        if query.direction.is_some() {
+            return Err(ApiError::bad_request(
+                "invalid_sort",
+                "sort is required when direction is provided",
+            ));
+        }
+        let after = query
+            .cursor
+            .as_deref()
+            .map(legacy_cursor_after)
+            .transpose()?;
+        let rows = query::list_artists(api.pool(), after, limit)
+            .await
+            .map_err(ApiError::from_store)?;
+        let items: Vec<ArtistDto> = rows.into_iter().map(ArtistDto::from).collect();
+        return Ok(Json(ListResponse::paginate(items, limit, |row| {
+            row.id.clone()
+        })));
+    };
+    let sort = ArtistSort::parse(sort_token)
+        .ok_or_else(|| ApiError::bad_request("invalid_sort", "sort must be artist or created"))?;
+    let (direction, descending) = catalog_direction(query.direction.as_deref())?;
+    let mut after_key = None;
+    let mut after_id = None;
+    if let Some(cursor) = query.cursor.as_deref() {
+        if let Some(payload) = decode_catalog_cursor_optional(cursor)? {
+            if payload.sort != sort.as_str() || payload.direction != direction {
+                return Err(ApiError::bad_request(
+                    "invalid_cursor",
+                    "cursor does not match the current sort; start a new page",
+                ));
+            }
+            let public_id = legacy_cursor_after(&payload.id)?;
+            let (id, _) = query::artist_cursor(api.pool(), public_id, sort)
+                .await
+                .map_err(ApiError::from_store)?
+                .ok_or_else(|| {
+                    ApiError::bad_request("invalid_cursor", "cursor Artist is not available")
+                })?;
+            after_key = Some(payload.key);
+            after_id = Some(id.raw());
+        } else {
+            let public_id = legacy_cursor_after(cursor)?;
+            let (id, key) = query::artist_cursor(api.pool(), public_id, sort)
+                .await
+                .map_err(ApiError::from_store)?
+                .ok_or_else(|| {
+                    ApiError::bad_request("invalid_cursor", "cursor Artist is not available")
+                })?;
+            after_key = Some(key);
+            after_id = Some(id.raw());
+        }
+    }
+    let mut rows = query::list_artists_sorted(
+        api.pool(),
+        sort,
+        descending,
+        after_key.as_deref().zip(after_id),
+        limit.saturating_add(1),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    let next_cursor = if i64::try_from(rows.len()).unwrap_or(i64::MAX) > limit {
+        rows.truncate(usize::try_from(limit).unwrap_or(0));
+        rows.last()
+            .map(|row| {
+                encode_catalog_cursor(&CatalogCursorPayload {
+                    v: 1,
+                    sort: sort.as_str().to_owned(),
+                    direction: direction.to_owned(),
+                    key: row.sort_key.clone(),
+                    id: row.artist.public_id.to_hyphenated(),
+                })
+            })
+            .transpose()?
+    } else {
+        None
+    };
+    let items: Vec<ArtistDto> = rows.into_iter().map(ArtistDto::from_list_row).collect();
+    Ok(Json(ListResponse { items, next_cursor }))
 }
 
 /// `GET /api/v1/releases`
+#[allow(clippy::too_many_lines)] // legacy and sorted keyset paths share one handler
 pub async fn list_releases(
     State(state): State<AppState>,
-    Query(page): Query<PageQuery>,
+    Query(query): Query<CatalogListQuery>,
 ) -> Result<Json<ListResponse<ReleaseDto>>, ApiError> {
     let api = api(&state)?;
-    let page = page.parse()?;
-    let rows = query::list_releases(api.pool(), page.after, page.limit)
-        .await
-        .map_err(ApiError::from_store)?;
-    let items: Vec<ReleaseDto> = rows.into_iter().map(ReleaseDto::from).collect();
-    Ok(Json(ListResponse::paginate(items, page.limit, |row| {
-        row.id.clone()
-    })))
+    let limit = catalog_limit(query.limit)?;
+    let Some(sort_token) = query.sort.as_deref() else {
+        if query.direction.is_some() {
+            return Err(ApiError::bad_request(
+                "invalid_sort",
+                "sort is required when direction is provided",
+            ));
+        }
+        let after = query
+            .cursor
+            .as_deref()
+            .map(legacy_cursor_after)
+            .transpose()?;
+        let rows = query::list_releases(api.pool(), after, limit)
+            .await
+            .map_err(ApiError::from_store)?;
+        let items: Vec<ReleaseDto> = rows.into_iter().map(ReleaseDto::from).collect();
+        return Ok(Json(ListResponse::paginate(items, limit, |row| {
+            row.id.clone()
+        })));
+    };
+    let sort = ReleaseSort::parse(sort_token).ok_or_else(|| {
+        ApiError::bad_request(
+            "invalid_sort",
+            "sort must be mainArtist, release, originalYear, created or updated",
+        )
+    })?;
+    let (direction, descending) = catalog_direction(query.direction.as_deref())?;
+    let mut after_key = None;
+    let mut after_id = None;
+    if let Some(cursor) = query.cursor.as_deref() {
+        if let Some(payload) = decode_catalog_cursor_optional(cursor)? {
+            if payload.sort != sort.as_str() || payload.direction != direction {
+                return Err(ApiError::bad_request(
+                    "invalid_cursor",
+                    "cursor does not match the current sort; start a new page",
+                ));
+            }
+            let public_id = legacy_cursor_after(&payload.id)?;
+            let (id, _) = query::release_cursor(api.pool(), public_id, sort)
+                .await
+                .map_err(ApiError::from_store)?
+                .ok_or_else(|| {
+                    ApiError::bad_request("invalid_cursor", "cursor Release is not available")
+                })?;
+            after_key = Some(payload.key);
+            after_id = Some(id.raw());
+        } else {
+            let public_id = legacy_cursor_after(cursor)?;
+            let (id, key) = query::release_cursor(api.pool(), public_id, sort)
+                .await
+                .map_err(ApiError::from_store)?
+                .ok_or_else(|| {
+                    ApiError::bad_request("invalid_cursor", "cursor Release is not available")
+                })?;
+            after_key = Some(key);
+            after_id = Some(id.raw());
+        }
+    }
+    let mut rows = query::list_releases_sorted(
+        api.pool(),
+        sort,
+        descending,
+        after_key.as_deref().zip(after_id),
+        limit.saturating_add(1),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    let next_cursor = if i64::try_from(rows.len()).unwrap_or(i64::MAX) > limit {
+        rows.truncate(usize::try_from(limit).unwrap_or(0));
+        rows.last()
+            .map(|row| {
+                encode_catalog_cursor(&CatalogCursorPayload {
+                    v: 1,
+                    sort: sort.as_str().to_owned(),
+                    direction: direction.to_owned(),
+                    key: row.sort_key.clone(),
+                    id: row.release.public_id.to_hyphenated(),
+                })
+            })
+            .transpose()?
+    } else {
+        None
+    };
+    let items: Vec<ReleaseDto> = rows.into_iter().map(ReleaseDto::from_list_row).collect();
+    Ok(Json(ListResponse { items, next_cursor }))
 }
 
 /// `GET /api/v1/releases/{release_id}`

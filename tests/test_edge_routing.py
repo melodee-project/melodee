@@ -210,9 +210,11 @@ http {{
         expected = [
             ('/admin/index.html', 'admin'),
             ('/auth/login', 'auth'),
+            ('/user/maya', 'auth'),
             ('/assets/app.js', 'auth'),
             ('/version.json', 'auth'),
             ('/api/v1/ping', 'api'),
+            ('/api/v1/public/profiles/maya', 'api'),
             ('/healthz', 'api'),
             ('/readyz', 'api'),
             ('/rest/ping', 'api'),
@@ -231,6 +233,7 @@ http {{
         expected = [
             ('/auth', 308),
             ('/auth/login', 200),
+            ('/user/someone', 200),
             ('/admin/index.html', 200),
             ('/api/v1/auth/capabilities', 200),
             ('/not-a-route', 404),
@@ -308,6 +311,11 @@ http {{
 
     def test_public_share_rate_limit(self):
         statuses = [request(self.port, '/api/v1/public/shares/abc', HOST)[0] for _ in range(40)]
+        self.assertIn(200, statuses)
+        self.assertIn(429, statuses)
+
+    def test_public_profile_rate_limit(self):
+        statuses = [request(self.port, '/api/v1/public/profiles/abc', HOST)[0] for _ in range(40)]
         self.assertIn(200, statuses)
         self.assertIn(429, statuses)
 

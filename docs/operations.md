@@ -540,6 +540,25 @@ grace window after the last observation, with the duration labelled unavailable.
 Presence is overwritten by the next playback on that device and is never
 retained as listening history.
 
+## Public listener profiles
+
+An account owner can opt in to an anonymously readable profile at
+`/user/<profile-key>` or `/user/<verified-email>` (ADR-0095). The edge routes
+`/user/` to the Auth UI and `/api/v1/public/profiles/` to the API with the
+per-source `melodee_profiles` rate limit. Unknown, private and disabled accounts
+return the same `404`. The edge access log records only the `profile` route
+class, and the API access log redacts the profile identifier, so email addresses
+and profile keys do not enter logs. An email URL still contains the address and
+must be shared deliberately; the page remains `noindex`.
+
+Owners control visibility, display name, tagline, displayed verified email,
+displayed website URL and avatar through
+`GET/PATCH /api/v1/profile/settings`, `POST/DELETE /api/v1/profile/avatar` and the
+profile settings response. The public page is read-only and makes no session or
+capability request. The Admin UI does not provide a profile-editing form; a
+user-facing profile editor calls the API. See
+[public listener profiles](/components/melodee-api/public-profiles/).
+
 ## TLS, private CA and renewal
 
 The edge serves one hostname with an operator-provided chain/key. Automated ACME

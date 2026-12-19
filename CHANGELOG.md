@@ -11,6 +11,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in public listener profiles (ADR-0095) at `/user/{profileKey}` and
+  `/user/{verifiedEmail}`. Owners control visibility, display name, tagline,
+  display email, website URL and avatar through the new self-service API; the
+  anonymous Auth UI page shows a bounded public-safe listening projection and
+  never exposes devices, sessions, credentials, account settings or contacts
+  other than a selected displayed email.
+- Additive API surface `GET/PATCH /api/v1/profile/settings`,
+  `POST/DELETE /api/v1/profile/avatar`, `GET /api/v1/public/profiles/{identifier}`
+  and `GET /api/v1/public/profiles/{identifier}/avatar`, plus the anonymous
+  `/user/{identifier}` Auth UI route, edge routing, identifier log redaction and a
+  public-profile rate limit. The working contract candidate is 246 paths /
+  303 operations / 134 administrative operations / 395 schemas.
+- WebP artwork uploads for Artist, Release, Track and Playlist: the API accepts
+  `image/webp` on catalog artwork upload, the Admin UI accepts `.webp` files, and
+  the CLI sends `.webp` files as `image/webp`. Stored originals keep their media
+  type while 100/250/500 px delivery derivatives remain JPEG. Account avatars and
+  provider artwork fetch remain JPEG/PNG only (ADR-0016, ADR-0049-C04).
+- Artwork URL fetch now downloads any public HTTPS image URL by default, so
+  release, artist, Track and Playlist artwork can come from search, CDN or label
+  image URLs without listing every host. `MELODEE_ARTWORK_PROVIDER_HOSTS` remains
+  an optional restriction (loopback HTTP is accepted only for an explicitly
+  allowlisted test host), with credential rejection, disabled redirects,
+  private-address blocking, 10 MiB bounds, JPEG/PNG validation and the existing
+  derivative/circuit pipeline; client-policy rejections do not open the host
+  circuit (ADR-0096).
+
+- The Artist Overview now places Releases in the wide main column as a
+  thumbnail grid with a Table alternative, a missing-artwork filter and an
+  explicit `No artwork` card state. Listener state moves to a compact right-rail
+  panel; Identity and Field locks remain in their established reading order.
+  Release summaries add the authoritative `hasPrimaryArtwork` signal
+  (ADR-0054, ADR-0016) so the missing state is not inferred from a placeholder
+  image.
+- The Admin UI **Releases** and **Artists** views are server-sorted. Releases
+  sort by Updated (default, newest first), Created, Main Artist, Release or
+  Original Year and show Created and Updated timestamps; Artists sort by Created
+  (default, newest first) or Artist and show Created. `GET /api/v1/artists` and
+  `GET /api/v1/releases` add optional `sort` and `direction` parameters, opaque
+  sort cursors and optional `createdAtMillis`/`updatedAtMillis` response fields;
+  omitting the new parameters preserves the historical order and public-id
+  cursor (ADR-0016). The working contract candidate keeps 246 paths / 303
+  operations / 134 administrative operations / 395 schemas.
+
+### Changed
+
+- The public profile is a purpose-built allowlisted projection, not a redacted
+  copy of the private profile aggregate. The profile key is a stable non-secret
+  identifier; verified-email URLs resolve only while the profile is public. The
+  Admin UI does not gain a profile-editing form; the API is the contract for a
+  user-facing profile-editing application.
+
 ## [1.14.0] - 2026-12-18
 
 ### Added

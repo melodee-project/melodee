@@ -43,7 +43,7 @@ credential. See [operation count reconciliation](OPERATION-COUNT-RECONCILIATION.
   review evidence detail, review resolution, corrections dry-run/apply, legacy
   track fields/preview/reconcile, quality calibration/reassessment, match
   decisions, merge split.
-- **Artwork** — raw JPEG/PNG upload, provider fetch, prune, prune-cache; public
+- **Artwork** — raw JPEG/PNG/WebP upload, provider fetch, prune, prune-cache; public
   immutable variant retrieval with ETag/304 in the separate `artwork show`.
 - **Providers** — circuit inspection/reset.
 - **Accounts** — list/show, enable/disable (revoking sessions and automation

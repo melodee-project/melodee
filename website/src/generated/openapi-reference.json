@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8"
+    "sha256": "84131665de3ad37b7318576c7bd0d636d05e271b0f43b66669f2d9a0a9c5e9b2"
   },
   "servers": [
     {
@@ -48,7 +48,7 @@
     },
     {
       "name": "auth",
-      "count": 54
+      "count": 58
     },
     {
       "name": "catalog",
@@ -69,10 +69,14 @@
     {
       "name": "artwork",
       "count": 2
+    },
+    {
+      "name": "public",
+      "count": 2
     }
   ],
-  "pathCount": 243,
-  "operationCount": 297,
+  "pathCount": 246,
+  "operationCount": 303,
   "operations": [
     {
       "method": "GET",
@@ -2186,10 +2190,11 @@
       ],
       "requestBody": {
         "required": true,
-        "description": "Raw JPEG or PNG body, 1 byte..10 MiB. Decoded dimensions must be <=12000 and <=80,000,000 pixels.",
+        "description": "Raw JPEG, PNG or WebP body, 1 byte..10 MiB. Decoded dimensions must be <=12000 and <=80,000,000 pixels.",
         "contentTypes": [
           "image/jpeg",
-          "image/png"
+          "image/png",
+          "image/webp"
         ],
         "schemas": [
           {
@@ -2198,6 +2203,10 @@
           },
           {
             "contentType": "image/png",
+            "schema": "string"
+          },
+          {
+            "contentType": "image/webp",
             "schema": "string"
           }
         ]
@@ -2256,7 +2265,7 @@
       "anchor": "operation-adminfetchproviderartwork",
       "tag": "admin",
       "summary": "adminFetchProviderArtwork",
-      "description": null,
+      "description": "Fetches image bytes from a public HTTPS image URL (or a host in the configured provider allowlist), validates them, and stores the new artwork revision. Redirects are disabled and private or loopback addresses are rejected unless explicitly allowlisted for controlled tests.",
       "deprecated": false,
       "security": "bearerAuth, cookieAuth",
       "parameters": [
@@ -11385,6 +11394,47 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/profile/avatar",
+      "operationId": "deleteProfileAvatar",
+      "anchor": "operation-deleteprofileavatar",
+      "tag": "auth",
+      "summary": "Remove the account avatar",
+      "description": "Removes every custom avatar revision of the authenticated account and its derivatives, retaining shared content-addressed bytes. Requires recent interactive authentication; the account comes from the credential.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "204",
+          "description": "Avatar removed",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Avatar not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/profile/avatar",
       "operationId": "getProfileAvatar",
@@ -11441,6 +11491,220 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/profile/avatar",
+      "operationId": "uploadProfileAvatar",
+      "anchor": "operation-uploadprofileavatar",
+      "tag": "auth",
+      "summary": "Upload or replace the account avatar",
+      "description": "Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to 10 MiB. Requires recent interactive authentication; the account comes from the credential, never from a parameter.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "image/jpeg",
+          "image/png"
+        ],
+        "schemas": [
+          {
+            "contentType": "image/jpeg",
+            "schema": "string"
+          },
+          {
+            "contentType": "image/png",
+            "schema": "string"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "201",
+          "description": "Stored avatar metadata",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid avatar",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Avatar not found or account unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "413",
+          "description": "Payload too large",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Dependency unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/profile/settings",
+      "operationId": "getProfileSettings",
+      "anchor": "operation-getprofilesettings",
+      "tag": "auth",
+      "summary": "Read public profile settings",
+      "description": "Returns the authenticated account's public-profile visibility, display name, tagline, email display choice, website URL display choice, stable public profile key and avatar revision. Interactive sessions only; automation credentials are denied because the response can include a selected contact address.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Profile settings",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Account not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Dependency unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/profile/settings",
+      "operationId": "updateProfileSettings",
+      "anchor": "operation-updateprofilesettings",
+      "tag": "auth",
+      "summary": "Edit public profile settings",
+      "description": "Partially updates the authenticated account's public-profile settings. Absent fields are unchanged; an explicit null clears a nullable field. The mutation requires recent interactive authentication, enforces the active-account display-name uniqueness rule, requires the selected email to be an active verified contact, validates website URLs as absolute HTTP(S) URLs without credentials, and writes audit rows.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ProfileSettingsUpdate"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Updated profile settings",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request body",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Account not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Display name already in use",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Invalid input",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Dependency unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/artists",
       "operationId": "listArtists",
@@ -11466,8 +11730,26 @@
           "required": false,
           "deprecated": false,
           "type": "string",
-          "format": "uuid",
+          "format": null,
           "description": null
+        },
+        {
+          "name": "sort",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Sort key. Omit for the historical insertion order."
+        },
+        {
+          "name": "direction",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Sort direction; applies when sort is set."
         }
       ],
       "requestBody": null,
@@ -11749,8 +12031,26 @@
           "required": false,
           "deprecated": false,
           "type": "string",
-          "format": "uuid",
+          "format": null,
           "description": null
+        },
+        {
+          "name": "sort",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Sort key. Omit for the historical insertion order."
+        },
+        {
+          "name": "direction",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Sort direction; applies when sort is set."
         }
       ],
       "requestBody": null,
@@ -17726,6 +18026,115 @@
         {
           "status": "416",
           "description": "Stable error envelope",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/profiles/{identifier}",
+      "operationId": "getPublicProfile",
+      "anchor": "operation-getpublicprofile",
+      "tag": "public",
+      "summary": "Public listener profile",
+      "description": "Returns an opted-in listener's public-safe profile projection: display name, tagline, optional displayed verified email and website URL, avatar URL, all-time qualified-play totals, a bounded 30-day listening report with top Tracks/Artists/Releases, recent qualified plays and active public playlists. The profile key, account public id or verified active email address identifies the profile. Unknown, private and disabled accounts are indistinguishable (404). The response never includes devices, sessions, compatibility credentials, now-playing presence, favorites, ratings, dislikes, pins, capabilities, account settings or contact addresses other than the selected displayed email.",
+      "deprecated": false,
+      "security": "",
+      "parameters": [
+        {
+          "name": "identifier",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Stable public profile key, account public id or verified active email address."
+        },
+        {
+          "name": "timezone",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Public listener profile",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Profile not found or not public",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Invalid input",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Dependency unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/profiles/{identifier}/avatar",
+      "operationId": "getPublicProfileAvatar",
+      "anchor": "operation-getpublicprofileavatar",
+      "tag": "public",
+      "summary": "Serve a public profile avatar",
+      "description": "Serves the current custom avatar of a public profile. Unknown, private and disabled accounts are indistinguishable from an absent avatar (404). The response is no-store so hiding the profile takes effect immediately.",
+      "deprecated": false,
+      "security": "",
+      "parameters": [
+        {
+          "name": "identifier",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Stable public profile key, account public id or verified active email address."
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Avatar image bytes",
+          "contentTypes": [
+            "image/jpeg",
+            "image/png"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Profile or avatar not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Dependency unavailable",
           "contentTypes": [
             "application/json"
           ]

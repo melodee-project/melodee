@@ -63,6 +63,8 @@ Native UI and documentation use Artist, Release, and Track. Explain an external 
 
 - [Public sharing](public-sharing.md)
 
+- [Public listener profiles](public-profiles.md)
+
 - [Notifications](notifications.md)
 
 - [OpenSubsonic compatibility](compatibility-opensubsonic.md)

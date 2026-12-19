@@ -8,6 +8,76 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Added
+
+- `GET/PATCH /api/v1/profile/settings` (ADR-0095) for owner-controlled public
+  visibility, display name, tagline, selected verified email display, website
+  URL display, stable public profile key and paths. Both operations are
+  interactive-only; the mutation requires recent authentication, enforces the
+  active-account display-name duplicate rule, validates a verified active contact
+  for the selected email, rejects non-HTTP(S) or credentialed website URLs, and
+  audits changes.
+- `POST/DELETE /api/v1/profile/avatar` for self-service avatar upload/removal via
+  the existing artwork/Storage Volume pipeline; both require recent
+  authentication.
+- `GET /api/v1/public/profiles/{identifier}` and
+  `GET /api/v1/public/profiles/{identifier}/avatar` (ADR-0095). The identifier is
+  the stable profile key, the account public id or an active verified email
+  contact; unknown, private and disabled accounts are indistinguishable (`404`).
+  The response is an explicit allowlist: display name, tagline, creation time,
+  optional displayed email/website, avatar URL, all-time qualified listening
+  totals, a bounded 30-day report with top Tracks/Artists/Releases, recent
+  qualified plays and active public playlists. Devices, sessions, compatibility
+  credentials, now-playing, favorites, ratings, dislikes, pins, capabilities,
+  account settings and non-displayed contacts are never included.
+- Migration `0108_account_public_profile.sql` creates one settings row per
+  account with a random 128-bit profile key, a trigger for later accounts and a
+  backfill for existing accounts.
+- Public profile identifiers are redacted from API access logs; the edge routes
+  `/user/` to the Auth UI and `/api/v1/public/profiles/` to the API with a
+  per-source rate limit and route-class logging.
+- Catalog artwork upload (`POST /api/v1/admin/artworks/{owner_kind}/{owner_id}`)
+  now accepts `image/webp` for Artist, Release, Track and Playlist owners in
+  addition to `image/jpeg` and `image/png`. The stored original keeps
+  `media_type = image/webp` and a `.webp` extension; 100/250/500 px delivery
+  derivatives remain JPEG. Account avatar uploads and provider artwork fetches
+  remain JPEG/PNG only (ADR-0049-C04). The change is additive under `/api/v1`
+  (ADR-0016) and does not change the working contract's operation/schema counts.
+- `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` now accepts any
+  public HTTPS image URL by default instead of returning `503` when
+  `MELODEE_ARTWORK_PROVIDER_HOSTS` is unset; a non-empty allowlist still restricts
+  hosts. The operation keeps its capability gate, circuit, redirect/credential/
+  private-address controls, 10 MiB JPEG/PNG response validation and artwork
+  derivative pipeline (ADR-0096); client-policy rejections no longer open the
+  host circuit. Published operation/schema descriptions were updated without
+  changing response shapes.
+
+- Release summaries returned by catalog browse, search, favorites and Artist
+  detail now include the additive `hasPrimaryArtwork` boolean. It is true only
+  when a non-retired `primary` artwork row exists for the Release; additional
+  gallery imagery does not satisfy it (ADR-0054, ADR-0016). The field is optional
+  in the schema, no operation or schema count changes, and the working candidate
+  remains `1.14.0` until the release process.
+- `GET /api/v1/artists` and `GET /api/v1/releases` accept optional `sort` and
+  `direction` parameters and return optional `createdAtMillis` and
+  `updatedAtMillis` fields on the Artist and Release list responses. Artists sort
+  by `artist` or `created`; Releases sort by `mainArtist`, `release`,
+  `originalYear`, `created` or `updated`. Sorting returns an opaque continuation
+  cursor that must be used with the same sort and direction; omitting `sort`
+  preserves the historical insertion order and public-id cursor, while a legacy
+  public-id cursor is upgraded under the requested sort. Both operations keep
+  their existing path, method and response schema; the additions are optional
+  fields and parameters under ADR-0016 and the working candidate remains
+  `1.14.0` with unchanged operation/schema counts.
+
+### Changed
+
+- The working contract candidate now has 246 paths / 303 operations / 134
+  administrative operations / 395 schemas (same `1.14.0` version until the
+  release process). The change is additive under `/api/v1`; no published
+  operation or field is removed or redefined. The Admin UI receives the
+  regenerated contract artifacts but no profile-editing form.
+
 ## 1.14.0 — Robust inbound processing and operator actions (2026-12-18)
 
 ### Added

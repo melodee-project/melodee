@@ -1,5 +1,72 @@
 # Status
 
+## Unreleased — Artist Overview layout and Release artwork status (2026-12-18)
+
+- The Artist Overview now places Releases in the wide main column below
+  Identity as a thumbnail grid, with Table as an alternative view and a
+  page-scoped missing-artwork filter. Listener state is a compact right-rail
+  panel; Field locks and the page note remain in the rail.
+- `Release` summaries add the optional `hasPrimaryArtwork` field, populated from
+  current primary artwork across release browse, search, favorite and Artist
+  detail reads. Additional-only artwork does not satisfy primary artwork
+  (ADR-0054, ADR-0016). The working contract candidate remains `1.14.0` with 246
+  paths / 303 operations / 134 administrative operations / 395 schemas, SHA-256
+  `1c92b65274964af38b63d325e81ae6fe83a28531e59a714b383165b894c9ab9b` (883,711
+  bytes).
+- Not released, not deployed, and not production-qualified.
+
+## Unreleased — Artwork URL fetching from public HTTPS images (2026-12-18)
+
+- `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` accepts any public
+  HTTPS image URL by default, so Artist, Release, Track and Playlist artwork can
+  be imported from search, CDN or label image URLs. A non-empty
+  `MELODEE_ARTWORK_PROVIDER_HOSTS` remains an optional host restriction;
+  loopback HTTP is accepted only for an explicitly allowlisted test host.
+  Credentialed URLs, redirects, private/loopback/link-local destinations and
+  non-image content remain rejected, and the 10 MiB/validation/derivative/
+  circuit controls are retained (ADR-0096).
+- Admin UI, CLI help and API/configuration docs now describe public HTTPS image
+  URLs rather than requiring a configured host allowlist.
+- The working contract candidate remains versioned `1.14.0` pending the release
+  process and has 246 paths / 303 operations / 134 administrative operations /
+  395 schemas (SHA-256
+  `069c3e5dd14f61b818d3339b36b8024f597add7c4ed02f05f4d108a5c3f0e0c1`). The
+  operation/schema change is description metadata only; response shapes are
+  unchanged.
+- Not released, not deployed, and not production-qualified.
+
+## Unreleased — WebP catalog artwork uploads (2026-12-18)
+
+- Catalog artwork uploads for Artist, Release, Track and Playlist accept WebP
+  (`image/webp`) in addition to JPEG and PNG through
+  `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}`. Stored originals keep
+  their media type and `.webp` extension; 100/250/500 px delivery derivatives
+  remain JPEG. Admin UI upload and the CLI `.webp` content-type inference are
+  updated. Account avatar uploads and provider artwork fetches remain JPEG/PNG
+  only (ADR-0049-C04).
+- The working contract candidate remains versioned `1.14.0` pending the release
+  process and has 246 paths / 303 operations / 134 administrative operations /
+  395 schemas (SHA-256
+  `069c3e5dd14f61b818d3339b36b8024f597add7c4ed02f05f4d108a5c3f0e0c1`). The added
+  request media type is backward-compatible under `/api/v1` (ADR-0016).
+- Not released, not deployed, and not production-qualified.
+
+## Unreleased — Public listener profiles (2026-12-18)
+
+- Added ADR-0095 work on branch `design/public-profile-mockup`: opt-in public
+  listener profiles at `/user/{profileKey}` and `/user/{verifiedEmail}`;
+  self-service profile settings for visibility, display name, tagline, selected
+  verified email display, website URL display and avatar; a public-safe listening
+  projection; the anonymous Auth UI page; `/user/` and public profile API edge
+  routing with identifier log redaction and a public profile rate limit; and
+  migration `0108_account_public_profile.sql`.
+- Editing stays in the API; no profile-editing form is added to the Admin UI.
+  The working contract candidate remains versioned `1.14.0` pending the release
+  process and now has 246 paths / 303 operations / 134 administrative operations /
+  395 schemas (SHA-256
+  `069c3e5dd14f61b818d3339b36b8024f597add7c4ed02f05f4d108a5c3f0e0c1`).
+- Not released, not deployed, and not production-qualified.
+
 ## 1.14.0 — Robust inbound source processing (2026-12-18)
 
 - Source identity: product and API `1.14.0`; Admin UI `2026.12.8`; Auth UI

@@ -61,6 +61,14 @@ const REQUIRED_OPERATIONS = [
   "listCompatibilityCredentials",
   "createCompatibilityCredential",
   "revokeCompatibilityCredential",
+  // Listener profile, public profile settings and the anonymous public surface.
+  "getProfile",
+  "getProfileSettings",
+  "updateProfileSettings",
+  "uploadProfileAvatar",
+  "deleteProfileAvatar",
+  "getPublicProfile",
+  "getPublicProfileAvatar",
 ];
 
 const REQUIRED_SCHEMAS = [
@@ -74,12 +82,22 @@ const REQUIRED_SCHEMAS = [
   "AutomationScope",
   "AutomationToken",
   "CompatibilityCredentialCreated",
+  "ProfileSettings",
+  "ProfileSettingsUpdate",
+  "PublicProfile",
+  "PublicProfileCounts",
+  "PublicProfileStats",
+  "PublicProfileTrack",
+  "PublicProfileArtist",
+  "PublicProfileRelease",
+  "PublicProfileActivity",
+  "PublicProfilePlaylist",
 ];
 
 const EXPECTED_SURFACE = {
-  paths: 243,
-  operations: 297,
-  schemas: 385,
+  paths: 246,
+  operations: 303,
+  schemas: 395,
   administrativeOperations: 134,
 };
 

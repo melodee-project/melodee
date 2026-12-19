@@ -243,7 +243,7 @@ def main():
         fail(f"ingestion report parameters drifted: {sorted(report_params)}")
     upload = document["paths"]["/api/v1/admin/artworks/{owner_kind}/{owner_id}"]["post"]
     upload_types = set(upload.get("requestBody", {}).get("content", {}))
-    if upload_types != {"image/jpeg", "image/png"}:
+    if upload_types != {"image/jpeg", "image/png", "image/webp"}:
         fail(f"artwork upload media types drifted: {sorted(upload_types)}")
     variant = document["paths"]["/api/v1/artworks/{artwork_id}/{revision}/{size}"]["get"]
     variant_params = {p["name"]: p for p in variant.get("parameters", [])}

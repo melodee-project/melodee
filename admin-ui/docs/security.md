@@ -80,8 +80,12 @@ independent security review.
 
 ## Uploads and bounds
 
-- Artwork upload accepts only `image/jpeg` and `image/png`, 1 byte–10 MiB, in the
-  browser and again on the server.
+- Catalog artwork upload accepts only `image/jpeg`, `image/png` and `image/webp`,
+  1 byte–10 MiB, in the browser and again on the server. Account avatar uploads
+  remain `image/jpeg`/`image/png` only (ADR-0049-C04).
+- Artwork URL fetch accepts public HTTPS image URLs (or hosts in an explicitly
+  configured allowlist), rejects URL credentials and private destinations, and
+  disables redirects. The response is bounded to 10 MiB and must be JPEG/PNG.
 - Correction JSON import is bounded to 5 MiB client-side and validated for a JSON
   object with numeric `schemaVersion`. Apply is disabled (see contract gaps).
 - Legacy documents are bounded to 1 MB client-side; the API applies its own

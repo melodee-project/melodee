@@ -1,6 +1,7 @@
 # Development edge: one HTTPS origin on loopback only.
 # TLS terminates here; the API, Admin UI and Auth UI speak internal HTTP.
 limit_req_zone $binary_remote_addr zone=melodee_dev_shares:10m rate=30r/m;
+limit_req_zone $binary_remote_addr zone=melodee_dev_profiles:10m rate=30r/m;
 # Same generous per-source auth ceiling as the release edge (defence in depth).
 limit_req_zone $binary_remote_addr zone=melodee_dev_auth:10m rate=120r/m;
 
@@ -22,11 +23,13 @@ map $uri $melodee_route {
     /auth "auth-redirect";
     ~^/admin/ "admin";
     ~^/auth/ "auth";
+    ~^/user/ "profile";
     ~^/assets/ "ui-assets";
     /version.json "version";
     /healthz "healthz";
     /readyz "readyz";
     ~^/api/v1/public/shares "share";
+    ~^/api/v1/public/profiles "profile";
     ~^/api/v1/auth/ "auth-api";
     ~^/api/ "api";
     ~^/(rest|System|Users|Items|Audio|Sessions|Playlists)(/|$) "compat-api";
@@ -80,6 +83,10 @@ server {
         include /etc/nginx/conf.d/melodee-proxy.inc;
         proxy_pass $auth;
     }
+    location ^~ /user/ {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $auth;
+    }
     # The Auth UI emits root-based assets; the Admin UI keeps /admin/assets/.
     location ^~ /assets/ {
         include /etc/nginx/conf.d/melodee-proxy.inc;
@@ -102,6 +109,12 @@ server {
         limit_req_status 429;
         include /etc/nginx/conf.d/melodee-proxy.inc;
         include /etc/nginx/conf.d/melodee-streaming.inc;
+        proxy_pass $api;
+    }
+    location ^~ /api/v1/public/profiles/ {
+        limit_req zone=melodee_dev_profiles burst=20 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/conf.d/melodee-proxy.inc;
         proxy_pass $api;
     }
     # Credential-bearing auth surface: per-source edge limit (defence in depth).

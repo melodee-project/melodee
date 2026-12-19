@@ -438,7 +438,7 @@ async fn providers_check(api: &crate::http::api::NativeApi) -> DoctorCheckDto {
                         .join(", ")
                 }),
                 (status != "ok").then_some(
-                    "Review the provider host allowlist and outbound connectivity; circuits reopen after the cooldown.",
+                    "Review the optional provider host allowlist and outbound connectivity; circuits reopen after the cooldown.",
                 ),
             )
         }

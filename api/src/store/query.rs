@@ -5,7 +5,7 @@
 //! keys never leave this module. Account-scoped reads (favorites) always bind the
 //! authenticated account, never a client-supplied one.
 
-use melodee_domain::ids::{ReleaseId, TrackId};
+use melodee_domain::ids::{ArtistId, ReleaseId, TrackId};
 use melodee_domain::public_id::{PublicId, kind};
 use sqlx::PgPool;
 use sqlx::types::Uuid;
@@ -38,6 +38,8 @@ pub struct ReleaseRow {
     pub main_artist_id: PublicId<kind::Artist>,
     /// Main Artist display name.
     pub main_artist: String,
+    /// Whether a current primary artwork exists for the Release.
+    pub has_primary_artwork: bool,
     /// Optimistic revision for conditional editorial updates.
     pub revision: i64,
 }
@@ -161,8 +163,19 @@ type RawMembership = (
     String,
     Option<i64>,
 );
-type RawRelease = (Uuid, String, String, String, i16, Uuid, String, i64);
-type RawReleaseDetail = (Uuid, String, String, String, i16, Uuid, String, i64, i64);
+type RawRelease = (Uuid, String, String, String, i16, Uuid, String, i64, bool);
+type RawReleaseDetail = (
+    Uuid,
+    String,
+    String,
+    String,
+    i16,
+    Uuid,
+    String,
+    i64,
+    i64,
+    bool,
+);
 type RawTrackDetail = (
     Uuid,
     String,
@@ -253,7 +266,11 @@ pub async fn list_releases(
 ) -> Result<Vec<ReleaseRow>, StoreError> {
     let rows: Vec<RawRelease> = sqlx::query_as(
         "SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
-                a.public_id, a.display_name, r.revision \
+                a.public_id, a.display_name, r.revision, \
+                EXISTS (SELECT 1 FROM artwork w \
+                        WHERE w.owner_kind = 'release' \
+                          AND w.owner_public_id = r.public_id \
+                          AND w.role = 'primary' AND w.retired_at IS NULL) \
          FROM release r JOIN artist a ON a.id = r.main_artist_id \
          WHERE r.retired_at IS NULL \
            AND ($1::uuid IS NULL OR r.id > (SELECT id FROM release WHERE public_id = $1)) \
@@ -275,6 +292,7 @@ pub async fn list_releases(
                 main_artist_id,
                 main_artist,
                 revision,
+                has_primary_artwork,
             )| ReleaseRow {
                 public_id: PublicId::from_uuid(public_id),
                 title,
@@ -284,6 +302,352 @@ pub async fn list_releases(
                 main_artist_id: PublicId::from_uuid(main_artist_id),
                 main_artist,
                 revision,
+                has_primary_artwork,
+            },
+        )
+        .collect())
+}
+
+/// Supported Artist browse sort keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtistSort {
+    /// Normalized Artist name key.
+    Artist,
+    /// Record creation time.
+    Created,
+}
+
+impl ArtistSort {
+    /// Parse a published sort token.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "artist" => Some(Self::Artist),
+            "created" => Some(Self::Created),
+            _ => None,
+        }
+    }
+
+    /// Stable token used by the cursor and the contract.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Artist => "artist",
+            Self::Created => "created",
+        }
+    }
+}
+
+/// Supported Release browse sort keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReleaseSort {
+    /// Main Artist normalized name key.
+    MainArtist,
+    /// Release normalized title key.
+    Release,
+    /// Canonical original year.
+    OriginalYear,
+    /// Record creation time.
+    Created,
+    /// Record update time.
+    Updated,
+}
+
+impl ReleaseSort {
+    /// Parse a published sort token.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "mainArtist" => Some(Self::MainArtist),
+            "release" => Some(Self::Release),
+            "originalYear" => Some(Self::OriginalYear),
+            "created" => Some(Self::Created),
+            "updated" => Some(Self::Updated),
+            _ => None,
+        }
+    }
+
+    /// Stable token used by the cursor and the contract.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::MainArtist => "mainArtist",
+            Self::Release => "release",
+            Self::OriginalYear => "originalYear",
+            Self::Created => "created",
+            Self::Updated => "updated",
+        }
+    }
+}
+
+/// One Artist browse row plus its sort key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtistListRow {
+    /// Summary fields.
+    pub artist: ArtistRow,
+    /// Epoch milliseconds of record creation.
+    pub created_at_ms: i64,
+    /// Epoch milliseconds of the last record update.
+    pub updated_at_ms: i64,
+    /// Value of the selected sort expression.
+    pub sort_key: String,
+}
+
+/// One Release browse row plus its sort key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseListRow {
+    /// Summary fields.
+    pub release: ReleaseRow,
+    /// Epoch milliseconds of record creation.
+    pub created_at_ms: i64,
+    /// Epoch milliseconds of the last record update.
+    pub updated_at_ms: i64,
+    /// Value of the selected sort expression.
+    pub sort_key: String,
+}
+
+type RawArtistList = (Uuid, String, i64, i64, String);
+type RawReleaseList = (
+    Uuid,
+    String,
+    String,
+    String,
+    i16,
+    Uuid,
+    String,
+    i64,
+    bool,
+    i64,
+    i64,
+    String,
+);
+
+fn artist_sort_expression(sort: ArtistSort) -> &'static str {
+    match sort {
+        ArtistSort::Artist => "a.name_key",
+        ArtistSort::Created => {
+            "to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')"
+        }
+    }
+}
+
+fn release_sort_expression(sort: ReleaseSort) -> &'static str {
+    match sort {
+        ReleaseSort::MainArtist => "a.name_key",
+        ReleaseSort::Release => "r.title_key",
+        ReleaseSort::OriginalYear => "r.original_year::text",
+        ReleaseSort::Created => {
+            "to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')"
+        }
+        ReleaseSort::Updated => {
+            "to_char(r.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')"
+        }
+    }
+}
+
+/// Resolve an Artist public id to its internal key and current sort key.
+///
+/// Used to upgrade a legacy UUID-only cursor into the keyset tuple without
+/// changing the page the caller asked for.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn artist_cursor(
+    pool: &PgPool,
+    public_id: Uuid,
+    sort: ArtistSort,
+) -> Result<Option<(ArtistId, String)>, StoreError> {
+    let expression = artist_sort_expression(sort);
+    let statement = format!(
+        "SELECT a.id, ({expression})::text FROM artist a \
+         WHERE a.public_id = $1 AND a.retired_at IS NULL"
+    );
+    let row: Option<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(statement))
+        .bind(public_id)
+        .fetch_optional(pool)
+        .await?;
+    row.map(|(id, key)| {
+        let id = ArtistId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?;
+        Ok((id, key))
+    })
+    .transpose()
+}
+
+/// Resolve a Release public id to its internal key and current sort key.
+///
+/// Used to upgrade a legacy UUID-only cursor into the keyset tuple without
+/// changing the page the caller asked for.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn release_cursor(
+    pool: &PgPool,
+    public_id: Uuid,
+    sort: ReleaseSort,
+) -> Result<Option<(ReleaseId, String)>, StoreError> {
+    let expression = release_sort_expression(sort);
+    let statement = format!(
+        "SELECT r.id, ({expression})::text FROM release r \
+         JOIN artist a ON a.id = r.main_artist_id \
+         WHERE r.public_id = $1 AND r.retired_at IS NULL"
+    );
+    let row: Option<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(statement))
+        .bind(public_id)
+        .fetch_optional(pool)
+        .await?;
+    row.map(|(id, key)| {
+        let id = ReleaseId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?;
+        Ok((id, key))
+    })
+    .transpose()
+}
+
+/// List Artists with a stable sort and keyset pagination.
+///
+/// Every supported sort has the internal Artist key as a deterministic
+/// tie-breaker, so equal names or creation times cannot duplicate or omit a row
+/// across pages.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn list_artists_sorted(
+    pool: &PgPool,
+    sort: ArtistSort,
+    descending: bool,
+    after: Option<(&str, i64)>,
+    limit: i64,
+) -> Result<Vec<ArtistListRow>, StoreError> {
+    let expression = artist_sort_expression(sort);
+    let mut qb = sqlx::QueryBuilder::<sqlx::Postgres>::new(
+        "SELECT a.public_id, a.display_name, \
+                (EXTRACT(EPOCH FROM a.created_at) * 1000)::bigint, \
+                (EXTRACT(EPOCH FROM a.updated_at) * 1000)::bigint, (",
+    );
+    qb.push(expression);
+    qb.push(") AS sort_key FROM artist a WHERE a.retired_at IS NULL");
+    if let Some((key, id)) = after {
+        let comparator = if descending { "<" } else { ">" };
+        qb.push(" AND ((");
+        qb.push(expression);
+        qb.push(") COLLATE \"C\", a.id) ");
+        qb.push(comparator);
+        qb.push(" (");
+        qb.push_bind(key.to_owned());
+        qb.push("::text COLLATE \"C\", ");
+        qb.push_bind(id);
+        qb.push("::bigint)");
+    }
+    let direction = if descending { "DESC" } else { "ASC" };
+    qb.push(" ORDER BY (");
+    qb.push(expression);
+    qb.push(") COLLATE \"C\" ");
+    qb.push(direction);
+    qb.push(", a.id ");
+    qb.push(direction);
+    qb.push(" LIMIT ");
+    qb.push_bind(limit);
+    let rows: Vec<RawArtistList> = qb.build_query_as().fetch_all(pool).await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(public_id, display_name, created_at_ms, updated_at_ms, sort_key)| ArtistListRow {
+                artist: ArtistRow {
+                    public_id: PublicId::from_uuid(public_id),
+                    display_name,
+                },
+                created_at_ms,
+                updated_at_ms,
+                sort_key,
+            },
+        )
+        .collect())
+}
+
+/// List Releases with a stable sort and keyset pagination.
+///
+/// Every supported sort has the internal Release key as a deterministic
+/// tie-breaker, so equal titles, Artists, years or timestamps cannot duplicate
+/// or omit a row across pages.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+#[allow(clippy::too_many_lines)] // one bounded projection and sort expression
+pub async fn list_releases_sorted(
+    pool: &PgPool,
+    sort: ReleaseSort,
+    descending: bool,
+    after: Option<(&str, i64)>,
+    limit: i64,
+) -> Result<Vec<ReleaseListRow>, StoreError> {
+    let expression = release_sort_expression(sort);
+    let mut qb = sqlx::QueryBuilder::<sqlx::Postgres>::new(
+        "SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
+                a.public_id, a.display_name, r.revision, \
+                EXISTS (SELECT 1 FROM artwork w \
+                        WHERE w.owner_kind = 'release' \
+                          AND w.owner_public_id = r.public_id \
+                          AND w.role = 'primary' AND w.retired_at IS NULL), \
+                (EXTRACT(EPOCH FROM r.created_at) * 1000)::bigint, \
+                (EXTRACT(EPOCH FROM r.updated_at) * 1000)::bigint, (",
+    );
+    qb.push(expression);
+    qb.push(
+        ") AS sort_key FROM release r JOIN artist a ON a.id = r.main_artist_id \
+         WHERE r.retired_at IS NULL",
+    );
+    if let Some((key, id)) = after {
+        let comparator = if descending { "<" } else { ">" };
+        qb.push(" AND ((");
+        qb.push(expression);
+        qb.push(") COLLATE \"C\", r.id) ");
+        qb.push(comparator);
+        qb.push(" (");
+        qb.push_bind(key.to_owned());
+        qb.push("::text COLLATE \"C\", ");
+        qb.push_bind(id);
+        qb.push("::bigint)");
+    }
+    let direction = if descending { "DESC" } else { "ASC" };
+    qb.push(" ORDER BY (");
+    qb.push(expression);
+    qb.push(") COLLATE \"C\" ");
+    qb.push(direction);
+    qb.push(", r.id ");
+    qb.push(direction);
+    qb.push(" LIMIT ");
+    qb.push_bind(limit);
+    let rows: Vec<RawReleaseList> = qb.build_query_as().fetch_all(pool).await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(
+                public_id,
+                title,
+                kind,
+                classification,
+                original_year,
+                main_artist_id,
+                main_artist,
+                revision,
+                has_primary_artwork,
+                created_at_ms,
+                updated_at_ms,
+                sort_key,
+            )| ReleaseListRow {
+                release: ReleaseRow {
+                    public_id: PublicId::from_uuid(public_id),
+                    title,
+                    kind,
+                    classification,
+                    original_year,
+                    main_artist_id: PublicId::from_uuid(main_artist_id),
+                    main_artist,
+                    revision,
+                    has_primary_artwork,
+                },
+                created_at_ms,
+                updated_at_ms,
+                sort_key,
             },
         )
         .collect())
@@ -335,7 +699,11 @@ pub async fn release_detail(
 ) -> Result<Option<ReleaseDetailRow>, StoreError> {
     let row: Option<RawReleaseDetail> = sqlx::query_as(
         "SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
-                a.public_id, a.display_name, r.id, r.revision \
+                a.public_id, a.display_name, r.id, r.revision, \
+                EXISTS (SELECT 1 FROM artwork w \
+                        WHERE w.owner_kind = 'release' \
+                          AND w.owner_public_id = r.public_id \
+                          AND w.role = 'primary' AND w.retired_at IS NULL) \
          FROM release r JOIN artist a ON a.id = r.main_artist_id \
          WHERE r.public_id = $1 AND r.retired_at IS NULL",
     )
@@ -352,6 +720,7 @@ pub async fn release_detail(
         main_artist,
         release_id,
         revision,
+        has_primary_artwork,
     )) = row
     else {
         return Ok(None);
@@ -376,6 +745,7 @@ pub async fn release_detail(
             main_artist_id: PublicId::from_uuid(main_artist_id),
             main_artist,
             revision,
+            has_primary_artwork,
         },
         memberships: memberships
             .into_iter()
@@ -568,7 +938,11 @@ pub async fn search(
     }
     let mut releases: Vec<RawRelease> = sqlx::query_as(
         "SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
-                a.public_id, a.display_name, r.revision \
+                a.public_id, a.display_name, r.revision, \
+                EXISTS (SELECT 1 FROM artwork w \
+                        WHERE w.owner_kind = 'release' \
+                          AND w.owner_public_id = r.public_id \
+                          AND w.role = 'primary' AND w.retired_at IS NULL) \
          FROM release r JOIN artist a ON a.id = r.main_artist_id \
          WHERE r.retired_at IS NULL AND r.title_key COLLATE \"C\" >= $1 \
            AND r.title_key COLLATE \"C\" < $2 \
@@ -583,7 +957,11 @@ pub async fn search(
         let remaining = limit.saturating_sub(i64::try_from(releases.len()).unwrap_or(i64::MAX));
         let rows: Vec<RawRelease> = sqlx::query_as(
             "SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
-                    a.public_id, a.display_name, r.revision \
+                    a.public_id, a.display_name, r.revision, \
+                    EXISTS (SELECT 1 FROM artwork w \
+                            WHERE w.owner_kind = 'release' \
+                              AND w.owner_public_id = r.public_id \
+                              AND w.role = 'primary' AND w.retired_at IS NULL) \
              FROM release r JOIN artist a ON a.id = r.main_artist_id \
              WHERE r.retired_at IS NULL AND r.title_key LIKE $1 ESCAPE '\\' \
                AND r.title_key NOT LIKE $2 ESCAPE '\\' \
@@ -677,6 +1055,7 @@ pub async fn search(
                     main_artist_id,
                     main_artist,
                     revision,
+                    has_primary_artwork,
                 )| ReleaseRow {
                     public_id: PublicId::from_uuid(public_id),
                     title,
@@ -686,6 +1065,7 @@ pub async fn search(
                     main_artist_id: PublicId::from_uuid(main_artist_id),
                     main_artist,
                     revision,
+                    has_primary_artwork,
                 },
             )
             .collect(),
@@ -1097,7 +1477,11 @@ pub async fn artist_releases(
 ) -> Result<Vec<ReleaseRow>, StoreError> {
     let rows: Vec<RawRelease> = sqlx::query_as(
         "SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
-                a.public_id, a.display_name, r.revision \
+                a.public_id, a.display_name, r.revision, \
+                EXISTS (SELECT 1 FROM artwork w \
+                        WHERE w.owner_kind = 'release' \
+                          AND w.owner_public_id = r.public_id \
+                          AND w.role = 'primary' AND w.retired_at IS NULL) \
          FROM release r JOIN artist a ON a.id = r.main_artist_id \
          WHERE r.retired_at IS NULL AND (r.main_artist_id = (SELECT id FROM artist \
                 WHERE public_id = $1) \
@@ -1115,7 +1499,17 @@ pub async fn artist_releases(
 }
 
 fn release_row_from(
-    (public_id, title, kind, classification, original_year, main_artist_id, main_artist, revision): RawRelease,
+    (
+        public_id,
+        title,
+        kind,
+        classification,
+        original_year,
+        main_artist_id,
+        main_artist,
+        revision,
+        has_primary_artwork,
+    ): RawRelease,
 ) -> ReleaseRow {
     ReleaseRow {
         public_id: PublicId::from_uuid(public_id),
@@ -1126,6 +1520,7 @@ fn release_row_from(
         main_artist_id: PublicId::from_uuid(main_artist_id),
         main_artist,
         revision,
+        has_primary_artwork,
     }
 }
 
@@ -1579,6 +1974,7 @@ type RawSearchRelease = (
     Uuid,
     String,
     i64,
+    bool,
     String,
     i32,
 );
@@ -1849,9 +2245,13 @@ async fn search_releases_page(
 ) -> Result<(Vec<ReleaseRow>, Option<SearchCursor>), StoreError> {
     let rows: Vec<RawSearchRelease> = sqlx::query_as(
         "SELECT public_id, title, release_kind, classification, original_year, \
-                main_artist_id, main_artist, revision, title_key, rank FROM ( \
+                main_artist_id, main_artist, revision, has_primary_artwork, title_key, rank FROM ( \
            SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
                   a.public_id AS main_artist_id, a.display_name AS main_artist, r.revision, \
+                  EXISTS (SELECT 1 FROM artwork w \
+                          WHERE w.owner_kind = 'release' \
+                            AND w.owner_public_id = r.public_id \
+                            AND w.role = 'primary' AND w.retired_at IS NULL) AS has_primary_artwork, \
                   r.title_key, r.id, \
                   CASE WHEN r.title_key = $1 THEN 0 \
                        WHEN r.title_key LIKE $2 ESCAPE '\\' THEN 1 ELSE 2 END AS rank \
@@ -1874,8 +2274,8 @@ async fn search_releases_page(
     .fetch_all(pool)
     .await?;
     let next = rows.last().map(|row| SearchCursor {
-        rank: row.9,
-        key: row.8.clone(),
+        rank: row.10,
+        key: row.9.clone(),
         id: row.0,
     });
     let count = rows.len();
@@ -1891,6 +2291,7 @@ async fn search_releases_page(
                 main_artist_id,
                 main_artist,
                 revision,
+                has_primary_artwork,
                 _,
                 _,
             )| ReleaseRow {
@@ -1902,6 +2303,7 @@ async fn search_releases_page(
                 main_artist_id: PublicId::from_uuid(main_artist_id),
                 main_artist,
                 revision,
+                has_primary_artwork,
             },
         )
         .collect();
@@ -2254,7 +2656,11 @@ pub async fn favorite_releases_page(
 ) -> Result<Vec<ReleaseRow>, StoreError> {
     let rows: Vec<RawRelease> = sqlx::query_as(
         "SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
-                a.public_id, a.display_name, r.revision \
+                a.public_id, a.display_name, r.revision, \
+                EXISTS (SELECT 1 FROM artwork w \
+                        WHERE w.owner_kind = 'release' \
+                          AND w.owner_public_id = r.public_id \
+                          AND w.role = 'primary' AND w.retired_at IS NULL) \
          FROM release_favorite f JOIN release r ON r.id = f.release_id \
          JOIN artist a ON a.id = r.main_artist_id \
          WHERE f.account_id = $1 AND r.retired_at IS NULL \
@@ -2281,6 +2687,7 @@ pub async fn favorite_releases_page(
                 main_artist_id,
                 main_artist,
                 revision,
+                has_primary_artwork,
             )| ReleaseRow {
                 public_id: PublicId::from_uuid(public_id),
                 title,
@@ -2290,6 +2697,7 @@ pub async fn favorite_releases_page(
                 main_artist_id: PublicId::from_uuid(main_artist_id),
                 main_artist,
                 revision,
+                has_primary_artwork,
             },
         )
         .collect())

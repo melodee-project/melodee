@@ -79,10 +79,19 @@ offers a retry.
 
 ### Artists
 
-`/library/artists` is cursor-paged and locally filterable. `/library/artists/:artistId`
+`/library/artists` is cursor-paged and locally filterable. The API accepts
+`limit`, `cursor`, `sort` (`artist` or `created`) and `direction`; the default
+order is most recently created first, and the **Created** column shows each
+record's creation time. Changing the sort or direction resets the cursor.
+`/library/artists/:artistId`
 loads the canonical Artist detail from the API (including releases, artwork,
 field locks, alias creation, scoped match decisions, and factual Artist
-Relationships per ADR-0063). The **Relationships** panel displays outgoing and
+Relationships per ADR-0063). The Overview places Releases in the main column as
+a thumbnail grid with a Table alternative. A Release is marked missing artwork
+only when the API reports `hasPrimaryArtwork: false`; the header summary, filter
+and card state then distinguish it from releases whose cover is available.
+Counts are page-local while more Release pages exist. Listener state is a compact
+right-rail panel. The **Relationships** panel displays outgoing and
 incoming relationships with human-readable directional labels (`Member of`,
 `Has member`, `Former member of`, `Backing band for`, `Collaborates with`,
 etc.), provenance evidence, search-to-add, and `Verify`, `Reject`, and `Remove`
@@ -112,9 +121,13 @@ restore point and the merge cannot be undone from the UI.
 ### Releases
 
 `/library/releases` and `/library/releases/:releaseId` show canonical Release
-metadata, ordered Track memberships and revisioned classification. Original year
-is stable; codec belongs to assets. Classification is revision-checked: a `409`
-requires a re-read, never an overwrite.
+metadata, ordered Track memberships and revisioned classification. The list is
+server-sorted by Updated (default, newest first), Created, Main Artist, Release
+or Original Year with an explicit direction; the **Created** and **Updated**
+columns show the record timestamps, and changing the sort, direction or page size
+resets the cursor. The page-local text filter applies only to loaded rows.
+Original year is stable; codec belongs to assets. Classification is
+revision-checked: a `409` requires a re-read, never an overwrite.
 
 `/library/releases/virtual` is a bounded loaded-page filter (`kind = virtual`)
 because no separate Virtual Release operation is published. It states the
@@ -164,8 +177,8 @@ cascade.
   the browser.
 - `/library/artwork/:ownerKind/:ownerId` lists the owner's current, retired and
   additional artwork revisions with cursor pagination, and opens a selected
-  revision's detail and derivatives. It accepts JPEG/PNG uploads up to 10 MiB or
-  an allowlisted provider URL. `/library/artwork/maintenance` prunes retired
+  revision's detail and derivatives. It accepts JPEG, PNG or WebP uploads up to
+  10 MiB or downloads a public HTTPS image URL. `/library/artwork/maintenance` prunes retired
   derivative revisions (keep 0–100 per owner, default 2) and enforces a derivative
   cache byte budget; the server reports removed/files-removed counts and the UI
   never claims success before that response.

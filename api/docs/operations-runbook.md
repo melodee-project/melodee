@@ -17,8 +17,8 @@ first. Liveness remains `200` during dependency degradation.
   variables are validated at startup.
 - `MELODEE_PUBLIC_BASE_URL` must be the absolute Auth UI/API base; device grants
   use `{base}/auth/device`.
-- Artwork/provider hosts require the explicit `MELODEE_ARTWORK_PROVIDER_HOSTS`
-  allowlist.
+- Artwork URL fetching accepts public HTTPS image URLs by default; setting
+  `MELODEE_ARTWORK_PROVIDER_HOSTS` restricts it to the listed hosts.
 - No production credentials belong in source, fixtures or logs.
 
 ## Start/stop/migrate
@@ -59,7 +59,8 @@ PITR/encryption/off-host storage remain operator responsibilities.
   change requires a restart); `GET /api/v1/admin/doctor` runs bounded read-only
   checks for database, migrations, clock, storage, jobs, SMTP, providers,
   compatibility and configuration. Neither exposes secrets or mutates anything.
-- Provider circuits and artwork host allowlists are visible through admin APIs.
+- Provider circuits and the optional artwork URL host allowlist are visible
+  through admin APIs.
 
 ## Notifications
 

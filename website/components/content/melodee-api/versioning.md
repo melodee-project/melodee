@@ -12,8 +12,9 @@ custom_edit_url: null
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
 Versioning for release and contract metadata. The current contract is **`1.14.0`**,
 a MINOR additive release over the published 1.13.0 contract (ADR-0016):
-the inbound operator action and metadata override surface (ADR-0094), building on
-the 1.13.0 inbound review/ingest diagnostics (ADR-0093). The preceding 1.13.0
+the inbound operator action and metadata override surface (ADR-0094) and the
+opt-in public listener profile surface (ADR-0095), building on the 1.13.0 inbound
+review/ingest diagnostics (ADR-0093). The preceding 1.13.0
 release added the read-only diagnostics operation; 1.12.0 carried native
 CUE/metadata ingestion, review reconciliation and empty-directory cleanup
 (ADR-0089, ADR-0090, ADR-0091); the 1.11.0 MINOR release carried the
@@ -54,18 +55,20 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.14.0` |
 | URL major | `1` |
-| SHA-256 | e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8 |
-| Artifact bytes | 854,202 |
-| Paths / operations | 243 / 297 |
+| SHA-256 | 84131665de3ad37b7318576c7bd0d636d05e271b0f43b66669f2d9a0a9c5e9b2 |
+| Artifact bytes | 886,723 |
+| Paths / operations | 246 / 303 |
 | Administrative operations | 134 |
-| Schemas | 385 |
+| Schemas | 395 |
 | Source development revision | `767c02c` (the revision embedded in the artifact; the release commit is created later by the repository server) |
 
-The 1.14.0 baseline is a MINOR additive contract over the published 1.13.0
+The published 1.14.0 baseline added a MINOR additive contract over the 1.13.0
 contract: one added operation (`POST /api/v1/admin/storage/inbound/actions`),
 two new schemas (`InboundAction`, `InboundActionBody`) and additive optional
 fields in `InboundIngestState`/`InboundLatestScan`, nothing removed or redefined.
-The machine-readable comparison against 1.13.0 is
+The working candidate also carries the additive public listener profile surface
+(ADR-0095): six added operations and ten added schemas, nothing removed or
+redefined. The machine-readable comparison against 1.13.0 is
 [openapi-diff-1.13.0-to-1.14.0.json](https://github.com/melodee-project/melodee/blob/main/api/design/evidence/implementation/openapi-diff-1.13.0-to-1.14.0.json).
 Production qualification remains a separate gate.
 

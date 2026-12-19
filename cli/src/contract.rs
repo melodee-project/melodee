@@ -295,7 +295,7 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert_eq!(crate::generated::operations::OPERATION_COUNT, 297);
+        assert_eq!(crate::generated::operations::OPERATION_COUNT, 303);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
         assert_eq!(admin.len(), 134);
         // The API route policy scopes job, provider, catalog and reporting
@@ -354,7 +354,7 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 297);
+        assert_eq!(ids.len(), 303);
     }
 }
 

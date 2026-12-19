@@ -86,11 +86,12 @@ pub async fn upload(
             ));
         }
     };
-    let prepared =
-        tokio::task::spawn_blocking(move || artwork::prepare(bytes.as_ref(), &media_type))
-            .await
-            .map_err(|error| ApiError::internal(format!("artwork worker failed: {error}")))?
-            .map_err(artwork_error)?;
+    let prepared = tokio::task::spawn_blocking(move || {
+        artwork::prepare_catalog_upload(bytes.as_ref(), &media_type)
+    })
+    .await
+    .map_err(|error| ApiError::internal(format!("artwork worker failed: {error}")))?
+    .map_err(artwork_error)?;
     let (volume_id, volume) = api
         .volumes()
         .writable()
@@ -493,10 +494,10 @@ fn artwork_error(error: ArtworkError) -> ApiError {
     }
 }
 
-/// Provider fetch body.
+/// Artwork fetch body.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct FetchBody {
-    /// Allowlisted provider image URL.
+    /// Public HTTPS image URL, or a host in the configured provider allowlist.
     pub url: String,
 }
 
@@ -509,11 +510,6 @@ pub async fn fetch(
 ) -> Result<(StatusCode, Json<ArtworkDto>), ApiError> {
     let api = require_capability(&state, &authenticated, CAPABILITY).await?;
     let hosts = api.provider_artwork_hosts().to_vec();
-    if hosts.is_empty() {
-        return Err(ApiError::unavailable(
-            "provider artwork fetching is not configured",
-        ));
-    }
     let (kind, owner) = owner_from_path(&owner_kind, &owner_id)?;
     let host = crate::provider_artwork::host_of(&body.url).map_err(provider_error)?;
     let now = Timestamp::from_millis(system_now_ms());
@@ -532,7 +528,13 @@ pub async fn fetch(
             value
         }
         Err(error) => {
-            let _ = crate::store::provider_circuit::record_failure(api.pool(), &host, now).await;
+            if !matches!(
+                &error,
+                crate::provider_artwork::ProviderArtworkError::Invalid(_)
+            ) {
+                let _ =
+                    crate::store::provider_circuit::record_failure(api.pool(), &host, now).await;
+            }
             return Err(provider_error(error));
         }
     };

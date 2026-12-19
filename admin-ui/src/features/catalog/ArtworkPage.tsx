@@ -37,6 +37,13 @@ function isOwnerKind(value: string): value is OwnerKind {
   return (OWNER_KINDS as readonly string[]).includes(value);
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return (
+    host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]"
+  );
+}
+
 function ArtworkPreview({ artwork }: { artwork: ArtworkResponse }) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -279,7 +286,7 @@ export function ArtworkPage() {
     },
   );
   const upload = useMutation(
-    (input: { blob: Blob; type: "image/jpeg" | "image/png" }) =>
+    (input: { blob: Blob; type: "image/jpeg" | "image/png" | "image/webp" }) =>
       uploadArtwork(ownerKind, ownerId, input.blob, input.type),
   );
   const fetchProvider = useMutation((url: string) =>
@@ -340,9 +347,9 @@ export function ArtworkPage() {
       ) : null}
       <Notice tone="info" title="Owner-scoped artwork">
         The API lists and reads artwork scoped to this owner, so the current revision
-        loads automatically; uploads and provider imports create the next revision.
-        There is no cross-owner artwork inventory, and the server enforces its own
-        provider allowlist.
+        loads automatically; uploads and fetched images create the next revision. There
+        is no cross-owner artwork inventory, and the server enforces URL, redirect, size
+        and optional provider-allowlist rules.
       </Notice>
       {catalogDenied ? (
         <Notice tone="warning" title="Artwork editing is restricted">
@@ -358,7 +365,7 @@ export function ArtworkPage() {
               <input
                 id="artwork-file"
                 type="file"
-                accept="image/jpeg,image/png"
+                accept="image/jpeg,image/png,image/webp"
                 disabled={catalogDenied}
                 onChange={(event) => {
                   setFileError(null);
@@ -367,8 +374,12 @@ export function ArtworkPage() {
                     setFile(null);
                     return;
                   }
-                  if (selected.type !== "image/jpeg" && selected.type !== "image/png") {
-                    setFileError("Only JPEG and PNG images are accepted.");
+                  if (
+                    selected.type !== "image/jpeg" &&
+                    selected.type !== "image/png" &&
+                    selected.type !== "image/webp"
+                  ) {
+                    setFileError("Only JPEG, PNG and WebP images are accepted.");
                     setFile(null);
                     return;
                   }
@@ -381,7 +392,7 @@ export function ArtworkPage() {
                 }}
               />
               <small>
-                JPEG or PNG, 1 byte–10 MiB. The browser uploads the selected bytes
+                JPEG, PNG or WebP, 1 byte–10 MiB. The browser uploads the selected bytes
                 directly to the API.
               </small>
             </div>
@@ -405,7 +416,12 @@ export function ArtworkPage() {
                   if (!file) return;
                   const result = await upload.run({
                     blob: file,
-                    type: file.type === "image/png" ? "image/png" : "image/jpeg",
+                    type:
+                      file.type === "image/png"
+                        ? "image/png"
+                        : file.type === "image/webp"
+                          ? "image/webp"
+                          : "image/jpeg",
                   });
                   if (result) {
                     setArtwork(result);
@@ -423,12 +439,9 @@ export function ArtworkPage() {
             </div>
           </Panel>
 
-          <Panel
-            title="Fetch from an allowed provider URL"
-            icon={<IconPhoto size={17} />}
-          >
+          <Panel title="Fetch from an image URL" icon={<IconPhoto size={17} />}>
             <div className="field">
-              <label htmlFor="artwork-url">Provider artwork URL</label>
+              <label htmlFor="artwork-url">Image URL</label>
               <TextInput
                 id="artwork-url"
                 value={providerUrl}
@@ -441,8 +454,9 @@ export function ArtworkPage() {
                 aria-invalid={urlError ? true : undefined}
               />
               <small>
-                The server enforces its configured provider host allowlist and circuit
-                breaker. The UI does not add arbitrary hosts.
+                The server fetches public HTTPS image URLs with private-address
+                protections, a 10 MiB limit and redirects disabled. A configured
+                provider allowlist restricts which hosts may be used.
               </small>
             </div>
             {urlError ? (
@@ -463,8 +477,13 @@ export function ArtworkPage() {
                     setUrlError("Enter a valid absolute http(s) URL.");
                     return;
                   }
-                  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-                    setUrlError("Only http(s) URLs are accepted.");
+                  if (
+                    parsed.protocol !== "https:" &&
+                    !(parsed.protocol === "http:" && isLoopbackHost(parsed.hostname))
+                  ) {
+                    setUrlError(
+                      "Only public HTTPS image URLs are accepted (loopback HTTP is allowed for local testing).",
+                    );
                     return;
                   }
                   const result = await fetchProvider.run(parsed.toString());
@@ -473,13 +492,13 @@ export function ArtworkPage() {
                     setInventoryToken((token) => token + 1);
                     notify({
                       tone: "success",
-                      title: "Provider artwork imported",
+                      title: "Artwork fetched",
                       message: `Revision ${result.revision}.`,
                     });
                   }
                 }}
               >
-                Fetch provider artwork
+                Fetch artwork
               </Button>
             </div>
           </Panel>
@@ -494,8 +513,8 @@ export function ArtworkPage() {
               />
             ) : (
               <div className="inspector-empty">
-                This owner has no current artwork yet. Upload a JPEG or PNG to create
-                revision 1.
+                This owner has no current artwork yet. Upload a JPEG, PNG or WebP to
+                create revision 1.
               </div>
             )}
           </Panel>

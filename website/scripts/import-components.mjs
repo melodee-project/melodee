@@ -50,6 +50,7 @@ const COMPONENTS = [
       ['docs/browser-sessions.md', 'browser-sessions', 'Browser & native sessions'],
       ['docs/mql.md', 'mql', 'MQL'],
       ['docs/public-sharing.md', 'public-sharing', 'Public sharing'],
+      ['docs/public-profiles.md', 'public-profiles', 'Public profiles'],
       ['docs/compatibility-opensubsonic.md', 'opensubsonic', 'OpenSubsonic adapter'],
       ['docs/compatibility-jellyfin.md', 'jellyfin', 'Jellyfin adapter'],
       ['docs/deployment.md', 'deployment', 'Deployment candidate'],

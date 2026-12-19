@@ -1,5 +1,5 @@
 5054f7f4b4155dbb49d6b87a28a46264c8d17d49f4c503690de541af20f1d163  AGENTS.md
-fdb3580c7cfd91a6eae99469c1d411e3e991d914ff861aa6fb658a912ab3aa8e  CHANGELOG.md
+ed7f27ff093c4a8f0d0db586039c7039fdecc13455cee93ae504168c8fdd9121  CHANGELOG.md
 03d39980cba16ea51e12e057209c8a7d47b27e6fdd0fc05a85556f3a89641d01  README.md
 bb0df1bd902faba507c15975eb9973e695f2732f760d851b4f9c7ba17068f5ff  VERSION
 ba71f950e60f23a3ff9d0675ee7402c309176d97da6d79d4470b6f3263debde4  design/ACCEPTANCE.md
@@ -27,7 +27,7 @@ a2232de621efbd80a96c2c1bfee9d4db232a9b84c844e04c53f0eb467c3b7c22  ../design/ADR/
 ef6b12ca2e527e063f4aa5399d5e874fe1e1f4165c6359929ecb9ac168bb10b7  ../design/ADR/0017-session-refresh.md
 23b36cf50fa554c99e9dbb35772d2d59c3e465185cd82e4c6311240db994fd2d  ../design/ADR/0018-ingestion-pipeline-as-built.md
 5eccb67b753881ea8b8f2dc33c90a319857636aec87f480bfabd446b22c3b192  ../design/ADR/0019-mql-engine-as-built.md
-dee758f2ce921dfbdb197f7fa756f7080ebb200fb67e6827358bc81327039dc5  ../design/ADR/README.md
+d771041cea9907c6ded4ac6c4bf35cce6b5ba8b30de016e69a58e5f1c86a79f6  ../design/ADR/README.md
 03ac989384468fab3cb41c638545f4aac8405d083f264aaa810e77223a2e36da  design/architecture/01-catalog.md
 6dccaccebfe8135c49128f8cc977571c2db505209605d6e233330b090ff14fa2  design/architecture/02-query-and-playlists.md
 5b61b1f1a75bee9f8944775d68081abedd683e490f7ae00da5e3dd535fa4913e  design/architecture/03-storage-and-media.md
@@ -42,7 +42,7 @@ dee758f2ce921dfbdb197f7fa756f7080ebb200fb67e6827358bc81327039dc5  ../design/ADR/
 c2295b577fea33771d9d154b29b8b1f14796e9fad3c0b5d4f318960c50143bbf  design/evidence/quality-reporting-fixtures.json
 2c967ffaece7434581da3ca21f073b9e3db4d04453e523e91c331e5a47033888  design/evidence/reference-statistics.json
 a5fec3d6796f4b384631e0257a9883ae9fd23c64917c542591ba11b395105afb  design/evidence/requirement-coverage.json
-0a67c7cb39514f49cdfe66f9f0fecfb416a9f7c5c7e436d037f1eee831adaaf5  docs/README.md
+c13c3f3e1b1c3f7b8310a74ba65be31de243e4ef3e25e5a02d9157613884f5e0  docs/README.md
 fcf490d5a5f5ee5514c30051a520791925427908f7357f9043b786e2ffdc4c1c  ../design/ADR/0005-dynamic-playlist-management.md
 1bdfa9fadb1e65131de0f85e3e97792d805086022f13678958761fa9af729cce  ../design/ADR/0020-dynamic-playlist-definitions-and-authority.md
 4d18c1335d37b996b4f208301761432f5acd0b08a2384d95f5551ece6a19eff5  ../design/ADR/0021-bounded-dynamic-playlist-evaluations.md

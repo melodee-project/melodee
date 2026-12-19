@@ -3,8 +3,10 @@
 The authoritative native contract is **OpenAPI 3.1, contract `1.14.0`**, URL major
 `1`. The contract is the **1.14.0 release baseline**, a MINOR additive release over the
 published 1.13.0 contract (ADR-0016): one new inbound operator action operation
-with two schemas and additive diagnostic fields (ADR-0094). The preceding 1.13.0
-release added read-only inbound review diagnostics (ADR-0093); 1.12.0 carried
+with two schemas and additive diagnostic fields (ADR-0094). The working
+candidate also adds the public listener profile surface and self-service profile
+settings (ADR-0095). The preceding 1.13.0 release added read-only inbound review
+diagnostics (ADR-0093); 1.12.0 carried
 ingestion, metadata and review-reconciliation improvements with a metadata-only
 contract change (ADR-0089, ADR-0090, ADR-0091); 1.11.0 added Release merge,
 featured-artist repair and storage volume detail. The policy is in
@@ -13,15 +15,15 @@ featured-artist repair and storage volume detail. The policy is in
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8 |
-| Artifact bytes | 854,202 |
+| SHA-256 | 84131665de3ad37b7318576c7bd0d636d05e271b0f43b66669f2d9a0a9c5e9b2 |
+| Artifact bytes | 886,723 |
 | Source development revision | `767c02c` |
 | Served | `GET /api/v1/openapi.json` |
 | Version header | `X-Melodee-API-Version: 1.14.0` |
 | ETag | `"openapi-1.14.0"` |
 | URL major | `/api/v1` |
-| Paths / operations | 243 / 297 (**134 administrative**) |
-| Schemas | 385 |
+| Paths / operations | 246 / 303 (**134 administrative**) |
+| Schemas | 395 |
 | Comparison | [1.13.0 → 1.14.0 diff](../design/evidence/implementation/openapi-diff-1.13.0-to-1.14.0.md) — additive: 1 added operation, 2 added schemas, 2 extended schemas |
 
 The 1.11.0 release added six administrative operations and no breaking change:
@@ -40,8 +42,10 @@ Clients that ignore unknown operations need no code change; a client that wants
 the new operations must re-vendor the artifact and regenerate its typed bindings.
 The 1.14.0 release adds `POST /api/v1/admin/storage/inbound/actions`, two
 action schemas and additive inbound diagnostic fields; existing operations,
-fields and clients are unchanged. A client that pins the digest must re-vendor and regenerate its typed
-bindings. The operation requires both `admin_storage` and `admin_catalog`.
+fields and clients are unchanged. The working candidate also adds the public
+listener profile operations and schemas (ADR-0095). A client that pins the digest
+must re-vendor and regenerate its typed bindings. The inbound action requires
+both `admin_storage` and `admin_catalog`.
 
 The `melodee-cli` owner should vendor this artifact into its
 `contracts/openapi/v1/openapi.json`, update its pinned digest and expected

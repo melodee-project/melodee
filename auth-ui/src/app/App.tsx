@@ -87,6 +87,11 @@ const NotFoundPage = lazy(() =>
 const SharePage = lazy(() =>
   import("../routes/SharePage").then((module) => ({ default: module.SharePage })),
 );
+const PublicProfilePage = lazy(() =>
+  import("../routes/PublicProfilePage").then((module) => ({
+    default: module.PublicProfilePage,
+  })),
+);
 
 function RouteContent({ children }: { children: ReactNode }) {
   return (
@@ -138,6 +143,16 @@ export function App() {
           element={
             <RouteContent>
               <SharePage />
+            </RouteContent>
+          }
+        />
+        {/* Anonymous public listener profile: no session, capability or protected
+            request is made for a public profile URL. */}
+        <Route
+          path="/user/:identifier"
+          element={
+            <RouteContent>
+              <PublicProfilePage />
             </RouteContent>
           }
         />

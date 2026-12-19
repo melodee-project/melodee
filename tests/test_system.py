@@ -362,6 +362,7 @@ class SystemTests(unittest.TestCase):
         self.assertIn('return 308 /auth/login;', locations['= /auth'])
         self.assertIn('proxy_pass $admin;', locations['^~ /admin/'])
         self.assertIn('proxy_pass $auth;', locations['^~ /auth/'])
+        self.assertIn('proxy_pass $auth;', locations['^~ /user/'])
         self.assertIn('proxy_pass $auth;', locations['^~ /assets/'])
         self.assertIn('proxy_pass $auth;', locations['= /version.json'])
         self.assertIn('proxy_pass $api;', locations['^~ /api/'])
@@ -370,6 +371,12 @@ class SystemTests(unittest.TestCase):
         self.assertIn('return 404;', locations['/'])
         self.assertIn('client_max_body_size 16m;', locations['^~ /api/'])
         self.assertIn('limit_req zone=melodee_shares', locations['^~ /api/v1/public/shares/'])
+        self.assertIn(
+            'limit_req zone=melodee_profiles',
+            locations['^~ /api/v1/public/profiles/'],
+        )
+        self.assertIn('~^/user/ "profile";', edge)
+        self.assertIn('~^/api/v1/public/profiles "profile";', edge)
         streaming_locations = [spec for spec, body in locations.items() if 'melodee-streaming.inc' in body]
         self.assertEqual(len(streaming_locations), 4)
         for spec in streaming_locations:
@@ -400,6 +407,7 @@ class SystemTests(unittest.TestCase):
         self.assertIn('/etc/nginx/melodee-security-headers.conf', auth)
         self.assertNotIn('/etc/nginx/snippets/security-headers.conf', auth)
         headers = (system.ROOT/'config/auth-ui/security-headers.conf').read_text()
+        self.assertIn('location ^~ /user/', auth)
         self.assertIn('X-Frame-Options', headers)
         self.assertIn('X-Content-Type-Options', headers)
         self.assertNotIn('publickey-credentials-get=', headers)
@@ -551,6 +559,9 @@ class SystemTests(unittest.TestCase):
             'MELODEE_TELEGRAM_MAX_PER_MINUTE': '10',
             'MELODEE_TELEGRAM_API_BASE': 'https://api.telegram.org',
             'MELODEE_GOOGLE_REDIRECT_URI': 'https://music.example.test/auth/callback',
+        })
+        system.validate_provider_file(Path('/nonexistent'), values, probe={
+            'MELODEE_ARTWORK_PROVIDER_HOSTS': '',
         })
         for bad in (
             {'MELODEE_ARTWORK_PROVIDER_HOSTS': 'https://evil.example/path'},

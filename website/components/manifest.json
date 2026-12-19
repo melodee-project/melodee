@@ -21,7 +21,7 @@
           "title": "melodee-api component documentation",
           "sidebarLabel": "Overview",
           "sourceSha256": null,
-          "outputSha256": "4bdd80ecb63d5a080dd12d16d4e975b13bf5cbf82e56c3c3197c55893e8f4b2c",
+          "outputSha256": "a4191015cd0643257a0362193b6a22a93be9fd39abdb50e9ffac42a5da410d1e",
           "assets": []
         },
         {
@@ -30,8 +30,8 @@
           "slug": "versioning",
           "title": "Native API versioning and OpenAPI contract",
           "sidebarLabel": "Versioning",
-          "sourceSha256": "f2b2d4ffcccb1e27d4991fbb111c75ba30a907b5dd5fec64d8dc6bf83bcde5a5",
-          "outputSha256": "6e1766cd022ceec8d21c111b674e6ae8957f7a46f4195bdb797327f22a676b71",
+          "sourceSha256": "d314f900f99acc9fe856b5b5092fa203f9f3dd224f95f9759c56d9b35334a87d",
+          "outputSha256": "298a1cce994191aea9cb9a29020ba3cb2f25531f5819ddef5ae414702f236da0",
           "assets": []
         },
         {
@@ -72,6 +72,16 @@
           "sidebarLabel": "Public sharing",
           "sourceSha256": "f9ef0e2862dd8fa5e5355d076c6e09f14cb2cc11d4573ceebde2c72253f718fc",
           "outputSha256": "786337a4d0a68eff8b6aeab40dfd61c3f4af5bf6b47a3f056249193645bddd4b",
+          "assets": []
+        },
+        {
+          "source": "docs/public-profiles.md",
+          "target": "components/content/melodee-api/public-profiles.md",
+          "slug": "public-profiles",
+          "title": "Public listener profiles",
+          "sidebarLabel": "Public profiles",
+          "sourceSha256": "52e660cea215f83919a76335ec0dd0e83eb6590a1a8bd9495294351579680720",
+          "outputSha256": "a2a4b6fad51831eb31a331c9e770a192d499ae7ce968b60519937be29c6af990",
           "assets": []
         },
         {
@@ -193,8 +203,8 @@
           "slug": "commands",
           "title": "Commands",
           "sidebarLabel": "Commands",
-          "sourceSha256": "3e04cba8de00b1ef6746940bad06a25a3bc9aaea24295fa76a6d1c946a03f56d",
-          "outputSha256": "39485414c3757f52f80973971368f210c85a532ed6759f3de0041b6c8abbb30f",
+          "sourceSha256": "e878f8307e04ba81e15c97752672208c74b7c5358600c4798ef0315b89bb603c",
+          "outputSha256": "dee94d8253efb92eb67cc9752f53b3e92e0593810c9d7b916cf4f0ca9ef7c47f",
           "assets": []
         },
         {
@@ -203,8 +213,8 @@
           "slug": "administration",
           "title": "Administration and reporting",
           "sidebarLabel": "Administration",
-          "sourceSha256": "371848d5a28330703911fddd51c50ea7d5e37470ac2973a70dd933e98d5fc835",
-          "outputSha256": "904e249adf5122cf7dac7478b8d99ba05bdd5a952142b459d19553f63d7089c7",
+          "sourceSha256": "972fb40fa800bead8f72e48d98a26d03f04cf1911bbe095f7546cc290990ed28",
+          "outputSha256": "70ceef0c9a9105b6181432e2f5c9b1238a7fb2505b286fb807deff4c128a8067",
           "assets": []
         },
         {
@@ -246,8 +256,8 @@
           "slug": "overview",
           "title": "melodee-admin-ui",
           "sidebarLabel": "Overview",
-          "sourceSha256": "6955d94ae1e6d5becbe872266f455b6118f9272d032c8a821a8dc068cef69d54",
-          "outputSha256": "e47b9a512bd303c86680ee82957b6a590fdc5576f56f34fbcff5b8db3c0b0369",
+          "sourceSha256": "7e2331d76f6b61843c8fbee045c716bf29b732df2b510f7a337bcddb411dfc46",
+          "outputSha256": "34b8b0f148efb3e18a53b36057b7417cc7128ed2922e614d6409ab4b5dab21e0",
           "assets": []
         },
         {
@@ -266,8 +276,8 @@
           "slug": "administration",
           "title": "Administration guide",
           "sidebarLabel": "Administration",
-          "sourceSha256": "aa13f138d00e90367fdd310f6c5ff276ccf5e2d051d9833606a0cd965993a9ca",
-          "outputSha256": "1905a96af4b741750ad8732fd4f9cff1758fe193550aa7795fd088e054344a54",
+          "sourceSha256": "809596520cf00827f7249b37b38a85c20516ca57ea9e35d591b8e21767298699",
+          "outputSha256": "52f9653b51cdb6fbd77a61c5c4d682e0f14f11827f3023781ffffad3178826d8",
           "assets": []
         },
         {
@@ -339,8 +349,8 @@
           "slug": "overview",
           "title": "Melodee Auth UI",
           "sidebarLabel": "Overview",
-          "sourceSha256": "35c49714cf2fa69070f66bd5680365d872aef7d757f07f107dad4487bc3d5bf5",
-          "outputSha256": "3cc8937e7b72f9162073e10c6ac8ebfdb3d9ba477eba5765740515dc56e76ff1",
+          "sourceSha256": "8c8e975f98f88514851aa46c934c9edb9145defc9db9b481835c117a79b70112",
+          "outputSha256": "a4bc2d4830c052922dec81e8ec1d406b4750062a85177b9dae6b714c24c91ab0",
           "assets": []
         },
         {
@@ -359,8 +369,8 @@
           "slug": "account-security",
           "title": "Account security",
           "sidebarLabel": "Account security",
-          "sourceSha256": "d6eb22238b27ec770044b3a1757bf2998089819215f55e90e3dba2d5aca207a7",
-          "outputSha256": "1fb051840d470d496bf0da29f3410b3ea9ff7e3a5ab94747d55b4ac370c3ad0b",
+          "sourceSha256": "324890e2fd3ee841a57d4e5cc9905da9b7ccfc3a65bc812c65160b78685296bf",
+          "outputSha256": "7f0681933cc5320635f1b867df4a0e8f06724f230935ff3e41b09dee18055c6d",
           "assets": []
         },
         {

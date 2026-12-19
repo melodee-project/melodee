@@ -2,12 +2,17 @@ import { useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconRefresh, IconSearch, IconUsers } from "@tabler/icons-react";
-import { getReportCatalog, listArtists } from "../../api/endpoints";
+import {
+  getReportCatalog,
+  listArtists,
+  type ArtistSort,
+  type SortDirection,
+} from "../../api/endpoints";
 import type { Artist } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useListNavigation } from "../../shared/useListNavigation";
 import { usePageTitle } from "../../shared/usePageTitle";
-import { formatCount } from "../../shared/format";
+import { formatCount, formatDateTime } from "../../shared/format";
 import { PageHeader, Panel } from "../../design-system/layout";
 import { MetricGrid, type Metric } from "../../design-system/MetricGrid";
 import { CatalogTabs } from "./CatalogTabs";
@@ -16,6 +21,27 @@ import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { CursorFooter } from "../../design-system/Pagination";
 import { Button, LinkButton } from "../../design-system/Button";
+
+const DEFAULT_ARTIST_SORT: ArtistSort = "created";
+const DEFAULT_ARTIST_DIRECTION: SortDirection = "desc";
+const ARTIST_SORTS: ReadonlyArray<{ value: ArtistSort; label: string }> = [
+  { value: "created", label: "Created" },
+  { value: "artist", label: "Artist" },
+];
+const DIRECTIONS: ReadonlyArray<{ value: SortDirection; label: string }> = [
+  { value: "desc", label: "Descending" },
+  { value: "asc", label: "Ascending" },
+];
+
+function parseArtistSort(value: string | null): ArtistSort {
+  return ARTIST_SORTS.some((option) => option.value === value)
+    ? (value as ArtistSort)
+    : DEFAULT_ARTIST_SORT;
+}
+
+function parseDirection(value: string | null): SortDirection {
+  return value === "asc" || value === "desc" ? value : DEFAULT_ARTIST_DIRECTION;
+}
 
 const COLUMNS: ReadonlyArray<Column<Artist>> = [
   {
@@ -37,6 +63,11 @@ const COLUMNS: ReadonlyArray<Column<Artist>> = [
         {artist.name}
       </NavLink>
     ),
+  },
+  {
+    key: "created",
+    header: "Created",
+    render: (artist) => formatDateTime(artist.createdAtMillis),
   },
   {
     key: "id",
@@ -62,13 +93,16 @@ export function ArtistsPage() {
   const [debouncedFilter] = useDebouncedValue(localFilter, 300);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  const sort = parseArtistSort(navigation.params.get("sort"));
+  const direction = parseDirection(navigation.params.get("direction"));
   const catalog = useApiResource(
     (signal) => getReportCatalog(signal),
     "artists-catalog-report",
   );
   const artists = useApiResource(
-    (signal) => listArtists(navigation.limit, navigation.cursor, signal),
-    `artists:${navigation.limit}:${navigation.cursor ?? ""}`,
+    (signal) =>
+      listArtists(navigation.limit, navigation.cursor, signal, sort, direction),
+    `artists:${navigation.limit}:${navigation.cursor ?? ""}:${sort}:${direction}`,
   );
   const rows = artists.data?.items ?? [];
   const filtered = debouncedFilter
@@ -134,6 +168,43 @@ export function ArtistsPage() {
             aria-label="Filter Artists on this page by name"
           />
         </label>
+        <label className="field-inline">
+          <span>Sort</span>
+          <select
+            aria-label="Sort Artists"
+            value={sort}
+            onChange={(event) => {
+              const next = parseArtistSort(event.currentTarget.value);
+              navigation.setFilter("sort", next === DEFAULT_ARTIST_SORT ? null : next);
+            }}
+          >
+            {ARTIST_SORTS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field-inline">
+          <span>Direction</span>
+          <select
+            aria-label="Sort direction for Artists"
+            value={direction}
+            onChange={(event) => {
+              const next = parseDirection(event.currentTarget.value);
+              navigation.setFilter(
+                "direction",
+                next === DEFAULT_ARTIST_DIRECTION ? null : next,
+              );
+            }}
+          >
+            {DIRECTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <span className="filter-count">
           {filtered.length} of {rows.length} loaded rows
         </span>
@@ -166,7 +237,7 @@ export function ArtistsPage() {
               onOpen={(artist) =>
                 navigate(`/library/artists/${artist.id}`, { state: { artist } })
               }
-              minWidth={730}
+              minWidth={850}
               empty={
                 <EmptyState
                   title="No Artist matches the filter"

@@ -30,8 +30,8 @@ Automated evidence:
 | CSRF/origin | matching CSRF plus same-origin `Origin` for cookie mutations | API magic-link test |
 | Scopes/capabilities | intersection of credential scope and account capability; no blanket admin | `tests/security.rs` |
 | Self-revocation | automation credential revokes only itself; session family logout | API tests |
-| Provider SSRF | HTTPS/loopback + host allowlist, private-address rejection, DNS pinning, circuit | `tests/api_v1.rs` provider tests |
-| Uploads | 10 MiB body bound, JPEG/PNG only, 12k dimension/80MP bound, failed uploads leave no rows | API artwork tests |
+| Provider SSRF | Public HTTPS by default with optional host allowlist, explicit loopback test allowlist, private-address rejection, DNS pinning, circuit | `tests/api_v1.rs` provider tests |
+| Uploads | 10 MiB body bound; catalog artwork accepts JPEG/PNG/WebP while avatars and provider fetch stay JPEG/PNG; 12k dimension/80MP bound; failed uploads leave no rows | API artwork tests |
 | Paths | volume-root containment, no traversal/symlink escape for ingest/move/artwork | storage/ingest tests |
 | Subprocesses | probe/decode/normalize timeouts and cancellation kill/reap children | media unit tests |
 | Scopes contract | OpenAPI scope enum equals runtime registry | contract test |

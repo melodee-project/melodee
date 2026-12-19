@@ -345,32 +345,69 @@ fn generate_variant(input: &Path, output: &Path, size: u32) -> Result<(), Artwor
     Ok(())
 }
 
-/// Validate an uploaded image and generate every configured derivative.
+/// Validate a source image for ingestion, account avatars or provider fetch.
+///
+/// These paths intentionally remain limited to JPEG and PNG (ADR-0049-C04);
+/// catalog artwork uploads use [`prepare_catalog_upload`], which also accepts
+/// WebP originals while producing the same JPEG delivery derivatives.
 ///
 /// # Errors
 /// Returns [`ArtworkError::Invalid`] for unsupported/corrupt/oversized images and
 /// [`ArtworkError::Process`] when the media tool fails. Temporary files are
 /// removed on both paths.
 pub fn prepare(bytes: &[u8], declared_type: &str) -> Result<PreparedImage, ArtworkError> {
+    prepare_with(bytes, declared_type, false)
+}
+
+/// Validate a catalog artwork upload and generate every configured derivative.
+///
+/// Artist, Release, Track and Playlist uploads accept JPEG, PNG or WebP source
+/// bytes. The original is stored with its declared media type and a matching
+/// extension; every delivery derivative is still generated as JPEG.
+///
+/// # Errors
+/// Returns [`ArtworkError::Invalid`] for unsupported/corrupt/oversized images and
+/// [`ArtworkError::Process`] when the media tool fails. Temporary files are
+/// removed on both paths.
+pub fn prepare_catalog_upload(
+    bytes: &[u8],
+    declared_type: &str,
+) -> Result<PreparedImage, ArtworkError> {
+    prepare_with(bytes, declared_type, true)
+}
+
+fn prepare_with(
+    bytes: &[u8],
+    declared_type: &str,
+    allow_webp: bool,
+) -> Result<PreparedImage, ArtworkError> {
     if bytes.len() < 64 {
         return Err(ArtworkError::Invalid(
             "image payload is too small".to_owned(),
         ));
     }
-    let media_type = match declared_type.split(';').next().unwrap_or("").trim() {
+    let declared = declared_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let media_type = match declared.as_str() {
         "image/jpeg" => "image/jpeg",
         "image/png" => "image/png",
+        "image/webp" if allow_webp => "image/webp",
         other => {
+            let accepted = if allow_webp {
+                "image/jpeg, image/png or image/webp"
+            } else {
+                "image/jpeg or image/png"
+            };
             return Err(ArtworkError::Invalid(format!(
-                "unsupported media type {other:?}"
+                "unsupported media type {other:?}; expected {accepted}"
             )));
         }
     };
-    let extension = if media_type == "image/png" {
-        "png"
-    } else {
-        "jpg"
-    };
+    let extension = image_extension(media_type);
     let nonce = PublicId::<kind::Artwork>::generate();
     let directory = std::env::temp_dir().join(format!("melodee-artwork-{nonce}"));
     fs::create_dir_all(&directory)
@@ -403,6 +440,14 @@ pub fn prepare(bytes: &[u8], declared_type: &str) -> Result<PreparedImage, Artwo
     })();
     let _ = fs::remove_dir_all(&directory);
     result
+}
+
+fn image_extension(media_type: &str) -> &'static str {
+    match media_type {
+        "image/png" => "png",
+        "image/webp" => "webp",
+        _ => "jpg",
+    }
 }
 
 /// Publish a prepared image and its variants, replacing the current selection.
@@ -456,11 +501,7 @@ pub async fn import(
             });
         }
     }
-    let extension = if prepared.media_type == "image/png" {
-        "png"
-    } else {
-        "jpg"
-    };
+    let extension = image_extension(&prepared.media_type);
     let original = volume.publish_auxiliary(
         volume.owner_epoch(),
         "artwork",
@@ -623,7 +664,7 @@ pub struct CurrentSource {
     pub volume_id: i64,
     /// Volume-relative path of the original bytes.
     pub relative_path: String,
-    /// Stored media type (`image/jpeg` or `image/png`).
+    /// Stored media type (`image/jpeg`, `image/png` or, for catalog artwork, `image/webp`).
     pub media_type: String,
 }
 
@@ -953,7 +994,19 @@ pub async fn prune_variants_to_budget(
 
 #[cfg(test)]
 mod tests {
-    use super::{OwnerKind, default_artwork, delivery_size};
+    use super::{OwnerKind, default_artwork, delivery_size, prepare};
+
+    #[test]
+    fn prepare_rejects_webp_so_avatar_and_provider_paths_remain_jpeg_png_only() {
+        let bytes = vec![0_u8; 128];
+        let error = prepare(&bytes, "image/webp").expect_err("generic prepare stays JPEG/PNG");
+        assert!(
+            error
+                .to_string()
+                .contains("expected image/jpeg or image/png"),
+            "{error}"
+        );
+    }
 
     #[test]
     fn delivery_size_maps_client_requests_to_a_stored_derivative() {

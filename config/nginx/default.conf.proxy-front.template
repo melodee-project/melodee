@@ -2,6 +2,7 @@
 # (e.g. Caddy). The front proxy sets X-Forwarded-* for the public origin; this
 # listener must never be published directly. See ADR-0046.
 limit_req_zone $binary_remote_addr zone=melodee_shares:10m rate=30r/m;
+limit_req_zone $binary_remote_addr zone=melodee_profiles:10m rate=30r/m;
 # Defence in depth for credential-bearing sign-in/device/passkey endpoints. The
 # API enforces its own global/per-source admission budgets; this edge ceiling is
 # deliberately generous so ordinary sign-in and passkey/Google flows are not
@@ -26,11 +27,13 @@ map $uri $melodee_route {
     /auth "auth-redirect";
     ~^/admin/ "admin";
     ~^/auth/ "auth";
+    ~^/user/ "profile";
     ~^/assets/ "ui-assets";
     /version.json "version";
     /healthz "healthz";
     /readyz "readyz";
     ~^/api/v1/public/shares "share";
+    ~^/api/v1/public/profiles "profile";
     ~^/api/v1/auth/ "auth-api";
     ~^/api/ "api";
     ~^/(rest|System|Users|Items|Audio|Sessions|Playlists)(/|$) "compat-api";
@@ -85,6 +88,10 @@ server {
         include /etc/nginx/conf.d/melodee-proxy.inc;
         proxy_pass $auth;
     }
+    location ^~ /user/ {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $auth;
+    }
     # Current Auth UI emits root-based Vite assets; Admin UI uses /admin/assets/.
     location ^~ /assets/ {
         include /etc/nginx/conf.d/melodee-proxy.inc;
@@ -106,6 +113,12 @@ server {
         limit_req_status 429;
         include /etc/nginx/conf.d/melodee-proxy.inc;
         include /etc/nginx/conf.d/melodee-streaming.inc;
+        proxy_pass $api;
+    }
+    location ^~ /api/v1/public/profiles/ {
+        limit_req zone=melodee_profiles burst=20 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/conf.d/melodee-proxy.inc;
         proxy_pass $api;
     }
     # Credential-bearing auth surface: per-source edge limit (defence in depth).

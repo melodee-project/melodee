@@ -21,7 +21,7 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
     assert_eq!(value["contract"], "1.14.0");
-    assert_eq!(value["operation_count"], 297);
+    assert_eq!(value["operation_count"], 303);
     assert_eq!(value["admin_operation_count"], 134);
     let rows = value["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 134);
@@ -748,6 +748,46 @@ fn artwork_upload_sends_raw_bytes_and_rejects_oversize_files_locally() {
     assert!(
         request.windows(bytes.len()).any(|window| window == bytes),
         "raw artwork bytes must be the request body"
+    );
+
+    // A .webp file is sent with its matching content type without an override.
+    let webp_bytes = b"RIFF\x1a\x00\x00\x00WEBPraw-artwork-body";
+    let webp = dir.path().join("cover.webp");
+    std::fs::write(&webp, webp_bytes).unwrap();
+    let webp_mock = serve_one(Response::json(&format!(
+        r#"{{"id":"{artwork}","revision":2,"width":64,"height":64,"sizes":[100,250,500],"basePath":"/api/v1/artworks/{artwork}/2"}}"#
+    )).status("201 Created"));
+    let out = run_with_env(
+        &[
+            "--server",
+            &webp_mock.url,
+            "-o",
+            "json",
+            "admin",
+            "artwork",
+            "upload",
+            "artist",
+            artist,
+            "--file",
+            webp.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(json_stdout(&out)["revision"], 2);
+    let request = webp_mock.requests().pop().unwrap();
+    let text = String::from_utf8_lossy(&request);
+    assert!(
+        text.to_ascii_lowercase()
+            .contains("content-type: image/webp")
+    );
+    assert!(
+        request
+            .windows(webp_bytes.len())
+            .any(|window| window == webp_bytes),
+        "raw WebP artwork bytes must be the request body"
     );
 
     let big = dir.path().join("big.png");

@@ -528,6 +528,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "inbound_robustness",
         sql: include_str!("../../migrations/0107_inbound_robustness.sql"),
     },
+    Migration {
+        version: 108,
+        description: "account_public_profile",
+        sql: include_str!("../../migrations/0108_account_public_profile.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

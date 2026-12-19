@@ -351,7 +351,7 @@ export async function deleteJson<T>(operationId: string, url: string): Promise<T
   return (await readJson(response, operationId)) as T;
 }
 
-/** Raw single-file upload. The API accepts image/jpeg and image/png bytes. */
+/** Raw single-file upload. Catalog artwork also accepts image/webp bytes. */
 export async function postBinary<T>(
   operationId: string,
   url: string,

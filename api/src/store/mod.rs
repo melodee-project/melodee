@@ -45,6 +45,7 @@ pub mod playlists;
 pub mod portability;
 pub mod profile;
 pub mod provider_circuit;
+pub mod public_profile;
 pub mod quality;
 pub mod query;
 pub mod release_merge;

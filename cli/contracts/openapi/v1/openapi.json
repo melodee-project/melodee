@@ -598,6 +598,16 @@
           },
           "name": {
             "type": "string"
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Epoch milliseconds when the Artist record was created. Present on the Artist list response."
+          },
+          "updatedAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Epoch milliseconds when the Artist record was last updated. Present on the Artist list response."
           }
         }
       },
@@ -632,8 +642,22 @@
           "revision": {
             "type": "integer"
           },
+          "hasPrimaryArtwork": {
+            "type": "boolean",
+            "description": "Whether the Release has a current primary artwork. Retired revisions and additional-only artwork do not count as primary."
+          },
           "mainArtist": {
             "$ref": "#/components/schemas/Artist"
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Epoch milliseconds when the Release record was created. Present on the Release list response."
+          },
+          "updatedAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Epoch milliseconds when the Release record was last updated. Present on the Release list response."
           }
         }
       },
@@ -1147,7 +1171,7 @@
           },
           "nextCursor": {
             "type": "string",
-            "format": "uuid"
+            "description": "Opaque continuation cursor; pass it with the same sort and direction. A legacy public-id cursor remains accepted when sort is omitted."
           }
         }
       },
@@ -1165,7 +1189,7 @@
           },
           "nextCursor": {
             "type": "string",
-            "format": "uuid"
+            "description": "Opaque continuation cursor; pass it with the same sort and direction. A legacy public-id cursor remains accepted when sort is omitted."
           }
         }
       },
@@ -3264,7 +3288,8 @@
         "properties": {
           "url": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "Public HTTPS image URL (or a host in the configured provider allowlist)."
           }
         }
       },
@@ -12993,6 +13018,591 @@
             "type": "boolean"
           }
         }
+      },
+      "ProfileSettings": {
+        "type": "object",
+        "required": [
+          "profileKey",
+          "profilePath",
+          "emailPath",
+          "isPublic",
+          "displayName",
+          "tagline",
+          "showEmail",
+          "email",
+          "websiteUrl",
+          "showWebsiteUrl",
+          "avatarRevision",
+          "updatedAtMillis"
+        ],
+        "properties": {
+          "profileKey": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "Stable non-secret public profile identifier."
+          },
+          "profilePath": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "emailPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "tagline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "showEmail": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 320
+          },
+          "websiteUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "showWebsiteUrl": {
+            "type": "boolean"
+          },
+          "avatarRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "updatedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProfileSettingsUpdate": {
+        "type": "object",
+        "properties": {
+          "isPublic": {
+            "type": "boolean",
+            "description": "Enable or disable the public profile."
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "tagline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "description": "Explicit null clears the tagline."
+          },
+          "showEmail": {
+            "type": "boolean",
+            "description": "Whether to show the selected verified email on the public profile."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 320,
+            "description": "A verified active account email to display; explicit null clears the selection."
+          },
+          "websiteUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "An absolute HTTP(S) URL without credentials; explicit null clears it."
+          },
+          "showWebsiteUrl": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PublicProfileCounts": {
+        "type": "object",
+        "required": [
+          "qualifiedPlays",
+          "playedMillis",
+          "distinctTracks",
+          "distinctArtists",
+          "distinctReleases"
+        ],
+        "properties": {
+          "qualifiedPlays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctTracks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctArtists": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctReleases": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PublicProfileTrack": {
+        "type": "object",
+        "required": [
+          "trackId",
+          "title",
+          "artistId",
+          "artistName",
+          "releaseId",
+          "releaseTitle",
+          "durationMillis",
+          "plays",
+          "playedMillis",
+          "artworkUrl"
+        ],
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "artistId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "artistName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "releaseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "releaseTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "durationMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artworkUrl": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      },
+      "PublicProfileArtist": {
+        "type": "object",
+        "required": [
+          "artistId",
+          "name",
+          "plays",
+          "playedMillis",
+          "artworkUrl"
+        ],
+        "properties": {
+          "artistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artworkUrl": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      },
+      "PublicProfileRelease": {
+        "type": "object",
+        "required": [
+          "releaseId",
+          "title",
+          "artistId",
+          "artistName",
+          "plays",
+          "playedMillis",
+          "artworkUrl"
+        ],
+        "properties": {
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "artistId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "artistName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artworkUrl": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      },
+      "PublicProfileActivity": {
+        "type": "object",
+        "required": [
+          "id",
+          "trackId",
+          "title",
+          "artistId",
+          "artistName",
+          "releaseId",
+          "releaseTitle",
+          "occurredAtMillis",
+          "playedMillis",
+          "durationMillis",
+          "artworkUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "artistId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "artistName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "releaseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "releaseTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "occurredAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "durationMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "artworkUrl": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      },
+      "PublicProfilePlaylist": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "kind",
+          "entryCount",
+          "updatedAtMillis",
+          "artworkUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "static",
+              "dynamic",
+              "concert"
+            ]
+          },
+          "entryCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artworkUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048
+          }
+        }
+      },
+      "PublicProfileStats": {
+        "type": "object",
+        "required": [
+          "fromMillis",
+          "toMillis",
+          "timezone",
+          "totals",
+          "days",
+          "topTracks",
+          "topArtists",
+          "topReleases"
+        ],
+        "properties": {
+          "fromMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "toMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ProfileTotals"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileDay"
+            }
+          },
+          "topTracks": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/PublicProfileTrack"
+            }
+          },
+          "topArtists": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/PublicProfileArtist"
+            }
+          },
+          "topReleases": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/PublicProfileRelease"
+            }
+          }
+        }
+      },
+      "PublicProfile": {
+        "type": "object",
+        "required": [
+          "generatedAtMillis",
+          "profileKey",
+          "profilePath",
+          "displayName",
+          "tagline",
+          "createdAtMillis",
+          "email",
+          "websiteUrl",
+          "avatarUrl",
+          "counts",
+          "stats",
+          "recentActivity",
+          "playlists"
+        ],
+        "properties": {
+          "generatedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "profileKey": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "profilePath": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "tagline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 320
+          },
+          "websiteUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "avatarUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PublicProfileCounts"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/PublicProfileStats"
+          },
+          "recentActivity": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/PublicProfileActivity"
+            }
+          },
+          "playlists": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/PublicProfilePlaylist"
+            }
+          }
+        }
       }
     }
   },
@@ -13162,8 +13772,35 @@
             "required": false,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "description": "Opaque continuation cursor; pass it with the same sort and direction. A legacy public-id cursor remains accepted when sort is omitted."
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "artist",
+                "created"
+              ]
+            },
+            "description": "Sort key. Omit for the historical insertion order."
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            },
+            "description": "Sort direction; applies when sort is set."
           }
         ]
       }
@@ -13240,8 +13877,38 @@
             "required": false,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "description": "Opaque continuation cursor; pass it with the same sort and direction. A legacy public-id cursor remains accepted when sort is omitted."
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mainArtist",
+                "release",
+                "originalYear",
+                "created",
+                "updated"
+              ]
+            },
+            "description": "Sort key. Omit for the historical insertion order."
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            },
+            "description": "Sort direction; applies when sort is set."
           }
         ]
       }
@@ -18142,7 +18809,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "Raw JPEG or PNG body, 1 byte..10 MiB. Decoded dimensions must be <=12000 and <=80,000,000 pixels.",
+          "description": "Raw JPEG, PNG or WebP body, 1 byte..10 MiB. Decoded dimensions must be <=12000 and <=80,000,000 pixels.",
           "content": {
             "image/jpeg": {
               "schema": {
@@ -18151,6 +18818,12 @@
               }
             },
             "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
               "schema": {
                 "type": "string",
                 "format": "binary"
@@ -18164,6 +18837,7 @@
       "post": {
         "operationId": "adminFetchProviderArtwork",
         "summary": "adminFetchProviderArtwork",
+        "description": "Fetches image bytes from a public HTTPS image URL (or a host in the configured provider allowlist), validates them, and stores the new artwork revision. Redirects are disabled and private or loopback addresses are rejected unless explicitly allowlisted for controlled tests.",
         "tags": [
           "admin"
         ],
@@ -33873,6 +34547,162 @@
             }
           }
         }
+      },
+      "post": {
+        "operationId": "uploadProfileAvatar",
+        "summary": "Upload or replace the account avatar",
+        "description": "Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to 10 MiB. Requires recent interactive authentication; the account comes from the credential, never from a parameter.",
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stored avatar metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountAvatar"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid avatar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Avatar not found or account unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteProfileAvatar",
+        "summary": "Remove the account avatar",
+        "description": "Removes every custom avatar revision of the authenticated account and its derivatives, retaining shared content-addressed bytes. Requires recent interactive authentication; the account comes from the credential.",
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Avatar removed"
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Avatar not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/releases/{release_id}/merge/preview": {
@@ -34355,6 +35185,330 @@
           },
           "404": {
             "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/settings": {
+      "get": {
+        "operationId": "getProfileSettings",
+        "summary": "Read public profile settings",
+        "description": "Returns the authenticated account's public-profile visibility, display name, tagline, email display choice, website URL display choice, stable public profile key and avatar revision. Interactive sessions only; automation credentials are denied because the response can include a selected contact address.",
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateProfileSettings",
+        "summary": "Edit public profile settings",
+        "description": "Partially updates the authenticated account's public-profile settings. Absent fields are unchanged; an explicit null clears a nullable field. The mutation requires recent interactive authentication, enforces the active-account display-name uniqueness rule, requires the selected email to be an active verified contact, validates website URLs as absolute HTTP(S) URLs without credentials, and writes audit rows.",
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileSettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated profile settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Display name already in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/profiles/{identifier}": {
+      "get": {
+        "operationId": "getPublicProfile",
+        "summary": "Public listener profile",
+        "description": "Returns an opted-in listener's public-safe profile projection: display name, tagline, optional displayed verified email and website URL, avatar URL, all-time qualified-play totals, a bounded 30-day listening report with top Tracks/Artists/Releases, recent qualified plays and active public playlists. The profile key, account public id or verified active email address identifies the profile. Unknown, private and disabled accounts are indistinguishable (404). The response never includes devices, sessions, compatibility credentials, now-playing presence, favorites, ratings, dislikes, pins, capabilities, account settings or contact addresses other than the selected displayed email.",
+        "tags": [
+          "public"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "description": "Stable public profile key, account public id or verified active email address.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 320
+            }
+          },
+          {
+            "name": "timezone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "IANA timezone for statistics day buckets; defaults to UTC."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public listener profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProfile"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile not found or not public",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/profiles/{identifier}/avatar": {
+      "get": {
+        "operationId": "getPublicProfileAvatar",
+        "summary": "Serve a public profile avatar",
+        "description": "Serves the current custom avatar of a public profile. Unknown, private and disabled accounts are indistinguishable from an absent avatar (404). The response is no-store so hiding the profile takes effect immediately.",
+        "tags": [
+          "public"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "description": "Stable public profile key, account public id or verified active email address.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 320
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Avatar image bytes",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile or avatar not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }

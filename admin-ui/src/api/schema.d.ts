@@ -1172,7 +1172,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** adminFetchProviderArtwork */
+        /**
+         * adminFetchProviderArtwork
+         * @description Fetches image bytes from a public HTTPS image URL (or a host in the configured provider allowlist), validates them, and stores the new artwork revision. Redirects are disabled and private or loopback addresses are rejected unless explicitly allowlisted for controlled tests.
+         */
         post: operations["adminFetchProviderArtwork"];
         delete?: never;
         options?: never;
@@ -4290,8 +4293,16 @@ export interface paths {
          */
         get: operations["getProfileAvatar"];
         put?: never;
-        post?: never;
-        delete?: never;
+        /**
+         * Upload or replace the account avatar
+         * @description Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to 10 MiB. Requires recent interactive authentication; the account comes from the credential, never from a parameter.
+         */
+        post: operations["uploadProfileAvatar"];
+        /**
+         * Remove the account avatar
+         * @description Removes every custom avatar revision of the authenticated account and its derivatives, retaining shared content-addressed bytes. Requires recent interactive authentication; the account comes from the credential.
+         */
+        delete: operations["deleteProfileAvatar"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4408,6 +4419,70 @@ export interface paths {
         put?: never;
         /** adminInboundAction */
         post: operations["adminInboundAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read public profile settings
+         * @description Returns the authenticated account's public-profile visibility, display name, tagline, email display choice, website URL display choice, stable public profile key and avatar revision. Interactive sessions only; automation credentials are denied because the response can include a selected contact address.
+         */
+        get: operations["getProfileSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit public profile settings
+         * @description Partially updates the authenticated account's public-profile settings. Absent fields are unchanged; an explicit null clears a nullable field. The mutation requires recent interactive authentication, enforces the active-account display-name uniqueness rule, requires the selected email to be an active verified contact, validates website URLs as absolute HTTP(S) URLs without credentials, and writes audit rows.
+         */
+        patch: operations["updateProfileSettings"];
+        trace?: never;
+    };
+    "/api/v1/public/profiles/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public listener profile
+         * @description Returns an opted-in listener's public-safe profile projection: display name, tagline, optional displayed verified email and website URL, avatar URL, all-time qualified-play totals, a bounded 30-day listening report with top Tracks/Artists/Releases, recent qualified plays and active public playlists. The profile key, account public id or verified active email address identifies the profile. Unknown, private and disabled accounts are indistinguishable (404). The response never includes devices, sessions, compatibility credentials, now-playing presence, favorites, ratings, dislikes, pins, capabilities, account settings or contact addresses other than the selected displayed email.
+         */
+        get: operations["getPublicProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/profiles/{identifier}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Serve a public profile avatar
+         * @description Serves the current custom avatar of a public profile. Unknown, private and disabled accounts are indistinguishable from an absent avatar (404). The response is no-store so hiding the profile takes effect immediately.
+         */
+        get: operations["getPublicProfileAvatar"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4574,6 +4649,16 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds when the Artist record was created. Present on the Artist list response.
+             */
+            createdAtMillis?: number;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds when the Artist record was last updated. Present on the Artist list response.
+             */
+            updatedAtMillis?: number;
         };
         Release: {
             /** Format: uuid */
@@ -4583,7 +4668,19 @@ export interface components {
             classification: string;
             originalYear: number;
             revision: number;
+            /** @description Whether the Release has a current primary artwork. Retired revisions and additional-only artwork do not count as primary. */
+            hasPrimaryArtwork?: boolean;
             mainArtist: components["schemas"]["Artist"];
+            /**
+             * Format: int64
+             * @description Epoch milliseconds when the Release record was created. Present on the Release list response.
+             */
+            createdAtMillis?: number;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds when the Release record was last updated. Present on the Release list response.
+             */
+            updatedAtMillis?: number;
         };
         Track: {
             /** Format: uuid */
@@ -4720,12 +4817,12 @@ export interface components {
         };
         PageArtist: {
             items: components["schemas"]["Artist"][];
-            /** Format: uuid */
+            /** @description Opaque continuation cursor; pass it with the same sort and direction. A legacy public-id cursor remains accepted when sort is omitted. */
             nextCursor?: string;
         };
         PageRelease: {
             items: components["schemas"]["Release"][];
-            /** Format: uuid */
+            /** @description Opaque continuation cursor; pass it with the same sort and direction. A legacy public-id cursor remains accepted when sort is omitted. */
             nextCursor?: string;
         };
         PageTrack: {
@@ -5294,7 +5391,10 @@ export interface components {
             basePath: string;
         };
         ArtworkFetchRequest: {
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description Public HTTPS image URL (or a host in the configured provider allowlist).
+             */
             url: string;
         };
         JobInventoryItem: {
@@ -7946,6 +8046,152 @@ export interface components {
             signature: string;
             ignored: boolean;
         };
+        ProfileSettings: {
+            /** @description Stable non-secret public profile identifier. */
+            profileKey: string;
+            profilePath: string;
+            emailPath: string | null;
+            isPublic: boolean;
+            displayName: string;
+            tagline: string | null;
+            showEmail: boolean;
+            email: string | null;
+            websiteUrl: string | null;
+            showWebsiteUrl: boolean;
+            /** Format: int32 */
+            avatarRevision: number | null;
+            /** Format: int64 */
+            updatedAtMillis: number;
+        };
+        ProfileSettingsUpdate: {
+            /** @description Enable or disable the public profile. */
+            isPublic?: boolean;
+            displayName?: string;
+            /** @description Explicit null clears the tagline. */
+            tagline?: string | null;
+            /** @description Whether to show the selected verified email on the public profile. */
+            showEmail?: boolean;
+            /** @description A verified active account email to display; explicit null clears the selection. */
+            email?: string | null;
+            /** @description An absolute HTTP(S) URL without credentials; explicit null clears it. */
+            websiteUrl?: string | null;
+            showWebsiteUrl?: boolean;
+        };
+        PublicProfileCounts: {
+            /** Format: int64 */
+            qualifiedPlays: number;
+            /** Format: int64 */
+            playedMillis: number;
+            /** Format: int64 */
+            distinctTracks: number;
+            /** Format: int64 */
+            distinctArtists: number;
+            /** Format: int64 */
+            distinctReleases: number;
+        };
+        PublicProfileTrack: {
+            /** Format: uuid */
+            trackId: string;
+            title: string;
+            /** Format: uuid */
+            artistId: string | null;
+            artistName: string | null;
+            /** Format: uuid */
+            releaseId: string | null;
+            releaseTitle: string | null;
+            /** Format: int64 */
+            durationMillis: number | null;
+            /** Format: int64 */
+            plays: number;
+            /** Format: int64 */
+            playedMillis: number;
+            artworkUrl: string;
+        };
+        PublicProfileArtist: {
+            /** Format: uuid */
+            artistId: string;
+            name: string;
+            /** Format: int64 */
+            plays: number;
+            /** Format: int64 */
+            playedMillis: number;
+            artworkUrl: string;
+        };
+        PublicProfileRelease: {
+            /** Format: uuid */
+            releaseId: string;
+            title: string;
+            /** Format: uuid */
+            artistId: string | null;
+            artistName: string | null;
+            /** Format: int64 */
+            plays: number;
+            /** Format: int64 */
+            playedMillis: number;
+            artworkUrl: string;
+        };
+        PublicProfileActivity: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            trackId: string;
+            title: string;
+            /** Format: uuid */
+            artistId: string | null;
+            artistName: string | null;
+            /** Format: uuid */
+            releaseId: string | null;
+            releaseTitle: string | null;
+            /** Format: int64 */
+            occurredAtMillis: number;
+            /** Format: int64 */
+            playedMillis: number;
+            /** Format: int64 */
+            durationMillis: number | null;
+            artworkUrl: string;
+        };
+        PublicProfilePlaylist: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            description: string | null;
+            /** @enum {string} */
+            kind: "static" | "dynamic" | "concert";
+            /** Format: int64 */
+            entryCount: number;
+            /** Format: int64 */
+            updatedAtMillis: number;
+            artworkUrl: string | null;
+        };
+        PublicProfileStats: {
+            /** Format: int64 */
+            fromMillis: number;
+            /** Format: int64 */
+            toMillis: number;
+            timezone: string;
+            totals: components["schemas"]["ProfileTotals"];
+            days: components["schemas"]["ProfileDay"][];
+            topTracks: components["schemas"]["PublicProfileTrack"][];
+            topArtists: components["schemas"]["PublicProfileArtist"][];
+            topReleases: components["schemas"]["PublicProfileRelease"][];
+        };
+        PublicProfile: {
+            /** Format: int64 */
+            generatedAtMillis: number;
+            profileKey: string;
+            profilePath: string;
+            displayName: string;
+            tagline: string | null;
+            /** Format: int64 */
+            createdAtMillis: number;
+            email: string | null;
+            websiteUrl: string | null;
+            avatarUrl: string | null;
+            counts: components["schemas"]["PublicProfileCounts"];
+            stats: components["schemas"]["PublicProfileStats"];
+            recentActivity: components["schemas"]["PublicProfileActivity"][];
+            playlists: components["schemas"]["PublicProfilePlaylist"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -8038,6 +8284,10 @@ export interface operations {
             query?: {
                 limit?: string;
                 cursor?: string;
+                /** @description Sort key. Omit for the historical insertion order. */
+                sort?: "artist" | "created";
+                /** @description Sort direction; applies when sort is set. */
+                direction?: "asc" | "desc";
             };
             header?: never;
             path?: never;
@@ -8088,6 +8338,10 @@ export interface operations {
             query?: {
                 limit?: string;
                 cursor?: string;
+                /** @description Sort key. Omit for the historical insertion order. */
+                sort?: "mainArtist" | "release" | "originalYear" | "created" | "updated";
+                /** @description Sort direction; applies when sort is set. */
+                direction?: "asc" | "desc";
             };
             header?: never;
             path?: never;
@@ -11934,11 +12188,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Raw JPEG or PNG body, 1 byte..10 MiB. Decoded dimensions must be <=12000 and <=80,000,000 pixels. */
+        /** @description Raw JPEG, PNG or WebP body, 1 byte..10 MiB. Decoded dimensions must be <=12000 and <=80,000,000 pixels. */
         requestBody: {
             content: {
                 "image/jpeg": string;
                 "image/png": string;
+                "image/webp": string;
             };
         };
         responses: {
@@ -23562,6 +23817,130 @@ export interface operations {
             };
         };
     };
+    uploadProfileAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+            };
+        };
+        responses: {
+            /** @description Stored avatar metadata */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountAvatar"];
+                };
+            };
+            /** @description Invalid avatar */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Avatar not found or account unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Payload too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteProfileAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Avatar removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Avatar not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     adminPreviewReleaseMerge: {
         parameters: {
             query?: never;
@@ -23903,6 +24282,244 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getProfileSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Profile settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileSettings"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateProfileSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated profile settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileSettings"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Display name already in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicProfile: {
+        parameters: {
+            query?: {
+                timezone?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Stable public profile key, account public id or verified active email address. */
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public listener profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicProfile"];
+                };
+            };
+            /** @description Profile not found or not public */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicProfileAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Stable public profile key, account public id or verified active email address. */
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Avatar image bytes */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description Profile or avatar not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };

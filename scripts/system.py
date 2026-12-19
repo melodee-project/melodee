@@ -398,8 +398,9 @@ def _validate_provider_value(key: str, value: str, values: dict[str, str], kind:
             raise Failure(f'config/api.env: {key} must be a bare lowercase hostname.')
     elif kind == 'host_list':
         hosts = [item.strip().lower() for item in value.split(',') if item.strip()]
-        if not hosts or len(hosts) > 32 or any(not HOSTNAME_RE.fullmatch(h) for h in hosts):
-            raise Failure(f'config/api.env: {key} must be 1..32 comma-separated bare hostnames.')
+        if value.strip() and (not hosts or len(hosts) > 32
+                              or any(not HOSTNAME_RE.fullmatch(h) for h in hosts)):
+            raise Failure(f'config/api.env: {key} must be empty or 1..32 comma-separated bare hostnames.')
     elif kind == 'aaguid_list':
         items = [item.strip().lower() for item in value.split(',') if item.strip()]
         if not items or len(items) > 64 or any(not re.fullmatch(r'[a-f0-9]{32}', i) for i in items):

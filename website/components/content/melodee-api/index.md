@@ -30,6 +30,7 @@ custom_edit_url: null
 - [Browser and native sessions](/components/melodee-api/browser-sessions/) — from `docs/browser-sessions.md`
 - [MQL — Melodee Query Language](/components/melodee-api/mql/) — from `docs/mql.md`
 - [Public sharing](/components/melodee-api/public-sharing/) — from `docs/public-sharing.md`
+- [Public listener profiles](/components/melodee-api/public-profiles/) — from `docs/public-profiles.md`
 - [OpenSubsonic compatibility adapter](/components/melodee-api/opensubsonic/) — from `docs/compatibility-opensubsonic.md`
 - [Jellyfin compatibility adapter (music only)](/components/melodee-api/jellyfin/) — from `docs/compatibility-jellyfin.md`
 - [Deployment candidate (container-first)](/components/melodee-api/deployment/) — from `docs/deployment.md`

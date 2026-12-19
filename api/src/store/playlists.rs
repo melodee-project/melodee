@@ -697,6 +697,37 @@ pub async fn list(
         .collect())
 }
 
+/// List one account's active public personal playlists.
+///
+/// Public playlists are shown on an opted-in public profile, which is an
+/// anonymous surface. The query is therefore limited to the target account's
+/// own published personal playlists and never lists catalog templates or
+/// another account's private playlists.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn list_public_for_account(
+    pool: &PgPool,
+    account: Uuid,
+    limit: u32,
+) -> Result<Vec<PlaylistSummary>, StoreError> {
+    let rows: Vec<RawSummaryRow> =
+        sqlx::query_as::<_, RawSummaryRow>(sqlx::AssertSqlSafe(format!(
+            "{SUMMARY_SELECT} WHERE p.retired_at IS NULL AND p.is_active \
+           AND p.visibility = 'public' AND p.management_scope = 'personal' \
+           AND p.account_id = (SELECT id FROM account WHERE public_id = $1) \
+         ORDER BY p.updated_at DESC, p.id DESC LIMIT $2"
+        )))
+        .bind(account)
+        .bind(i64::from(limit))
+        .fetch_all(pool)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| summary_from(row, account))
+        .collect())
+}
+
 type RawEntry = (
     Uuid,
     Uuid,

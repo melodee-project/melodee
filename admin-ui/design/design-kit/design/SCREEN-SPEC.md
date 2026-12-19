@@ -115,7 +115,7 @@ Design kit v1.0.0 · 2026-11-30 historical visual baseline. The kit retains 63 v
 - Route: `/library/artists` · scope: **Core**
 - Purpose: Browse canonical Artist identities and curated aliases.
 - Visual references: [light](../mockups/light/artists.png) · [dark](../mockups/dark/artists.png) · [HTML](../preview/artists.html).
-- Contract and interaction rule: Use the list/search response for the list; open detail by id. Do not invent relationship counts that the API does not return.
+- Contract and interaction rule: Use the list response for the list with its server-side `sort` (`artist` or `created`) and `direction`; the default is most recently created first. Show the returned Created timestamp and open detail by id. Do not invent relationship counts that the API does not return.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### artist-detail — Artist · Blue District
@@ -143,7 +143,7 @@ Design kit v1.0.0 · 2026-11-30 historical visual baseline. The kit retains 63 v
 - Route: `/library/releases` · scope: **Core**
 - Purpose: Browse canonical Releases and inspect their Track memberships.
 - Visual references: [light](../mockups/light/releases.png) · [dark](../mockups/dark/releases.png) · [HTML](../preview/releases.html).
-- Contract and interaction rule: Original year stays stable; no codec at Release level unless derived from actual assets.
+- Contract and interaction rule: Use the list response for the list with its server-side `sort` (`updated` default, `created`, `mainArtist`, `release` or `originalYear`) and `direction`; show the returned Created and Updated timestamps. Original year stays stable; no codec at Release level unless derived from actual assets.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### release-detail — Release · Tidal Forms
@@ -360,7 +360,7 @@ Design kit v1.0.0 · 2026-11-30 historical visual baseline. The kit retains 63 v
 - Route: `/library/artwork/:ownerKind/:ownerId` · scope: **Core**
 - Purpose: Manage revisioned artwork through documented upload, fetch and prune operations.
 - Visual references: [light](../mockups/light/artwork.png) · [dark](../mockups/dark/artwork.png) · [HTML](../preview/artwork.html).
-- Contract and interaction rule: List current/retired/additional revisions for the selected owner with cursor pagination and open a revision's detail. Constrain kind to the actual enum; provider fetch accepts only an allowlisted URL.
+- Contract and interaction rule: List current/retired/additional revisions for the selected owner with cursor pagination and open a revision's detail. Constrain kind to the actual enum; uploads accept JPEG/PNG/WebP up to 10 MiB; URL fetch accepts public HTTPS image URLs (or configured allowlisted hosts).
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### artwork-prune — Artwork maintenance

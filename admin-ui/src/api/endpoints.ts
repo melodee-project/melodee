@@ -218,12 +218,23 @@ export const listTracks = (
 export const getTrack = (trackId: string, signal?: AbortSignal): Promise<TrackDetail> =>
   getJson("getTrack", `/api/v1/tracks/${enc(trackId)}`, signal);
 
+export type SortDirection = "asc" | "desc";
+export type ArtistSort = "artist" | "created";
+export type ReleaseSort =
+  "mainArtist" | "release" | "originalYear" | "created" | "updated";
+
 export const listArtists = (
   limit: number,
   cursor: string | null,
   signal?: AbortSignal,
+  sort?: ArtistSort,
+  direction?: SortDirection,
 ): Promise<PageArtist> =>
-  getJson("listArtists", `/api/v1/artists${query({ limit, cursor })}`, signal);
+  getJson(
+    "listArtists",
+    `/api/v1/artists${query({ limit, cursor, sort, direction })}`,
+    signal,
+  );
 
 export const previewArtistMerge = (
   sourceArtistId: string,
@@ -272,8 +283,14 @@ export const listReleases = (
   limit: number,
   cursor: string | null,
   signal?: AbortSignal,
+  sort?: ReleaseSort,
+  direction?: SortDirection,
 ): Promise<PageRelease> =>
-  getJson("listReleases", `/api/v1/releases${query({ limit, cursor })}`, signal);
+  getJson(
+    "listReleases",
+    `/api/v1/releases${query({ limit, cursor, sort, direction })}`,
+    signal,
+  );
 
 export const getRelease = (
   releaseId: string,
@@ -650,7 +667,7 @@ export const uploadArtwork = (
   ownerKind: string,
   ownerId: string,
   file: Blob,
-  contentType: "image/jpeg" | "image/png",
+  contentType: "image/jpeg" | "image/png" | "image/webp",
 ): Promise<ArtworkResponse> =>
   postBinary(
     "adminUploadArtwork",

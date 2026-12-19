@@ -181,8 +181,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        100,
-        "one hundred embedded forward migrations expected (through 0107 inbound robustness)"
+        101,
+        "one hundred one embedded forward migrations expected (through 0108 account public profile)"
     );
     assert_eq!(applied[85].1, "quality_score_lineage");
     assert_eq!(applied[86].1, "media_asset_source_digest");
@@ -199,6 +199,7 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     assert_eq!(applied[97].1, "release_merge_report");
     assert_eq!(applied[98].1, "review_reconciliation");
     assert_eq!(applied[99].1, "inbound_robustness");
+    assert_eq!(applied[100].1, "account_public_profile");
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
     assert_eq!(applied[2].1, "storage_publication");

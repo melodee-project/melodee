@@ -317,18 +317,23 @@ melodee admin providers circuits
 melodee admin providers reset <host> --yes
 ```
 
-`artwork upload` sends the file bytes unchanged as `image/jpeg` or `image/png`
-(1 byte–10 MiB); the server rejects malformed images, dimensions above 12,000 px
-and images above 80,000,000 pixels without creating artwork rows. `artwork fetch`
-uses the typed provider URL request. `artwork show` retrieves a published
+`artwork upload` sends the file bytes unchanged as `image/jpeg`, `image/png` or
+`image/webp` (1 byte–10 MiB; a `.webp` file is sent as `image/webp`); the server
+rejects malformed images, dimensions above 12,000 px and images above
+80,000,000 pixels without creating artwork rows. `artwork fetch`
+uses the typed image URL request and downloads a public HTTPS image for the
+owner. `artwork show` retrieves a published
 100/250/500 px immutable JPEG variant with a private `--out` file, reports bytes,
 `ETag` and cache headers, and supports `--if-none-match`; a 304 leaves an
 existing destination untouched.
 
-Provider artwork fetch requires configured allowlisted hosts
-(`MELODEE_ARTWORK_PROVIDER_HOSTS`) and is unavailable when the API has none. Only
-HTTPS hosts (or loopback HTTP for controlled tests) are accepted; repeated
-failures open the host circuit and `providers reset` clears it.
+Artwork fetch accepts any public HTTPS image URL by default. Setting
+`MELODEE_ARTWORK_PROVIDER_HOSTS` restricts it to the listed hosts; loopback HTTP
+is accepted only for an explicitly allowlisted loopback host in controlled
+tests. Private, loopback and link-local destinations, credentials in URLs and
+redirects are rejected, and responses are bounded to 10 MiB and validated as
+JPEG/PNG. Repeated failures open the host circuit and `providers reset` clears
+it.
 
 ## Low-level operation access
 

@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import {
   AC,
+  A,
   J2,
   T,
   expectShell,
@@ -322,6 +323,75 @@ test.describe("data states and permissions", () => {
         .poll(() => thumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth))
         .toBeGreaterThan(0);
     }
+  });
+
+  test("Releases and Artists sort server-side and show record dates", async ({
+    page,
+  }) => {
+    await go(page, "/library/releases");
+    const releases = page.getByRole("table", { name: /^Releases on this page/ });
+    await expect(releases).toBeVisible();
+    const firstRelease = releases.locator("tbody tr").first().getByRole("link");
+    // The fixture's latest updated_at belongs to the final seeded Release.
+    await expect(firstRelease).toHaveText("Night Archive");
+    await expect(
+      releases.getByRole("columnheader", { name: "Created", exact: true }),
+    ).toBeVisible();
+    await expect(
+      releases.getByRole("columnheader", { name: "Updated", exact: true }),
+    ).toBeVisible();
+
+    await page.getByLabel("Sort direction for Releases").selectOption("asc");
+    await page.getByLabel("Sort Releases").selectOption("release");
+    await expect(firstRelease).toHaveText("Blue District");
+
+    await go(page, "/library/artists");
+    const artists = page.getByRole("table", { name: /^Artists on this page/ });
+    await expect(artists).toBeVisible();
+    const firstArtist = artists.locator("tbody tr").first().getByRole("link");
+    // The fixture's latest created_at belongs to the final seeded Artist.
+    await expect(firstArtist).toHaveText("Harbor Choir");
+    await expect(
+      artists.getByRole("columnheader", { name: "Created", exact: true }),
+    ).toBeVisible();
+
+    await page.getByLabel("Sort direction for Artists").selectOption("asc");
+    await page.getByLabel("Sort Artists").selectOption("artist");
+    await expect(firstArtist).toHaveText("Blue District");
+  });
+
+  test("Artist Overview puts thumbnail Releases left and compact Listener state right", async ({
+    page,
+  }) => {
+    await go(page, `/library/artists/${A}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Blue District" }),
+    ).toBeVisible();
+
+    const releasePanel = page.locator(".release-panel");
+    await expect(releasePanel).toBeVisible();
+    await expect(releasePanel.getByText("1 of 2 without artwork")).toBeVisible();
+    await expect(releasePanel.getByText("Tidal Forms")).toBeVisible();
+    await expect(
+      releasePanel.getByRole("img", { name: "Live at the Harbor has no artwork" }),
+    ).toBeVisible();
+
+    const listenerHeading = page.getByRole("heading", { name: "Listener state" });
+    const releaseBox = await releasePanel.boundingBox();
+    const listenerBox = await listenerHeading.boundingBox();
+    expect(releaseBox).not.toBeNull();
+    expect(listenerBox).not.toBeNull();
+    expect(listenerBox!.x).toBeGreaterThan(releaseBox!.x);
+    await expect(
+      page.getByText("The current account has hearted this artist."),
+    ).toHaveCount(0);
+    await expect(page.getByText("Scoped to the current account only.")).toBeVisible();
+
+    await releasePanel.getByRole("button", { name: /Missing artwork/ }).click();
+    await expect(
+      releasePanel.getByRole("img", { name: "Live at the Harbor has no artwork" }),
+    ).toBeVisible();
+    await expect(releasePanel.getByText("Tidal Forms")).toHaveCount(0);
   });
 
   test("Track detail tabs support arrow-key navigation", async ({ page }) => {

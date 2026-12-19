@@ -9,8 +9,8 @@ database.
 is pending.** The device grant, passkeys, Google (controlled provider), account
 contacts, sessions, automation credentials, compatibility credentials, recovery
 and installation bootstrap have automated real-browser evidence recorded against
-the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.13.0` (SHA-256
-`878a2aee90ed…`); its generated bindings, drift checks and the ordinary gate pass.
+the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.14.0` (SHA-256
+`1c92b6527496…`); its generated bindings, drift checks and the ordinary gate pass.
 The next live run must re-qualify the browser suite against the current contract.
 No tagged application release is published; the candidate Auth UI image is
 pinned in the distribution lock and, with owner authorization, deployed to the
@@ -39,6 +39,7 @@ independent security approval remain external. The application version is CalVer
 | `/auth/account/sessions` | Current/other sessions, revoke one or sign out other sessions. |
 | `/auth/account/automation` | Scoped automation credentials with one-time secret reveal and revocation. |
 | `/auth/account/compatibility` | OpenSubsonic and Jellyfin per-device credentials, one-time secret reveal and revocation. |
+| `/user/{identifier}` | Anonymous public listener profile by stable profile key, account public id or verified email. Read-only; no account or session surface. |
 
 Unknown routes show a deliberate not-found page. Authentication is an API-owned
 HttpOnly cookie. The UI never stores a session bearer, refresh credential,
@@ -110,9 +111,9 @@ See [tests/integration/README.md](tests/integration/README.md).
 
 The authoritative OpenAPI artifact is vendored byte-for-byte at
 [`contracts/openapi/v1/openapi.json`](contracts/openapi/v1/openapi.json) from
-`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.13.0`,
+`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.14.0`,
 SHA-256
-`e1c94b77e850eecb950237bd7ea58475fa6114b6926bc6be4901de0a3fd489a8` (854,202
+`1c92b65274964af38b63d325e81ae6fe83a28531e59a714b383165b894c9ab9b` (883,711
 bytes). The
 generated bindings are in `src/api/schema.d.ts`. `npm run contract:check` verifies
 the digest, surface, required operations/schemas and generated output. The
@@ -121,7 +122,7 @@ version in [`release-metadata.json`](release-metadata.json).
 
 Observed upstream gaps are recorded in the historical
 [contracts/API-BASELINE.md](contracts/API-BASELINE.md) (the 1.0.1 banner lists
-what changed). The CLI now vendors the same `1.13.0` artifact. No route or field
+what changed). The CLI now vendors the same `1.14.0` artifact. No route or field
 is invented in this repository.
 
 ## Security model
