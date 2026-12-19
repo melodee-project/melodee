@@ -60,6 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Admin UI list filters and sort controls changed in quick succession are merged
+  into one URL update instead of one overwriting the other; cursor and Previous
+  state still reset on every filter change.
 - The public profile is a purpose-built allowlisted projection, not a redacted
   copy of the private profile aggregate. The profile key is a stable non-secret
   identifier; verified-email URLs resolve only while the profile is public. The

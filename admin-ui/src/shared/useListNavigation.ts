@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 const PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -33,15 +33,23 @@ export function useListNavigation(defaultLimit = 50): ListNavigation {
     : defaultLimit;
   const cursor = params.get("cursor");
   const [stack, setStack] = useState<Array<string | null>>([]);
+  // Two controls changed in the same tick must build on each other, not on the
+  // pre-render URL snapshot. The ref records the latest committed search params
+  // synchronously; the effect follows URL changes such as Back/Forward.
+  const latestParams = useRef(params);
+  useEffect(() => {
+    latestParams.current = params;
+  }, [params]);
 
   const commit = useCallback(
     (mutate: (next: URLSearchParams) => void, resetStack: boolean) => {
-      const next = new URLSearchParams(params);
+      const next = new URLSearchParams(latestParams.current);
       mutate(next);
+      latestParams.current = next;
       setParams(next, { replace: false });
       if (resetStack) setStack([]);
     },
-    [params, setParams],
+    [setParams],
   );
 
   const next = useCallback(
@@ -60,14 +68,15 @@ export function useListNavigation(defaultLimit = 50): ListNavigation {
     setStack((current) => {
       const copy = [...current];
       const target = copy.length > 0 ? copy.pop() : null;
-      const nextParams = new URLSearchParams(params);
+      const nextParams = new URLSearchParams(latestParams.current);
       if (target) nextParams.set("cursor", target);
       else nextParams.delete("cursor");
       nextParams.set("limit", String(limit));
+      latestParams.current = nextParams;
       setParams(nextParams, { replace: false });
       return copy;
     });
-  }, [params, setParams, limit]);
+  }, [setParams, limit]);
 
   const setFilter = useCallback(
     (name: string, value: string | null) => {
