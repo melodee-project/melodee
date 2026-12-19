@@ -1,0 +1,29 @@
+CD_DA
+
+CD_TEXT {
+  LANGUAGE_MAP {
+    0 : EN
+  }
+  LANGUAGE 0 {
+    TITLE "Example Album"
+    PERFORMER "Example Artist"
+  }
+}
+
+TRACK AUDIO
+CD_TEXT {
+  LANGUAGE 0 {
+    TITLE "Opening Track"
+    PERFORMER "Example Artist"
+  }
+}
+FILE "01 - Opening Track.flac" 0
+
+TRACK AUDIO
+CD_TEXT {
+  LANGUAGE 0 {
+    TITLE "Second Track"
+    PERFORMER "Example Artist"
+  }
+}
+FILE "02 - Second Track.flac" 0

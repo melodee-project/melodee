@@ -27,7 +27,8 @@ const SCAN_MAX_CANDIDATES: usize = 5_000;
 const SCAN_MAX_DECODED: usize = 64 * 1024 * 1024;
 const SCAN_MAX_DEPTH: usize = 8;
 const SIDECAR_EXTENSIONS: &[&str] = &[
-    "cue", "json", "nfo", "m3u", "m3u8", "log", "txt", "sfv", "accurip",
+    "cue", "json", "nfo", "m3u", "m3u8", "pls", "xspf", "log", "txt", "sfv", "accurip", "md5",
+    "sha1", "sha256", "ffp", "lrc", "ffmeta", "toc",
 ];
 const AUDIO_EXTENSIONS: &[&str] = &[
     "aac", "aif", "aifc", "aiff", "alac", "ape", "dff", "dsf", "flac", "m4a", "mka", "mp3", "oga",

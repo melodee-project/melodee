@@ -80,6 +80,7 @@ impl MetadataParser for CueParser {
         let mut performer: Option<(String, u32)> = None;
         let mut year: Option<(u16, u32)> = None;
         let mut genre: Option<(String, u32)> = None;
+        let mut disc: Option<u16> = None;
         let mut tracks: Vec<Track> = Vec::new();
         let mut current: Option<Track> = None;
         let mut current_file: Option<String> = None;
@@ -130,6 +131,11 @@ impl MetadataParser for CueParser {
                     && let Some(value) = clean_text(value.trim_matches('"'))
                 {
                     genre.get_or_insert((value, line_number));
+                } else if keyword == "DISCNUMBER"
+                    && let Ok(parsed) = value.trim_matches('"').parse::<u16>()
+                    && (1..=1_000).contains(&parsed)
+                {
+                    disc.get_or_insert(parsed);
                 }
                 continue;
             }
@@ -162,6 +168,7 @@ impl MetadataParser for CueParser {
                         );
                     }
                 }
+                last_index = None;
                 continue;
             }
             if upper.starts_with("TRACK ") {
@@ -215,7 +222,6 @@ impl MetadataParser for CueParser {
                     index01_frames: None,
                     file_safe: current_file_safe,
                 });
-                last_index = None;
                 continue;
             }
             if upper.starts_with("INDEX ") {
@@ -359,7 +365,7 @@ impl MetadataParser for CueParser {
         }
         for (segment_index, track) in tracks.iter().enumerate() {
             let reference = TrackRef {
-                disc: None,
+                disc,
                 number: Some(track.number),
                 file: track.file.clone(),
                 segment: single_file.then(|| u16::try_from(segment_index + 1).unwrap_or(u16::MAX)),

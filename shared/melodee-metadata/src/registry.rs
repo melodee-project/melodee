@@ -5,8 +5,10 @@ use std::sync::Arc;
 
 use crate::model::{Detection, MetadataParser, ParserDescriptor, ParserInput};
 use crate::parsers::{
-    AccurateRipParser, CueParser, EacLogParser, EzcdLogParser, GenericLogParser, JsonParser,
-    M3uParser, NfoParser, QualityTextParser, SfvParser, XldLogParser,
+    AccurateRipParser, ChecksumParser, CueParser, CuetoolsLogParser, DbpowerampLogParser,
+    EacLogParser, EzcdLogParser, FfmetadataParser, FfpParser, GenericLogParser, JsonParser,
+    LrcParser, M3uParser, NfoParser, PlsParser, QualityTextParser, SfvParser, TocParser,
+    WhipperLogParser, XldLogParser, XspfParser,
 };
 
 /// A parser rejected or selected during one discovery decision.
@@ -93,14 +95,24 @@ impl Registry {
     pub fn production() -> Self {
         let parsers: Vec<Arc<dyn MetadataParser>> = vec![
             Arc::new(CueParser),
+            Arc::new(TocParser),
             Arc::new(JsonParser),
             Arc::new(NfoParser),
+            Arc::new(FfmetadataParser),
+            Arc::new(LrcParser),
             Arc::new(M3uParser),
+            Arc::new(PlsParser),
+            Arc::new(XspfParser),
             Arc::new(EacLogParser),
             Arc::new(XldLogParser),
             Arc::new(EzcdLogParser),
+            Arc::new(WhipperLogParser),
+            Arc::new(DbpowerampLogParser),
+            Arc::new(CuetoolsLogParser),
             Arc::new(QualityTextParser),
             Arc::new(SfvParser),
+            Arc::new(ChecksumParser),
+            Arc::new(FfpParser),
             Arc::new(AccurateRipParser),
             Arc::new(GenericLogParser),
         ];

@@ -56,6 +56,21 @@ impl MetadataParser for JsonParser {
             return Detection::absent();
         }
         let Ok(value) = serde_json::from_str::<JsonValue>(trimmed) else {
+            if let Some(after_bracket) = trimmed.strip_prefix('[') {
+                let first_line = trimmed.lines().next().unwrap_or_default().trim();
+                let next_char = after_bracket.trim_start().chars().next();
+                let looks_like_json_array = matches!(
+                    next_char,
+                    Some('{' | '"' | '[' | ']' | '-' | '0'..='9' | 't' | 'f' | 'n')
+                );
+                if !looks_like_json_array
+                    || (first_line.starts_with('[')
+                        && first_line.ends_with(']')
+                        && !first_line.contains(','))
+                {
+                    return Detection::absent();
+                }
+            }
             return Detection::strong(
                 "JSON structure",
                 None,

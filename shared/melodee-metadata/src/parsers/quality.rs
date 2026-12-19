@@ -69,6 +69,40 @@ static AR: ParserDescriptor = ParserDescriptor {
     fallback: false,
 };
 
+static EXTENSIONS_CHECKSUM: [&str; 3] = ["md5", "sha1", "sha256"];
+static CHECKSUM_APPS: [&str; 1] = ["Checksum inventory"];
+static CHECKSUM_VERSIONS: [&str; 2] = ["GNU digest", "BSD digest"];
+static CHECKSUM_FIELDS: [&str; 2] = ["relative path", "declared digest"];
+static CHECKSUM: ParserDescriptor = ParserDescriptor {
+    id: "checksum",
+    family: "integrity",
+    description: "MD5, SHA-1, and SHA-256 checksum declarations; parsing is not verification",
+    extensions: &EXTENSIONS_CHECKSUM,
+    applications: &CHECKSUM_APPS,
+    supported_versions: &CHECKSUM_VERSIONS,
+    fields: &CHECKSUM_FIELDS,
+    capabilities: &INVENTORY,
+    priority: 80,
+    fallback: false,
+};
+
+static EXTENSIONS_FFP: [&str; 1] = ["ffp"];
+static FFP_APPS: [&str; 1] = ["FLAC Fingerprint"];
+static FFP_VERSIONS: [&str; 1] = ["FFP MD5 inventory"];
+static FFP_FIELDS: [&str; 2] = ["relative path", "declared FLAC MD5"];
+static FFP: ParserDescriptor = ParserDescriptor {
+    id: "ffp",
+    family: "integrity",
+    description: "FLAC Fingerprint decoded-audio MD5 declarations; parsing is not verification",
+    extensions: &EXTENSIONS_FFP,
+    applications: &FFP_APPS,
+    supported_versions: &FFP_VERSIONS,
+    fields: &FFP_FIELDS,
+    capabilities: &INVENTORY,
+    priority: 79,
+    fallback: false,
+};
+
 /// DR/auCDtect quality text parser.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct QualityTextParser;
@@ -78,6 +112,12 @@ pub struct SfvParser;
 /// AccurateRip result parser.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AccurateRipParser;
+/// MD5 / SHA-1 / SHA-256 checksum inventory parser.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ChecksumParser;
+/// FLAC Fingerprint (.ffp) inventory parser.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FfpParser;
 
 impl MetadataParser for QualityTextParser {
     fn descriptor(&self) -> &'static ParserDescriptor {
@@ -94,7 +134,11 @@ impl MetadataParser for QualityTextParser {
             if lower.starts_with("dr") && lower.contains(" db") {
                 signal += 1;
             }
-            if lower.contains("aucdtect") || lower.contains("audio analysis") {
+            if lower.contains("aucdtect")
+                || lower.contains("audio analysis")
+                || lower.contains("replaygain_")
+                || lower.starts_with("replaygain ")
+            {
                 signal += 1;
             }
         }
@@ -260,12 +304,20 @@ impl MetadataParser for SfvParser {
 
     fn detect(&self, input: &ParserInput<'_>) -> Detection {
         let mut entries = 0_usize;
-        for line in input.text.lines().take(50) {
+        let mut total = 0_usize;
+        for line in input
+            .text
+            .lines()
+            .map(|l| l.trim().trim_start_matches('\u{feff}'))
+            .filter(|l| !l.is_empty() && !l.starts_with(';') && !l.starts_with('#'))
+            .take(50)
+        {
+            total += 1;
             if parse_sfv_line(line).is_some() {
                 entries += 1;
             }
         }
-        if entries > 0 {
+        if entries > 0 && entries == total {
             Detection::strong(
                 "SFV checksum inventory",
                 None,
@@ -341,13 +393,16 @@ impl MetadataParser for AccurateRipParser {
 
     fn detect(&self, input: &ParserInput<'_>) -> Detection {
         let lower = input.text.to_ascii_lowercase();
-        if lower.contains("accuraterip") && (lower.contains("disc id") || lower.contains("track")) {
+        if lower.contains("[ctdb tocid:")
+            || (lower.contains("accuraterip")
+                && (lower.contains("disc id") || lower.contains("track")))
+        {
             Detection::strong(
                 "AccurateRip verification",
                 None,
                 true,
                 76,
-                "AccurateRip verification layout",
+                "AccurateRip / CTDB verification layout",
             )
         } else {
             Detection::absent()
@@ -360,8 +415,10 @@ impl MetadataParser for AccurateRipParser {
             .text
             .lines()
             .filter(|line| {
-                let lower = line.to_ascii_lowercase();
-                lower.trim_start().starts_with("track") && lower.contains("accurately ripped")
+                let trimmed = line.trim();
+                let lower = trimmed.to_ascii_lowercase();
+                (lower.starts_with("track") && lower.contains("accurately ripped"))
+                    || is_ctdb_track_row(trimmed)
             })
             .count();
         out.structure = Structure::Inventory {
@@ -379,6 +436,246 @@ impl MetadataParser for AccurateRipParser {
     }
 }
 
+impl MetadataParser for ChecksumParser {
+    fn descriptor(&self) -> &'static ParserDescriptor {
+        &CHECKSUM
+    }
+
+    fn detect(&self, input: &ParserInput<'_>) -> Detection {
+        let mut entries = 0_usize;
+        let mut total = 0_usize;
+        for line in input
+            .text
+            .lines()
+            .map(|l| l.trim().trim_start_matches('\u{feff}'))
+            .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with(';'))
+            .take(50)
+        {
+            total += 1;
+            if parse_checksum_line(line).is_some() {
+                entries += 1;
+            }
+        }
+        if entries > 0 && entries == total {
+            Detection::strong(
+                "Checksum inventory",
+                None,
+                true,
+                80,
+                "MD5/SHA-1/SHA-256 digest + path lines",
+            )
+        } else {
+            Detection::absent()
+        }
+    }
+
+    fn parse(&self, input: &ParserInput<'_>, _context: &ParseContext<'_>) -> ParseOutput {
+        let mut out = ParseOutput::default();
+        let mut entries = 0_usize;
+        let mut items = Vec::new();
+        for (index, raw) in input.text.lines().enumerate() {
+            let line_number = u32::try_from(index + 1).unwrap_or(u32::MAX);
+            if raw.chars().count() > MAX_LINE_CHARS {
+                out.diagnostics.push(
+                    Diagnostic::new(
+                        "LINE_TOO_LONG",
+                        Severity::Warning,
+                        "a checksum line exceeds the accepted length and was ignored",
+                    )
+                    .at(Location::Line { line: line_number }),
+                );
+                continue;
+            }
+            let line = raw.trim().trim_start_matches('\u{feff}');
+            if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+                continue;
+            }
+            let Some((digest, path)) = parse_checksum_line(line) else {
+                out.diagnostics.push(
+                    Diagnostic::new(
+                        "CHECKSUM_ENTRY_INVALID",
+                        Severity::Warning,
+                        "line is not a recognized digest and relative path",
+                    )
+                    .at(Location::Line { line: line_number }),
+                );
+                continue;
+            };
+            match safe_relative_path(path) {
+                Ok(safe) => {
+                    entries += 1;
+                    if items.len() < crate::model::MAX_SOURCE_FILES {
+                        items.push(crate::model::InventoryItem {
+                            path: safe,
+                            declared: digest.to_ascii_lowercase(),
+                        });
+                    }
+                }
+                Err(_) => out.diagnostics.push(
+                    Diagnostic::new(
+                        "UNSAFE_REFERENCE",
+                        Severity::Warning,
+                        "checksum path is unsafe and was not counted",
+                    )
+                    .at(Location::Line { line: line_number }),
+                ),
+            }
+        }
+        out.structure = Structure::Inventory {
+            kind: "checksum",
+            entries,
+            items,
+        };
+        out.capability = Capability::Inventory;
+        out.diagnostics.push(Diagnostic::new(
+            "INVENTORY_ONLY",
+            Severity::Info,
+            "Checksum manifests supply digest declarations only; parsing does not verify audio bytes",
+        ));
+        out
+    }
+}
+
+impl MetadataParser for FfpParser {
+    fn descriptor(&self) -> &'static ParserDescriptor {
+        &FFP
+    }
+
+    fn detect(&self, input: &ParserInput<'_>) -> Detection {
+        let mut entries = 0_usize;
+        let mut total = 0_usize;
+        for line in input
+            .text
+            .lines()
+            .map(|l| l.trim().trim_start_matches('\u{feff}'))
+            .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with(';'))
+            .take(50)
+        {
+            total += 1;
+            if parse_ffp_line(line).is_some() {
+                entries += 1;
+            }
+        }
+        if entries > 0 && entries == total {
+            Detection::strong(
+                "FLAC Fingerprint",
+                None,
+                true,
+                79,
+                "FLAC filename:md5 lines",
+            )
+        } else {
+            Detection::absent()
+        }
+    }
+
+    fn parse(&self, input: &ParserInput<'_>, _context: &ParseContext<'_>) -> ParseOutput {
+        let mut out = ParseOutput::default();
+        let mut entries = 0_usize;
+        let mut items = Vec::new();
+        for (index, raw) in input.text.lines().enumerate() {
+            let line_number = u32::try_from(index + 1).unwrap_or(u32::MAX);
+            if raw.chars().count() > MAX_LINE_CHARS {
+                out.diagnostics.push(
+                    Diagnostic::new(
+                        "LINE_TOO_LONG",
+                        Severity::Warning,
+                        "an FFP line exceeds the accepted length and was ignored",
+                    )
+                    .at(Location::Line { line: line_number }),
+                );
+                continue;
+            }
+            let line = raw.trim().trim_start_matches('\u{feff}');
+            if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+                continue;
+            }
+            let Some((path, digest)) = parse_ffp_line(line) else {
+                out.diagnostics.push(
+                    Diagnostic::new(
+                        "FFP_ENTRY_INVALID",
+                        Severity::Warning,
+                        "line is not a FLAC path and 32-hex MD5 fingerprint",
+                    )
+                    .at(Location::Line { line: line_number }),
+                );
+                continue;
+            };
+            match safe_relative_path(path) {
+                Ok(safe) => {
+                    entries += 1;
+                    if items.len() < crate::model::MAX_SOURCE_FILES {
+                        items.push(crate::model::InventoryItem {
+                            path: safe,
+                            declared: digest.to_ascii_lowercase(),
+                        });
+                    }
+                }
+                Err(_) => out.diagnostics.push(
+                    Diagnostic::new(
+                        "UNSAFE_REFERENCE",
+                        Severity::Warning,
+                        "FFP path is unsafe and was not counted",
+                    )
+                    .at(Location::Line { line: line_number }),
+                ),
+            }
+        }
+        out.structure = Structure::Inventory {
+            kind: "ffp",
+            entries,
+            items,
+        };
+        out.capability = Capability::Inventory;
+        out.diagnostics.push(Diagnostic::new(
+            "INVENTORY_ONLY",
+            Severity::Info,
+            "FLAC Fingerprints supply decoded-audio MD5 declarations only; parsing does not verify audio bytes",
+        ));
+        out
+    }
+}
+
+fn parse_checksum_line(line: &str) -> Option<(&str, &str)> {
+    // BSD format: MD5 (file) = <hex> / SHA256 (file) = <hex>
+    if let Some((left, hex)) = line.rsplit_once(" = ") {
+        let hex = hex.trim();
+        if matches!(hex.len(), 32 | 40 | 64)
+            && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+            && let Some((_, rest)) = left.split_once('(')
+            && let Some(path) = rest.strip_suffix(')')
+            && !path.is_empty()
+        {
+            return Some((hex, path));
+        }
+    }
+    // GNU format: <hex> [ *]<path>
+    let (digest, rest) = line.split_once(char::is_whitespace)?;
+    if !matches!(digest.len(), 32 | 40 | 64) || !digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return None;
+    }
+    let path = rest
+        .trim_start()
+        .strip_prefix(['*', ' '])
+        .unwrap_or(rest.trim_start());
+    (!path.is_empty()).then_some((digest, path))
+}
+
+fn parse_ffp_line(line: &str) -> Option<(&str, &str)> {
+    let (path, digest) = line.rsplit_once(':')?;
+    let path = path.trim();
+    let digest = digest.trim();
+    if digest.len() == 32
+        && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && path.to_ascii_lowercase().ends_with(".flac")
+    {
+        Some((path, digest))
+    } else {
+        None
+    }
+}
+
 fn parse_sfv_line(line: &str) -> Option<(&str, &str)> {
     if let Some((crc, rest)) = line.split_once(char::is_whitespace) {
         if crc.len() == 8 && crc.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -386,15 +683,33 @@ fn parse_sfv_line(line: &str) -> Option<(&str, &str)> {
                 .trim_start()
                 .strip_prefix(['*', ' '])
                 .unwrap_or(rest.trim_start());
-            if !path.is_empty() {
+            if !path.is_empty() && !path.ends_with(':') {
                 return Some((crc, path));
             }
         }
     }
     let (path, crc) = line.rsplit_once(char::is_whitespace)?;
     let path = path.trim_end().strip_prefix('*').unwrap_or(path.trim_end());
-    (crc.len() == 8 && crc.bytes().all(|byte| byte.is_ascii_hexdigit()) && !path.is_empty())
-        .then_some((crc, path))
+    (crc.len() == 8
+        && crc.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && !path.is_empty()
+        && !path.ends_with(':'))
+    .then_some((crc, path))
+}
+
+fn is_ctdb_track_row(line: &str) -> bool {
+    let digits = line.chars().take_while(char::is_ascii_digit).count();
+    if digits == 0 || digits > 3 {
+        return false;
+    }
+    let rest = line[digits..].trim_start();
+    let Some(after_open) = rest.strip_prefix('[') else {
+        return false;
+    };
+    let Some((crc, _)) = after_open.split_once(']') else {
+        return false;
+    };
+    crc.len() == 8 && crc.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn named_track(name: &str) -> Option<(u16, String)> {

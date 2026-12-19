@@ -13,6 +13,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Sidecar metadata discovery now includes parsers for whipper (`whipper.log`),
+  dBpoweramp (`dbpoweramp.log`), CUETools/CUERipper (`cuetools.log`), PLS
+  (`playlist.pls`), XSPF (`playlist.xspf`), MD5/SHA-1/SHA-256 checksum
+  manifests (`checksum`), FLAC Fingerprints (`ffp`), LRC synchronized lyrics
+  (`lyrics.lrc`), FFmetadata (`ffmetadata`), and CDRDAO TOC sheets (`toc`),
+  plus scene NFO, CTDB `.accurip`, ReplayGain quality text, and CUE
+  `REM DISCNUMBER` support (ADR-0097).
+
+### Fixed
+
+- Fixed sidecar detector collisions and decoder edge cases in
+  `melodee-metadata`: CP1252/ISO-8859-1 single-byte plausibility scoring,
+  INI/CTDB bracket headers no longer misdetected as malformed JSON, whipper YAML
+  no longer misdetected as SFV, checksum manifests no longer misdetected as
+  headerless M3U, rip-log `TrackFile` claims preserved, CUE `INDEX 01` monotonic
+  check preserved across tracks, and incomplete XML NFO markup reported as
+  `PARTIAL` (ADR-0097).
+
+### Added
+
 - The Admin UI now has a **File Inspector** under Ingest. An administrator can
   drag or choose one sidecar (CUE, NFO, M3U/M3U8, SFV, LOG, TXT or JSON) and see
   its decoded-file statistics, recognized release fields and tracks or entries,

@@ -1,0 +1,17 @@
+;FFMETADATA1
+album_artist=Example Artist
+album=Example Album
+date=2001
+genre=Electronic
+
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=12000
+title=Opening Track
+
+[CHAPTER]
+TIMEBASE=1/1000
+START=12000
+END=24000
+title=Second Track

@@ -231,6 +231,8 @@ fn plausibility(text: &str) -> i32 {
         let mut latin_extended = 0_i32;
         let mut latin = 0_i32;
         let mut other = 0_i32;
+        let mut c1_controls = 0_i32;
+        let mut typographic_punct = 0_i32;
         for character in token.chars() {
             if character.is_ascii_alphabetic() {
                 latin += 1;
@@ -245,9 +247,17 @@ fn plausibility(text: &str) -> i32 {
                 } else {
                     other += 1;
                 }
+            } else if ('\u{0080}'..='\u{009F}').contains(&character) {
+                c1_controls += 1;
+            } else if matches!(
+                character,
+                '\u{2018}' | '\u{2019}' | '\u{201C}' | '\u{201D}' | '\u{2013}' | '\u{2014}'
+            ) {
+                typographic_punct += 1;
             }
         }
-        let scripts = [cyrillic > 0, latin > 0, latin_extended > 0, other > 0]
+        let latin_any = latin > 0 || latin_extended > 0;
+        let scripts = [cyrillic > 0, latin_any, other > 0]
             .into_iter()
             .filter(|present| *present)
             .count();
@@ -257,8 +267,16 @@ fn plausibility(text: &str) -> i32 {
         if cyrillic >= 2 {
             score += cyrillic;
         }
-        if latin_extended >= 2 {
+        if latin > 0 && latin_extended >= 1 && cyrillic == 0 && other == 0 {
             score += 2;
+        } else if latin == 0 && latin_extended >= 3 {
+            score -= 4;
+        }
+        if typographic_punct > 0 && latin_any && cyrillic == 0 {
+            score += typographic_punct * 2;
+        }
+        if c1_controls > 0 {
+            score -= c1_controls * 4;
         }
         if other > 0 {
             score -= other * 2;

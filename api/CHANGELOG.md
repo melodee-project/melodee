@@ -10,6 +10,22 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Added shared sidecar parsers (`whipper.log`, `dbpoweramp.log`,
+  `cuetools.log`, `playlist.pls`, `playlist.xspf`, `checksum`, `ffp`,
+  `lyrics.lrc`, `ffmetadata`, `toc`) and expanded `accuraterip` (CTDB), `nfo`
+  (scene headers, bare tracklists, XML track `<file>`), `quality.text`
+  (ReplayGain), and `cue` (`REM DISCNUMBER`) in `melodee-metadata` (ADR-0097).
+
+### Fixed
+
+- Fixed shared sidecar decoder/detector bugs: CP1252/ISO-8859-1 plausibility
+  disambiguation, bracketed INI/CTDB headers no longer claimed as JSON, SFV
+  vs. whipper YAML collision, M3U vs. checksum collision, dropped rip-log
+  `TrackFile` claims, CUE `INDEX 01` monotonicity check across tracks, and
+  incomplete XML NFO `PARTIAL` diagnostic reporting (ADR-0097).
+
+### Added
+
 - Read-only sidecar inspection operations are available to administrators with
   `admin_storage` and interactive sessions: `GET /api/v1/admin/ingest/sidecar-inspector` describes the
   supported formats and bounds, and `POST

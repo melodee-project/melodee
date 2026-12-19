@@ -6,7 +6,7 @@ use crate::model::{
     MAX_LINE_CHARS, MetadataParser, ParseContext, ParseOutput, ParserDescriptor, ParserInput,
     Severity, SourceClass, TrackRef,
 };
-use crate::util::{clean_text, decode_entities, parse_year};
+use crate::util::{clean_text, decode_entities, parse_year, safe_relative_path};
 
 static CAPABILITIES: [Capability; 1] = [Capability::Metadata];
 static EXTENSIONS: [&str; 1] = ["nfo"];
@@ -44,16 +44,22 @@ impl MetadataParser for NfoParser {
 
     fn detect(&self, input: &ParserInput<'_>) -> Detection {
         let lower = input.text.to_ascii_lowercase();
+        if lower.contains("<playlist") && (lower.contains("xspf") || lower.contains("<tracklist>"))
+        {
+            return Detection::absent();
+        }
         let xml =
             lower.contains("<title>") || lower.contains("<album>") || lower.contains("<track>");
         let keyed = lower
             .lines()
             .filter(|line| {
                 let line = line.trim_start();
-                line.starts_with("title:")
-                    || line.starts_with("artist:")
-                    || line.starts_with("album:")
-                    || line.starts_with("year:")
+                line.split_once(':').is_some_and(|(key, _)| {
+                    matches!(
+                        key.trim().trim_end_matches('.').trim(),
+                        "title" | "artist" | "album" | "year"
+                    )
+                })
             })
             .count();
         if xml || keyed >= 2 {
@@ -69,7 +75,19 @@ impl MetadataParser for NfoParser {
                 },
             )
         } else {
-            Detection::absent()
+            let non_empty: Vec<&str> = input
+                .text
+                .lines()
+                .map(|l| l.trim().trim_start_matches('\u{feff}'))
+                .filter(|l| !l.is_empty())
+                .collect();
+            let numbered_count = non_empty.iter().filter(|l| numbered(l).is_some()).count();
+            if numbered_count > 0 && (input.extension == "nfo" || numbered_count == non_empty.len())
+            {
+                Detection::strong("NFO", None, true, 40, "numbered NFO tracklist")
+            } else {
+                Detection::absent()
+            }
         }
     }
 
@@ -96,10 +114,11 @@ impl MetadataParser for NfoParser {
 
 fn parse_xml(text: &str, out: &mut ParseOutput) {
     let mut fields = Vec::new();
-    let mut tracks: Vec<(Option<u16>, Option<String>)> = Vec::new();
+    let mut tracks: Vec<(Option<u16>, Option<String>, Option<String>)> = Vec::new();
     let mut current_track = false;
     let mut track_position: Option<u16> = None;
     let mut track_title: Option<String> = None;
+    let mut track_file: Option<String> = None;
     let mut cursor = text;
     let mut line = 1_u32;
     while let Some(start) = cursor.find('<') {
@@ -130,6 +149,7 @@ fn parse_xml(text: &str, out: &mut ParseOutput) {
                             current_track = true;
                             track_position = None;
                             track_title = None;
+                            track_file = None;
                         }
                         "position" | "tracknumber" if current_track => {
                             track_position = value
@@ -155,13 +175,32 @@ fn parse_xml(text: &str, out: &mut ParseOutput) {
                             fields.push(("year", value, line));
                         }
                         "genre" if !current_track => fields.push(("genre", value, line)),
-                        "file" if current_track => fields.push(("trackfile", value, line)),
+                        "file" if current_track => match safe_relative_path(&value) {
+                            Ok(safe) => track_file = Some(safe),
+                            Err(reason) => out.diagnostics.push(
+                                Diagnostic::new(
+                                    "UNSAFE_REFERENCE",
+                                    Severity::Warning,
+                                    format!("NFO track file reference was ignored: {reason}"),
+                                )
+                                .at(Location::Line { line }),
+                            ),
+                        },
                         _ => {}
                     }
                 }
+            } else {
+                out.diagnostics.push(
+                    Diagnostic::new(
+                        "NFO_XML_INCOMPLETE",
+                        Severity::Warning,
+                        "XML markup is incomplete; partial fields were recovered",
+                    )
+                    .at(Location::Line { line }),
+                );
             }
         } else if closing && name == "track" && current_track {
-            tracks.push((track_position, track_title.take()));
+            tracks.push((track_position, track_title.take(), track_file.take()));
             current_track = false;
         }
         line = line
@@ -169,30 +208,43 @@ fn parse_xml(text: &str, out: &mut ParseOutput) {
         cursor = &after[end + 1..];
     }
     if current_track {
-        tracks.push((track_position, track_title));
+        tracks.push((track_position, track_title, track_file));
     }
     for (name, value, line) in fields {
         push_release_claim(out, name, &value, line);
     }
-    for (index, (number, title)) in tracks.into_iter().enumerate() {
+    for (index, (number, title, file)) in tracks.into_iter().enumerate() {
         let Some(number) = number.or_else(|| u16::try_from(index + 1).ok()) else {
             continue;
         };
         if index >= MAX_CUE_TRACKS {
             break;
         }
+        let reference = TrackRef {
+            disc: None,
+            number: Some(number),
+            file: file.clone(),
+            segment: None,
+        };
         if let Some(title) = title {
             out.claims.push(Claim::text(
                 FieldKey::Track {
-                    track: TrackRef {
-                        disc: None,
-                        number: Some(number),
-                        file: None,
-                        segment: None,
-                    },
+                    track: reference.clone(),
                     field: FieldKind::TrackTitle,
                 },
                 title,
+                SourceClass::Nfo,
+                "nfo",
+                Location::File,
+            ));
+        }
+        if let Some(file) = file {
+            out.claims.push(Claim::text(
+                FieldKey::Track {
+                    track: reference,
+                    field: FieldKind::TrackFile,
+                },
+                file,
                 SourceClass::Nfo,
                 "nfo",
                 Location::File,
@@ -228,8 +280,19 @@ fn parse_plain(text: &str, out: &mut ParseOutput) {
             continue;
         }
         if let Some((key, value)) = line.split_once(':') {
-            let key = key.trim().to_ascii_lowercase();
+            let key = key.trim().trim_end_matches('.').trim().to_ascii_lowercase();
             let value = value.trim();
+            if matches!(key.as_str(), "rip date" | "ripped" | "rls date") {
+                out.diagnostics.push(
+                    Diagnostic::new(
+                        "RIP_DATE_IGNORED",
+                        Severity::Info,
+                        "rip date cannot establish a release year",
+                    )
+                    .at(Location::Line { line: line_number }),
+                );
+                continue;
+            }
             if matches!(
                 key.as_str(),
                 "title"
@@ -339,9 +402,23 @@ fn numbered(line: &str) -> Option<(u16, String)> {
         .strip_prefix(['.', '-', ')', ':'])
         .unwrap_or(rest)
         .trim_start();
-    let title = clean_text(rest)?;
+    let stripped = strip_trailing_duration(rest);
+    let title = clean_text(stripped)?;
     if title.chars().count() < 2 {
         return None;
     }
     Some((number, title))
+}
+
+fn strip_trailing_duration(value: &str) -> &str {
+    let trimmed = value.trim_end();
+    if let Some((head, tail)) = trimmed.rsplit_once(char::is_whitespace) {
+        let is_duration = (tail.len() == 5 || tail.len() == 8)
+            && tail.bytes().all(|b| b.is_ascii_digit() || b == b':')
+            && tail.contains(':');
+        if is_duration && !head.trim().is_empty() {
+            return head.trim_end();
+        }
+    }
+    trimmed
 }

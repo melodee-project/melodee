@@ -100,6 +100,51 @@ static GENERIC: ParserDescriptor = ParserDescriptor {
     fallback: true,
 };
 
+static WHIPPER_APPS: [&str; 1] = ["whipper"];
+static WHIPPER_VERSIONS: [&str; 3] = ["0.7", "0.9", "0.10"];
+static WHIPPER: ParserDescriptor = ParserDescriptor {
+    id: "whipper.log",
+    family: "rip-log",
+    description: "whipper YAML extraction logs",
+    extensions: &EXTENSIONS,
+    applications: &WHIPPER_APPS,
+    supported_versions: &WHIPPER_VERSIONS,
+    fields: &FIELDS,
+    capabilities: &CAPABILITIES,
+    priority: 90,
+    fallback: false,
+};
+
+static DBPOWERAMP_APPS: [&str; 1] = ["dBpoweramp"];
+static DBPOWERAMP_VERSIONS: [&str; 1] = ["recognized family layout"];
+static DBPOWERAMP: ParserDescriptor = ParserDescriptor {
+    id: "dbpoweramp.log",
+    family: "rip-log",
+    description: "dBpoweramp CD Ripper extraction logs",
+    extensions: &EXTENSIONS,
+    applications: &DBPOWERAMP_APPS,
+    supported_versions: &DBPOWERAMP_VERSIONS,
+    fields: &FIELDS,
+    capabilities: &CAPABILITIES,
+    priority: 87,
+    fallback: false,
+};
+
+static CUETOOLS_APPS: [&str; 2] = ["CUETools", "CUERipper"];
+static CUETOOLS_VERSIONS: [&str; 1] = ["recognized family layout"];
+static CUETOOLS: ParserDescriptor = ParserDescriptor {
+    id: "cuetools.log",
+    family: "rip-log",
+    description: "CUETools / CUERipper extraction and verification logs",
+    extensions: &EXTENSIONS,
+    applications: &CUETOOLS_APPS,
+    supported_versions: &CUETOOLS_VERSIONS,
+    fields: &FIELDS,
+    capabilities: &CAPABILITIES,
+    priority: 87,
+    fallback: false,
+};
+
 /// Exact Audio Copy log parser.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct EacLogParser;
@@ -109,6 +154,15 @@ pub struct XldLogParser;
 /// EZ CD Audio Converter log parser.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct EzcdLogParser;
+/// whipper YAML log parser.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WhipperLogParser;
+/// dBpoweramp log parser.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DbpowerampLogParser;
+/// CUETools / CUERipper log parser.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CuetoolsLogParser;
 /// Generic fallback log parser.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GenericLogParser;
@@ -158,6 +212,42 @@ impl MetadataParser for GenericLogParser {
     }
     fn parse(&self, input: &ParserInput<'_>, _context: &ParseContext<'_>) -> ParseOutput {
         parse_log(input.text, LogKind::Generic)
+    }
+}
+
+impl MetadataParser for WhipperLogParser {
+    fn descriptor(&self) -> &'static ParserDescriptor {
+        &WHIPPER
+    }
+    fn detect(&self, input: &ParserInput<'_>) -> Detection {
+        detect_whipper(input.text)
+    }
+    fn parse(&self, input: &ParserInput<'_>, _context: &ParseContext<'_>) -> ParseOutput {
+        parse_whipper(input.text)
+    }
+}
+
+impl MetadataParser for DbpowerampLogParser {
+    fn descriptor(&self) -> &'static ParserDescriptor {
+        &DBPOWERAMP
+    }
+    fn detect(&self, input: &ParserInput<'_>) -> Detection {
+        detect_dbpoweramp(input.text)
+    }
+    fn parse(&self, input: &ParserInput<'_>, _context: &ParseContext<'_>) -> ParseOutput {
+        parse_dbpoweramp(input.text)
+    }
+}
+
+impl MetadataParser for CuetoolsLogParser {
+    fn descriptor(&self) -> &'static ParserDescriptor {
+        &CUETOOLS
+    }
+    fn detect(&self, input: &ParserInput<'_>) -> Detection {
+        detect_cuetools(input.text)
+    }
+    fn parse(&self, input: &ParserInput<'_>, _context: &ParseContext<'_>) -> ParseOutput {
+        parse_cuetools(input.text)
     }
 }
 
@@ -262,10 +352,13 @@ fn detect_xld(text: &str) -> Detection {
                 .nth(1)
                 .and_then(|rest| rest.split_whitespace().next())
                 .map(ToOwned::to_owned);
+            let supported = version
+                .as_deref()
+                .is_none_or(|ver| XLD_VERSIONS.contains(&ver));
             return Detection::strong(
                 "X Lossless Decoder",
                 version,
-                true,
+                supported,
                 96,
                 "XLD product header",
             );
@@ -292,12 +385,21 @@ fn detect_ezcd(text: &str) -> Detection {
 
 fn detect_generic(text: &str) -> Detection {
     let mut keyed = 0_usize;
-    let mut artist_album = false;
+    let mut artist_album_found = false;
+    let mut quoted_found = false;
     let mut tracks = false;
+    let mut has_log_marker = false;
     for line in first_lines(text) {
         let lower = line.to_ascii_lowercase();
-        if lower.starts_with("track ") && line.contains(char::is_numeric) {
+        if parse_track_header(line).is_some() {
             tracks = true;
+        }
+        if lower.contains("rip date")
+            || lower.contains("extraction")
+            || lower.starts_with("date:")
+            || matches!(lower.as_str(), "[disc]" | "[album]" | "[release]")
+        {
+            has_log_marker = true;
         }
         if let Some((key, _)) = line.split_once(':') {
             if matches!(
@@ -307,11 +409,24 @@ fn detect_generic(text: &str) -> Detection {
                 keyed += 1;
             }
         }
-        if line.contains(" / ") && line.chars().count() < 500 {
-            artist_album = true;
+        if artist_album(line).is_some() {
+            artist_album_found = true;
+        }
+        if artist_album_quoted(line).is_some() {
+            quoted_found = true;
         }
     }
-    if (keyed >= 2 || (keyed >= 1 && artist_album)) && tracks {
+    if (keyed >= 1 || artist_album_found) && has_log_marker {
+        Detection::strong(
+            "unrecognized application",
+            None,
+            true,
+            68,
+            "structured log header with rip/scope markers",
+        )
+    } else if ((keyed >= 2 || (keyed >= 1 && artist_album_found)) && tracks)
+        || (quoted_found && text.lines().filter(|l| !l.trim().is_empty()).count() == 1)
+    {
         Detection::strong(
             "unrecognized application",
             None,
@@ -396,6 +511,10 @@ fn parse_log(text: &str, kind: LogKind) -> ParseOutput {
             }
             continue;
         }
+        if matches!(lower.as_str(), "[disc]" | "[album]" | "[release]") {
+            track_number = None;
+            continue;
+        }
         if let Some(number) = parse_track_header(line) {
             track_number = Some(number);
             tracks_seen += 1;
@@ -432,8 +551,8 @@ fn parse_log(text: &str, kind: LogKind) -> ParseOutput {
                             &mut out,
                             FieldKind::TrackFile,
                             number,
-                            Some(file),
-                            String::new(),
+                            Some(file.clone()),
+                            file,
                             location,
                         ),
                         Err(reason) => out.diagnostics.push(
@@ -454,7 +573,8 @@ fn parse_log(text: &str, kind: LogKind) -> ParseOutput {
             continue;
         }
         if !header_consumed {
-            if let Some((artist, album)) = artist_album(line) {
+            if let Some((artist, album)) = artist_album(line).or_else(|| artist_album_quoted(line))
+            {
                 push_release(&mut out, FieldKind::ReleaseArtist, artist, line_number);
                 push_release(&mut out, FieldKind::ReleaseTitle, album, line_number);
                 header_consumed = true;
@@ -552,6 +672,10 @@ fn source_for(kind: LogKind) -> SourceClass {
 
 fn parse_track_header(line: &str) -> Option<u16> {
     let trimmed = line.trim();
+    let trimmed = trimmed
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .map_or(trimmed, str::trim);
     let lower = trimmed.to_ascii_lowercase();
     if !lower.starts_with("track ") {
         return None;
@@ -568,6 +692,294 @@ fn parse_track_header(line: &str) -> Option<u16> {
         .parse::<u16>()
         .ok()
         .filter(|value| (1..=5_000).contains(value))
+}
+
+fn artist_album_quoted(line: &str) -> Option<(String, String)> {
+    if line.contains("://") || line.chars().count() > 500 || line.contains('|') {
+        return None;
+    }
+    let (left, right) = line.split_once(" - \"")?;
+    let album = right.strip_suffix('"')?.trim();
+    let artist = left.trim();
+    if artist.is_empty() || album.is_empty() || artist.contains(':') {
+        return None;
+    }
+    Some((artist.to_owned(), album.to_owned()))
+}
+
+fn detect_whipper(text: &str) -> Detection {
+    for line in first_lines(text) {
+        let lower = line.to_ascii_lowercase();
+        if let Some(rest) = lower.strip_prefix("log created by: whipper ") {
+            let offset = "log created by: whipper ".len();
+            let version = line
+                .get(offset..)
+                .and_then(|s| s.split_whitespace().next())
+                .map(ToOwned::to_owned);
+            let supported = version
+                .as_deref()
+                .is_some_and(|v| WHIPPER_VERSIONS.iter().any(|prefix| v.starts_with(prefix)));
+            let _ = rest;
+            return Detection::strong("whipper", version, supported, 97, "whipper YAML log header");
+        }
+    }
+    Detection::absent()
+}
+
+fn parse_whipper(text: &str) -> ParseOutput {
+    let mut out = ParseOutput {
+        application: Some("whipper".to_owned()),
+        ..ParseOutput::default()
+    };
+    let mut version: Option<String> = None;
+    let mut in_cd_metadata = false;
+    let mut in_release_block = false;
+    let mut in_toc = false;
+    let mut in_tracks = false;
+    let mut current_track: Option<u16> = None;
+    let mut toc_entries = 0_usize;
+    let mut rip_date_reported = false;
+
+    for (index, raw) in text.lines().enumerate() {
+        let line_number = u32::try_from(index + 1).unwrap_or(u32::MAX);
+        if raw.chars().count() > MAX_LINE_CHARS {
+            out.diagnostics.push(
+                Diagnostic::new(
+                    "LINE_TOO_LONG",
+                    Severity::Warning,
+                    "a whipper log line exceeds the accepted length and was ignored",
+                )
+                .at(Location::Line { line: line_number }),
+            );
+            continue;
+        }
+        let trimmed = raw.trim_start_matches('\u{feff}');
+        let indent = trimmed.len() - trimmed.trim_start().len();
+        let line = trimmed.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let lower = line.to_ascii_lowercase();
+        if version.is_none() && lower.starts_with("log created by: whipper ") {
+            version = line
+                .get("log created by: whipper ".len()..)
+                .and_then(|s| s.split_whitespace().next())
+                .map(ToOwned::to_owned);
+            continue;
+        }
+        if lower.starts_with("log creation date:") {
+            if !rip_date_reported {
+                rip_date_reported = true;
+                out.diagnostics.push(
+                    Diagnostic::new(
+                        "RIP_DATE_IGNORED",
+                        Severity::Info,
+                        "extraction or verification date cannot establish a release year",
+                    )
+                    .at(Location::Line { line: line_number }),
+                );
+            }
+            continue;
+        }
+        if indent == 0 && line.ends_with(':') {
+            in_cd_metadata = lower == "cd metadata:";
+            in_toc = lower == "toc:";
+            in_tracks = lower == "tracks:";
+            in_release_block = false;
+            current_track = None;
+            continue;
+        }
+        if in_cd_metadata {
+            if indent <= 2 {
+                in_release_block = false;
+            }
+            if lower == "release:" {
+                in_release_block = true;
+                continue;
+            }
+            if in_release_block {
+                if let Some((key, value)) = line.split_once(':') {
+                    let key = key.trim().to_ascii_lowercase();
+                    let value = value.trim();
+                    match key.as_str() {
+                        "artist" => {
+                            push_release(&mut out, FieldKind::ReleaseArtist, value, line_number);
+                        }
+                        "title" => {
+                            push_release(&mut out, FieldKind::ReleaseTitle, value, line_number);
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
+            }
+            if let Some(rest) = line
+                .strip_prefix("Release:")
+                .or_else(|| line.strip_prefix("release:"))
+            {
+                let rest = rest.trim();
+                if let Some((artist, title)) = rest.split_once(" - ") {
+                    push_release(
+                        &mut out,
+                        FieldKind::ReleaseArtist,
+                        artist.trim(),
+                        line_number,
+                    );
+                    push_release(&mut out, FieldKind::ReleaseTitle, title.trim(), line_number);
+                } else if !rest.is_empty() {
+                    push_release(&mut out, FieldKind::ReleaseTitle, rest, line_number);
+                }
+            }
+            continue;
+        }
+        if in_toc {
+            if indent == 2 && line.ends_with(':') {
+                if line.trim_end_matches(':').parse::<u16>().is_ok() {
+                    toc_entries += 1;
+                }
+            }
+            continue;
+        }
+        if in_tracks {
+            if indent == 2 && line.ends_with(':') {
+                let head = line.trim_end_matches(':').trim();
+                let num_str = head
+                    .strip_prefix("Track ")
+                    .or_else(|| head.strip_prefix("track "))
+                    .unwrap_or(head);
+                current_track = num_str
+                    .trim()
+                    .parse::<u16>()
+                    .ok()
+                    .filter(|n| (1..=5_000).contains(n));
+                continue;
+            }
+            if let Some(number) = current_track
+                && let Some((key, value)) = line.split_once(':')
+                && key.trim().eq_ignore_ascii_case("filename")
+                && let Ok(file) = safe_relative_path(value.trim())
+            {
+                push_track(
+                    &mut out,
+                    FieldKind::TrackFile,
+                    number,
+                    Some(file.clone()),
+                    file,
+                    Location::Line { line: line_number },
+                );
+            }
+        }
+    }
+    let supported = version
+        .as_deref()
+        .is_none_or(|v| WHIPPER_VERSIONS.iter().any(|prefix| v.starts_with(prefix)));
+    if !supported {
+        out.diagnostics.push(Diagnostic::new(
+            "UNSUPPORTED_VERSION_SUBSET",
+            Severity::Warning,
+            format!(
+                "whipper version {} is outside the reviewed set; only structurally safe common fields were retained",
+                version.as_deref().unwrap_or("unknown")
+            ),
+        ));
+    }
+    out.version = version;
+    out.unsupported_version = !supported;
+    out.structure = Structure::Inventory {
+        kind: "rip-log",
+        entries: toc_entries,
+        items: Vec::new(),
+    };
+    out
+}
+
+fn detect_dbpoweramp(text: &str) -> Detection {
+    for line in first_lines(text) {
+        let lower = line.to_ascii_lowercase();
+        if lower.contains("dbpoweramp release ") || lower.contains("dbpoweramp music converter") {
+            let version = lower
+                .split("release ")
+                .nth(1)
+                .and_then(|rest| rest.split_whitespace().next())
+                .map(|v| {
+                    let start = line
+                        .len()
+                        .saturating_sub(lower.split("release ").nth(1).map_or(0, str::len));
+                    line.get(start..start + v.len()).unwrap_or(v).to_owned()
+                });
+            return Detection::strong("dBpoweramp", version, true, 95, "dBpoweramp product header");
+        }
+    }
+    Detection::absent()
+}
+
+fn parse_dbpoweramp(text: &str) -> ParseOutput {
+    let mut out = parse_log(text, LogKind::Generic);
+    out.diagnostics.retain(|d| d.code != "GENERIC_LOG_FALLBACK");
+    out.application = Some("dBpoweramp".to_owned());
+    for line in first_lines(text) {
+        let lower = line.to_ascii_lowercase();
+        if let Some(rest) = lower.split("release ").nth(1) {
+            out.version = rest.split_whitespace().next().map(str::to_ascii_uppercase);
+            break;
+        }
+    }
+    out
+}
+
+fn detect_cuetools(text: &str) -> Detection {
+    for line in first_lines(text) {
+        let lower = line.to_ascii_lowercase();
+        if lower.contains("[cuetools log;") || lower.contains("cueripper") {
+            let version = lower
+                .split("version:")
+                .nth(1)
+                .or_else(|| lower.split("cueripper ").nth(1))
+                .and_then(|rest| rest.split([';', ' ', ']']).find(|s| !s.is_empty()))
+                .map(|v| v.trim_start_matches('v').to_owned());
+            return Detection::strong(
+                "CUETools",
+                version,
+                true,
+                95,
+                "CUETools / CUERipper log header",
+            );
+        }
+    }
+    Detection::absent()
+}
+
+fn parse_cuetools(text: &str) -> ParseOutput {
+    let mut out = parse_log(text, LogKind::Generic);
+    out.diagnostics.retain(|d| d.code != "GENERIC_LOG_FALLBACK");
+    out.application = Some("CUETools".to_owned());
+    let mut rip_date_reported = out.diagnostics.iter().any(|d| d.code == "RIP_DATE_IGNORED");
+    for (index, raw) in text.lines().enumerate() {
+        let line_number = u32::try_from(index + 1).unwrap_or(u32::MAX);
+        let line = raw.trim().trim_start_matches('\u{feff}');
+        let lower = line.to_ascii_lowercase();
+        if !rip_date_reported && lower.contains("[cuetools log;") && lower.contains("date:") {
+            rip_date_reported = true;
+            out.diagnostics.push(
+                Diagnostic::new(
+                    "RIP_DATE_IGNORED",
+                    Severity::Info,
+                    "extraction or verification date cannot establish a release year",
+                )
+                .at(Location::Line { line: line_number }),
+            );
+        }
+        if out.version.is_none()
+            && let Some(ver) = lower
+                .split("version:")
+                .nth(1)
+                .or_else(|| lower.split("cueripper ").nth(1))
+                .and_then(|rest| rest.split([';', ' ', ']']).find(|s| !s.is_empty()))
+        {
+            out.version = Some(ver.trim_start_matches('v').to_owned());
+        }
+    }
+    out
 }
 
 fn artist_album(line: &str) -> Option<(String, String)> {

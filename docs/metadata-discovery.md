@@ -73,22 +73,31 @@ melodee metadata parsers list
 melodee metadata parsers show eac.log
 ```
 
-The current families are CUE, JSON legacy sidecars, NFO, M3U/M3U8, Exact Audio
-Copy and XLD logs, EZ CD Audio Converter logs, a conservative generic log
-fallback, DR/auCDtect-quality text, SFV, and AccurateRip. Detection uses positive
-content evidence. A file extension or application filename is a hint, not proof.
+The current families are CUE (`cue`), CDRDAO TOC (`toc`), JSON legacy sidecars
+(`json`), NFO (`nfo`, including Kodi XML, scene dotted headers, and numbered
+tracklists), FFmpeg FFmetadata (`ffmetadata`), LRC synchronized lyrics
+(`lyrics.lrc`), M3U/M3U8 (`playlist.m3u`), PLS (`playlist.pls`), XSPF
+(`playlist.xspf`), Exact Audio Copy (`eac.log`), XLD (`xld.log`), EZ CD Audio
+Converter (`ezcd.log`), whipper (`whipper.log`), dBpoweramp (`dbpoweramp.log`),
+CUETools/CUERipper (`cuetools.log`), a conservative generic log fallback
+(`generic.log`), DR/auCDtect/ReplayGain quality text (`quality.text`), SFV
+(`sfv`), MD5/SHA-1/SHA-256 checksum manifests (`checksum`), FLAC Fingerprint
+(`ffp`), and AccurateRip/CTDB (`accuraterip`). Detection uses positive content
+evidence. A file extension or application filename is a hint, not proof.
 Mixed-case extensions and recognizable misnamed text are handled by content.
 
 Exact Audio Copy layouts are claimed for the reviewed observed versions: legacy
 2006 header, 0.99, 1.0 beta, 1.5, 1.6, and 1.8. XLD dates represented in the
-reviewed collection are 20090320, 20100711, 20161007, and 20170729. Other versions
-require positive family recognition and are reported as an unverified subset with
-a warning. They do not silently inherit version-specific claims. EZ-CD is a
-separate family and is not evidence for EAC.
+reviewed collection are 20090320, 20100711, 20161007, and 20170729. whipper
+versions represented in the reviewed collection are 0.7, 0.9, and 0.10. Other
+versions require positive family recognition and are reported as an unverified
+subset with a warning. They do not silently inherit version-specific claims.
+EZ-CD, dBpoweramp, and CUETools are separate families and are not evidence for
+EAC.
 
-The supplied design collection also contains whipper, XSPF, PLS, and checksum
-files that are not production parser claims. They remain useful as future
-extension and negative coverage; their presence does not imply support.
+The supplied design collection also contains fictional version-dispatch log
+fixtures (`06-version-dispatch`) and Shift-JIS samples that are not production
+parser claims. They remain useful as extension and negative coverage.
 
 ## Precedence, conflicts, and corrections
 

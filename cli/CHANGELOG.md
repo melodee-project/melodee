@@ -4,6 +4,14 @@
 
 ### Added
 
+- Local `metadata` discovery (`scan`, `inspect`, `parse-sidecar`, `parsers`)
+  now supports `.pls`, `.xspf`, `.md5`, `.sha1`, `.sha256`, `.ffp`, `.lrc`,
+  `.ffmeta`, and `.toc` sidecars as well as whipper, dBpoweramp, and
+  CUETools/CUERipper rip logs, scene NFOs, and CTDB `.accurip` reports
+  (ADR-0097).
+
+### Added
+
 - Local metadata diagnostics (ADR-0097) that need no server, profile, credential,
   PostgreSQL, audio or network: `--parse-sidecar`, `metadata parse-sidecar`,
   `metadata parsers list|show`, `metadata inspect|generate|validate` and
