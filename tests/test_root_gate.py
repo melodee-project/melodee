@@ -118,7 +118,8 @@ class UnitTestSuiteTests(unittest.TestCase):
 
     def test_passing_suite_reports_only_a_summary(self):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(self.gate.subprocess, "Popen", self._popen(0)), \
+        with mock.patch.object(self.gate, "_unit_test_files", return_value=[Path("test_a.py")]), \
+                mock.patch.object(self.gate.subprocess, "Popen", self._popen(0)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             self.assertEqual(self.gate.unit_test_suite(), 0)
         printed = out.getvalue() + err.getvalue()
@@ -127,7 +128,8 @@ class UnitTestSuiteTests(unittest.TestCase):
 
     def test_failing_suite_dumps_the_transcript(self):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(self.gate.subprocess, "Popen", self._popen(1)), \
+        with mock.patch.object(self.gate, "_unit_test_files", return_value=[Path("test_a.py")]), \
+                mock.patch.object(self.gate.subprocess, "Popen", self._popen(1)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             self.assertEqual(self.gate.unit_test_suite(), 1)
         printed = out.getvalue() + err.getvalue()

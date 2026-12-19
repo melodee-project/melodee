@@ -26,12 +26,14 @@ counters) when `rich` is installed (requirements-dev.txt); piped and CI
 output stays plain text, byte-for-byte the same log.
 """
 import argparse
+import concurrent.futures
 import contextlib
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
 
 import system
 
@@ -274,6 +276,27 @@ _TEST_RESULT_BARE = re.compile(r"ok|FAIL|ERROR|skipped|expected failure|expected
                                r"unexpected success")
 
 
+def _unit_test_files():
+    return sorted((ROOT / "tests").glob("test_*.py"))
+
+
+def _run_unit_test_file(path, env, task, lock):
+    command = [sys.executable, "-m", "unittest", "-v", str(path)]
+    transcript = []
+    process = subprocess.Popen(command, cwd=ROOT, env=env,
+                               stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, errors="replace",
+                               bufsize=1)
+    assert process.stdout is not None
+    for line in process.stdout:
+        transcript.append(line)
+        if _TEST_RESULT.search(line) or _TEST_RESULT_BARE.fullmatch(line.strip()):
+            with lock:
+                task.advance()
+    returncode = process.wait()
+    return path, returncode, "".join(transcript)
+
+
 def unit_test_suite() -> int:
     """Run the distribution unit tests with a live counter; summary unless failing.
 
@@ -283,26 +306,31 @@ def unit_test_suite() -> int:
     lines into the progress bar and dump the transcript verbatim only when
     the suite actually fails.
     """
-    command = [sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"]
-    transcript = []
+    test_files = _unit_test_files()
+    env = sanitized_env()
+    lock = threading.Lock()
+    workers = max(1, min(len(test_files), os.cpu_count() or 4))
+    results = []
     with PROGRESS.task("distribution unit tests") as task:
-        process = subprocess.Popen(command, cwd=ROOT, env=sanitized_env(),
-                                   stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, text=True, errors="replace",
-                                   bufsize=1)
-        assert process.stdout is not None
-        for line in process.stdout:
-            transcript.append(line)
-            if _TEST_RESULT.search(line) or _TEST_RESULT_BARE.fullmatch(line.strip()):
-                task.advance()
-        returncode = process.wait()
-        task.close(ok=returncode == 0)
-    if returncode != 0:
-        PROGRESS.print("".join(transcript).rstrip("\n"))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(_run_unit_test_file, path, env, task, lock)
+                       for path in test_files]
+            for future in concurrent.futures.as_completed(futures):
+                results.append(future.result())
+        failed = [item for item in results if item[1] != 0]
+        task.close(ok=not failed)
+    if failed:
+        for path, _rc, transcript in sorted(failed, key=lambda item: item[0]):
+            PROGRESS.print(f"=== {path.name} ===")
+            PROGRESS.print(transcript.rstrip("\n"))
         print("FAIL: distribution unit tests.", file=sys.stderr)
         return 1
-    match = re.search(r"^Ran (\d+) tests?", "".join(transcript), re.MULTILINE)
-    print(f"PASS: distribution unit tests ({match.group(1) if match else 'all'} tests).")
+    total_tests = 0
+    for _path, _rc, transcript in results:
+        match = re.search(r"^Ran (\d+) tests?", transcript, re.MULTILINE)
+        if match:
+            total_tests += int(match.group(1))
+    print(f"PASS: distribution unit tests ({total_tests if total_tests else 'all'} tests).")
     return 0
 
 
