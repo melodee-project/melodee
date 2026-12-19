@@ -1,7 +1,7 @@
 # Changelog
 
 This file records release history. The published baseline is `1.8.0` (tag
-`v1.8.0`); `1.12.0` is the current published MINOR release over `1.11.1`.
+`v1.8.0`); `1.15.0` is the current release over `1.14.0`.
 Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
@@ -44,7 +44,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   `media_type = image/webp` and a `.webp` extension; 100/250/500 px delivery
   derivatives remain JPEG. Account avatar uploads and provider artwork fetches
   remain JPEG/PNG only (ADR-0049-C04). The change is additive under `/api/v1`
-  (ADR-0016) and does not change the working contract's operation/schema counts.
+  (ADR-0016) and does not change the contract's operation/schema counts.
 - `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` now accepts any
   public HTTPS image URL by default instead of returning `503` when
   `MELODEE_ARTWORK_PROVIDER_HOSTS` is unset; a non-empty allowlist still restricts
@@ -58,8 +58,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   detail now include the additive `hasPrimaryArtwork` boolean. It is true only
   when a non-retired `primary` artwork row exists for the Release; additional
   gallery imagery does not satisfy it (ADR-0054, ADR-0016). The field is optional
-  in the schema, no operation or schema count changes, and the working candidate
-  remains `1.14.0` until the release process.
+  in the schema, with no operation or schema count change.
 - `GET /api/v1/artists` and `GET /api/v1/releases` accept optional `sort` and
   `direction` parameters and return optional `createdAtMillis` and
   `updatedAtMillis` fields on the Artist and Release list responses. Artists sort
@@ -69,16 +68,14 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   preserves the historical insertion order and public-id cursor, while a legacy
   public-id cursor is upgraded under the requested sort. Both operations keep
   their existing path, method and response schema; the additions are optional
-  fields and parameters under ADR-0016 and the working candidate remains
-  `1.14.0` with unchanged operation/schema counts.
+  fields and parameters under ADR-0016, with unchanged operation/schema counts.
 
 ### Changed
 
-- The working contract candidate now has 246 paths / 303 operations / 134
-  administrative operations / 395 schemas (same `1.14.0` version until the
-  release process). The change is additive under `/api/v1`; no published
-  operation or field is removed or redefined. The Admin UI receives the
-  regenerated contract artifacts but no profile-editing form.
+- The `1.15.0` contract has 246 paths / 303 operations / 134
+  administrative operations / 395 schemas. The change is additive under
+  `/api/v1`; no published operation or field is removed or redefined. The Admin
+  UI receives the regenerated contract artifacts but no profile-editing form.
 
 ## 1.14.0 — Robust inbound processing and operator actions (2026-12-18)
 

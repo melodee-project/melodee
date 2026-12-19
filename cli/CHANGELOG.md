@@ -16,13 +16,13 @@
 
 ### Changed
 
-- Re-pinned the vendored OpenAPI candidate after the additive Release
+- Re-pinned the vendored OpenAPI contract after the additive Release
   `hasPrimaryArtwork` field. No CLI command or output changed; the generated
-  operation catalog now pins the updated candidate digest.
-- Re-pinned the vendored OpenAPI candidate after the additive public listener
+  operation catalog now pins the updated contract digest.
+- Re-pinned the vendored OpenAPI contract after the additive public listener
   profile, catalog artwork WebP upload and artwork URL fetch description changes
-  (303 operations / 395 schemas; SHA-256
-  `069c3e5dd14f61b818d3339b36b8024f597add7c4ed02f05f4d108a5c3f0e0c1`) and
+  (contract `1.15.0`; 303 operations / 395 schemas; SHA-256
+  `8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9`) and
   regenerated the operation catalog. No new CLI command is added by this change.
 
 ## 2026.12.8 — inbound action command and contract 1.14.0 re-pin (2026-12-18)

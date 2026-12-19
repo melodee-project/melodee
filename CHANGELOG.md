@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `POST/DELETE /api/v1/profile/avatar`, `GET /api/v1/public/profiles/{identifier}`
   and `GET /api/v1/public/profiles/{identifier}/avatar`, plus the anonymous
   `/user/{identifier}` Auth UI route, edge routing, identifier log redaction and a
-  public-profile rate limit. The working contract candidate is 246 paths /
+  public-profile rate limit. The 1.15.0 contract is 246 paths /
   303 operations / 134 administrative operations / 395 schemas.
 - WebP artwork uploads for Artist, Release, Track and Playlist: the API accepts
   `image/webp` on catalog artwork upload, the Admin UI accepts `.webp` files, and
@@ -55,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GET /api/v1/releases` add optional `sort` and `direction` parameters, opaque
   sort cursors and optional `createdAtMillis`/`updatedAtMillis` response fields;
   omitting the new parameters preserves the historical order and public-id
-  cursor (ADR-0016). The working contract candidate keeps 246 paths / 303
+  cursor (ADR-0016). The 1.15.0 contract keeps 246 paths / 303
   operations / 134 administrative operations / 395 schemas.
 
 ### Changed
