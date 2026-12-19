@@ -1,8 +1,8 @@
 # Administrative API additions
 
-> The current candidate native contract is **1.15.0** (246 paths / 303 operations
-> / 134 administrative operations / 395 schemas; SHA-256
-> `8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9`). The
+> The current candidate native contract is **1.16.0** (250 paths / 309 operations
+> / 140 administrative operations / 409 schemas; SHA-256
+> `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360`). The
 > authoritative surface and provenance are
 > [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and
 > [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json); release
@@ -28,6 +28,34 @@ quarantine media. Filters include
 volume, format, availability, integrity state, preferred, quarantined, locked,
 track and creation range. Results expose safe relative paths, never mount paths.
 `available` reflects database/location state; it is not a live filesystem probe.
+
+## Sidecar File Inspector
+
+`GET /api/v1/admin/ingest/sidecar-inspector` and `POST
+/api/v1/admin/ingest/sidecar-inspector/parse` require `admin_storage`, are
+interactive-only (automation credentials are rejected) and are read-only
+(ADR-0099). The GET operation returns the supported sidecar formats,
+extensions, byte limit and report display limits. The POST operation accepts one
+multipart part named `file`; the validated basename selects the parser and the
+file bytes are parsed in request memory. Exactly one file is accepted, up to the
+existing 256 KiB sidecar limit.
+
+The report contains decoded-file statistics, parser identity, an outcome
+(`parsed`, `parsedWithWarnings` or `unparsed`), summary metrics, typed field and
+table sections, bounded diagnostics with source locations, and explanatory notes.
+CUE, NFO, M3U/M3U8, SFV, LOG, TXT and JSON use the same bounded parsers as inbound
+discovery. The reserved `melodee-metadata.json` filename is reported as an
+operator metadata override; other JSON files are ordinary JSON evidence. The
+report describes what this file contributes, not the final result of merging it
+with other release evidence.
+
+Malformed content in a supported format returns `200` with an `unparsed` or
+warning-bearing outcome and diagnostics. `400` reports invalid multipart framing
+or a filename, `413` reports content above the limit, and `415` reports an
+unsupported extension. The file and report are not stored, enqueued, logged as
+content or applied to a Release, and responses use `Cache-Control: no-store`.
+Parsing never opens a path, resolves a playlist reference, verifies an SFV
+checksum or fetches a URL.
 
 ## Inbound browse
 
@@ -85,6 +113,19 @@ the bounded `melodee-metadata.json` override sidecar and retries. Invalid/
 unsafe paths, missing volumes or watchers are rejected; every action is audited
 and returns the normalized path, action, optional job id, content signature and
 ignored flag (ADR-0094).
+
+The operator sidecar remains authoritative only because the server writes and reads
+it as the reserved correction file. It is never replaced by metadata discovery.
+Legacy fields keep their existing priority; explicit v2 overrides use scoped
+`release.<field>` or uniquely identified `track[...].<field>` targets. A numeric
+track target that is repeated across files is ambiguous and is not applied to the
+first match. A correction may fill an absent field but cannot invent a track,
+redirect its file, create a CUE cut or grant a validation bypass. Generated v2
+output, ordinary JSON sidecars and self-declared parser/provenance fields have no
+override authority and are not recursively ingested. Unsupported or malformed
+optional logs produce diagnostics without invalidating otherwise valid audio;
+required unsafe CUE boundaries remain hard errors. The local CLI uses the same
+parser and evidence model for diagnosis only and cannot initiate these actions.
 
 ## Review evidence
 
@@ -238,6 +279,17 @@ uploads and provider artwork fetches remain JPEG/PNG only (ADR-0049-C04).
 `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` accepts a public
 HTTPS image URL by default; a non-empty `MELODEE_ARTWORK_PROVIDER_HOSTS` list
 restricts it to those hosts (ADR-0096).
+
+## Release aliases (ADR-0098)
+
+`GET /api/v1/admin/releases/{release_id}/aliases` returns a public-id keyset page
+of scoped alternate names; `POST` creates one and `PATCH`/`DELETE` on the alias
+id update or remove it. All four operations require `admin_catalog` and mutations
+are audited. Release detail includes a bounded alias view. Native search matches
+aliases only in the explicit allowlisted scopes and counts each Release once.
+Aliases never participate in ingestion, identity resolution, edition folding or
+merge-preview equality. A Release merge transfers unique aliases and deletion
+removes owned aliases.
 
 ## Artist relationships (ADR-0063)
 

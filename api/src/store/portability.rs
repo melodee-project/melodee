@@ -1107,9 +1107,11 @@ async fn resolve_release(
 /// A normalized search key is candidate discovery, never identity. A resolution
 /// requires exactly one non-retired Track whose normalized title equals the
 /// hint, whose credited Artist (the Track primary Artist, else the Release main
-/// Artist) has the same normalized name, and whose media duration is within two
-/// seconds. Incomplete or ambiguous evidence stays unresolved for review, and
-/// the match is recorded so a later preview reuses the same decision.
+/// Artist) has the same normalized name, and whose media duration is equal to or
+/// longer than the legacy duration, or shorter by no more than two seconds. A
+/// longer native duration is positive remaster/re-release evidence with no upper
+/// bound. Incomplete or ambiguous evidence stays unresolved for review, and the
+/// match is recorded so a later preview reuses the same decision.
 async fn match_legacy_evidence(
     pool: &PgPool,
     account: Uuid,
@@ -1134,7 +1136,7 @@ async fn match_legacy_evidence(
          WHERE t.title_key = $1 AND t.retired_at IS NULL \
            AND EXISTS (SELECT 1 FROM media_asset ma WHERE ma.track_id = t.id \
                        AND ma.duration_ms IS NOT NULL \
-                       AND abs(ma.duration_ms - $2) <= 2000) \
+                       AND ma.duration_ms >= $2 - 2000) \
            AND (EXISTS (SELECT 1 FROM track_artist_credit tac \
                         JOIN artist a ON a.id = tac.artist_id \
                         WHERE tac.track_id = t.id AND tac.role = 'primary_artist' \

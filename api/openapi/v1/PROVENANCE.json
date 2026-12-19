@@ -1,14 +1,14 @@
 {
   "schema": "melodee-openapi-provenance/3",
   "source": "melodee-api",
-  "contractVersion": "1.15.0",
+  "contractVersion": "1.16.0",
   "contractStatus": "release-baseline",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9",
-  "artifactBytes": 886753,
-  "sourceDevelopmentRevision": "9c3fb927f0053b5e811d83d671fa230ef461989a",
-  "sourceDevelopmentRevisionShort": "9c3fb92",
+  "artifactSha256": "a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360",
+  "artifactBytes": 911768,
+  "sourceDevelopmentRevision": "03489e5e709734521a469bc107dcd94b750b6ec6",
+  "sourceDevelopmentRevisionShort": "03489e5",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
   "releaseBaseline": false,
   "releaseKind": "increment",
@@ -16,23 +16,23 @@
   "publicationStatus": "not-published",
   "productionQualification": "not-qualified",
   "supportedPublicVersions": [
-    "1.14.0"
+    "1.15.0"
   ],
   "previousArtifact": {
-    "contractVersion": "1.14.0",
-    "artifactSha256": "84131665de3ad37b7318576c7bd0d636d05e271b0f43b66669f2d9a0a9c5e9b2",
-    "sourceRevision": "9c3fb927f0053b5e811d83d671fa230ef461989a",
+    "contractVersion": "1.15.0",
+    "artifactSha256": "473aeca7ef56b513a99623fab7bfee4b24b5755870b6ac6bd31dabe3701480ef",
+    "sourceRevision": "03489e5e709734521a469bc107dcd94b750b6ec6",
     "status": "published release contract; a supported public API version"
   },
   "counts": {
-    "paths": 246,
-    "operations": 303,
-    "administrativeOperations": 134,
-    "schemas": 395
+    "paths": 250,
+    "operations": 309,
+    "administrativeOperations": 140,
+    "schemas": 409
   },
-  "note": "1.15.0 is a MINOR release over the published 1.14.0 contract (ADR-0016: backward-compatible additions). Governing records: ADR-0049, ADR-0054, ADR-0095, ADR-0096. The previous artifact's digest and source revision are recorded here and in the checked-in contract comparison.",
+  "note": "1.16.0 is a MINOR release over the published 1.15.0 contract (ADR-0016: backward-compatible additions). Governing records: ADR-0097, ADR-0098, ADR-0099. The previous artifact's digest and source revision are recorded here and in the checked-in contract comparison.",
   "comparison": {
-    "machine": "design/evidence/implementation/openapi-diff-1.14.0-to-1.15.0.json",
-    "human": "design/evidence/implementation/openapi-diff-1.14.0-to-1.15.0.md"
+    "machine": "design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.json",
+    "human": "design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.md"
   }
 }

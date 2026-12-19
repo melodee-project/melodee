@@ -1,10 +1,11 @@
 # Screen coverage inventory
 
-All 76 inventory entries are accounted for: 74 product/action views and 2
-design-only pattern boards. The design kit retains **63 visual references**
-(61 route/action-state views plus the two design-only boards) as its historical
-`1.0.0` baseline; **13 post-baseline screens** have component/route coverage but
-no design-kit render yet. Status meanings:
+All 77 inventory entries are accounted for: 75 product/action views and 2
+design-only pattern boards. The design kit contains **64 visual references**
+(62 route/action-state views plus the two design-only boards). The **14
+post-baseline screens** include the File Inspector, which has a design-kit render
+and component tests; the other 13 have component/route coverage but no design-kit
+render yet. Status meanings:
 
 - **Implemented** — route/action state is wired to the pinned API with the stated states.
 - **Implemented / limited** — implemented with a documented upstream read or filter limitation.
@@ -43,6 +44,7 @@ yet have a dedicated test.
 | `job-detail` | Job · J-48291 | `/operations/jobs/:jobId` | Core | Implemented | [light](../screenshots/light/job-detail.png) · [dark](../screenshots/dark/job-detail.png) | Respect cancelEligible/retryEligible; SSE reconnect or polling fallback only on read. Redact sensitive failure details; no worker controls or invented ETA. |
 | `enqueue-ingest` | Queue inbound ingestion | `/ingest/new` | Core | Implemented | [light](../screenshots/light/enqueue-ingest.png) · [dark](../screenshots/dark/enqueue-ingest.png) | Exact required keys: volume, sourcePath, generation, currentYear, mainArtistKind, creditKind. Validate using current authoritative definitions. No browser drag/drop upload. |
 | `enqueue-normalize` | Queue audio normalization | `/ingest/normalize` | Core | Implemented | [light](../screenshots/light/enqueue-normalize.png) · [dark](../screenshots/dark/enqueue-normalize.png) | Exact required fields volume/sourcePath/outputPath. No arbitrary encoding options or direct file write. |
+| `file-inspector` | File Inspector | `/ingest/file-inspector` | Core | Implemented | Vitest component coverage; app screenshot capture pending; design-kit [light](../../design-kit/mockups/light/file-inspector.png) · [dark](../../design-kit/mockups/dark/file-inspector.png) | One multipart file; the API selects the parser, bounds the report and returns diagnostics. Supported malformed content is still a report. Never persist, cache or apply the file. |
 | `cancel-job` | Cancel or retry a job | `/operations/jobs/:jobId?action=cancel` | Core | Implemented | [light](../screenshots/light/cancel-job.png) · [dark](../screenshots/dark/cancel-job.png) | Retry uses same reason dialog with action-specific copy. No cancel/retry bulk unless explicit individual consent and implemented safe semantics; no local optimistic terminal state. |
 | `job-controls` | Job Controls | `/operations/job-controls` | Core | Implemented | [light](../screenshots/light/job-controls.png) · [dark](../screenshots/dark/job-controls.png) | Use expectedRevision for optimistic concurrency; 409 displays conflict, reload server values; pause semantics from server. |
 | `schedules` | Job Schedules | `/operations/schedules` | Core | Implemented | [light](../screenshots/light/schedules.png) · [dark](../screenshots/dark/schedules.png) | Retirement semantics reconcile to current API; no arbitrary run-now selected schedule. User confirms global run-due effect. |

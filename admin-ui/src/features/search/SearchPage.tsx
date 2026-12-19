@@ -170,14 +170,16 @@ export function SearchPage() {
     }
   }
 
-  const counts = result.data
-    ? `${artists.length} artists · ${releases.length} releases · ${tracks.length} tracks`
+  const totals = result.data?.counts;
+  const counts = totals
+    ? `${totals.artists} artists · ${totals.releases} releases · ${totals.tracks} tracks`
     : null;
   const isEmpty =
     result.data !== null &&
-    artists.length === 0 &&
-    releases.length === 0 &&
-    tracks.length === 0;
+    totals !== undefined &&
+    totals.artists === 0 &&
+    totals.releases === 0 &&
+    totals.tracks === 0;
 
   return (
     <>
@@ -251,7 +253,8 @@ export function SearchPage() {
               </p>
             ) : null}
             <Panel
-              title={`Artists (${artists.length})`}
+              title={`Artists (${totals?.artists ?? 0})`}
+              sub={`Showing ${artists.length} of ${totals?.artists ?? 0}`}
               flush
               actions={
                 nextArtists ? (
@@ -274,7 +277,8 @@ export function SearchPage() {
               />
             </Panel>
             <Panel
-              title={`Releases (${releases.length})`}
+              title={`Releases (${totals?.releases ?? 0})`}
+              sub={`Showing ${releases.length} of ${totals?.releases ?? 0}`}
               flush
               actions={
                 nextReleases ? (
@@ -297,7 +301,8 @@ export function SearchPage() {
               />
             </Panel>
             <Panel
-              title={`Tracks (${tracks.length})`}
+              title={`Tracks (${totals?.tracks ?? 0})`}
+              sub={`Showing ${tracks.length} of ${totals?.tracks ?? 0}`}
               flush
               actions={
                 nextTracks ? (
@@ -320,8 +325,9 @@ export function SearchPage() {
               />
             </Panel>
             <p className="subtle tiny">
-              Result counts describe the rows loaded so far. Continuation uses the
-              server-issued opaque cursor for each result type; no total is fabricated.
+              Counts are the complete number of matching entities for this query, not
+              the rows loaded so far. Continuation uses the server-issued opaque cursor
+              for each result type.
             </p>
           </div>
         </AsyncBoundary>

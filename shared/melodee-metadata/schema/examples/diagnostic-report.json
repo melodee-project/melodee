@@ -1,0 +1,84 @@
+{
+  "reportVersion": 1,
+  "outcome": "SUCCESS",
+  "summary": "Applicable metadata was extracted reliably.",
+  "reasonCodes": [],
+  "file": {
+    "name": "album.json",
+    "bytes": 440,
+    "encoding": "UTF-8",
+    "encodingInferred": false,
+    "lines": 22
+  },
+  "parser": {
+    "id": "json",
+    "family": "json",
+    "application": "JSON metadata sidecar",
+    "version": null,
+    "selectedBy": "detection",
+    "rationale": "metadata keys present",
+    "forced": false,
+    "supportedVersion": true
+  },
+  "selection": [],
+  "fields": [
+    {
+      "field": "release.artist",
+      "value": "Example Artist",
+      "source": "album.json",
+      "parser": "json",
+      "location": {
+        "pointer": ""
+      },
+      "confidence": "medium"
+    },
+    {
+      "field": "release.title",
+      "value": "Example Album",
+      "source": "album.json",
+      "parser": "json",
+      "location": {
+        "pointer": ""
+      },
+      "confidence": "medium"
+    },
+    {
+      "field": "release.year",
+      "value": "2001",
+      "source": "album.json",
+      "parser": "json",
+      "location": {
+        "pointer": ""
+      },
+      "confidence": "medium"
+    }
+  ],
+  "tracks": [
+    {
+      "disc": 1,
+      "number": 1,
+      "file": "01 - Opening Track.flac",
+      "title": "Opening Track",
+      "artist": "Example Artist"
+    },
+    {
+      "disc": 1,
+      "number": 2,
+      "file": "02 - Second Track.flac",
+      "title": "Second Track",
+      "artist": "Example Artist"
+    }
+  ],
+  "diagnostics": [],
+  "counts": {
+    "trackEntries": 2,
+    "usableTitles": 2,
+    "warnings": 0,
+    "errors": 0,
+    "conflicts": 0,
+    "unresolvedConflicts": 0,
+    "diagnostics": 0
+  },
+  "metadataAvailable": true,
+  "nextAction": "Preview with --show-metadata or inspect the containing release."
+}

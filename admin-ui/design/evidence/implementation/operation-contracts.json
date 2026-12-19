@@ -1,8 +1,8 @@
 {
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
-    "contractVersion": "1.15.0",
-    "artifactSha256": "8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9",
+    "contractVersion": "1.16.0",
+    "artifactSha256": "a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -1117,13 +1117,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -1382,6 +1406,12 @@
                     "runtimeKnownTrackCount": {
                       "type": "integer",
                       "format": "int64"
+                    },
+                    "aliases": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ReleaseAlias"
+                      }
                     }
                   },
                   "required": [
@@ -1395,7 +1425,8 @@
                     "tracks",
                     "trackCount",
                     "runtimeMs",
-                    "runtimeKnownTrackCount"
+                    "runtimeKnownTrackCount",
+                    "aliases"
                   ]
                 }
               }
@@ -1651,13 +1682,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -3559,13 +3614,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -3997,13 +4076,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -5457,13 +5560,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -6335,13 +6462,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -6443,6 +6594,12 @@
                     "runtimeKnownTrackCount": {
                       "type": "integer",
                       "format": "int64"
+                    },
+                    "aliases": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ReleaseAlias"
+                      }
                     }
                   },
                   "required": [
@@ -6456,7 +6613,8 @@
                     "tracks",
                     "trackCount",
                     "runtimeMs",
-                    "runtimeKnownTrackCount"
+                    "runtimeKnownTrackCount",
+                    "aliases"
                   ]
                 }
               }
@@ -6665,6 +6823,12 @@
                     "runtimeKnownTrackCount": {
                       "type": "integer",
                       "format": "int64"
+                    },
+                    "aliases": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ReleaseAlias"
+                      }
                     }
                   },
                   "required": [
@@ -6678,7 +6842,8 @@
                     "tracks",
                     "trackCount",
                     "runtimeMs",
-                    "runtimeKnownTrackCount"
+                    "runtimeKnownTrackCount",
+                    "aliases"
                   ]
                 }
               }
@@ -7227,6 +7392,12 @@
                     "runtimeKnownTrackCount": {
                       "type": "integer",
                       "format": "int64"
+                    },
+                    "aliases": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ReleaseAlias"
+                      }
                     }
                   },
                   "required": [
@@ -7240,7 +7411,8 @@
                     "tracks",
                     "trackCount",
                     "runtimeMs",
-                    "runtimeKnownTrackCount"
+                    "runtimeKnownTrackCount",
+                    "aliases"
                   ]
                 }
               }
@@ -7356,13 +7528,37 @@
                           ]
                         }
                       }
+                    },
+                    "counts": {
+                      "$ref": "SearchCounts",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "releases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "tracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "artists",
+                        "releases",
+                        "tracks"
+                      ]
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
                     "tracks",
-                    "nextCursors"
+                    "nextCursors",
+                    "counts"
                   ]
                 }
               }
@@ -12166,6 +12362,264 @@
                       "minFreeBytes"
                     ]
                   }
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        }
+      ]
+    },
+    {
+      "id": "file-inspector",
+      "title": "File Inspector",
+      "route": "/ingest/file-inspector",
+      "scope": "Core",
+      "state": "ready",
+      "ops": [
+        {
+          "operationId": "adminGetSidecarInspector",
+          "method": "GET",
+          "path": "/api/v1/admin/ingest/sidecar-inspector",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Read sidecar inspector formats and limits",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "SidecarInspectorManifest",
+                  "type": "object",
+                  "properties": {
+                    "maxBytes": {
+                      "type": "integer"
+                    },
+                    "maxTableRows": {
+                      "type": "integer"
+                    },
+                    "maxDiagnostics": {
+                      "type": "integer"
+                    },
+                    "formats": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "SidecarFormat"
+                      }
+                    }
+                  },
+                  "required": [
+                    "maxBytes",
+                    "maxTableRows",
+                    "maxDiagnostics",
+                    "formats"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminInspectSidecar",
+          "method": "POST",
+          "path": "/api/v1/admin/ingest/sidecar-inspector/parse",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Inspect one sidecar file",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": {
+            "multipart/form-data": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "required": [
+                "file"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "SidecarInspectionReport",
+                  "type": "object",
+                  "properties": {
+                    "reportVersion": {
+                      "type": "integer"
+                    },
+                    "file": {
+                      "$ref": "SidecarInspectionFile",
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "bytes": {
+                          "type": "integer"
+                        },
+                        "encoding": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "encodingInferred": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "lineCount": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "nonBlankLineCount": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "longestLineChars": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "bytes"
+                      ]
+                    },
+                    "parser": {
+                      "$ref": "SidecarInspectionParser",
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "evidence",
+                            "operatorMetadata"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "label",
+                        "role"
+                      ]
+                    },
+                    "outcome": {
+                      "$ref": "SidecarInspectionOutcome",
+                      "type": "string",
+                      "enum": [
+                        "parsed",
+                        "parsedWithWarnings",
+                        "unparsed"
+                      ]
+                    },
+                    "metrics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "SidecarInspectionMetric"
+                      }
+                    },
+                    "sections": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "SidecarInspectionSection"
+                      }
+                    },
+                    "diagnostics": {
+                      "$ref": "SidecarInspectionDiagnostics",
+                      "type": "object",
+                      "properties": {
+                        "info": {
+                          "type": "integer"
+                        },
+                        "warning": {
+                          "type": "integer"
+                        },
+                        "error": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "SidecarInspectionDiagnostic"
+                          }
+                        }
+                      },
+                      "required": [
+                        "info",
+                        "warning",
+                        "error",
+                        "total",
+                        "truncated",
+                        "items"
+                      ]
+                    },
+                    "notes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "reportVersion",
+                    "file",
+                    "parser",
+                    "outcome",
+                    "metrics",
+                    "sections",
+                    "diagnostics",
+                    "notes"
+                  ]
                 }
               }
             }
@@ -27688,5 +28142,5 @@
       ]
     }
   ],
-  "referencedOperationCount": 166
+  "referencedOperationCount": 168
 }

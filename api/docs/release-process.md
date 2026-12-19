@@ -5,8 +5,10 @@ It is a **prepared process**, not a publication authorization. The first
 published baseline is `1.7.0` (tag `v1.7.0`); `1.8.0` through `1.11.0` are the
 published MINOR releases over it, `1.11.1` is the published PATCH release over
 the `1.11.0` contract, `1.12.0` is the published MINOR release over the
-`1.11.1` contract, `1.13.0` is the published MINOR release over `1.12.0`, and
-`1.15.0` is the current release over the published `1.14.0` contract. Production qualification remains a separate
+`1.11.1` contract, `1.13.0` is the published MINOR release over `1.12.0`,
+`1.14.0` is the published MINOR release over `1.13.0`, `1.15.0` is the published
+MINOR release over `1.14.0`, and `1.16.0` is the current release over the
+published `1.15.0` contract. Production qualification remains a separate
 owner-authorized gate.
 Tag creation, GitHub releases, registry pushes, container publication and
 production deployment require separate explicit owner authorization.
@@ -92,7 +94,7 @@ are created by the repository server/owner, not by an agent session.
    - `make contracts-generate` and `make contracts-check` pass, and every
      vendored copy, generated consumer and pin matches the new digest.
 9. **Verify migrations** against a disposable database:
-   - the latest forward-only migration is `0108` (`account_public_profile`);
+   - the latest forward-only migration is `0109` (`release_alias`);
    - an applied migration was not edited; a schema change adds a new file;
    - `melodee-api migrate --check --require-current` reports no pending or
      downgrade migrations;
@@ -138,7 +140,7 @@ A release candidate may be built without changing the stable source baseline:
 - `python3 scripts/release-version.py --check --tag v1.0.0-rc.1` validates the
   tag and prints the artifact/contract split.
 
-The published baseline is `v1.7.0` and the current release is `1.15.0`; RC tags
+The published baseline is `v1.7.0` and the current release is `1.16.0`; RC tags
 remain disposable verification artifacts.
 
 ## Reproducibility and packaging metadata

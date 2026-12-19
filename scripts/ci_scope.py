@@ -236,6 +236,12 @@ def classify(changed_files: list[str]) -> Scope:
             scope.contract_cli = True
             scope.reasons.append(f"{path}: CLI contract metadata")
             continue
+        if path.startswith("shared/melodee-metadata/"):
+            scope.distribution = True
+            scope.api = True
+            scope.cli = True
+            scope.reasons.append(f"{path}: shared metadata crate change affects API and CLI")
+            continue
         if path.startswith("api/"):
             scope.distribution = True
             scope.api = True

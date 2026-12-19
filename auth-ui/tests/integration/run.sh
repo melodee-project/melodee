@@ -90,8 +90,13 @@ trap cleanup EXIT INT TERM
 printf 'integration: verifying repository-local API source\n'
 API_SRC="${MELODEE_API_SRC:-$ROOT/../api}"
 CLI_SRC="${MELODEE_CLI_SRC:-$ROOT/../cli}"
+SHARED_SRC="${MELODEE_SHARED_SRC:-$API_SRC/../shared}"
 [ -f "$API_SRC/Cargo.toml" ] && [ -f "$API_SRC/openapi/v1/openapi.json" ] || {
   printf 'integration: API source missing at %s\n' "$API_SRC" >&2
+  exit 2
+}
+[ -d "$SHARED_SRC/melodee-metadata" ] || {
+  printf 'integration: shared metadata source missing at %s\n' "$SHARED_SRC" >&2
   exit 2
 }
 API_COMMIT="$(git -C "$API_SRC" rev-parse HEAD 2>/dev/null || printf 'unversioned')"
@@ -103,15 +108,21 @@ ACTUAL_DIGEST="$(sha256sum "$API_SRC/openapi/v1/openapi.json" | cut -d' ' -f1)"
   exit 2
 }
 if [ "$REUSE_STATE" != "1" ] || [ ! -x "$STATE/target/api/release/melodee-api" ]; then
-  rm -rf "$STATE/src/api"
-  mkdir -p "$STATE/src/api"
+  rm -rf "$STATE/src/api" "$STATE/src/shared"
+  mkdir -p "$STATE/src/api" "$STATE/src/shared"
   (cd "$API_SRC" && tar --exclude=./target --exclude=./.git -cf - .) | tar -xf - -C "$STATE/src/api" || exit 1
+  (cd "$SHARED_SRC" && tar --exclude=target --exclude=.git -cf - .) | tar -xf - -C "$STATE/src/shared" || exit 1
   printf 'integration: building pinned API\n'
   (
     cd "$STATE/src/api"
     CARGO_TARGET_DIR="$STATE/target/api" cargo build --release --locked
   ) >"$STATE/logs/build-api.log" 2>&1 || { tail -60 "$STATE/logs/build-api.log" >&2; exit 1; }
 else
+  if [ ! -d "$STATE/src/shared/melodee-metadata" ]; then
+    rm -rf "$STATE/src/shared"
+    mkdir -p "$STATE/src/shared"
+    (cd "$SHARED_SRC" && tar --exclude=target --exclude=.git -cf - .) | tar -xf - -C "$STATE/src/shared" || exit 1
+  fi
   printf 'integration: retained pinned API binary\n'
 fi
 API_BIN="$STATE/target/api/release/melodee-api"

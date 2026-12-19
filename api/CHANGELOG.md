@@ -1,12 +1,86 @@
 # Changelog
 
 This file records release history. The published baseline is `1.8.0` (tag
-`v1.8.0`); `1.15.0` is the current release over `1.14.0`.
+`v1.8.0`); `1.16.0` is the current release over `1.15.0`.
 Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
+
+## 1.16.0 — Sidecar discovery, Release aliases and File Inspector (2026-12-19)
+
+### Added
+
+- Added shared sidecar parsers (`whipper.log`, `dbpoweramp.log`,
+  `cuetools.log`, `playlist.pls`, `playlist.xspf`, `checksum`, `ffp`,
+  `lyrics.lrc`, `ffmetadata`, `toc`) and expanded `accuraterip` (CTDB), `nfo`
+  (scene headers, bare tracklists, XML track `<file>`), `quality.text`
+  (ReplayGain), and `cue` (`REM DISCNUMBER`) in `melodee-metadata` (ADR-0097).
+
+### Fixed
+
+- Fixed shared sidecar decoder/detector bugs: CP1252/ISO-8859-1 plausibility
+  disambiguation, bracketed INI/CTDB headers no longer claimed as JSON, SFV
+  vs. whipper YAML collision, M3U vs. checksum collision, dropped rip-log
+  `TrackFile` claims, CUE `INDEX 01` monotonicity check across tracks, and
+  incomplete XML NFO `PARTIAL` diagnostic reporting (ADR-0097).
+
+### Added
+
+- Read-only sidecar inspection operations are available to administrators with
+  `admin_storage` and interactive sessions: `GET /api/v1/admin/ingest/sidecar-inspector` describes the
+  supported formats and bounds, and `POST
+  /api/v1/admin/ingest/sidecar-inspector/parse` accepts one multipart file and
+  returns a bounded report of file statistics, fields or tables and parser
+  diagnostics. CUE, NFO, M3U/M3U8, SFV, LOG, TXT and JSON use the same bounded
+  parsers as inbound discovery; the reserved `melodee-metadata.json` name is
+  identified separately. The file is held in request memory only and is not
+  stored, enqueued, logged as content or applied to a Release. Supported content
+  with parse failures returns a report rather than an HTTP error. Additive
+  administrative operations under ADR-0016 (ADR-0099).
+- Native search responses now include a required `counts` object with complete
+  `artists`, `releases` and `tracks` match totals. Counts ignore page size and
+  cursors, are populated for every type regardless of the `type` filter, and use
+  the same eligibility, deduplication and bounded Artist relationship discovery as
+  the result pages. This is an additive response field (ADR-0016).
+- Release aliases (ADR-0098, migration 0109) are scoped alternate names stored in
+  `release_alias`. Administrative operations list, create, update and delete them
+  at `/api/v1/admin/releases/{release_id}/aliases`; Release detail exposes a bounded
+  alias collection. Native search matches aliases only in explicitly allowlisted
+  scopes and counts each Release once. Aliases are discovery metadata and never
+  resolve, merge, rename or feed ingestion identity. Release merge transfers
+  unique scoped aliases and deletion removes owned aliases.
+- Sidecar parsing and per-source field resolution now use the shared
+  `melodee-metadata` crate (ADR-0097). The API retains technical source identity
+  and CUE split authority. EAC application/version recognition is separated from
+  EZ-CD, XLD and the generic log fallback; extraction dates are not release years.
+- Versioned v2 metadata validation and scoped operator targets are supported by
+  the shared model. Ordinary or generated v2 documents are not evidence and are
+  never recursively ingested. Legacy operator sidecars and retry/review behavior
+  remain in place.
+- Automatic ingestion now stages the resolved v2 document in a private run-owned
+  file outside watched inputs, validates and reads it back, and constructs
+  Release/Track input from that representation. Staging is removed on success,
+  error and cancellation; a staging failure is diagnostic and does not block
+  otherwise valid audio. Technical CUE boundaries, source identity, cover work
+  and publication remain outside the document's authority.
+
+### Changed
+
+- Legacy user-state Track resolution now accepts a native media duration equal
+  to or longer than the legacy duration, including remasters and re-releases with
+  no upper bound, while a shorter native duration remains eligible only within
+  2 s. Title, primary-Artist fallback, retired-Track exclusion and
+  unique-candidate rules are unchanged. `POST /api/v1/admin/legacy/reconcile`
+  candidate hints use the same duration comparator and remain review-only. No
+  contract change (ADR-0011, ADR-0041; owner instruction, 2026-12-19).
+
+### Fixed
+
+- `POST /api/v1/admin/artists/{artist_id}/aliases` now reports a duplicate scoped
+  alias as HTTP 409 with `alias_already_exists` instead of an internal error.
+  Release alias mutations use the same conflict response.
 
 ## 1.15.0 — Public listener profiles, artwork and catalog sorting (2026-12-18)
 

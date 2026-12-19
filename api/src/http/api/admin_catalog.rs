@@ -8,16 +8,20 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use melodee_domain::artist::ArtistAlias;
 use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::release::ReleaseAlias;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Uuid;
 
-use super::{ApiError, Authenticated, PageQuery, path_id, require_capability};
+use super::catalog::ReleaseAliasDto;
+use super::{ApiError, Authenticated, ListResponse, PageQuery, path_id, require_capability};
 use crate::http::AppState;
 use crate::store::StoreError;
 use crate::store::catalog;
 use crate::store::correction;
 use crate::store::deletion;
 use crate::store::operations;
+use crate::store::query;
+use crate::store::release_alias;
 use crate::store::review;
 
 const CAPABILITY: &str = "admin_catalog";
@@ -640,6 +644,138 @@ pub async fn create_alias(
     .await
     .map_err(ApiError::from_store)?;
     Ok(StatusCode::CREATED)
+}
+
+async fn release_alias_target(
+    api: &super::NativeApi,
+    public_id: PublicId<kind::Release>,
+) -> Result<melodee_domain::ids::ReleaseId, ApiError> {
+    query::release_key(api.pool(), public_id.as_uuid())
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("release"))
+}
+
+fn release_alias_dto(row: release_alias::ReleaseAliasRow) -> ReleaseAliasDto {
+    ReleaseAliasDto {
+        id: row.public_id.hyphenated().to_string(),
+        name: row.name,
+        scope: row.scope,
+    }
+}
+
+/// `GET /api/v1/admin/releases/{release_id}/aliases`
+pub async fn list_release_aliases(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(release_id): Path<String>,
+    Query(page): Query<PageQuery>,
+) -> Result<Json<ListResponse<ReleaseAliasDto>>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let release = path_id::<kind::Release>(&release_id, "release")?;
+    let key = release_alias_target(&api, release).await?;
+    let page = page.parse()?;
+    let rows = release_alias::list(api.pool(), key, page.limit, page.after)
+        .await
+        .map_err(ApiError::from_store)?;
+    let items: Vec<ReleaseAliasDto> = rows.into_iter().map(release_alias_dto).collect();
+    Ok(Json(ListResponse::paginate(items, page.limit, |alias| {
+        alias.id.clone()
+    })))
+}
+
+/// `POST /api/v1/admin/releases/{release_id}/aliases`
+pub async fn create_release_alias(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(release_id): Path<String>,
+    Json(body): Json<AliasBody>,
+) -> Result<(StatusCode, Json<ReleaseAliasDto>), ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let release = path_id::<kind::Release>(&release_id, "release")?;
+    let key = release_alias_target(&api, release).await?;
+    let alias = ReleaseAlias::new(key, &body.name, &body.scope)
+        .map_err(|error| ApiError::unprocessable("invalid_alias", error.to_string()))?;
+    let row = release_alias::create(api.pool(), &alias)
+        .await
+        .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "release.alias.create",
+        &release.to_hyphenated(),
+        &format!(
+            "alias={} name={} scope={}",
+            row.public_id.hyphenated(),
+            row.name,
+            row.scope
+        ),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok((StatusCode::CREATED, Json(release_alias_dto(row))))
+}
+
+/// `PATCH /api/v1/admin/releases/{release_id}/aliases/{alias_id}`
+pub async fn update_release_alias(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((release_id, alias_id)): Path<(String, String)>,
+    Json(body): Json<AliasBody>,
+) -> Result<Json<ReleaseAliasDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let release = path_id::<kind::Release>(&release_id, "release")?;
+    let key = release_alias_target(&api, release).await?;
+    let alias_id = Uuid::parse_str(&alias_id).map_err(|_| ApiError::invalid_id("alias"))?;
+    let alias = ReleaseAlias::new(key, &body.name, &body.scope)
+        .map_err(|error| ApiError::unprocessable("invalid_alias", error.to_string()))?;
+    let row = release_alias::update(api.pool(), key, alias_id, &alias)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("alias"))?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "release.alias.update",
+        &release.to_hyphenated(),
+        &format!(
+            "alias={} name={} scope={}",
+            row.public_id.hyphenated(),
+            row.name,
+            row.scope
+        ),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(Json(release_alias_dto(row)))
+}
+
+/// `DELETE /api/v1/admin/releases/{release_id}/aliases/{alias_id}`
+pub async fn delete_release_alias(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((release_id, alias_id)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let release = path_id::<kind::Release>(&release_id, "release")?;
+    let key = release_alias_target(&api, release).await?;
+    let alias_id = Uuid::parse_str(&alias_id).map_err(|_| ApiError::invalid_id("alias"))?;
+    let deleted = release_alias::delete(api.pool(), key, alias_id)
+        .await
+        .map_err(ApiError::from_store)?;
+    if !deleted {
+        return Err(ApiError::not_found("alias"));
+    }
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "release.alias.delete",
+        &release.to_hyphenated(),
+        &format!("alias={}", alias_id.hyphenated()),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Match-decision body.

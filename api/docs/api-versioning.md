@@ -1,14 +1,18 @@
 # Native API versioning and OpenAPI contract
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **`1.15.0`**,
-a MINOR additive release over the published 1.14.0 contract (ADR-0016):
-opt-in public listener profiles and self-service profile settings/avatar controls
-(ADR-0095), public HTTPS artwork URL fetching (ADR-0096), WebP catalog artwork
-uploads (ADR-0049-C04), and server-sorted Release/Artist views with the additive
-`hasPrimaryArtwork` field (ADR-0054). The preceding 1.14.0 release added the
-inbound operator action and metadata override surface (ADR-0094); 1.13.0 added
-read-only inbound review/ingest diagnostics (ADR-0093); 1.12.0 carried native
+Versioning for release and contract metadata. The current contract is **`1.16.0`**,
+a MINOR additive release over the published 1.15.0 contract (ADR-0016):
+a shared bounded sidecar metadata engine and offline diagnostics (ADR-0097),
+administrable Release aliases and complete native-search counts (ADR-0098), and
+the read-only administrative sidecar File Inspector (ADR-0099). The preceding
+1.15.0 release added opt-in public listener profiles and self-service profile
+settings/avatar controls (ADR-0095), public HTTPS artwork URL fetching
+(ADR-0096), WebP catalog artwork uploads (ADR-0049-C04), and server-sorted
+Release/Artist views with the additive `hasPrimaryArtwork` field (ADR-0054);
+1.14.0 added the inbound operator action and metadata override surface
+(ADR-0094); 1.13.0 added read-only inbound review/ingest diagnostics
+(ADR-0093); 1.12.0 carried native
 CUE/metadata ingestion, review reconciliation and empty-directory cleanup
 (ADR-0089, ADR-0090, ADR-0091); the 1.11.0 MINOR release carried the
 additive administrative surface for Release merge, featured-artist repair and
@@ -31,8 +35,8 @@ optional field, and nothing was removed or redefined. All of these are additive
 under `/api/v1`. The earlier `1.0.0`–`1.6.2` revisions were internal development
 artifacts; `1.7.0` (tag `v1.7.0`), `1.8.0` (tag `v1.8.0`), `1.9.0` (tag `v1.9.0`),
 `1.10.0` (tag `v1.10.0`), `1.11.0` (tag `v1.11.0`), `1.11.1` (tag `v1.11.1`),
-`1.12.0` (tag `v1.12.0`), `1.13.0` (tag `v1.13.0`) and `1.14.0` (tag `v1.14.0`)
-are published API versions.
+`1.12.0` (tag `v1.12.0`), `1.13.0` (tag `v1.13.0`), `1.14.0` (tag `v1.14.0`)
+and `1.15.0` (tag `v1.15.0`) are published API versions.
 The ecosystem policy is recorded in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 ## Current contract
@@ -41,30 +45,29 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.15.0`
-- `ETag: "openapi-1.15.0"`
+- `X-Melodee-API-Version: 1.16.0`
+- `ETag: "openapi-1.16.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.15.0` |
+| Contract version | `1.16.0` |
 | URL major | `1` |
-| SHA-256 | 8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9 |
-| Artifact bytes | 886,753 |
-| Paths / operations | 246 / 303 |
-| Administrative operations | 134 |
-| Schemas | 395 |
-| Source development revision | `9c3fb92` (the revision embedded in the artifact; the release commit is created later by the repository server) |
+| SHA-256 | a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360 |
+| Artifact bytes | 911,768 |
+| Paths / operations | 250 / 309 |
+| Administrative operations | 140 |
+| Schemas | 409 |
+| Source development revision | `03489e5` (the revision embedded in the artifact; the release commit is created later by the repository server) |
 
-The 1.15.0 release adds a MINOR additive contract over the published 1.14.0
-contract: six added operations (`GET/PATCH /api/v1/profile/settings`,
-`POST/DELETE /api/v1/profile/avatar`, and `GET /api/v1/public/profiles/{identifier}`
-plus its avatar), ten added schemas, optional catalog `sort`/`direction`
-parameters and timestamp fields, the optional Release `hasPrimaryArtwork` field,
-the WebP artwork upload request media type, and updated artwork-fetch behaviour
-and descriptions; nothing removed or redefined. The machine-readable comparison
-against 1.14.0 is
-[openapi-diff-1.14.0-to-1.15.0.json](../design/evidence/implementation/openapi-diff-1.14.0-to-1.15.0.json).
+The 1.16.0 release adds a MINOR additive contract over the published 1.15.0
+contract: six added operations (`GET/POST /api/v1/admin/releases/{release_id}/aliases`,
+`PATCH/DELETE /api/v1/admin/releases/{release_id}/aliases/{alias_id}`, and
+`GET /api/v1/admin/ingest/sidecar-inspector` plus its `parse` operation), fourteen
+added schemas, the required native-search `counts` object, and the bounded
+Release detail alias collection; nothing removed or redefined. The
+machine-readable comparison against 1.15.0 is
+[openapi-diff-1.15.0-to-1.16.0.json](../design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.json).
 Production qualification remains a separate gate.
 
 Full provenance is recorded in
@@ -72,12 +75,13 @@ Full provenance is recorded in
 (`/healthz`, `/api/v1/capabilities`, `/api/v1/admin/metrics` and
 `melodee-api --version`) is the same Cargo package version.
 
-The release is published from the release tag `v1.15.0`: component images on
+The release is published from the release tag `v1.16.0`: component images on
 GHCR and the GitHub release are created from the release tag (see
-[release process](release-process.md)). Component images are published and pinned by
+[release process](release-process.md)). Component images are pending publication
+and pinning for this release; after publication they are pinned by
 registry-confirmed multi-arch index digest. Production qualification remains a
 separate gate. `openapi/v1/PROVENANCE.json` records the release provenance and the
-previous published 1.14.0 contract.
+previous published 1.15.0 contract.
 
 ## Versioning rules
 
@@ -108,7 +112,8 @@ SHA-256 `2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c`) was 
 first supported public API version; `1.8.0` through `1.11.0` are the published
 additive releases over it, `1.11.1` is the published PATCH release over 1.11.0,
 `1.13.0` is the published MINOR release over 1.12.0, `1.14.0` is the published
-MINOR release over 1.13.0, and `1.15.0` is the current release over 1.14.0.
+MINOR release over 1.13.0, `1.15.0` is the published MINOR release over 1.14.0,
+and `1.16.0` is the current release over 1.15.0.
 Clients pinned to a development-era revision must adopt the current artifact
 explicitly and must
 not auto-select the numerically highest version or add a permanent arbitrary

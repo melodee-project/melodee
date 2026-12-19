@@ -1,0 +1,19 @@
+{
+  "artist": "Example Artist",
+  "title": "Example Album",
+  "year": 2001,
+  "tracks": [
+    {
+      "number": 1,
+      "disc": 1,
+      "file": "CD1/01.flac",
+      "title": "Opening Track"
+    },
+    {
+      "number": 1,
+      "disc": 2,
+      "file": "CD2/01.flac",
+      "title": "Second Track"
+    }
+  ]
+}

@@ -83,8 +83,10 @@ services:
   api:
     build:
       context: ${MELODEE_API_SRC:-./api}
+      additional_contexts:
+        melodee-metadata: ${MELODEE_METADATA_SRC:-./shared/melodee-metadata}
       args:
-        VERSION: "1.15.0"
+        VERSION: "1.16.0"
         SOURCE_REVISION: ${MELODEE_SOURCE_REVISION:-unrecorded}
         SOURCE_DIRTY: ${MELODEE_SOURCE_DIRTY:-unrecorded}
         SOURCE_SHA256: ${MELODEE_SOURCE_SHA256:-unrecorded}
@@ -241,6 +243,8 @@ services:
   cli:
     build:
       context: ${MELODEE_CLI_SRC:-./cli}
+      additional_contexts:
+        melodee-metadata: ${MELODEE_METADATA_SRC:-./shared/melodee-metadata}
       args:
         VERSION: "2026.11.0-rc.1"
         SOURCE_REVISION: ${MELODEE_SOURCE_REVISION:-unrecorded}

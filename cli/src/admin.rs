@@ -82,6 +82,11 @@ pub enum Command {
         #[arg(long, default_value_t = 300)]
         timeout_seconds: u64,
     },
+    /// Read-only ingestion diagnostics over the server's bounded parsers.
+    Ingest {
+        #[command(subcommand)]
+        command: IngestCommand,
+    },
     /// Runtime metrics (Prometheus text exposition).
     Metrics,
     /// List likely-playing Tracks across accounts and devices.
@@ -117,6 +122,17 @@ pub enum Command {
     Doctor,
     /// Print the generated operation/CLI coverage matrix.
     Coverage,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum IngestCommand {
+    /// Describe supported sidecar formats and server bounds.
+    SidecarInspector,
+    /// Parse one sidecar file through the server's bounded ingest parsers.
+    SidecarInspect {
+        /// Sidecar file; its basename selects the parser.
+        file: PathBuf,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -716,6 +732,42 @@ pub enum ReleaseCommand {
     /// Repair featured-artist title normalization for one Release.
     FeatureRepair {
         id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List scoped Release aliases.
+    AliasList {
+        id: String,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Add a scoped Release alias.
+    AliasAdd {
+        id: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        scope: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Update a scoped Release alias.
+    AliasUpdate {
+        id: String,
+        alias: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        scope: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Delete a scoped Release alias.
+    AliasDelete {
+        id: String,
+        alias: String,
         #[arg(long)]
         yes: bool,
     },
@@ -1448,6 +1500,7 @@ pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outc
             *latest,
             *timeout_seconds,
         ),
+        Command::Ingest { command } => run_ingest(command, client),
         Command::Configuration => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -2545,6 +2598,78 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                     None,
                 )?))
             }
+            ReleaseCommand::AliasList {
+                id: release,
+                limit,
+                cursor,
+            } => {
+                let query = page_query(*limit, cursor.as_deref())?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "GET",
+                    &format!("api/v1/admin/releases/{}/aliases", public_id(release)?),
+                    &query,
+                    None,
+                )?))
+            }
+            ReleaseCommand::AliasAdd {
+                id: release,
+                name,
+                scope,
+                yes,
+            } => {
+                confirm("add Release alias", release, *yes)?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "POST",
+                    &format!("api/v1/admin/releases/{}/aliases", public_id(release)?),
+                    &[],
+                    Some(&json!({"name": name, "scope": scope})),
+                )?))
+            }
+            ReleaseCommand::AliasUpdate {
+                id: release,
+                alias,
+                name,
+                scope,
+                yes,
+            } => {
+                confirm("update Release alias", alias, *yes)?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "PATCH",
+                    &format!(
+                        "api/v1/admin/releases/{}/aliases/{}",
+                        public_id(release)?,
+                        public_id(alias)?
+                    ),
+                    &[],
+                    Some(&json!({"name": name, "scope": scope})),
+                )?))
+            }
+            ReleaseCommand::AliasDelete {
+                id: release,
+                alias,
+                yes,
+            } => {
+                confirm("delete Release alias", alias, *yes)?;
+                let value = call(
+                    client,
+                    "DELETE",
+                    &format!(
+                        "api/v1/admin/releases/{}/aliases/{}",
+                        public_id(release)?,
+                        public_id(alias)?
+                    ),
+                    &[],
+                    None,
+                )?;
+                Ok(Outcome::Report(if value.is_null() {
+                    json!({"deleted": true, "alias": alias})
+                } else {
+                    value
+                }))
+            }
         },
         CatalogCommand::Track { command } => match command {
             TrackCommand::Locks { id: track } => Ok(Outcome::Report(call(
@@ -3030,6 +3155,69 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
             None,
         )?)),
     }
+}
+
+fn run_ingest(command: &IngestCommand, client: &ApiClient) -> Result<Outcome> {
+    match command {
+        IngestCommand::SidecarInspector => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/ingest/sidecar-inspector",
+            &[],
+            None,
+        )?)),
+        IngestCommand::SidecarInspect { file } => inspect_sidecar(client, file),
+    }
+}
+
+fn inspect_sidecar(client: &ApiClient, file: &Path) -> Result<Outcome> {
+    let manifest = call(
+        client,
+        "GET",
+        "api/v1/admin/ingest/sidecar-inspector",
+        &[],
+        None,
+    )?;
+    let max_bytes = manifest
+        .get("maxBytes")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| CliError::contract("sidecar manifest does not declare maxBytes"))?;
+    let metadata = fs::metadata(file).map_err(|_| CliError::io("cannot read sidecar file"))?;
+    if !metadata.is_file() {
+        return Err(CliError::input("sidecar path must be a regular file"));
+    }
+    if metadata.len() == 0 || metadata.len() > max_bytes {
+        return Err(CliError::input(format!(
+            "sidecar must be between 1 byte and {max_bytes} bytes"
+        )));
+    }
+    let filename = file
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| CliError::input("sidecar filename must be valid UTF-8"))?;
+    if filename.is_empty()
+        || filename.len() > 255
+        || filename
+            .chars()
+            .any(|character| character.is_control() || matches!(character, '"' | '/' | '\\'))
+    {
+        return Err(CliError::input(
+            "sidecar filename contains unsupported characters",
+        ));
+    }
+    let bytes = fs::read(file).map_err(|_| CliError::io("cannot read sidecar file"))?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(CliError::input("sidecar exceeds the server bound"));
+    }
+    let value = client
+        .admin_upload_multipart(
+            "api/v1/admin/ingest/sidecar-inspector/parse",
+            "file",
+            filename,
+            bytes,
+        )
+        .map_err(forbidden_context)?;
+    Ok(Outcome::Report(value))
 }
 
 fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> {
@@ -3967,6 +4155,12 @@ fn coverage_command(id: &str) -> &'static str {
         "adminListReleaseMerges" => "admin catalog release merges ...",
         "adminGetReleaseMerge" => "admin catalog release merge-show ID",
         "adminRepairReleaseFeatures" => "admin catalog release feature-repair ID --yes",
+        "adminListReleaseAliases" => "admin catalog release alias-list ID ...",
+        "adminCreateReleaseAlias" => "admin catalog release alias-add ID ... --yes",
+        "adminUpdateReleaseAlias" => "admin catalog release alias-update ID ALIAS ... --yes",
+        "adminDeleteReleaseAlias" => "admin catalog release alias-delete ID ALIAS --yes",
+        "adminGetSidecarInspector" => "admin ingest sidecar-inspector",
+        "adminInspectSidecar" => "admin ingest sidecar-inspect FILE",
         "adminGetStorageVolumeDetail" => "admin storage show ID",
         "getAdminAccount" => "admin accounts show ID",
         "setAdminAccountStatus" => "admin accounts status ID ... --yes",

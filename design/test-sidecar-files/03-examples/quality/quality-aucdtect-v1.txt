@@ -1,0 +1,5 @@
+auCDtect Task Manager log (synthetic example)
+FILE: "01 - Opening Track.flac"
+Conclusion: CDDA 100%
+FILE: "02 - Second Track.flac"
+Conclusion: CDDA 100%

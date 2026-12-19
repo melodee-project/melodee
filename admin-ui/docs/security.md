@@ -86,6 +86,10 @@ independent security review.
 - Artwork URL fetch accepts public HTTPS image URLs (or hosts in an explicitly
   configured allowlist), rejects URL credentials and private destinations, and
   disables redirects. The response is bounded to 10 MiB and must be JPEG/PNG.
+- The File Inspector sends one selected sidecar in a single multipart request for
+  a read-only parse. The API limits it to the shared 256 KiB sidecar bound, accepts
+  no other file type and retains no content; the browser keeps the selected file
+  only for the request and does not store the report (ADR-0099).
 - Correction JSON import is bounded to 5 MiB client-side and validated for a JSON
   object with numeric `schemaVersion`. Apply is disabled (see contract gaps).
 - Legacy documents are bounded to 1 MB client-side; the API applies its own

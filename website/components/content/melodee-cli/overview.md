@@ -6,27 +6,28 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.9</code>. License MIT. Status: source candidate 2026.12.9; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.10</code>. License MIT. Status: source candidate 2026.12.10; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 > Native command-line access to Melodee's Canonical Music Architecture.
 
 [![API design](https://img.shields.io/badge/CMA-design%200.2.0-285e9a)](https://github.com/melodee-project/melodee/tree/main/api)
-[![Contract](https://img.shields.io/badge/OpenAPI-1.15.0-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
-[![Version](https://img.shields.io/badge/CLI-2026.12.9-6f42c1)](https://github.com/melodee-project/melodee/blob/main/cli/VERSION)
+[![Contract](https://img.shields.io/badge/OpenAPI-1.16.0-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
+[![Version](https://img.shields.io/badge/CLI-2026.12.10-6f42c1)](https://github.com/melodee-project/melodee/blob/main/cli/VERSION)
 [![Rust](https://img.shields.io/badge/Rust-1.100.1-orange?logo=rust)](https://github.com/melodee-project/melodee/blob/main/cli/rust-toolchain.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/melodee-project/melodee/blob/main/cli/LICENSE)
 
-**Status: distribution 1.15.0, CLI source 2026.12.9.** The `2026.12.9` CLI
-container image is published to GHCR and pinned by immutable digest in
-[`versions.lock.json`](https://github.com/melodee-project/melodee/blob/main/versions.lock.json). Native release archives remain
+**Status: distribution 1.16.0, CLI source 2026.12.10.** The `2026.12.10` CLI
+container image is pending publication to GHCR and pinning by immutable digest
+in [`versions.lock.json`](https://github.com/melodee-project/melodee/blob/main/versions.lock.json) for this release. Native release archives remain
 unpublished and unsigned. The unfiltered gate is the local qualification
 authority. Live-qualification evidence was recorded at the `v1.0.0` baseline, and
-re-qualification against the current 1.15.0 pin is pending. The executable is `melodee`; it
-never accesses the Catalog database or media volumes directly and never evaluates
-MQL or canonical identity locally.
+re-qualification against the current 1.16.0 pin is pending. The executable is `melodee`; it
+never accesses the Catalog database or storage volumes through server operations and never
+evaluates MQL or canonical identity locally. Local metadata diagnostics read only the
+explicitly named files and have no catalog or ingest authority.
 
-The CLI implements the native API **1.15.0** contract surface authorized for a client:
+The CLI implements the native API **1.16.0** contract surface authorized for a client:
 
 - **C0–C2** configuration profiles, environment/CLI overrides, bounded transport,
   doctor/health, shell completion, local playlist/concert drafts, and schema-1
@@ -40,9 +41,10 @@ The CLI implements the native API **1.15.0** contract surface authorized for a c
   concert playlists (occurrence-preserving, revision-bound, import/export),
   independent favorites/ratings/dislikes, preferences and genre exclusions,
   autoplay, listening history/statistics, and two-phase user-state portability.
-- **C6** all **134** administrative operations: reports/CSV/completeness and
+- **C6** all **140** administrative operations: reports/CSV/completeness and
   missing-artwork, jobs/schedules/SSE and inventory, storage
-  volumes/assets/inbound/moves/quarantine, catalog admin and review evidence,
+  volumes/assets/inbound/moves/quarantine, release alias management and
+  read-only sidecar inspection, catalog admin and review evidence,
   corrections/legacy/quality, `admin catalog artist merge-preview`,
   `artist merge`, `artist merges` and `artist merge-show` (one-way Artist merge
   reports, distinct from the reversible Track merge journal), artwork, providers,
@@ -56,6 +58,25 @@ A disposable harness pins the committed API revision (`HEAD` by default), builds
 an isolated PostgreSQL cluster, temporary Storage Volumes and synthetic media,
 then drives the compiled CLI over HTTP only. See
 [live qualification](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/C3-LIVE.md).
+
+## Local metadata diagnostics
+
+```bash
+melodee --parse-sidecar "/home/steven/Music/Incoming/Example Album/rip.log"
+melodee metadata parse-sidecar rip.log --explain
+melodee metadata parse-sidecar rip.log -o json
+melodee metadata inspect "/path/to/Example Album"
+melodee metadata scan /path/to/Music --recursive --report-unsupported
+```
+
+These commands work without a server, credentials, PostgreSQL, audio or a network.
+They use the same parsers and field resolver as automatic metadata discovery. The
+default report explains the selected parser, extracted values and source lines,
+ignored values, issues and next action; `--show-metadata` emits only a normalized
+v2 contribution. No local command ingests anything. See
+[commands](/components/melodee-cli/commands/#local-metadata-diagnostics) for outcomes, exit codes,
+safe export and the parser/validation/scan companions. The `./melodee` container
+wrapper sees only its mounted workspace, not arbitrary host paths.
 
 ## Start here
 
@@ -223,7 +244,7 @@ melodee completion bash
 | [Installation](/components/melodee-cli/installation/) | Binary/source install, completions, credential-store prerequisite, upgrade/rollback |
 | [Configuration](/components/melodee-cli/configuration/) | Profiles, credential families, session rotation, transport security |
 | [Commands](/components/melodee-cli/commands/) | Complete command surface, output and exit codes |
-| [Administration](/components/melodee-cli/administration/) | All 134 admin operations, scopes/capabilities, safeguards |
+| [Administration](/components/melodee-cli/administration/) | All 140 admin operations, scopes/capabilities, safeguards |
 | [Migration](/components/melodee-cli/migration/) | Portable user-state workflow and historical archive verification |
 | [Development](https://github.com/melodee-project/melodee/blob/main/cli/docs/development.md) | Gate, contract pinning, live harness, packaging |
 | [Release preparation](https://github.com/melodee-project/melodee/blob/main/cli/release/README.md) | CalVer, artifacts, reproducibility, signing preparation |

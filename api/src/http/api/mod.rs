@@ -80,6 +80,7 @@ mod reports;
 mod session_issue;
 mod sessions;
 mod shares;
+mod sidecar_inspector;
 mod storage;
 pub(crate) mod stream;
 
@@ -1149,6 +1150,14 @@ pub fn router() -> Router<AppState> {
             put(editing::update_release).delete(deletion::delete_release),
         )
         .route(
+            "/api/v1/admin/releases/{release_id}/aliases",
+            get(admin_catalog::list_release_aliases).post(admin_catalog::create_release_alias),
+        )
+        .route(
+            "/api/v1/admin/releases/{release_id}/aliases/{alias_id}",
+            patch(admin_catalog::update_release_alias).delete(admin_catalog::delete_release_alias),
+        )
+        .route(
             "/api/v1/admin/releases/{release_id}/locks",
             get(admin_catalog::release_locks),
         )
@@ -1236,6 +1245,16 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/admin/storage/assets/{asset_id}",
             get(storage::asset_detail),
+        )
+        .route(
+            "/api/v1/admin/ingest/sidecar-inspector",
+            get(sidecar_inspector::get_manifest),
+        )
+        .route(
+            "/api/v1/admin/ingest/sidecar-inspector/parse",
+            post(sidecar_inspector::inspect_sidecar).layer(axum::extract::DefaultBodyLimit::max(
+                sidecar_inspector::body_limit(),
+            )),
         )
         .route(
             "/api/v1/admin/storage/inbound",
@@ -1829,9 +1848,14 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
     if path == "/api/v1/admin/metrics" {
         return (method == "GET").then_some("operations.read");
     }
-    if path.starts_with("/api/v1/admin/accounts") || path.starts_with("/api/v1/admin/storage/") {
+    if path.starts_with("/api/v1/admin/accounts")
+        || path.starts_with("/api/v1/admin/storage/")
+        || path.starts_with("/api/v1/admin/ingest/sidecar-inspector")
+    {
         // Account and storage administration are interactive-only. Job
         // administration (operations scopes) must not imply either capability.
+        // The sidecar inspector is a storage-capability diagnostic and follows
+        // the same interactive boundary.
         return None;
     }
     if path == "/api/v1/admin/reviews/bulk-delete" {
@@ -2018,6 +2042,9 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
     if path.starts_with("/api/v1/admin/storage/") {
         return Some("admin_storage");
     }
+    if path.starts_with("/api/v1/admin/ingest/sidecar-inspector") {
+        return Some("admin_storage");
+    }
     if path.starts_with("/api/v1/admin/jobs")
         || path.starts_with("/api/v1/admin/job-controls")
         || path.starts_with("/api/v1/admin/job-schedules")
@@ -2129,7 +2156,10 @@ pub fn requires_recent_auth(method: &str, path: &str) -> bool {
 /// [`automation_scope_for`] or named here; a new unclassified route fails.
 #[must_use]
 pub fn interactive_only_admin(method: &str, path: &str) -> bool {
-    if path.starts_with("/api/v1/admin/accounts") || path.starts_with("/api/v1/admin/storage/") {
+    if path.starts_with("/api/v1/admin/accounts")
+        || path.starts_with("/api/v1/admin/storage/")
+        || path.starts_with("/api/v1/admin/ingest/sidecar-inspector")
+    {
         return true;
     }
     if path == "/api/v1/admin/reviews/bulk-delete" {
@@ -2418,6 +2448,12 @@ impl ApiError {
                 "membership_position_taken",
                 "another Track occupies this membership position",
             ),
+            StoreError::AliasAlreadyExists | StoreError::ReleaseAliasAlreadyExists => {
+                Self::conflict(
+                    "alias_already_exists",
+                    "that alias already exists in this scope",
+                )
+            }
             other => {
                 tracing::error!(reason = other.reason_code(), "native API store failure");
                 Self::internal("the request could not be completed")
@@ -2892,5 +2928,24 @@ mod recent_auth_tests {
             "POST",
             "/api/v1/admin/releases/00000000-0000-0000-0000-000000000001/feature-repair"
         ));
+    }
+}
+
+#[cfg(test)]
+mod sidecar_inspector_routing_tests {
+    use super::{admin_capability_for, automation_scope_for, interactive_only_admin};
+
+    #[test]
+    fn inspector_requires_storage_and_stays_interactive() {
+        for path in [
+            "/api/v1/admin/ingest/sidecar-inspector",
+            "/api/v1/admin/ingest/sidecar-inspector/parse",
+        ] {
+            assert_eq!(admin_capability_for(path), Some("admin_storage"));
+            assert_eq!(automation_scope_for("GET", path), None);
+            assert_eq!(automation_scope_for("POST", path), None);
+            assert!(interactive_only_admin("GET", path));
+            assert!(interactive_only_admin("POST", path));
+        }
     }
 }

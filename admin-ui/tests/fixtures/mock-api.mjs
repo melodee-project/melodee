@@ -517,19 +517,25 @@ const server = createServer(async (request, response) => {
       const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
       const limit = Number(url.searchParams.get("limit") ?? 20);
       const matches = (value) => value.toLowerCase().includes(q);
+      const matchingArtists = empty
+        ? []
+        : data.artists.filter((artist) => q && matches(artist.name));
+      const matchingReleases = empty
+        ? []
+        : data.releases.filter((release) => q && matches(release.title));
+      const matchingTracks = empty
+        ? []
+        : data.tracks.filter((track) => q && matches(track.title));
       respond(200, {
-        artists: empty
-          ? []
-          : data.artists.filter((artist) => q && matches(artist.name)).slice(0, limit),
-        releases: empty
-          ? []
-          : data.releases
-              .filter((release) => q && matches(release.title))
-              .slice(0, limit),
-        tracks: empty
-          ? []
-          : data.tracks.filter((track) => q && matches(track.title)).slice(0, limit),
+        artists: matchingArtists.slice(0, limit),
+        releases: matchingReleases.slice(0, limit),
+        tracks: matchingTracks.slice(0, limit),
         nextCursors: {},
+        counts: {
+          artists: matchingArtists.length,
+          releases: matchingReleases.length,
+          tracks: matchingTracks.length,
+        },
       });
       return;
     }

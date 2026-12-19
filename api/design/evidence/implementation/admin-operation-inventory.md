@@ -1,13 +1,13 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.15.0** by `scripts/admin_inventory.py`.
-Total: **134** administrative operations.
+Generated from OpenAPI **1.16.0** by `scripts/admin_inventory.py`.
+Total: **140** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 24 |
-| `catalog.admin.write` | 46 |
-| `interactive-only` | 30 |
+| `catalog.admin.read` | 25 |
+| `catalog.admin.write` | 49 |
+| `interactive-only` | 32 |
 | `operations.read` | 9 |
 | `operations.write` | 11 |
 | `providers.read` | 1 |
@@ -67,6 +67,8 @@ Total: **134** administrative operations.
 | `adminSetDynamicPlaylistActive` | PUT | `/api/v1/admin/dynamic-playlists/{playlist_id}/active` | `catalog.admin.write` | `admin_catalog` |
 | `adminExportDynamicPlaylistDefinition` | GET | `/api/v1/admin/dynamic-playlists/{playlist_id}/definition` | `catalog.admin.read` | `admin_catalog` |
 | `getAdminEditingVocabulary` | GET | `/api/v1/admin/editing/vocabulary` | `catalog.admin.read` | `admin_catalog` |
+| `adminGetSidecarInspector` | GET | `/api/v1/admin/ingest/sidecar-inspector` | `interactive-only` | `admin_storage` |
+| `adminInspectSidecar` | POST | `/api/v1/admin/ingest/sidecar-inspector/parse` | `interactive-only` | `admin_storage` |
 | `adminListJobControls` | GET | `/api/v1/admin/job-controls` | `operations.read` | `admin_jobs` |
 | `adminUpdateJobControl` | PUT | `/api/v1/admin/job-controls/{kind}` | `operations.write` | `admin_jobs` |
 | `adminListJobSchedules` | GET | `/api/v1/admin/job-schedules` | `operations.read` | `admin_jobs` |
@@ -101,6 +103,10 @@ Total: **134** administrative operations.
 | `adminGetReleaseMerge` | GET | `/api/v1/admin/release-merges/{merge_id}` | `catalog.admin.read` | `admin_catalog` |
 | `deleteAdminRelease` | DELETE | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateRelease` | PUT | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin_catalog` |
+| `adminListReleaseAliases` | GET | `/api/v1/admin/releases/{release_id}/aliases` | `catalog.admin.read` | `admin_catalog` |
+| `adminCreateReleaseAlias` | POST | `/api/v1/admin/releases/{release_id}/aliases` | `catalog.admin.write` | `admin_catalog` |
+| `adminDeleteReleaseAlias` | DELETE | `/api/v1/admin/releases/{release_id}/aliases/{alias_id}` | `catalog.admin.write` | `admin_catalog` |
+| `adminUpdateReleaseAlias` | PATCH | `/api/v1/admin/releases/{release_id}/aliases/{alias_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetReleaseClassification` | PUT | `/api/v1/admin/releases/{release_id}/classification` | `catalog.admin.write` | `admin_catalog` |
 | `adminRepairReleaseFeatures` | POST | `/api/v1/admin/releases/{release_id}/feature-repair` | `catalog.admin.write` | `admin_catalog` |
 | `adminReleaseLocks` | GET | `/api/v1/admin/releases/{release_id}/locks` | `catalog.admin.read` | `admin_catalog` |

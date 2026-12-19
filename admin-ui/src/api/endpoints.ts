@@ -7,6 +7,7 @@ import {
   getText,
   patchJson,
   postBinary,
+  postForm,
   postJson,
   postJsonNoBody,
   postNoContent,
@@ -56,6 +57,8 @@ import type {
   ImportPlanList,
   ImportPreviewResponse,
   InboundAction,
+  SidecarInspectionReport,
+  SidecarInspectorManifest,
   InboundEntry,
   InboundReviewSummary,
   InboxNotification,
@@ -111,6 +114,8 @@ import type {
   PlaylistPage,
   Playlist,
   SearchResponse,
+  ReleaseAlias,
+  ReleaseAliasPage,
   ShareCreated,
   ShareSummary,
   ShareTargetKind,
@@ -390,6 +395,44 @@ export const repairReleaseFeatures = (
     "adminRepairReleaseFeatures",
     `/api/v1/admin/releases/${enc(releaseId)}/feature-repair`,
   );
+
+export const listReleaseAliases = (
+  releaseId: string,
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<ReleaseAliasPage> =>
+  getJson(
+    "adminListReleaseAliases",
+    `/api/v1/admin/releases/${enc(releaseId)}/aliases${query({ limit, cursor })}`,
+    signal,
+  );
+
+export const createReleaseAlias = (
+  releaseId: string,
+  name: string,
+  scope: string,
+): Promise<ReleaseAlias> =>
+  postJson(
+    "adminCreateReleaseAlias",
+    `/api/v1/admin/releases/${enc(releaseId)}/aliases`,
+    { name, scope },
+  );
+
+export const updateReleaseAlias = (
+  releaseId: string,
+  aliasId: string,
+  name: string,
+  scope: string,
+): Promise<ReleaseAlias> =>
+  patchJson(
+    "adminUpdateReleaseAlias",
+    `/api/v1/admin/releases/${enc(releaseId)}/aliases/${enc(aliasId)}`,
+    { name, scope },
+  );
+
+export const deleteReleaseAlias = (releaseId: string, aliasId: string) =>
+  deleteNoContent(`/api/v1/admin/releases/${enc(releaseId)}/aliases/${enc(aliasId)}`);
 
 export const getReleaseLocks = (
   releaseId: string,
@@ -2109,3 +2152,25 @@ export const validateMql = (
 
 export const trackStreamUrl = (trackId: string): string =>
   `/api/v1/tracks/${enc(trackId)}/stream`;
+
+/** Read the supported sidecar formats and limits. */
+export const getSidecarInspectorManifest = (
+  signal?: AbortSignal,
+): Promise<SidecarInspectorManifest> =>
+  getJson("adminGetSidecarInspector", "/api/v1/admin/ingest/sidecar-inspector", signal);
+
+/** Inspect one local sidecar through the API. The file is sent in the request
+ * body and is never retained by the Admin UI or the API. */
+export const inspectSidecar = (
+  file: File,
+  signal?: AbortSignal,
+): Promise<SidecarInspectionReport> => {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  return postForm(
+    "adminInspectSidecar",
+    "/api/v1/admin/ingest/sidecar-inspector/parse",
+    form,
+    signal,
+  );
+};

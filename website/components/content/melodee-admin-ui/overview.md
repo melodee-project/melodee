@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-admin-ui" data-source-path="admin-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.9</code>. License MIT. Status: release candidate 2026.12.9; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.10</code>. License MIT. Status: release candidate 2026.12.10; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 Melodee Operations administration application. It is a separately built and
@@ -14,11 +14,12 @@ deployed browser client for the authoritative `melodee-api`; interactive sign-in
 device consent and recent-auth step-up belong to the separately served
 `melodee-auth-ui`.
 
-**Release status:** initial release `2026.12.9`, pinned to the native API
-contract **1.15.0** (`api/openapi/v1/openapi.json`, SHA-256 `8845ba3baac4…`,
-886,753 bytes) in this consolidated repository. No independent application git
-tag is published; the `2026.12.9` image is published to GHCR and pinned by immutable digest
-in the distribution lock. Not production qualified or
+**Release status:** initial release `2026.12.10`, pinned to the native API
+contract **1.16.0** (`api/openapi/v1/openapi.json`, SHA-256 `a22bf649e500…`,
+911,768 bytes) in this consolidated repository. No independent application git
+tag is published; the `2026.12.10` image is pending publication to GHCR and
+pinning by immutable digest in the distribution lock for this release. Not
+production qualified or
 independently security-reviewed. Read
 [Readiness](#readiness-and-known-blockers) before making availability claims.
 
@@ -143,9 +144,9 @@ suite; `--allow-missing-tools` records a missing browser as a gap instead.
 ## Contract pin and drift gate
 
 `contracts/openapi/v1/openapi.json` is vendored verbatim from the authoritative
-API artifact at contract `1.15.0` (SHA-256
-`8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9`, 886,753
-bytes; 246 paths, 303 operations, 395 schemas, 134 administrative operations).
+API artifact at contract `1.16.0` (SHA-256
+`a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360`, 911,768
+bytes; 250 paths, 309 operations, 409 schemas, 140 administrative operations).
 `contracts/openapi/PROVENANCE.json` records the digest, size, version and
 surface. Re-vendor with `cp ../api/openapi/v1/openapi.json
 contracts/openapi/v1/openapi.json`, then regenerate types, validators and the
@@ -180,7 +181,9 @@ reconciliation is in
 - The API mount path is deliberately not displayed. Relative asset paths are
   displayed only as returned by the server.
 - No filesystem access, binary database payload, arbitrary upload path, direct
-  file delete or worker control is implemented.
+  file delete or worker control is implemented. The bounded, read-only File
+  Inspector upload is the only route that sends selected file content to the API
+  (ADR-0099).
 - Inbound review diagnostics are read-only and require both `admin_storage` and
   `admin_catalog`; no resolve/reject action is offered.
 
@@ -189,15 +192,17 @@ and [`docs/operations.md`](/components/melodee-admin-ui/operations/).
 
 ## Screens and evidence
 
-The design kit contains **63 visual references**: 61 route/action-state views and
-two design-only boards, retained as the historical `1.0.0` baseline. The
-implementation inventory has **76 entries** (74 product/action views plus the two
-design-only boards). The **13 post-baseline screens** are the five DP-06/DP-07
-Dynamic Playlist screens, Now Playing, the account profile, the Artist merge
-action, Artist merges, the two missing-artwork reports, Doctor and Configuration;
-they have dedicated component tests for the merge, diagnostics and missing-artwork
-screens; Now Playing and the account profile currently have no dedicated test.
-Visual capture for all 13 is pending.
+The design kit contains **64 visual references**: 62 route/action-state views and
+two design-only boards, retained as the historical `1.0.0` baseline plus the File
+Inspector. The implementation inventory has **77 entries** (75 product/action views
+plus the two design-only boards). The **14 post-baseline screens** are the five
+DP-06/DP-07 Dynamic Playlist screens, Now Playing, the account profile, the Artist
+merge action, Artist merges, the two missing-artwork reports, Doctor,
+Configuration and the File Inspector. The File Inspector has component tests and
+rendered mockups; the others retain their prior verification notes: dedicated
+component tests cover the merge, diagnostics and missing-artwork screens, while
+Now Playing and the account profile have no dedicated test. Visual capture for the
+other 13 remains pending.
 The implementation covers every applicable product route; design-only boards are
 mapped to the shared components/state patterns rather than served as routes.
 Coverage, contract constraints and disabled states are recorded in:

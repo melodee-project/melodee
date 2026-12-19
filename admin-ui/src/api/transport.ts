@@ -77,7 +77,11 @@ async function execute(
   assertAllowedUrl(url);
   const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
-  if (options.body !== undefined && !headers.has("Content-Type")) {
+  if (
+    options.body !== undefined &&
+    !headers.has("Content-Type") &&
+    !(options.body instanceof FormData)
+  ) {
     headers.set("Content-Type", "application/json");
   }
   if (method !== "GET") {
@@ -362,6 +366,24 @@ export async function postBinary<T>(
     await execute("POST", url, {
       body: file,
       headers: { "Content-Type": contentType },
+      onUnauthorizedRefresh: true,
+    }),
+  );
+  return (await readJson(response, operationId)) as T;
+}
+
+/** POST a multipart form. The browser supplies the multipart boundary; no
+ * JSON content type is added. Used only for bounded sidecar inspection. */
+export async function postForm<T>(
+  operationId: string,
+  url: string,
+  form: FormData,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await ensureOk(
+    await execute("POST", url, {
+      body: form,
+      signal,
       onUnauthorizedRefresh: true,
     }),
   );

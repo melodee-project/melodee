@@ -66,6 +66,12 @@ class CiScopeTestCase(unittest.TestCase):
             "distribution": True, "website": False, "contract": False, "lock": False,
         })
 
+    def test_shared_metadata_crate_change_runs_both_consumers(self):
+        self.assert_scope(["shared/melodee-metadata/src/parser.rs"], {
+            "api": True, "admin_ui": False, "auth_ui": False, "cli": True,
+            "distribution": True, "website": False, "contract": False, "lock": False,
+        })
+
     def test_component_source_tests_and_build_files_run_full_component_gate(self):
         for component, field in (
             ("api", "api"), ("admin-ui", "admin_ui"),

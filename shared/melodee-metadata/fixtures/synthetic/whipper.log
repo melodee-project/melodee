@@ -1,0 +1,15 @@
+Log created by: whipper 0.9.0 (internal logger)
+Log creation date: 2024-06-12T10:00:00Z
+
+CD metadata:
+  Release:
+    Artist: Example Artist
+    Title: Example Album
+
+TOC:
+  1:
+    Start: 00:00:00
+    Length: 00:12:00
+  2:
+    Start: 00:12:00
+    Length: 00:12:00

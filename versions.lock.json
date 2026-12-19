@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "distribution_version": "1.15.0",
+  "distribution_version": "1.16.0",
   "status": "candidate",
-  "status_note": "Minor 1.15.0 adds opt-in public listener profiles and self-service profile settings/avatar controls (ADR-0095), public HTTPS artwork URL fetching (ADR-0096), WebP catalog artwork uploads (ADR-0049-C04), server-sorted Release/Artist views with the additive hasPrimaryArtwork field, and the anonymous Auth UI public profile page. Admin UI and CLI advance to 2026.12.9; Auth UI advances to 2026.12.2. Component images are published to GHCR and pinned by registry-confirmed multi-arch index digest for this release. Qualification status is unchanged (candidate).",
+  "status_note": "Minor 1.16.0 adds the shared bounded sidecar metadata engine and offline diagnostics (ADR-0097), administrable Release aliases and complete native-search counts (ADR-0016, ADR-0063, ADR-0098), and the read-only administrative sidecar File Inspector (ADR-0099). Admin UI and CLI advance to 2026.12.10; Auth UI is unchanged. Component images are pending republication for this release; the digests pinned above still reference the last published 1.15.0 images and will be replaced by the registry-confirmed digests in the lock-update commit. Qualification status is unchanged (candidate).",
   "platforms": [
     "linux/amd64",
     "linux/arm64"
@@ -10,13 +10,13 @@
   "components": {
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
-      "source_version": "1.15.0",
+      "source_version": "1.16.0",
       "image": "ghcr.io/melodee-project/melodee-api:1.15.0@sha256:ad34842ed76d6708be811896d021b85c94e77e8a957a09f78fe378c6315483e8",
       "env": "MELODEE_API_IMAGE"
     },
     "admin-ui": {
       "repository": "ghcr.io/melodee-project/melodee-admin-ui",
-      "source_version": "2026.12.9",
+      "source_version": "2026.12.10",
       "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.9@sha256:178184adecdf2b0b3241d516273cdde2fb2e2151ae64b0dfaf7a2af35db47a90",
       "env": "MELODEE_ADMIN_UI_IMAGE"
     },
@@ -28,7 +28,7 @@
     },
     "cli": {
       "repository": "ghcr.io/melodee-project/melodee-cli",
-      "source_version": "2026.12.9",
+      "source_version": "2026.12.10",
       "image": "ghcr.io/melodee-project/melodee-cli:2026.12.9@sha256:b570148f0b9016e1a435d7bb017860d6ccfd27e767c51c213df4e01d5fb56ca2",
       "env": "MELODEE_CLI_IMAGE"
     },

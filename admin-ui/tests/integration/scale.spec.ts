@@ -58,7 +58,7 @@ test.describe("bounded catalog behaviour at scale", () => {
     });
     await expect(page.getByRole("heading", { level: 1, name: "Search" })).toBeVisible();
     await expect(
-      page.getByText(/Result counts describe the rows loaded so far/),
+      page.getByText(/Counts are the complete number of matching entities/),
     ).toBeVisible();
     const rows = await page.getByRole("row").count();
     expect(rows).toBeLessThanOrEqual(52);

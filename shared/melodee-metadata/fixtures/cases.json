@@ -1,0 +1,363 @@
+{
+  "fixtureVersion": 1,
+  "cases": [
+    {
+      "name": "eac-v1.6-observed-layout",
+      "file": "verified/eac-v1.6.log",
+      "provenance": "observed-public-sanitized",
+      "parser": "eac.log",
+      "outcome": "SUCCESS",
+      "release": {
+        "artist": "Unknown Artist",
+        "title": "Unknown Title"
+      },
+      "tracks": [],
+      "reasonsContain": [
+        "RIP_DATE_IGNORED"
+      ]
+    },
+    {
+      "name": "cue-single-image",
+      "file": "synthetic/single-image.cue",
+      "provenance": "synthetic",
+      "parser": "cue",
+      "outcome": "SUCCESS",
+      "release": {
+        "artist": "Example Artist",
+        "title": "Example Album",
+        "year": 2001
+      },
+      "tracks": [
+        {
+          "number": 1,
+          "file": "Example Album.flac",
+          "segment": 1,
+          "title": "Opening Track"
+        },
+        {
+          "number": 2,
+          "file": "Example Album.flac",
+          "segment": 2,
+          "title": "Second Track"
+        }
+      ],
+      "reasonsContain": []
+    },
+    {
+      "name": "json-album",
+      "file": "synthetic/album.json",
+      "provenance": "synthetic",
+      "parser": "json",
+      "outcome": "SUCCESS",
+      "release": {
+        "artist": "Example Artist",
+        "title": "Example Album",
+        "year": 2001
+      },
+      "tracks": [
+        {
+          "number": 1,
+          "disc": 1,
+          "file": "01 - Opening Track.flac",
+          "title": "Opening Track"
+        },
+        {
+          "number": 2,
+          "disc": 1,
+          "file": "02 - Second Track.flac",
+          "title": "Second Track"
+        }
+      ],
+      "reasonsContain": []
+    },
+    {
+      "name": "nfo-xml",
+      "file": "synthetic/album.nfo",
+      "provenance": "synthetic",
+      "parser": "nfo",
+      "outcome": "SUCCESS",
+      "release": {
+        "artist": "Example Artist",
+        "title": "Example Album",
+        "year": 2001
+      },
+      "tracks": [],
+      "reasonsContain": []
+    },
+    {
+      "name": "playlist-paths",
+      "file": "synthetic/simple.m3u",
+      "provenance": "synthetic",
+      "parser": "playlist.m3u",
+      "outcome": "SUCCESS",
+      "release": {},
+      "tracks": [
+        {
+          "number": 1,
+          "file": "01 - Opening Track.flac"
+        },
+        {
+          "number": 2,
+          "file": "02 - Second Track.flac"
+        }
+      ],
+      "reasonsContain": []
+    },
+    {
+      "name": "sfv-inventory",
+      "file": "synthetic/checksums.sfv",
+      "provenance": "synthetic",
+      "parser": "sfv",
+      "outcome": "SUCCESS",
+      "release": {},
+      "tracks": [],
+      "reasonsContain": [
+        "INVENTORY_ONLY"
+      ]
+    },
+    {
+      "name": "ordinary-prose-unsupported",
+      "file": "edge/unsupported.txt",
+      "provenance": "synthetic",
+      "parser": null,
+      "outcome": "UNSUPPORTED_FORMAT",
+      "release": {},
+      "tracks": [],
+      "reasonsContain": [
+        "NO_SUITABLE_PARSER"
+      ]
+    },
+    {
+      "name": "unrelated-key-value-unsupported",
+      "file": "edge/rype-1.6.log",
+      "provenance": "synthetic",
+      "parser": null,
+      "outcome": "UNSUPPORTED_FORMAT",
+      "release": {},
+      "tracks": [],
+      "reasonsContain": [
+        "NO_SUITABLE_PARSER"
+      ]
+    },
+    {
+      "name": "json-unrelated-object",
+      "file": "edge/unrelated.json",
+      "provenance": "synthetic",
+      "parser": "json",
+      "outcome": "NO_METADATA",
+      "release": {},
+      "tracks": [],
+      "reasonsContain": []
+    },
+    {
+      "name": "json-truncated",
+      "file": "edge/truncated.json",
+      "provenance": "synthetic",
+      "parser": "json",
+      "outcome": "MALFORMED",
+      "release": {},
+      "tracks": [],
+      "reasonsContain": [
+        "JSON_INVALID"
+      ]
+    },
+    {
+      "name": "whipper-0.9-log",
+      "file": "synthetic/whipper.log",
+      "provenance": "synthetic",
+      "parser": "whipper.log",
+      "outcome": "SUCCESS",
+      "release": {
+        "artist": "Example Artist",
+        "title": "Example Album"
+      },
+      "tracks": [],
+      "reasonsContain": [
+        "RIP_DATE_IGNORED"
+      ]
+    },
+    {
+      "name": "pls-playlist",
+      "file": "synthetic/winamp.pls",
+      "provenance": "synthetic",
+      "parser": "playlist.pls",
+      "outcome": "SUCCESS",
+      "release": {},
+      "tracks": [
+        {
+          "number": 1,
+          "file": "01 - Opening Track.flac",
+          "title": "Opening Track"
+        },
+        {
+          "number": 2,
+          "file": "02 - Second Track.flac",
+          "title": "Second Track"
+        }
+      ],
+      "reasonsContain": []
+    },
+    {
+      "name": "xspf-playlist",
+      "file": "synthetic/playlist.xspf",
+      "provenance": "synthetic",
+      "parser": "playlist.xspf",
+      "outcome": "SUCCESS",
+      "release": {},
+      "tracks": [
+        {
+          "number": 1,
+          "file": "01 - Opening Track.flac",
+          "title": "Opening Track"
+        },
+        {
+          "number": 2,
+          "file": "02 - Second Track.flac",
+          "title": "Second Track"
+        }
+      ],
+      "reasonsContain": []
+    },
+    {
+      "name": "checksum-sha256-inventory",
+      "file": "synthetic/checksums.sha256",
+      "provenance": "synthetic",
+      "parser": "checksum",
+      "outcome": "SUCCESS",
+      "release": {},
+      "tracks": [],
+      "reasonsContain": [
+        "INVENTORY_ONLY"
+      ]
+    },
+    {
+      "name": "ffp-inventory",
+      "file": "synthetic/fingerprints.ffp",
+      "provenance": "synthetic",
+      "parser": "ffp",
+      "outcome": "SUCCESS",
+      "release": {},
+      "tracks": [],
+      "reasonsContain": [
+        "INVENTORY_ONLY"
+      ]
+    },
+    {
+      "name": "dbpoweramp-log",
+      "file": "synthetic/dbpoweramp.log",
+      "provenance": "synthetic",
+      "parser": "dbpoweramp.log",
+      "outcome": "SUCCESS",
+      "release": {
+        "artist": "Example Artist",
+        "title": "Example Album",
+        "year": 2001
+      },
+      "tracks": [
+        {
+          "number": 1,
+          "file": "01 - Opening Track.flac",
+          "title": "Opening Track"
+        },
+        {
+          "number": 2,
+          "file": "02 - Second Track.flac",
+          "title": "Second Track"
+        }
+      ],
+      "reasonsContain": []
+    },
+    {
+      "name": "cuetools-log",
+      "file": "synthetic/cuetools.log",
+      "provenance": "synthetic",
+      "parser": "cuetools.log",
+      "outcome": "SUCCESS",
+      "release": {
+        "artist": "Example Artist",
+        "title": "Example Album",
+        "year": 2001
+      },
+      "tracks": [
+        {
+          "number": 1,
+          "file": "01 - Opening Track.flac",
+          "title": "Opening Track"
+        },
+        {
+          "number": 2,
+          "file": "02 - Second Track.flac",
+          "title": "Second Track"
+        }
+      ],
+      "reasonsContain": [
+        "RIP_DATE_IGNORED"
+      ]
+    },
+    {
+      "name": "lrc-lyrics",
+      "file": "synthetic/01-track.lrc",
+      "provenance": "synthetic",
+      "parser": "lyrics.lrc",
+      "outcome": "SUCCESS",
+      "release": {
+        "artist": "Example Artist",
+        "title": "Example Album"
+      },
+      "tracks": [
+        {
+          "number": 1,
+          "title": "Opening Track"
+        }
+      ],
+      "reasonsContain": []
+    },
+    {
+      "name": "ffmetadata-chapters",
+      "file": "synthetic/album.ffmeta",
+      "provenance": "synthetic",
+      "parser": "ffmetadata",
+      "outcome": "SUCCESS",
+      "release": {
+        "artist": "Example Artist",
+        "title": "Example Album",
+        "year": 2001
+      },
+      "tracks": [
+        {
+          "number": 1,
+          "title": "Opening Track"
+        },
+        {
+          "number": 2,
+          "title": "Second Track"
+        }
+      ],
+      "reasonsContain": []
+    },
+    {
+      "name": "cdrdao-toc",
+      "file": "synthetic/album.toc",
+      "provenance": "synthetic",
+      "parser": "toc",
+      "outcome": "SUCCESS",
+      "release": {
+        "artist": "Example Artist",
+        "title": "Example Album"
+      },
+      "tracks": [
+        {
+          "number": 1,
+          "file": "01 - Opening Track.flac",
+          "title": "Opening Track"
+        },
+        {
+          "number": 2,
+          "file": "02 - Second Track.flac",
+          "title": "Second Track"
+        }
+      ],
+      "reasonsContain": []
+    }
+  ]
+}

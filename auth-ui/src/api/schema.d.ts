@@ -4489,6 +4489,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/releases/{release_id}/aliases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Release aliases
+         * @description Administrative page of alternate names for one canonical Release. Aliases are discovery metadata and never resolve identities.
+         */
+        get: operations["adminListReleaseAliases"];
+        put?: never;
+        /**
+         * Create a Release alias
+         * @description Add an alternate discovery name to a Release. The same scoped name may be shared by different Releases.
+         */
+        post: operations["adminCreateReleaseAlias"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/releases/{release_id}/aliases/{alias_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a Release alias
+         * @description Remove an alternate discovery name owned by the path Release.
+         */
+        delete: operations["adminDeleteReleaseAlias"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a Release alias
+         * @description Replace the name and scope of an alias owned by the path Release.
+         */
+        patch: operations["adminUpdateReleaseAlias"];
+        trace?: never;
+    };
+    "/api/v1/admin/ingest/sidecar-inspector": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read sidecar inspector formats and limits
+         * @description Returns the supported sidecar formats, extensions and bounded report limits for the read-only File Inspector. Requires admin_storage. The response is not cached.
+         */
+        get: operations["adminGetSidecarInspector"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ingest/sidecar-inspector/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect one sidecar file
+         * @description Parses one bounded sidecar in request memory with the same parser used by inbound discovery and returns its statistics, parsed fields, diagnostics and explanatory notes. The file is not stored, enqueued, logged as content or applied to a Release, and the response is not cached. A supported file whose content cannot be parsed still returns 200 with an unparsed outcome. Requires admin_storage.
+         */
+        post: operations["adminInspectSidecar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4746,6 +4834,7 @@ export interface components {
             runtimeMs: number | null;
             /** Format: int64 */
             runtimeKnownTrackCount: number;
+            aliases: components["schemas"]["ReleaseAlias"][];
         };
         Favorite: {
             /** Format: uuid */
@@ -4757,6 +4846,7 @@ export interface components {
             releases: components["schemas"]["Release"][];
             tracks: components["schemas"]["Track"][];
             nextCursors: components["schemas"]["SearchCursors"];
+            counts: components["schemas"]["SearchCounts"];
         };
         PlayRequest: {
             eventId: string;
@@ -8191,6 +8281,103 @@ export interface components {
             stats: components["schemas"]["PublicProfileStats"];
             recentActivity: components["schemas"]["PublicProfileActivity"][];
             playlists: components["schemas"]["PublicProfilePlaylist"][];
+        };
+        SearchCounts: {
+            /** Format: int64 */
+            artists: number;
+            /** Format: int64 */
+            releases: number;
+            /** Format: int64 */
+            tracks: number;
+        };
+        ReleaseAlias: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            scope: string;
+        };
+        ReleaseAliasPage: {
+            items: components["schemas"]["ReleaseAlias"][];
+            /** @description Opaque alias-id continuation cursor. */
+            nextCursor?: string;
+        };
+        SidecarFormat: {
+            /** @description Stable format identifier. */
+            id: string;
+            label: string;
+            /** @description Accepted filename extensions without dots. */
+            extensions: string[];
+            description: string;
+        };
+        SidecarInspectionDiagnostic: {
+            /** @enum {string} */
+            severity: "info" | "warning" | "error";
+            code: string;
+            message: string;
+            line?: number;
+            location?: string;
+        };
+        SidecarInspectionDiagnostics: {
+            info: number;
+            warning: number;
+            error: number;
+            total: number;
+            truncated: boolean;
+            items: components["schemas"]["SidecarInspectionDiagnostic"][];
+        };
+        SidecarInspectionField: {
+            label: string;
+            value: string;
+        };
+        SidecarInspectionFile: {
+            /** @description Safe basename supplied with the upload. */
+            name: string;
+            bytes: number;
+            /** @description Decoder-selected encoding label when the content was decoded. */
+            encoding?: string | null;
+            encodingInferred?: boolean | null;
+            lineCount?: number | null;
+            nonBlankLineCount?: number | null;
+            longestLineChars?: number | null;
+        };
+        SidecarInspectionMetric: {
+            key: string;
+            label: string;
+            value: string;
+        };
+        /** @enum {string} */
+        SidecarInspectionOutcome: "parsed" | "parsedWithWarnings" | "unparsed";
+        SidecarInspectionParser: {
+            kind: string;
+            label: string;
+            /** @enum {string} */
+            role: "evidence" | "operatorMetadata";
+        };
+        SidecarInspectionReport: {
+            /** @constant */
+            reportVersion: 1;
+            file: components["schemas"]["SidecarInspectionFile"];
+            parser: components["schemas"]["SidecarInspectionParser"];
+            outcome: components["schemas"]["SidecarInspectionOutcome"];
+            metrics: components["schemas"]["SidecarInspectionMetric"][];
+            sections: components["schemas"]["SidecarInspectionSection"][];
+            diagnostics: components["schemas"]["SidecarInspectionDiagnostics"];
+            notes: string[];
+        };
+        SidecarInspectionSection: {
+            key: string;
+            title: string;
+            fields?: components["schemas"]["SidecarInspectionField"][];
+            columns?: string[];
+            rows?: string[][];
+            totalRows?: number;
+            truncated?: boolean;
+        };
+        SidecarInspectorManifest: {
+            maxBytes: number;
+            maxTableRows: number;
+            maxDiagnostics: number;
+            formats: components["schemas"]["SidecarFormat"][];
         };
     };
     responses: never;
@@ -24514,6 +24701,396 @@ export interface operations {
             };
             /** @description Dependency unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminListReleaseAliases: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alias page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseAliasPage"];
+                };
+            };
+            /** @description Invalid page request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Release not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminCreateReleaseAlias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AliasRequest"];
+            };
+        };
+        responses: {
+            /** @description Created alias */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseAlias"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Release not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Alias already exists in this scope */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid alias */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminDeleteReleaseAlias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+                alias_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Release or alias not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminUpdateReleaseAlias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+                alias_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AliasRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated alias */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseAlias"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Release or alias not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Alias already exists in this scope */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid alias */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetSidecarInspector: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Supported sidecar formats and limits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SidecarInspectorManifest"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminInspectSidecar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description One supported sidecar; its filename selects the parser.
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Sidecar inspection report */
+            200: {
+                headers: {
+                    /** @description Always no-store. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SidecarInspectionReport"];
+                };
+            };
+            /** @description Invalid multipart request or filename */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sidecar exceeds the byte limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported sidecar format */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

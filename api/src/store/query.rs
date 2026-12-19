@@ -100,6 +100,17 @@ pub struct MembershipRow {
     pub duration_ms: Option<i64>,
 }
 
+/// One alias shown with a Release detail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseAliasSummary {
+    /// Stable public alias id.
+    pub public_id: Uuid,
+    /// Alias display text.
+    pub name: String,
+    /// Alias scope.
+    pub scope: String,
+}
+
 /// Release detail with ordered memberships.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseDetailRow {
@@ -107,6 +118,8 @@ pub struct ReleaseDetailRow {
     pub release: ReleaseRow,
     /// Ordered memberships.
     pub memberships: Vec<MembershipRow>,
+    /// Bounded aliases for this Release.
+    pub aliases: Vec<ReleaseAliasSummary>,
 }
 
 /// Authenticated Track detail.
@@ -735,6 +748,13 @@ pub async fn release_detail(
     .bind(release_id)
     .fetch_all(pool)
     .await?;
+    let aliases: Vec<(Uuid, String, String)> = sqlx::query_as(
+        "SELECT public_id, name, scope FROM release_alias WHERE release_id = $1 \
+         ORDER BY scope, name_key, id LIMIT 100",
+    )
+    .bind(release_id)
+    .fetch_all(pool)
+    .await?;
     Ok(Some(ReleaseDetailRow {
         release: ReleaseRow {
             public_id: PublicId::from_uuid(public_id),
@@ -770,6 +790,14 @@ pub async fn release_detail(
                     duration_ms,
                 },
             )
+            .collect(),
+        aliases: aliases
+            .into_iter()
+            .map(|(public_id, name, scope)| ReleaseAliasSummary {
+                public_id,
+                name,
+                scope,
+            })
             .collect(),
     }))
 }
@@ -1935,6 +1963,17 @@ pub struct SearchCursor {
     pub id: Uuid,
 }
 
+/// Search result totals for one query, independent of page size and cursors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SearchCounts {
+    /// Total matching Artists.
+    pub artists: i64,
+    /// Total matching Releases.
+    pub releases: i64,
+    /// Total matching Tracks.
+    pub tracks: i64,
+}
+
 /// One search page with an optional continuation per type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchPage {
@@ -1950,6 +1989,8 @@ pub struct SearchPage {
     pub next_releases: Option<SearchCursor>,
     /// Continuation for Tracks when more matches exist.
     pub next_tracks: Option<SearchCursor>,
+    /// Complete per-type match totals for this query.
+    pub counts: SearchCounts,
 }
 
 fn search_patterns(key: &str) -> (String, String, String) {
@@ -2244,24 +2285,38 @@ async fn search_releases_page(
     cursor: Option<&SearchCursor>,
 ) -> Result<(Vec<ReleaseRow>, Option<SearchCursor>), StoreError> {
     let rows: Vec<RawSearchRelease> = sqlx::query_as(
-        "SELECT public_id, title, release_kind, classification, original_year, \
-                main_artist_id, main_artist, revision, has_primary_artwork, title_key, rank FROM ( \
-           SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
-                  a.public_id AS main_artist_id, a.display_name AS main_artist, r.revision, \
-                  EXISTS (SELECT 1 FROM artwork w \
-                          WHERE w.owner_kind = 'release' \
-                            AND w.owner_public_id = r.public_id \
-                            AND w.role = 'primary' AND w.retired_at IS NULL) AS has_primary_artwork, \
-                  r.title_key, r.id, \
+        "WITH candidates AS ( \
+           SELECT r.id, \
                   CASE WHEN r.title_key = $1 THEN 0 \
                        WHEN r.title_key LIKE $2 ESCAPE '\\' THEN 1 ELSE 2 END AS rank \
-           FROM release r JOIN artist a ON a.id = r.main_artist_id \
+           FROM release r \
            WHERE r.retired_at IS NULL \
              AND (r.title_key = $1 OR r.title_key LIKE $2 ESCAPE '\\' \
                   OR ($3::bool AND r.title_key LIKE $4 ESCAPE '\\')) \
-         ) x \
-         WHERE ($5::int IS NULL OR (rank, title_key COLLATE \"C\", public_id) > ($5, $6::text COLLATE \"C\", $7::uuid)) \
-         ORDER BY rank, title_key COLLATE \"C\", public_id LIMIT $8",
+           UNION ALL \
+           SELECT r.id, \
+                  CASE WHEN ra.name_key = $1 THEN 0 \
+                       WHEN ra.name_key LIKE $2 ESCAPE '\\' THEN 1 ELSE 2 END AS rank \
+           FROM release_alias ra JOIN release r ON r.id = ra.release_id \
+           WHERE r.retired_at IS NULL \
+             AND ra.scope = ANY($9::text[]) \
+             AND (ra.name_key = $1 OR ra.name_key LIKE $2 ESCAPE '\\' \
+                  OR ($3::bool AND ra.name_key LIKE $4 ESCAPE '\\')) \
+         ), ranked AS ( \
+           SELECT id, min(rank)::int AS rank FROM candidates GROUP BY id \
+         ) \
+         SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
+                a.public_id, a.display_name, r.revision, \
+                EXISTS (SELECT 1 FROM artwork w \
+                        WHERE w.owner_kind = 'release' \
+                          AND w.owner_public_id = r.public_id \
+                          AND w.role = 'primary' AND w.retired_at IS NULL), \
+                r.title_key, ranked.rank \
+         FROM ranked JOIN release r ON r.id = ranked.id \
+         JOIN artist a ON a.id = r.main_artist_id \
+         WHERE ($5::int IS NULL OR (ranked.rank, r.title_key COLLATE \"C\", r.public_id) > \
+                ($5, $6::text COLLATE \"C\", $7::uuid)) \
+         ORDER BY ranked.rank, r.title_key COLLATE \"C\", r.public_id LIMIT $8",
     )
     .bind(key)
     .bind(prefix)
@@ -2271,6 +2326,7 @@ async fn search_releases_page(
     .bind(cursor.map(|cursor| cursor.key.clone()))
     .bind(cursor.map(|cursor| cursor.id))
     .bind(limit)
+    .bind(LISTENER_SEARCH_ALIAS_SCOPES)
     .fetch_all(pool)
     .await?;
     let next = rows.last().map(|row| SearchCursor {
@@ -2476,6 +2532,157 @@ async fn search_tracks_page(
     Ok((items, next))
 }
 
+async fn search_artist_count(
+    pool: &PgPool,
+    key: &str,
+    prefix: &str,
+    pattern: &str,
+    allow_substring: bool,
+) -> Result<i64, StoreError> {
+    let total: i64 = sqlx::query_scalar(
+        "WITH unambiguous_aliases AS ( \
+           SELECT al.name_key, min(al.artist_id) AS artist_id \
+           FROM artist_alias al \
+           JOIN artist a ON a.id = al.artist_id \
+           WHERE a.retired_at IS NULL \
+             AND al.scope = ANY($5::text[]) \
+             AND al.name_key = $1 \
+           GROUP BY al.name_key, al.scope \
+           HAVING count(DISTINCT al.artist_id) = 1 \
+         ), \
+         direct_raw AS ( \
+           SELECT a.id, a.public_id, a.name_key, \
+                  CASE WHEN a.name_key = $1 THEN 0 \
+                       WHEN a.name_key LIKE $2 ESCAPE '\\' THEN 2 ELSE 3 END AS rank \
+           FROM artist a \
+           WHERE a.retired_at IS NULL \
+             AND (a.name_key = $1 OR a.name_key LIKE $2 ESCAPE '\\' \
+                  OR ($3::bool AND a.name_key LIKE $4 ESCAPE '\\')) \
+           UNION ALL \
+           SELECT a.id, a.public_id, a.name_key, 1 AS rank \
+           FROM unambiguous_aliases ua \
+           JOIN artist a ON a.id = ua.artist_id \
+           WHERE a.retired_at IS NULL \
+         ), \
+         direct_dedup AS ( \
+           SELECT id, public_id, name_key, min(rank)::int AS rank \
+           FROM direct_raw \
+           GROUP BY id, public_id, name_key \
+         ), \
+         seeds AS ( \
+           SELECT id FROM direct_dedup WHERE rank <= 2 \
+           ORDER BY rank ASC, name_key COLLATE \"C\" ASC, public_id ASC LIMIT 20 \
+         ), \
+         per_seed_rel AS ( \
+           SELECT s.id AS seed_id, a.id, a.public_id, a.name_key, \
+                  ROW_NUMBER() OVER ( \
+                    PARTITION BY s.id \
+                    ORDER BY a.name_key COLLATE \"C\" ASC, a.public_id ASC \
+                  ) AS rn \
+           FROM seeds s \
+           JOIN ( \
+             SELECT r.source_artist_id AS seed_id, r.target_artist_id AS related_id \
+             FROM artist_relationship r WHERE r.verification_status = 'verified' \
+             UNION \
+             SELECT r.target_artist_id AS seed_id, r.source_artist_id AS related_id \
+             FROM artist_relationship r WHERE r.verification_status = 'verified' \
+           ) edges ON edges.seed_id = s.id \
+           JOIN artist a ON a.id = edges.related_id \
+           WHERE a.retired_at IS NULL AND a.system_key IS NULL \
+         ), \
+         related_only AS ( \
+           SELECT id, public_id, name_key, 4 AS rank \
+           FROM per_seed_rel \
+           WHERE rn <= 25 AND id NOT IN (SELECT id FROM direct_dedup) \
+           GROUP BY id, public_id, name_key \
+           ORDER BY name_key COLLATE \"C\" ASC, public_id ASC LIMIT 50 \
+         ), \
+         combined AS ( \
+           SELECT public_id, name_key, rank FROM direct_dedup \
+           UNION ALL \
+           SELECT public_id, name_key, rank FROM related_only \
+         ) \
+         SELECT count(*)::bigint FROM combined",
+    )
+    .bind(key)
+    .bind(prefix)
+    .bind(allow_substring)
+    .bind(pattern)
+    .bind(LISTENER_SEARCH_ALIAS_SCOPES)
+    .fetch_one(pool)
+    .await?;
+    Ok(total)
+}
+
+async fn search_release_count(
+    pool: &PgPool,
+    key: &str,
+    prefix: &str,
+    pattern: &str,
+    allow_substring: bool,
+) -> Result<i64, StoreError> {
+    let total: i64 = sqlx::query_scalar(
+        "WITH candidates AS ( \
+           SELECT r.id, r.title_key \
+           FROM release r \
+           WHERE r.retired_at IS NULL \
+             AND (r.title_key = $1 OR r.title_key LIKE $2 ESCAPE '\\' \
+                  OR ($3::bool AND r.title_key LIKE $4 ESCAPE '\\')) \
+           UNION ALL \
+           SELECT r.id, r.title_key \
+           FROM release_alias ra JOIN release r ON r.id = ra.release_id \
+           WHERE r.retired_at IS NULL \
+             AND ra.scope = ANY($5::text[]) \
+             AND (ra.name_key = $1 OR ra.name_key LIKE $2 ESCAPE '\\' \
+                  OR ($3::bool AND ra.name_key LIKE $4 ESCAPE '\\')) \
+         ) SELECT count(DISTINCT id)::bigint FROM candidates",
+    )
+    .bind(key)
+    .bind(prefix)
+    .bind(allow_substring)
+    .bind(pattern)
+    .bind(LISTENER_SEARCH_ALIAS_SCOPES)
+    .fetch_one(pool)
+    .await?;
+    Ok(total)
+}
+
+async fn search_track_count(
+    pool: &PgPool,
+    key: &str,
+    prefix: &str,
+    pattern: &str,
+    allow_substring: bool,
+) -> Result<i64, StoreError> {
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM track t \
+         WHERE t.retired_at IS NULL \
+           AND (t.title_key = $1 OR t.title_key LIKE $2 ESCAPE '\\' \
+                OR ($3::bool AND t.title_key LIKE $4 ESCAPE '\\'))",
+    )
+    .bind(key)
+    .bind(prefix)
+    .bind(allow_substring)
+    .bind(pattern)
+    .fetch_one(pool)
+    .await?;
+    Ok(total)
+}
+
+async fn search_counts(
+    pool: &PgPool,
+    key: &str,
+    prefix: &str,
+    pattern: &str,
+    allow_substring: bool,
+) -> Result<SearchCounts, StoreError> {
+    Ok(SearchCounts {
+        artists: search_artist_count(pool, key, prefix, pattern, allow_substring).await?,
+        releases: search_release_count(pool, key, prefix, pattern, allow_substring).await?,
+        tracks: search_track_count(pool, key, prefix, pattern, allow_substring).await?,
+    })
+}
+
 /// Search Artists, Releases and Tracks with per-type continuation.
 ///
 /// Ordering is deterministic: exact normalized match first, then prefix, then
@@ -2499,6 +2706,7 @@ pub async fn search_page(
 ) -> Result<SearchPage, StoreError> {
     let (pattern, prefix, _) = search_patterns(key);
     let allow_substring = key.split_whitespace().count() < 3;
+    let counts = search_counts(pool, key, &prefix, &pattern, allow_substring).await?;
     let (artists, next_artists) = if include_artists {
         search_artists_page(
             pool,
@@ -2549,6 +2757,7 @@ pub async fn search_page(
         next_artists,
         next_releases,
         next_tracks,
+        counts,
     })
 }
 

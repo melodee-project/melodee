@@ -196,6 +196,8 @@ pub struct ReleaseDetailDto {
     pub release: ReleaseDto,
     /// Ordered memberships.
     pub tracks: Vec<MembershipDto>,
+    /// Bounded aliases for this Release.
+    pub aliases: Vec<ReleaseAliasDto>,
     /// Number of memberships on the Release.
     pub track_count: i64,
     /// Sum of known preferred track durations, when at least one is known.
@@ -305,6 +307,18 @@ pub struct TrackMembershipDto {
     pub release_main_artist_name: String,
 }
 
+/// One Release alias.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseAliasDto {
+    /// Stable public alias id.
+    pub id: String,
+    /// Alias display text.
+    pub name: String,
+    /// Alias scope.
+    pub scope: String,
+}
+
 /// One Artist alias.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -342,6 +356,18 @@ pub struct ArtistDetailDto {
     pub listener_state: ListenerStateDto,
 }
 
+/// Complete per-type search match totals, independent of page size.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchCountsDto {
+    /// Total matching Artists.
+    pub artists: i64,
+    /// Total matching Releases.
+    pub releases: i64,
+    /// Total matching Tracks.
+    pub tracks: i64,
+}
+
 /// Search result groups.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -354,6 +380,8 @@ pub struct SearchResponse {
     pub tracks: Vec<TrackDto>,
     /// Per-type continuation cursors, when more matches exist.
     pub next_cursors: SearchCursorsDto,
+    /// Complete per-type match totals for the query.
+    pub counts: SearchCountsDto,
 }
 
 /// Common Artist and Release list query.
@@ -685,6 +713,15 @@ pub async fn release_detail(
                     id: membership.track_id.to_hyphenated(),
                     title: membership.track_title,
                 },
+            })
+            .collect(),
+        aliases: detail
+            .aliases
+            .into_iter()
+            .map(|alias| ReleaseAliasDto {
+                id: alias.public_id.hyphenated().to_string(),
+                name: alias.name,
+                scope: alias.scope,
             })
             .collect(),
         track_count,
@@ -1506,6 +1543,11 @@ pub async fn search(
         releases: encode("releases", page.next_releases)?,
         tracks: encode("tracks", page.next_tracks)?,
     };
+    let counts = SearchCountsDto {
+        artists: page.counts.artists,
+        releases: page.counts.releases,
+        tracks: page.counts.tracks,
+    };
     Ok(Json(SearchResponse {
         artists: if include("artists") || filter == "all" {
             page.artists.into_iter().map(ArtistDto::from).collect()
@@ -1523,6 +1565,7 @@ pub async fn search(
             Vec::new()
         },
         next_cursors,
+        counts,
     }))
 }
 

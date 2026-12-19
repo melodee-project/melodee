@@ -11,6 +11,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-19
+
+### Added
+
+- Sidecar metadata discovery now includes parsers for whipper (`whipper.log`),
+  dBpoweramp (`dbpoweramp.log`), CUETools/CUERipper (`cuetools.log`), PLS
+  (`playlist.pls`), XSPF (`playlist.xspf`), MD5/SHA-1/SHA-256 checksum
+  manifests (`checksum`), FLAC Fingerprints (`ffp`), LRC synchronized lyrics
+  (`lyrics.lrc`), FFmetadata (`ffmetadata`), and CDRDAO TOC sheets (`toc`),
+  plus scene NFO, CTDB `.accurip`, ReplayGain quality text, and CUE
+  `REM DISCNUMBER` support (ADR-0097).
+
+### Fixed
+
+- Fixed sidecar detector collisions and decoder edge cases in
+  `melodee-metadata`: CP1252/ISO-8859-1 single-byte plausibility scoring,
+  INI/CTDB bracket headers no longer misdetected as malformed JSON, whipper YAML
+  no longer misdetected as SFV, checksum manifests no longer misdetected as
+  headerless M3U, rip-log `TrackFile` claims preserved, CUE `INDEX 01` monotonic
+  check preserved across tracks, and incomplete XML NFO markup reported as
+  `PARTIAL` (ADR-0097).
+
+### Added
+
+- The Admin UI now has a **File Inspector** under Ingest. An administrator can
+  drag or choose one sidecar (CUE, NFO, M3U/M3U8, SFV, LOG, TXT or JSON) and see
+  its decoded-file statistics, recognized release fields and tracks or entries,
+  parser diagnostics, and the limits of what was checked. The API parses the
+  bounded file with the ingest parsers in request memory; it is not stored,
+  enqueued, logged as content or applied to a Release. The tool requires
+  `admin_storage` (ADR-0099).
+- Search now reports the complete number of matching Artists, Releases and Tracks
+  for the query, independent of the requested page size or result-type filter. The
+  Admin UI shows these totals in its summary and result panels and keeps reporting
+  the total while continuation pages are loaded. The counts use the same rules as
+  the results, including allowlisted Artist and Release aliases and bounded Artist
+  relationship discovery (ADR-0016, ADR-0063, ADR-0098).
+- Release aliases are now administrable on the Release curation page. Operators
+  can add, change and remove scoped alternate names; native search finds a Release
+  through its aliases without changing its title, identity or Track memberships.
+  Alias management requires the server-issued `admin_catalog` capability and
+  changes are audited (ADR-0098). Merge transfers unique aliases and deletion
+  removes them.
+- The CLI now exposes the same Release alias administration and read-only
+  server-side sidecar inspection: `melodee admin catalog release
+  alias-list|alias-add|alias-update|alias-delete` and `melodee admin ingest
+  sidecar-inspector|sidecar-inspect FILE` (ADR-0098, ADR-0099).
+- Offline sidecar diagnostics (ADR-0097): `melodee --parse-sidecar FILE` and
+  `melodee metadata parse-sidecar FILE` report the recognized application,
+  selected parser, extracted values with source lines, ignored values, conflicts
+  and next action without a server or audio. Companion commands list parsers,
+  inspect or generate a release contribution, validate legacy/v2 metadata and
+  run a bounded recursive coverage scan. Outcomes and exit codes are documented
+  in the [sidecar guide](docs/metadata-discovery.md).
+- One shared, bounded metadata engine for API discovery and local diagnostics.
+  EAC layouts observed in supplied samples (legacy, 0.99, 1.0 beta, 1.5, 1.6 and
+  1.8) and XLD samples are recognized separately from EZ-CD and the conservative
+  generic log fallback. Extraction dates no longer establish release years.
+  Strong conflicts remain visible, generated or ordinary v2 documents cannot
+  grant correction authority, and unsafe references and DTD entities are refused.
+  Automatic ingestion stages the canonical document outside watched inputs,
+  validates/reads it back for Release and Track construction, and cleans up on
+  success, error and cancellation without changing watcher or receipt
+  signatures.
+
+### Changed
+
+- Legacy user-state import now treats a native Track that is longer than the
+  legacy recording as positive duration evidence, so remasters and re-releases
+  resolve when the title and primary Artist match exactly and one candidate
+  remains; a native Track up to 2 s shorter is still acceptable. Legacy
+  reconciliation reports candidate hints using the same duration rule
+  (ADR-0011, ADR-0041; owner instruction, 2026-12-19).
+
+### Fixed
+
+- Creating an Artist alias that already exists in the same scope now returns a
+  conflict response instead of an internal server error.
+
 ## [1.15.0] - 2026-12-18
 
 ### Added

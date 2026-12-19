@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+## 2026.12.10 — offline metadata diagnostics and sidecar parsers (2026-12-19)
+
+### Added
+
+- `melodee admin catalog release alias-list|alias-add|alias-update|alias-delete`
+  manage scoped Release aliases through the additive ADR-0098 operations
+  (mutations require `--yes`), and `melodee admin ingest sidecar-inspector` /
+  `sidecar-inspect FILE` expose the read-only ADR-0099 sidecar manifest and
+  bounded multipart parse. `admin coverage` maps all 140 administrative
+  operations to reviewed command paths.
+
+- Local `metadata` discovery (`scan`, `inspect`, `parse-sidecar`, `parsers`)
+  now supports `.pls`, `.xspf`, `.md5`, `.sha1`, `.sha256`, `.ffp`, `.lrc`,
+  `.ffmeta`, and `.toc` sidecars as well as whipper, dBpoweramp, and
+  CUETools/CUERipper rip logs, scene NFOs, and CTDB `.accurip` reports
+  (ADR-0097).
+
+### Added
+
+- Local metadata diagnostics (ADR-0097) that need no server, profile, credential,
+  PostgreSQL, audio or network: `--parse-sidecar`, `metadata parse-sidecar`,
+  `metadata parsers list|show`, `metadata inspect|generate|validate` and
+  `metadata scan --recursive --report-unsupported`. Reports include stable
+  outcomes and reason codes, source locations, counts, conflicts and bounded
+  verbose/explain traces. `--show-metadata` exports only the normalized v2
+  contribution, and `--out` writes atomically without replacing inputs or
+  existing files. The CLI source archive and image build now include the shared
+  crate source without duplicating it.
+
 ## 2026.12.9 — public profiles contract and artwork re-pin (2026-12-18)
 
 ### Added

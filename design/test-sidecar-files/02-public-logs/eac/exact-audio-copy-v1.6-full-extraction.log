@@ -1,0 +1,74 @@
+Exact Audio Copy V1.6 from 23. October 2020
+
+EAC extraction logfile from 19. December 2026, 14:05
+
+Example Artist / Example Album
+
+Used drive  : ASUS    DRW-24B1ST   a   Adapter: 1  ID: 0
+
+Read mode               : Secure
+Utilize accurate stream : Yes
+Defeat audio cache      : Yes
+Make use of C2 pointers : No
+
+Read offset correction                      : 6
+Overread into Lead-In and Lead-Out          : No
+Fill up missing offset samples with silence : Yes
+Delete leading and trailing silent blocks   : No
+Null samples used in CRC calculations       : Yes
+Used interface                              : Native Win32 interface for Win NT & 2000
+Gap handling                                : Appended to previous track
+
+Used output format              : User Defined Encoder
+Selected bitrate                : 1024 kBit/s
+Quality                         : High
+Add ID3 tag                     : No
+Command line compressor         : C:\Program Files (x86)\Exact Audio Copy\Flac\flac.exe
+Additional command line options : -8 -V -T "ARTIST=%artist%" -T "TITLE=%title%" -T "ALBUM=%albumtitle%" -T "DATE=%year%" -T "TRACKNUMBER=%tracknr%" -T "GENRE=%genre%" -T "ALBUMARTIST=%albuminterpret%" %hascover%--picture="%coverfile%"%hascover% %source% -o %dest%
+
+TOC of the extracted CD
+
+     Track |   Start  |  Length  | Start sector | End sector 
+    ---------------------------------------------------------
+        1  |  0:00.00 |  0:05.00 |         0    |      374  
+        2  |  0:05.00 |  0:07.00 |       375    |      899  
+    ---------------------------------------------------------
+
+Track  1
+
+     Filename C:\EAC\Example Artist - Example Album\01 - Opening Track.flac
+
+     Peak level 0.0 %
+     Extraction speed 1.2 X
+     Range quality 100.0 %
+     Test CRC 9C3F1A7B
+     Copy CRC 9C3F1A7B
+     Copy OK
+
+Track  2
+
+     Filename C:\EAC\Example Artist - Example Album\02 - Second Track.flac
+
+     Peak level 0.0 %
+     Extraction speed 1.3 X
+     Range quality 100.0 %
+     Test CRC 5E6F7A8B
+     Copy CRC 5E6F7A8B
+     Copy OK
+
+No errors occurred
+
+End of status report
+
+---- CUETools DB Plugin V2.1.6
+
+[CTDB TOCID: 0000000000000000000000000000000000000000] database access not available
+
+AccurateRip summary
+
+Track  1:  Accurately ripped (confidence 12)  [1A2B3C4D]  (AR v2)
+Track  2:  Accurately ripped (confidence 15)  [5E6F7A8B]  (AR v2)
+
+All tracks accurately ripped
+
+==== Log checksum 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF ====

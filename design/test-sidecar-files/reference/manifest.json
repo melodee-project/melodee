@@ -1,0 +1,2060 @@
+{
+  "version": 1,
+  "description": "Design targets and partial field assertions, not observed Melodee results.",
+  "sidecars": [
+    {
+      "path": "01-original/example.json",
+      "origin": "user",
+      "encoding": "utf-8",
+      "bytes": 440,
+      "sha256": "e495d0eb5dcfea3607bb00538be725766c686e52a74e1ed4b0b90b1e6237521f",
+      "target": "SUCCESS",
+      "check": "Preserve albumArtist, ISO date and fractional track numbers. Normalize 1/2 and 2/2 to positions 1 and 2.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "file": "01 - Opening Track.flac",
+            "number": 1,
+            "disc": 1,
+            "title": "Opening Track",
+            "artist": "Example Artist"
+          },
+          {
+            "file": "02 - Second Track.flac",
+            "number": 2,
+            "disc": 1,
+            "title": "Second Track",
+            "artist": "Example Artist"
+          }
+        ]
+      }
+    },
+    {
+      "path": "02-public-logs/eac/0.99-czech.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-8",
+      "bytes": 5273,
+      "sha256": "bb3886c4abb0c623140dcef69c2f9098ba3ae61fcd5c417dcc5cca4285d2b48d",
+      "target": "SUCCESS",
+      "check": "Extract the album header even when the log is localized. Ignore software and extraction dates.",
+      "expect": {
+        "release": {
+          "artist": "Thrushes",
+          "title": "Sun Come Undone"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/eac/originals/cs_1.log"
+    },
+    {
+      "path": "02-public-logs/eac/0.99-prebeta5.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-8",
+      "bytes": 5422,
+      "sha256": "359372ea25ff327713c07fabe7cc7884f9bff76be1df4ed4812f7269a4d88dd6",
+      "target": "SUCCESS",
+      "check": "Extract the album header even when the log is localized. Ignore software and extraction dates.",
+      "expect": {
+        "release": {
+          "artist": "Hayden",
+          "title": "The Closer I Get"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/eac/originals/en_5.log"
+    },
+    {
+      "path": "02-public-logs/eac/0.99-russian-placeholders.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-16-le+bom",
+      "bytes": 7792,
+      "sha256": "438ef697ab9904746a5e3dde7887a64e7e6c7ca799a90910d4a1c92e8c6599b6",
+      "target": "REVIEW",
+      "check": "Do not promote placeholder Artist or Title to trusted catalog data.",
+      "expect": {},
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/eac/originals/ru_2.log"
+    },
+    {
+      "path": "02-public-logs/eac/1.0-beta3-disc2.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-16-le+bom",
+      "bytes": 24592,
+      "sha256": "8f26e42921e2fd85c7128cf5f668dcbb0af2ff2e6e13e27a8e38a53995efaee7",
+      "target": "SUCCESS",
+      "check": "Extract the album header even when the log is localized. Ignore software and extraction dates.",
+      "expect": {
+        "release": {
+          "artist": "Fred Buscaglione",
+          "title": "A qualcuno piace Fred (cd2)"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/eac/originals/en_7.log"
+    },
+    {
+      "path": "02-public-logs/eac/1.0-beta3.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-16-le+bom",
+      "bytes": 14678,
+      "sha256": "dc39cdf9b8d96effa74def9ea724d7a6ddf015d8e33c50699521037594b6a7f9",
+      "target": "SUCCESS",
+      "check": "Extract the album header even when the log is localized. Ignore software and extraction dates.",
+      "expect": {
+        "release": {
+          "artist": "Craig G",
+          "title": "This Is Now"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/eac/originals/en_3.log"
+    },
+    {
+      "path": "02-public-logs/eac/1.5-russian.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-16-le+bom",
+      "bytes": 11258,
+      "sha256": "f60db43818552833ad477b7a70a18d35f45f53027e5bb2c7c654d8fc5199f8f2",
+      "target": "SUCCESS",
+      "check": "Extract the album header even when the log is localized. Ignore software and extraction dates.",
+      "expect": {
+        "release": {
+          "artist": "Tiësto",
+          "title": "In My Memory"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/eac/originals/ru_1.log"
+    },
+    {
+      "path": "02-public-logs/eac/1.6-multiple-sessions.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-16-le+bom",
+      "bytes": 31050,
+      "sha256": "055ab88cff87a8e23928e0143cfaa8bdfe853b31792f00786ed002bcb7bcca04",
+      "target": "SUCCESS",
+      "check": "Three extraction sessions for one album. Avoid duplicate tracks. A failed rip can still have a readable header.",
+      "expect": {
+        "release": {
+          "artist": "Banda Los Recoditos",
+          "title": "Las Bandas Románticas"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/eac/originals/combined_copy_aborted.log"
+    },
+    {
+      "path": "02-public-logs/eac/1.6-range.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-16-le+bom",
+      "bytes": 3550,
+      "sha256": "8050284e592a6d0738cb76917f54a2bcf130328970e191ab021d4aa5f26572b9",
+      "target": "SUCCESS",
+      "check": "Extract the album header even when the log is localized. Ignore software and extraction dates.",
+      "expect": {
+        "release": {
+          "artist": "聖飢魔II",
+          "title": "空の雫 (BMG, BVDR-1213)"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/eac/originals/range_rip_no_space_before_filename.log"
+    },
+    {
+      "path": "02-public-logs/eac/1.8-japanese.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-16-le+bom",
+      "bytes": 6482,
+      "sha256": "13f75eb1e9fc6fdd6125d52b0961ec7597a89aaaf49871b9070126f5359c7dd4",
+      "target": "SUCCESS",
+      "check": "Extract the album header even when the log is localized. Ignore software and extraction dates.",
+      "expect": {
+        "release": {
+          "artist": "Monochrome Fox",
+          "title": "Burning Red"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/eac/originals/jp_2.log"
+    },
+    {
+      "path": "02-public-logs/eac/legacy-english.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-8",
+      "bytes": 3504,
+      "sha256": "387c65d163ecb8317a380d336b5df13da5d7242c14e67da6fec3f1163dace72e",
+      "target": "SUCCESS",
+      "check": "Extract the album header even when the log is localized. Ignore software and extraction dates.",
+      "expect": {
+        "release": {
+          "artist": "2 Unlimited",
+          "title": "No Limits!"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/eac/originals/eac_95_1.log"
+    },
+    {
+      "path": "02-public-logs/whipper/whipper-0.7.4-dev.log",
+      "origin": "public fixture",
+      "encoding": "utf-8",
+      "bytes": 10290,
+      "sha256": "64b85bea145e00de2dff696c6947b2f552a52a3e2be444fef5356ecc789be19b",
+      "target": "SUCCESS",
+      "check": "Compare nested CD metadata with a flat Release string. Treat lookup URLs as text.",
+      "expect": {
+        "release": {
+          "artist": "Not on Tour",
+          "title": "Growing Pains"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/whipper/originals/1.log"
+    },
+    {
+      "path": "02-public-logs/whipper/whipper-0.9.0.log",
+      "origin": "public fixture",
+      "encoding": "utf-8",
+      "bytes": 8950,
+      "sha256": "44d15bb1433f1e06ad587c76a1b1e95b5eabb8e27f528786de1efb38f8335141",
+      "target": "SUCCESS",
+      "check": "Compare nested CD metadata with a flat Release string. Treat lookup URLs as text.",
+      "expect": {
+        "release": {
+          "artist": "Socialburn",
+          "title": "The Beauty of Letting Go"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/whipper/originals/whipper_0_9_0.log"
+    },
+    {
+      "path": "02-public-logs/xld/20090320-cdparanoia.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-8",
+      "bytes": 7912,
+      "sha256": "c9902c649d4a29b5dff9fc5a99369c3764f7ff55fc30ce336c2632ed38d112ef",
+      "target": "SUCCESS",
+      "check": "Use the album header. Keep drive, rip quality and extraction time separate from descriptive tags.",
+      "expect": {
+        "release": {
+          "artist": "Tram",
+          "title": "Heavy Black Frame"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/xld/originals/cdparanoia.log"
+    },
+    {
+      "path": "02-public-logs/xld/20100711-old_no_checksum.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-8",
+      "bytes": 14230,
+      "sha256": "30fc23675d3c5865102a33144c3acd142d0f101844b0796916d46f8af4734d79",
+      "target": "SUCCESS",
+      "check": "Use the album header. Keep drive, rip quality and extraction time separate from descriptive tags.",
+      "expect": {
+        "release": {
+          "artist": "Various Artists",
+          "title": "The Catalogue of Télépopmusik"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/xld/originals/old_no_checksum.log"
+    },
+    {
+      "path": "02-public-logs/xld/20161007-xld_perfect.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-8",
+      "bytes": 12823,
+      "sha256": "b92e65e32c12bab934721efa08d19e66b802c770823312599a2b8c05f5e9b2eb",
+      "target": "SUCCESS",
+      "check": "Use the album header. Keep drive, rip quality and extraction time separate from descriptive tags.",
+      "expect": {
+        "release": {
+          "artist": "Roy Orbison",
+          "title": "A Black and White Night Live"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/xld/originals/xld_perfect.log"
+    },
+    {
+      "path": "02-public-logs/xld/20170729-range-vbox.log",
+      "origin": "adapted public fixture",
+      "encoding": "utf-8",
+      "bytes": 3215,
+      "sha256": "b01b2c3253dc5c80b33adc6dcd33ab5ff1ee684c7ecd0719501af4658a754674",
+      "target": "SUCCESS",
+      "check": "Use the album header. Keep drive, rip quality and extraction time separate from descriptive tags.",
+      "expect": {
+        "release": {
+          "artist": "KARA",
+          "title": "ジャンピン"
+        }
+      },
+      "source": "https://github.com/OPSnet/Logchecker/blob/ca565479ed2928c3cc43a067c82de1e002d02509/tests/logs/xld/originals/range-vbox.log"
+    },
+    {
+      "path": "03-examples/cue/compilation.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 335,
+      "sha256": "2fff6f03bd29ad48e3cfb39becc010c7f3398180c3a8b4923976231decb766e8",
+      "target": "SUCCESS",
+      "check": "Read performer scope at album and track levels.",
+      "expect": {
+        "release": {
+          "artist": "Various Artists",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track",
+            "artist": "Wave Unit"
+          },
+          {
+            "number": 2,
+            "title": "Second Track",
+            "artist": "Static Club"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/cue/extra-directives.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 394,
+      "sha256": "859fb806507b9649c05d1d2eb68d2480f23c63b03a1907c2d49bade5be0caf4b",
+      "target": "SUCCESS",
+      "check": "Ignore unrelated directives without losing track titles.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/cue/frame-precision.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 302,
+      "sha256": "f9f9d09024b174473ad71f1b0f3d09c00d895598200d314c85552e6a7088e9da",
+      "target": "SUCCESS",
+      "check": "Preserve CD frame precision at 75 frames per second.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ],
+        "index01_frames": [
+          0,
+          937
+        ]
+      }
+    },
+    {
+      "path": "03-examples/cue/index00-pregap.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 324,
+      "sha256": "736033e87ac0d3d195aa4b86c15d4d068ad1225c288cc2211f78bfde2bbbfa88",
+      "target": "SUCCESS",
+      "check": "INDEX 00 starts the gap, INDEX 01 identifies the song.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ],
+        "index01_frames": [
+          0,
+          900
+        ]
+      }
+    },
+    {
+      "path": "03-examples/cue/no-album-date.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 328,
+      "sha256": "e78a28828feb8510e8110a659b2da98147640ba5fcc5d7954c62852fec0d1cb0",
+      "target": "SUCCESS",
+      "check": "Leave the release year unset.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album"
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ],
+        "absent": [
+          "release.year"
+        ]
+      }
+    },
+    {
+      "path": "03-examples/cue/per-track.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 356,
+      "sha256": "73bf15cfe40f8e4c5eead7a18523382e9519cf42af18baf1ec8885d892f747da",
+      "target": "SUCCESS",
+      "check": "Two separate audio files. Each index starts at zero.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/cue/single-image.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 302,
+      "sha256": "55d67299f4fa9d9b0817069dd53d1e4b47fab17a9b74614b8f6351dfaf227c0d",
+      "target": "SUCCESS",
+      "check": "One image. The second track starts at 12 seconds.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ],
+        "index01_frames": [
+          0,
+          900
+        ]
+      }
+    },
+    {
+      "path": "03-examples/json/VARIOUS.JSON",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 399,
+      "sha256": "af8f47c590469dcfc7b0d9f922198db56e1fd2d5e5783b69a1a5ba8df3c4a215",
+      "target": "SUCCESS",
+      "check": "Keep both Track artists distinct from the release artist.",
+      "expect": {
+        "release": {
+          "artist": "Various Artists",
+          "title": "Two Signals",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "file": "01 - Opening Track.flac",
+            "number": 1,
+            "disc": 1,
+            "title": "Opening Track",
+            "artist": "Wave Unit"
+          },
+          {
+            "file": "02 - Second Track.flac",
+            "number": 2,
+            "disc": 1,
+            "title": "Second Track",
+            "artist": "Static Club"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/json/aliases.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 466,
+      "sha256": "7992009bf36c5449bc71b81e4d3fff9257ceac506faee2fe2cabd16419413174",
+      "target": "SUCCESS",
+      "check": "Exercise existing JSON aliases and date-to-year parsing.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "file": "01 - Opening Track.flac",
+            "number": 1,
+            "disc": 1,
+            "title": "Opening Track",
+            "artist": "Example Artist"
+          },
+          {
+            "file": "02 - Second Track.flac",
+            "number": 2,
+            "disc": 1,
+            "title": "Second Track",
+            "artist": "Example Artist"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/json/integer-positions.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 403,
+      "sha256": "2f769302a8c4a034f15aa2e79454b9d1fa49096b67c0f9957c50e21fb2afbd83",
+      "target": "SUCCESS",
+      "check": "Integer track numbers and explicit disc numbers.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "file": "01 - Opening Track.flac",
+            "number": 1,
+            "disc": 1,
+            "title": "Opening Track",
+            "artist": "Example Artist"
+          },
+          {
+            "file": "02 - Second Track.flac",
+            "number": 2,
+            "disc": 1,
+            "title": "Second Track",
+            "artist": "Example Artist"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/json/legacy/melodee-metadata.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 120,
+      "sha256": "489c3b26db285ecea25b5381486a5ce037c04706a660fd4aa0223e6104c9090b",
+      "target": "SUCCESS",
+      "check": "Only the supplied year and second title are explicit corrections.",
+      "expect": {
+        "overrides": {
+          "year": 2001,
+          "tracks": [
+            {
+              "file": "02 - Second Track.flac",
+              "title": "Second Track"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "path": "03-examples/json/proposed-v2-override/melodee-metadata.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 689,
+      "sha256": "ed741cfdb55c71d97e3bd32ece2b26a196cb5e9c6cc10f5179d37ca9cbe746c6",
+      "target": "PROPOSED",
+      "check": "Proposed v2 shape. Distinguish inferred 2001 from a manual 2002 correction.",
+      "expect": {
+        "overrides": {
+          "release": {
+            "year": 2002
+          }
+        }
+      }
+    },
+    {
+      "path": "03-examples/json/proposed-v2/melodee-metadata.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 644,
+      "sha256": "df0f360e45d4d370f213ba6d90721bc46a910a13572d615f2cb9147610041d25",
+      "target": "PROPOSED",
+      "check": "Proposed document. Generated fields alone carry no operator authority.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "file": "01 - Opening Track.flac",
+            "number": 1,
+            "disc": 1,
+            "title": "Opening Track",
+            "artist": "Example Artist"
+          },
+          {
+            "file": "02 - Second Track.flac",
+            "number": 2,
+            "disc": 1,
+            "title": "Second Track",
+            "artist": "Example Artist"
+          }
+        ],
+        "overrides": {}
+      }
+    },
+    {
+      "path": "03-examples/json/tracklist-only.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 146,
+      "sha256": "95f49778da367e93677849fdb05cf194653d6c79e7ad46b623acadad56ff6030",
+      "target": "SUCCESS",
+      "check": "Usable Track data even without a release header.",
+      "expect": {
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/json/two-discs.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 312,
+      "sha256": "044ea4331aff3c48c0eff7fd142829649b402bc5989e2ac68898c2518d3e983c",
+      "target": "SUCCESS",
+      "check": "Position 1 occurs twice. Bind by disc and path.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "disc": 1,
+            "file": "CD1/01.flac",
+            "title": "Opening Track"
+          },
+          {
+            "number": 1,
+            "disc": 2,
+            "file": "CD2/01.flac",
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/json/unicode.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 166,
+      "sha256": "4e35d7b018d72778df5ea2532778f957810f0b65dd21e298ba8d993e061ae135",
+      "target": "SUCCESS",
+      "check": "Preserve Unicode punctuation and the explicit live suffix.",
+      "expect": {
+        "release": {
+          "artist": "Björk & Zoë",
+          "title": "東京の夜 — Échos",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "title": "Café (LIVE)",
+            "number": 1
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/logs/date-trap.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 72,
+      "sha256": "1196b7fb8e4adc47a7ba0c5ab37d53938b1ae8dcfa9c449e57b6742035f3a3d7",
+      "target": "SUCCESS",
+      "check": "Unqualified Date must not win over Year.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "03-examples/logs/key-value.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 55,
+      "sha256": "accba7878e78ececc5e6356a210bffdd6e551939f135cbc42cd68b921ec4f947",
+      "target": "SUCCESS",
+      "check": "Explicit year and simple labels.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "03-examples/logs/misnamed.txt",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 55,
+      "sha256": "accba7878e78ececc5e6356a210bffdd6e551939f135cbc42cd68b921ec4f947",
+      "target": "EXTENSION",
+      "check": "Read the content even though this file has a generic text extension.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "03-examples/logs/no-year.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 61,
+      "sha256": "00326a47dbb2806e8be87e51d3b460ee870d45327630fa8ce1cbdd0f11b08157",
+      "target": "SUCCESS",
+      "check": "Do not infer a release year from a generic extraction date.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album"
+        },
+        "absent": [
+          "release.year"
+        ]
+      }
+    },
+    {
+      "path": "03-examples/logs/quoted.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 33,
+      "sha256": "8f039ac1bf479ae1e0b851da1f77fb622ae212956f72e89a163326370f52345c",
+      "target": "SUCCESS",
+      "check": "Quoted album header.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album"
+        }
+      }
+    },
+    {
+      "path": "03-examples/logs/scoped-fields.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 146,
+      "sha256": "4c0e2bd0016127324085b2ab99e478e943f76f7e1aea5b474febd9464712ca06",
+      "target": "EXTENSION",
+      "check": "Separate Track and release fields.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/logs/slash.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 72,
+      "sha256": "91b157c52758542da1252ae56210777d77068c8d00bcd01ee7cdcfae1e9c1112",
+      "target": "SUCCESS",
+      "check": "Slash-delimited header without release year.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album"
+        },
+        "absent": [
+          "release.year"
+        ]
+      }
+    },
+    {
+      "path": "03-examples/nfo/album.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 163,
+      "sha256": "514ef480fd1078f5afab3f03ac9399b4b1b7e0f5d0e39718d31ffb1cb2e07fe5",
+      "target": "SUCCESS",
+      "check": "XML album fields, one per line.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "03-examples/nfo/entities.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 175,
+      "sha256": "0d7ac7c587ae373f7d9f4d3c828f581c9900ebe0631818986ae496188ff534c6",
+      "target": "SUCCESS",
+      "check": "Decode named and numeric entities once.",
+      "expect": {
+        "release": {
+          "artist": "A & B",
+          "title": "Sun & Moon — Vol. 1",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "03-examples/nfo/inline.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 110,
+      "sha256": "6a4a7b7819d69e2e65f07576f47762cabae4d1ca003bedd1a9cf4f6299d93df2",
+      "target": "SUCCESS",
+      "check": "Extract inline elements without confusing the outer album tag.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "03-examples/nfo/kodi-style.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 324,
+      "sha256": "76beae7270cb83493e9a029dbf9ce9d826515ac80cd13f7d003a96b910308307",
+      "target": "EXTENSION",
+      "check": "Nested Track titles must not override the album title.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/nfo/scene.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 271,
+      "sha256": "5d9184c2e1aa80894416e48c1b42d5574d18e77dc4cd5f693ad7a11007e8d24d",
+      "target": "EXTENSION",
+      "check": "Dotted labels, boxed sections and durations. Rip date is not the album year.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/nfo/tracklist.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 35,
+      "sha256": "0e6434ca999768f7f209e4ae03273410c856e7cb5961af689c42a882f03bdd60",
+      "target": "SUCCESS",
+      "check": "Plain numbered track list.",
+      "expect": {
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/playlists/comments.M3U",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 82,
+      "sha256": "7be42b6ebdb1ce4683cf03345de6861647d47d150765cf395e05e706d28d5680",
+      "target": "SUCCESS",
+      "check": "Support upper-case extensions and missing final newline.",
+      "expect": {
+        "files": [
+          "01 - Opening Track.flac",
+          "02 - Second Track.flac"
+        ]
+      }
+    },
+    {
+      "path": "03-examples/playlists/different-prefix.m3u8",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 188,
+      "sha256": "c4efbe0299540560c2029115e84a3c42445c6021ce9082c3b98dfea6c465ab62",
+      "target": "SUCCESS",
+      "check": "A different prefix may be part of the actual title. Keep it intact.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Guest - Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/playlists/playlist.xspf",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 445,
+      "sha256": "74be34285bb608a6ebe60281819405df7c813e33ed234565b7532d2d18e6cae4",
+      "target": "EXTENSION",
+      "check": "Optional XSPF format. Percent-encoded paths and millisecond durations.",
+      "expect": {
+        "files": [
+          "01 - Opening Track.flac",
+          "02 - Second Track.flac"
+        ]
+      }
+    },
+    {
+      "path": "03-examples/playlists/relative.m3u8",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 205,
+      "sha256": "2918ac6de1e545813c2edd5789e343c94c4a2955fad517a94297834f822f35e8",
+      "target": "SUCCESS",
+      "check": "Allow safe paths inside the release.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "files": [
+          "CD1/01 - Opening Track.flac",
+          "CD1/02 - Second Track.flac"
+        ]
+      }
+    },
+    {
+      "path": "03-examples/playlists/release.m3u8",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 197,
+      "sha256": "ab13d037b65cac1f1c391d84cea3515c1ccddedb581fd8b475b5b933f74820a7",
+      "target": "SUCCESS",
+      "check": "Extended release and Track evidence. Strip only the verified artist prefix.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/playlists/reversed.m3u",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 47,
+      "sha256": "9949f337603e85e77d0736511e3d25f932b2c6cc8d29cda2cfb2286c742b8315",
+      "target": "SUCCESS",
+      "check": "Retain declared playlist order.",
+      "expect": {
+        "files": [
+          "02 - Second Track.flac",
+          "01 - Opening Track.flac"
+        ]
+      }
+    },
+    {
+      "path": "03-examples/playlists/simple.m3u",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 49,
+      "sha256": "5f0665070711e15aa349b76e9a26ec6b4ab6ffa5dbb7ee1d64de46fc61269b76",
+      "target": "SUCCESS",
+      "check": "Entry order only. No release date.",
+      "expect": {
+        "files": [
+          "01 - Opening Track.flac",
+          "02 - Second Track.flac"
+        ]
+      }
+    },
+    {
+      "path": "03-examples/playlists/winamp.pls",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 161,
+      "sha256": "a51037e4a3e67596e52fa671de31b3aa0aa62536343e9c5b32ba47b98536f075",
+      "target": "EXTENSION",
+      "check": "Optional PLS format. Preserve entry numbers and filenames.",
+      "expect": {
+        "files": [
+          "01 - Opening Track.flac",
+          "02 - Second Track.flac"
+        ]
+      }
+    },
+    {
+      "path": "03-examples/quality/DR10.txt",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 490,
+      "sha256": "90308b492b1c8baf6977a89293ddbe1d3a827f512f92d306656ec04e3d8ca75b",
+      "target": "SUCCESS",
+      "check": "Extract the final track column. Ignore loudness and duration.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album"
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/quality/audio-analysis.txt",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 98,
+      "sha256": "fdf4670afe5259c58b377151ee9b68cda1b4db688dbb85a058b8d20d92b776bb",
+      "target": "SUCCESS",
+      "check": "FILE sections provide names. Quality percentages are not Track numbers.",
+      "expect": {
+        "files": [
+          "01 - Opening Track.flac",
+          "02 - Second Track.flac"
+        ]
+      }
+    },
+    {
+      "path": "03-examples/quality/gain-only.txt",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 86,
+      "sha256": "8d4d7cbb203cd4ca97e5b9f6513f4243d1977d2475e1cb4489308a7caeb7fb8f",
+      "target": "NO_METADATA",
+      "check": "Keep technical gain values out of catalog fields.",
+      "expect": {
+        "descriptive": false
+      }
+    },
+    {
+      "path": "03-examples/quality/inventory.accurip",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 136,
+      "sha256": "27414640e0b680ed6ad2a4f4c73fb024c1582aca9655e6bf1b37986eea87a1ea",
+      "target": "INVENTORY",
+      "check": "Illustrative verification report. No artist, release title or year may be inferred.",
+      "expect": {
+        "descriptive": false
+      }
+    },
+    {
+      "path": "04-encodings/combining-characters.m3u8",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 190,
+      "sha256": "1e1f0e6f6d791f8103682e589efb5a5f36f361f8a9ad1ea14a84531d90d1dc09",
+      "target": "SUCCESS",
+      "check": "Decomposed accent. Compare using Unicode normalization.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Café",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "04-encodings/cp1251-local.cue",
+      "origin": "synthetic",
+      "encoding": "cp1251",
+      "bytes": 218,
+      "sha256": "dba376afc7566a88981d85bb6bb51fab32deaf547dfad6985d78c66c2f79c92a",
+      "target": "SUCCESS",
+      "check": "Check the decoded spelling or explicitly report uncertainty. Never silently accept mojibake.",
+      "expect": {
+        "release": {
+          "artist": "Северный ветер",
+          "title": "Белая ночь",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "04-encodings/cp1252-local.cue",
+      "origin": "synthetic",
+      "encoding": "cp1252",
+      "bytes": 210,
+      "sha256": "b86ee6594d4d9ef6dad72fd3c313457b1897725662d8225e3d3c33baf19165a2",
+      "target": "EXTENSION",
+      "check": "Check the decoded spelling or explicitly report uncertainty. Never silently accept mojibake.",
+      "expect": {
+        "release": {
+          "artist": "Zoë D’Arcy",
+          "title": "Café – Été",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "04-encodings/iso-8859-1-local.cue",
+      "origin": "synthetic",
+      "encoding": "iso-8859-1",
+      "bytes": 205,
+      "sha256": "73a8dc657cd3176f624ac89e853ccab9f48404f81f758cf77b6e5b501bc724a3",
+      "target": "EXTENSION",
+      "check": "Check the decoded spelling or explicitly report uncertainty. Never silently accept mojibake.",
+      "expect": {
+        "release": {
+          "artist": "François",
+          "title": "Île de Ré",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "04-encodings/shift_jis-local.cue",
+      "origin": "synthetic",
+      "encoding": "shift_jis",
+      "bytes": 196,
+      "sha256": "dc50f198c6859cd51066d5ccdb1158676f65b2f0d46f21432265c5bb45b2e1da",
+      "target": "EXTENSION",
+      "check": "Check the decoded spelling or explicitly report uncertainty. Never silently accept mojibake.",
+      "expect": {
+        "release": {
+          "artist": "青い海",
+          "title": "星空",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "04-encodings/utf-16-be-bom.log",
+      "origin": "synthetic",
+      "encoding": "utf-16-be+bom",
+      "bytes": 118,
+      "sha256": "40f74701e99b1eaa64fd88925f90e6116e8745cb5371c4acbf496d1021eb5653",
+      "target": "SUCCESS",
+      "check": "Same three fields under a different byte encoding or newline convention.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "04-encodings/utf-16-be.log",
+      "origin": "synthetic",
+      "encoding": "utf-16-be",
+      "bytes": 116,
+      "sha256": "e91918d7338f3b24180b7b972fd9aee349805c3af6523760cbecfd208a0203fa",
+      "target": "SUCCESS",
+      "check": "Same three fields under a different byte encoding or newline convention.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "04-encodings/utf-16-le-bom.log",
+      "origin": "synthetic",
+      "encoding": "utf-16-le+bom",
+      "bytes": 112,
+      "sha256": "9606608b8f2ce6b32858193c93004ec1d253d506470423873057958483b66173",
+      "target": "SUCCESS",
+      "check": "Same three fields under a different byte encoding or newline convention.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "04-encodings/utf-16-le.log",
+      "origin": "synthetic",
+      "encoding": "utf-16-le",
+      "bytes": 110,
+      "sha256": "c02bfb24ba2e21940fdbe0869363d3158e80f4d457cfaa588c612b3c9f79a61f",
+      "target": "SUCCESS",
+      "check": "Same three fields under a different byte encoding or newline convention.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "04-encodings/utf-8-bom.log",
+      "origin": "synthetic",
+      "encoding": "utf-8+bom",
+      "bytes": 61,
+      "sha256": "8c0ec28f110cada7dc9e9aae682684603f7a7572b2c86bcb9983b2d8bde46c38",
+      "target": "SUCCESS",
+      "check": "Same three fields under a different byte encoding or newline convention.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "04-encodings/utf-8-local.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 207,
+      "sha256": "6240f3c36478c2d9844345fa57656198ebe53211a1ddd9d843bce7b440712e47",
+      "target": "SUCCESS",
+      "check": "Check the decoded spelling or explicitly report uncertainty. Never silently accept mojibake.",
+      "expect": {
+        "release": {
+          "artist": "夜の音",
+          "title": "春の海",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "04-encodings/utf-8.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 55,
+      "sha256": "accba7878e78ececc5e6356a210bffdd6e551939f135cbc42cd68b921ec4f947",
+      "target": "SUCCESS",
+      "check": "Same three fields under a different byte encoding or newline convention.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "05-edge-cases/absolute.m3u",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 22,
+      "sha256": "5c936e67924d976c4da2b9f26baaac981fd45a1900534dcfa5035ee85d14377d",
+      "target": "UNSAFE_REFERENCE",
+      "check": "Reject absolute paths outside a release.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/binary.log",
+      "origin": "synthetic",
+      "encoding": "binary",
+      "bytes": 250,
+      "sha256": "175f8df296d18945fdfbb0d10b977333dbe4b90db2c90037c651918a34991569",
+      "target": "UNSUPPORTED_FORMAT",
+      "check": "Reject binary noise without inventing metadata.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/broken-field.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 345,
+      "sha256": "ed97ebace8e790151ad0f1ec3dbb89fbbb48ca30757aec694f3095d18c7d2d8d",
+      "target": "PARTIAL",
+      "check": "Retain valid file and Track evidence. No guessed date.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album"
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "05-edge-cases/broken-xml.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 48,
+      "sha256": "db9755dddae7561f5c67728c857fd1a30be7b95d9a34ab4a8b68759d664e7643",
+      "target": "PARTIAL",
+      "check": "Report incomplete markup. The title is recoverable.",
+      "expect": {
+        "release": {
+          "title": "Example Album"
+        }
+      }
+    },
+    {
+      "path": "05-edge-cases/damaged-utf16.log",
+      "origin": "synthetic",
+      "encoding": "damaged UTF-16LE",
+      "bytes": 7,
+      "sha256": "209f8d78d8b2bca0ed0f45074023a2acbf53460ba51e5fe3ad49aeae53daa820",
+      "target": "DECODE_FAILED",
+      "check": "Truncated UTF-16 code unit and unpaired surrogate.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/decreasing-index.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 302,
+      "sha256": "369a08aa3a3e3b8e5a30bd3d52e65976b85613bbc0eb3747b3acd2aa856904c0",
+      "target": "MALFORMED",
+      "check": "Image offsets run backwards.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/duplicate-positions.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 403,
+      "sha256": "847ed73de53e191d5416196cc8342ebe949230f3750abaae32efeab959e5a01c",
+      "target": "REVIEW",
+      "check": "Two files share disc and position. Preserve the ambiguity.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/duplicate-year.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 50,
+      "sha256": "a37ddd58dc8c8a091044d155ab7cb226af270c29e84863fa157915a7029ab744",
+      "target": "REVIEW",
+      "check": "Conflicting duplicate keys must not silently choose a year.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/empty.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "target": "NO_METADATA",
+      "check": "Empty input cannot supply evidence.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/frame-75.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 302,
+      "sha256": "fda60c2a6f38f14ccc7f680b95de6ae843be4fbbb4d4a3d5b407a47f8fdd4b9e",
+      "target": "MALFORMED",
+      "check": "Frame 75 is outside the valid 0 to 74 range.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/future-schema/melodee-metadata.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 43,
+      "sha256": "5aa96fbddaa4f1bde9ae03a6e42df8b7c0e70b7055fccd7fd2eda849de224f18",
+      "target": "UNSUPPORTED_VERSION",
+      "check": "Do not interpret an unknown explicit version as a legacy override.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/generated-claims.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 689,
+      "sha256": "124ab69cb5b9ecb91122a03dd7bd47f53cd283874886308a2d0df635599bc152",
+      "target": "REVIEW",
+      "check": "An ordinary JSON file cannot grant itself operator authority.",
+      "expect": {
+        "forbiddenOverride": 1999
+      }
+    },
+    {
+      "path": "05-edge-cases/invalid-year.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 79,
+      "sha256": "cf93931af1a391821a135f57c48d0b1ed91079f463809e39d5ef34b8e2b05851",
+      "target": "PARTIAL",
+      "check": "Recover the album fields. Report the invalid year.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album"
+        },
+        "absent": [
+          "release.year"
+        ]
+      }
+    },
+    {
+      "path": "05-edge-cases/line-4096.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 4152,
+      "sha256": "3c8cfd9b4020c8a0b4d37292547208bd889700844c946fff822536d00cb6378a",
+      "target": "SUCCESS",
+      "check": "Exactly 4,096 characters on line one. Accept the fields below.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "05-edge-cases/line-4097.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 4153,
+      "sha256": "3d5d54f8d6c8c50ed01691175c97880865512fc6c9cd427d67dbe806e3099dfe",
+      "target": "LIMIT_EXCEEDED",
+      "check": "Flag the 4,097-character line and preserve later fields if policy allows.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/missing-index.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 280,
+      "sha256": "21ca9c70894d44d9fa73c4c659879e864e527ac74bad1e3f395c13e21d286df3",
+      "target": "MALFORMED",
+      "check": "Never invent the second image boundary.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/mixed.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 111,
+      "sha256": "8e2000f01738c88588879f82e3599928ee237a6c0a31a42782eda199849db4f3",
+      "target": "AMBIGUOUS",
+      "check": "Do not combine facts from unrelated albums.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/path-escape.m3u",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 24,
+      "sha256": "ee22dd88e83485cddd35e09c1e44bdf25a20c567d8acd5901ac3f57078a2d3df",
+      "target": "UNSAFE_REFERENCE",
+      "check": "Reject parent traversal. Do not read the target.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/remote.m3u8",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 43,
+      "sha256": "8bd5fdadeb7412ce0653471fe960ab728f09a855c79805974a23a6f7cf2d53ec",
+      "target": "UNSAFE_REFERENCE",
+      "check": "Reject remote entries without making a request.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/size-262144.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 262144,
+      "sha256": "f076dbdaa51107e3bf77ad8d892e26017fd1f06fb36e8bf2e6548a967cd5547f",
+      "target": "SUCCESS",
+      "check": "Exactly 256 KiB with a valid first line and blank padding. Accept the byte count.",
+      "expect": {
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "05-edge-cases/size-262145.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 262145,
+      "sha256": "b0630119a35d42df473390bebf77bc16837f0590058d3be38b538bd5dc5e3415",
+      "target": "LIMIT_EXCEEDED",
+      "check": "Exactly one byte above the 256 KiB input limit.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/truncated.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 170,
+      "sha256": "29560a1ccdb3a70a9a87b1a1994cd6b52691c76800904ee0aff7bdafcee00111",
+      "target": "MALFORMED",
+      "check": "Unexpected end of JSON. Preserve the original input.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/unknown.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 32,
+      "sha256": "b13847fbb5779c39e4dddf21de92e0abc205287a2b6db512299865f04b290bc9",
+      "target": "UNSUPPORTED_FORMAT",
+      "check": "No recognized album fields or rip signatures.",
+      "expect": {}
+    },
+    {
+      "path": "05-edge-cases/unrelated.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 39,
+      "sha256": "992475212931f7317b774542467eddd8f53cae8f4769190d504ec96047d9d104",
+      "target": "NO_METADATA",
+      "check": "Valid application settings with no release fields.",
+      "expect": {}
+    },
+    {
+      "path": "06-version-dispatch/fixture-ripper-v2.4.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 83,
+      "sha256": "45f407c0745ebc87a39bd77a49e22146133a3d08318fc2779ea74892c847b7e3",
+      "target": "TEST_ONLY",
+      "check": "Fictional test-only detector. Route to the correct major-version handler in a test registry.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "06-version-dispatch/fixture-ripper-v3.1.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 77,
+      "sha256": "640eda72be92cdf9acc4bb4338223287ff5492bb6538bf7190986afcfe0907ca",
+      "target": "TEST_ONLY",
+      "check": "Fictional test-only detector. Route to the correct major-version handler in a test registry.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        }
+      }
+    },
+    {
+      "path": "06-version-dispatch/fixture-ripper-v4.0.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 44,
+      "sha256": "ebf0c219f0c80cba97d1192f1667fb052853265a1edaa1ec568f0e2efa73666c",
+      "target": "UNSUPPORTED_VERSION",
+      "check": "Fictional test-only detector. Reject an unknown major version.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/01-tagless/album.json",
+      "origin": "user",
+      "encoding": "utf-8",
+      "bytes": 440,
+      "sha256": "e495d0eb5dcfea3607bb00538be725766c686e52a74e1ed4b0b90b1e6237521f",
+      "target": "SUCCESS",
+      "check": "Exact copy of the supplied JSON.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/01-tagless/checksums.md5",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 115,
+      "sha256": "aa822a100456f6262ed75b0cff25cb4e7e09ebb62f1249143fd3cc30acf19820",
+      "target": "EXTENSION",
+      "check": "File digests, not FLAC decoded audio hashes.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/01-tagless/checksums.sfv",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 104,
+      "sha256": "5330395a33f25c5f5ee43c342555926671c75c9bf863d237e4481f602b0ac35e",
+      "target": "INVENTORY",
+      "check": "Both CRC32 values match the included files.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/01-tagless/checksums.sha256",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 179,
+      "sha256": "21a91fe8dbed8c8ff0ce645acb5c55661f631738f71d1f61b0f6a5690f558c00",
+      "target": "EXTENSION",
+      "check": "File digests for the included audio.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/02-split-image/album.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 302,
+      "sha256": "55d67299f4fa9d9b0817069dd53d1e4b47fab17a9b74614b8f6351dfaf227c0d",
+      "target": "SUCCESS",
+      "check": "Two 12-second segments in a 24-second file.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/03-complementary/disc.m3u8",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 183,
+      "sha256": "82564bf007711db0b73fc05809e6eeb065de9c1de93ec27560b8982c7ac7afd6",
+      "target": "SUCCESS",
+      "check": "Playlist order and Track titles.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/03-complementary/release.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 143,
+      "sha256": "9dc342fb319d3f04b181aa9dd2e6fabce4a663dd20f2b72301a16e38dc8e76c9",
+      "target": "SUCCESS",
+      "check": "Artist and title only.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/03-complementary/rip.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 32,
+      "sha256": "8353329300770e9c476bf4463418d139679744f502496cefb2cddc6fe04e38c1",
+      "target": "SUCCESS",
+      "check": "Only 2001 is release evidence.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/04-conflicting-years/album.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 342,
+      "sha256": "ca0086fa62af738ad8cf9422d82b1a7217cbd202aaeeb49cbe96e5249c4a7e35",
+      "target": "SUCCESS",
+      "check": "Release year 2001.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/04-conflicting-years/other.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 19,
+      "sha256": "0edb10978ca84d96e2351000238496bf16b918a9002516eef574c01ff41e29a4",
+      "target": "SUCCESS",
+      "check": "Competing release year 2002.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/05-operator-fix/album.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 342,
+      "sha256": "ca0086fa62af738ad8cf9422d82b1a7217cbd202aaeeb49cbe96e5249c4a7e35",
+      "target": "SUCCESS",
+      "check": "Release year 2001.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/05-operator-fix/melodee-metadata.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 19,
+      "sha256": "a425b74b67b6fc4826481de29eaac0ca688f3858da3f5b8a1feb2d1949e35c1c",
+      "target": "SUCCESS",
+      "check": "Legacy override resolves only the year.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/05-operator-fix/other.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 19,
+      "sha256": "0edb10978ca84d96e2351000238496bf16b918a9002516eef574c01ff41e29a4",
+      "target": "SUCCESS",
+      "check": "Competing release year 2002.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/06-optional-broken-log/album.cue",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 342,
+      "sha256": "ca0086fa62af738ad8cf9422d82b1a7217cbd202aaeeb49cbe96e5249c4a7e35",
+      "target": "SUCCESS",
+      "check": "Complete and independent metadata source.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/06-optional-broken-log/odd.log",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 31,
+      "sha256": "870f1f5484be36f862edf030312cc2c5f2c402b1f00b159fdc06c9d5ab1da4a5",
+      "target": "UNSUPPORTED_FORMAT",
+      "check": "Optional log contains no useful metadata.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/07-integrity-mismatch/album.json",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 403,
+      "sha256": "2f769302a8c4a034f15aa2e79454b9d1fa49096b67c0f9957c50e21fb2afbd83",
+      "target": "SUCCESS",
+      "check": "Valid metadata independent of inventory.",
+      "expect": {}
+    },
+    {
+      "path": "07-release-tests/07-integrity-mismatch/bad.sfv",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 104,
+      "sha256": "0e2a2a5024adc6b3f0b7bc5683f677d03b9aeb8b57e56623dd8f7846d66ecba6",
+      "target": "INVENTORY",
+      "check": "Syntactically valid SFV. Only the second CRC is wrong.",
+      "expect": {}
+    }
+  ],
+  "releases": [
+    {
+      "directory": "07-release-tests/01-tagless",
+      "expected": "RESOLVE",
+      "check": "Supply all missing descriptive tags from JSON. Do not derive any from checksum files.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "file": "01 - Opening Track.flac",
+            "number": 1,
+            "disc": 1,
+            "title": "Opening Track",
+            "artist": "Example Artist"
+          },
+          {
+            "file": "02 - Second Track.flac",
+            "number": 2,
+            "disc": 1,
+            "title": "Second Track",
+            "artist": "Example Artist"
+          }
+        ]
+      },
+      "audio": [
+        "01 - Opening Track.flac",
+        "02 - Second Track.flac"
+      ]
+    },
+    {
+      "directory": "07-release-tests/02-split-image",
+      "expected": "RESOLVE",
+      "check": "Generate two segments without gaps, duplication or loss.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ],
+        "index01_frames": [
+          0,
+          900
+        ]
+      },
+      "audio": [
+        "Example Album.flac"
+      ]
+    },
+    {
+      "directory": "07-release-tests/03-complementary",
+      "expected": "RESOLVE",
+      "check": "Resolve complementary sources and avoid using the rip date.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "file": "01 - Opening Track.flac",
+            "number": 1,
+            "disc": 1,
+            "title": "Opening Track",
+            "artist": "Example Artist"
+          },
+          {
+            "file": "02 - Second Track.flac",
+            "number": 2,
+            "disc": 1,
+            "title": "Second Track",
+            "artist": "Example Artist"
+          }
+        ]
+      },
+      "audio": [
+        "01 - Opening Track.flac",
+        "02 - Second Track.flac"
+      ]
+    },
+    {
+      "directory": "07-release-tests/04-conflicting-years",
+      "expected": "REVIEW",
+      "check": "Two strong claims require a year decision.",
+      "expect": {
+        "conflict": "release_year",
+        "values": [
+          2001,
+          2002
+        ]
+      },
+      "audio": [
+        "01 - Opening Track.flac",
+        "02 - Second Track.flac"
+      ]
+    },
+    {
+      "directory": "07-release-tests/05-operator-fix",
+      "expected": "RESOLVE",
+      "check": "A year-only correction should leave all other metadata intact.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "file": "01 - Opening Track.flac",
+            "number": 1,
+            "disc": 1,
+            "title": "Opening Track",
+            "artist": "Example Artist"
+          },
+          {
+            "file": "02 - Second Track.flac",
+            "number": 2,
+            "disc": 1,
+            "title": "Second Track",
+            "artist": "Example Artist"
+          }
+        ]
+      },
+      "audio": [
+        "01 - Opening Track.flac",
+        "02 - Second Track.flac"
+      ]
+    },
+    {
+      "directory": "07-release-tests/06-optional-broken-log",
+      "expected": "RESOLVE",
+      "check": "The unsupported optional log should not block a complete CUE.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "file": "01 - Opening Track.flac",
+            "number": 1,
+            "disc": 1,
+            "title": "Opening Track",
+            "artist": "Example Artist"
+          },
+          {
+            "file": "02 - Second Track.flac",
+            "number": 2,
+            "disc": 1,
+            "title": "Second Track",
+            "artist": "Example Artist"
+          }
+        ]
+      },
+      "audio": [
+        "01 - Opening Track.flac",
+        "02 - Second Track.flac"
+      ]
+    },
+    {
+      "directory": "07-release-tests/07-integrity-mismatch",
+      "expected": "CHECKSUM_MISMATCH",
+      "check": "Distinguish successful SFV parsing from a file verification failure.",
+      "expect": {
+        "crc32Match": [
+          "01 - Opening Track.flac"
+        ],
+        "crc32Mismatch": [
+          "02 - Second Track.flac"
+        ]
+      },
+      "audio": [
+        "01 - Opening Track.flac",
+        "02 - Second Track.flac"
+      ]
+    }
+  ]
+}

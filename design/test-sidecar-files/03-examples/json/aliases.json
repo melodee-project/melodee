@@ -1,0 +1,21 @@
+{
+  "album_title": "Example Album",
+  "album_artist_name": "Example Artist",
+  "date": "2001-05-01",
+  "tracks": [
+    {
+      "filename": "01 - Opening Track.flac",
+      "track_number": 1,
+      "disc_number": 1,
+      "name": "Opening Track",
+      "performer": "Example Artist"
+    },
+    {
+      "filename": "02 - Second Track.flac",
+      "track_number": 2,
+      "disc_number": 1,
+      "name": "Second Track",
+      "performer": "Example Artist"
+    }
+  ]
+}

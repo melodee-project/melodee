@@ -1,0 +1,3 @@
+Artist: Example Artist
+Album: Example Album
+Year: 2001

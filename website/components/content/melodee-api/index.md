@@ -6,16 +6,16 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.15.0</code>. License MIT. Status: distribution 1.15.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.16.0</code>. License MIT. Status: distribution 1.16.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 <div class="component-summary">
 <dl>
-<dt>Source version</dt><dd><code>1.15.0</code></dd>
+<dt>Source version</dt><dd><code>1.16.0</code></dd>
 <dt>Source path</dt><dd><code>api/</code> (not commit-pinned)</dd>
 <dt>License</dt><dd>MIT</dd>
-<dt>Status</dt><dd>distribution 1.15.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed</dd>
-<dt>Compatibility</dt><dd>Native contract 1.15.0 (URL major /api/v1). CLI and browser clients in this distribution vendor the same contract; cross-version compatibility is not qualified.</dd>
+<dt>Status</dt><dd>distribution 1.16.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed</dd>
+<dt>Compatibility</dt><dd>Native contract 1.16.0 (URL major /api/v1). CLI and browser clients in this distribution vendor the same contract; cross-version compatibility is not qualified.</dd>
 </dl>
 </div>
 

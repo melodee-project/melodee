@@ -117,6 +117,10 @@ const EnqueueNormalizePage = lazyPage(
   () => import("../features/ingest/EnqueueNormalizePage"),
   "EnqueueNormalizePage",
 );
+const FileInspectorPage = lazyPage(
+  () => import("../features/ingest/FileInspectorPage"),
+  "FileInspectorPage",
+);
 const JobsPage = lazyPage(() => import("../features/jobs/JobsPage"), "JobsPage");
 const JobDetailPage = lazyPage(
   () => import("../features/jobs/JobDetailPage"),
@@ -330,6 +334,7 @@ export const router = createBrowserRouter(
         { path: "ingest/inbound", element: <InboundPage /> },
         { path: "ingest/new", element: <EnqueueIngestPage /> },
         { path: "ingest/normalize", element: <EnqueueNormalizePage /> },
+        { path: "ingest/file-inspector", element: <FileInspectorPage /> },
         { path: "operations/jobs", element: <JobsPage /> },
         { path: "operations/jobs/:jobId", element: <JobDetailPage /> },
         { path: "operations/job-controls", element: <JobControlsPage /> },

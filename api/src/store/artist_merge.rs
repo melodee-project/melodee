@@ -888,6 +888,33 @@ async fn move_release_credits(
     Ok(())
 }
 
+/// Move alternate names to the surviving Release; the target wins duplicates.
+async fn move_release_aliases(
+    tx: &mut Transaction<'_, Postgres>,
+    source_release: i64,
+    target_release: i64,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "DELETE FROM release_alias source \
+         WHERE source.release_id = $1 \
+           AND EXISTS (SELECT 1 FROM release_alias target \
+                       WHERE target.release_id = $2 \
+                         AND target.name_key = source.name_key \
+                         AND target.scope = source.scope)",
+    )
+    .bind(source_release)
+    .bind(target_release)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("UPDATE release_alias SET release_id = $1 WHERE release_id = $2")
+        .bind(target_release)
+        .bind(source_release)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_lines)] // one state-transfer sequence for a merged Release
 async fn move_release_state(
     tx: &mut Transaction<'_, Postgres>,
     source_release: i64,
@@ -896,6 +923,8 @@ async fn move_release_state(
     target_public: Uuid,
     counts: &mut ArtistMergeCounts,
 ) -> Result<(), StoreError> {
+    move_release_aliases(tx, source_release, target_release).await?;
+
     // Release field locks: target wins an active lock on the same field.
     let locks: Vec<(i64, String)> =
         sqlx::query_as("SELECT id, field FROM release_field_lock WHERE release_id = $1")

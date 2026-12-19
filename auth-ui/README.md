@@ -9,11 +9,11 @@ database.
 is pending.** The device grant, passkeys, Google (controlled provider), account
 contacts, sessions, automation credentials, compatibility credentials, recovery
 and installation bootstrap have automated real-browser evidence recorded against
-the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.15.0` (SHA-256
-`8845ba3baac4…`); its generated bindings, drift checks and the ordinary gate pass.
+the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.16.0` (SHA-256
+`a22bf649e500…`); its generated bindings, drift checks and the ordinary gate pass.
 The next live run must re-qualify the browser suite against the current contract.
 No tagged application release is published; the `2026.12.2` Auth UI image is
-published to GHCR and pinned by immutable digest in the distribution lock and,
+pending publication and pinning in the distribution lock for this release and,
 with owner authorization, deployed to the production installation. Live Google, physical/synchronized authenticators and
 independent security approval remain external. The application version is CalVer
 `2026.12.2` (`initial-release`). See the
@@ -111,9 +111,9 @@ See [tests/integration/README.md](tests/integration/README.md).
 
 The authoritative OpenAPI artifact is vendored byte-for-byte at
 [`contracts/openapi/v1/openapi.json`](contracts/openapi/v1/openapi.json) from
-`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.15.0`,
+`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.16.0`,
 SHA-256
-`8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9` (886,753
+`a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360` (911,768
 bytes). The
 generated bindings are in `src/api/schema.d.ts`. `npm run contract:check` verifies
 the digest, surface, required operations/schemas and generated output. The
@@ -122,7 +122,7 @@ version in [`release-metadata.json`](release-metadata.json).
 
 Observed upstream gaps are recorded in the historical
 [contracts/API-BASELINE.md](contracts/API-BASELINE.md) (the 1.0.1 banner lists
-what changed). The CLI now vendors the same `1.15.0` artifact. No route or field
+what changed). The CLI now vendors the same `1.16.0` artifact. No route or field
 is invented in this repository.
 
 ## Security model
@@ -171,7 +171,7 @@ Application releases use Calendar Versioning `YYYY.M.PATCH` with an unpadded
 month and a patch sequence starting at zero, as required by ecosystem ADR-0016.
 The current application version is `2026.12.2` with release status
 `initial-release`; no tagged application release is published, and the candidate
-image is published to GHCR and pinned by immutable digest in the distribution lock.
+image is pending publication and pinning in the distribution lock for this release.
 `VERSION`, `package.json`, `package-lock.json`, `release-metadata.json`, the
 emitted `version.json`, the UI footer and OCI labels are checked by
 `npm run version:check`. `scripts/release-build.sh` builds and labels a local
@@ -191,7 +191,7 @@ Passkey verification is **virtual-authenticator only** in automated evidence.
 Physical security keys, platform biometrics, synchronized passkey providers,
 Android/iOS devices, protected-object recovery and hardware replacement are not
 qualified. Google is exercised against a controlled OpenID Connect fixture, not
-live Google. The CLI now vendors the same `1.15.0` contract; the device wire flow is proven with
+live Google. The CLI now vendors the same `1.16.0` contract; the device wire flow is proven with
 a deterministic native client.
 
 ## Documentation

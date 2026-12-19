@@ -27,6 +27,7 @@ Design kit v1.0.0 · 2026-11-30 historical visual baseline. The kit retains 63 v
 | [job-detail](../preview/job-detail.html) | `/operations/jobs/:jobId` | Core | `adminListJobs`, `adminGetJob`, `adminJobEvents`, `adminCancelJob`, `adminRetryJob` |
 | [enqueue-ingest](../preview/enqueue-ingest.html) | `/ingest/new` | Core | `adminBrowseInbound`, `adminListStorageVolumes`, `enqueueIngest` |
 | [enqueue-normalize](../preview/enqueue-normalize.html) | `/ingest/normalize` | Core | `enqueueNormalize`, `adminBrowseInbound`, `adminListStorageVolumes` |
+| [file-inspector](../preview/file-inspector.html) | `/ingest/file-inspector` | Core | `adminGetSidecarInspector`, `adminInspectSidecar` |
 | [cancel-job](../preview/cancel-job.html) | `/operations/jobs/:jobId?action=cancel` | Core | `adminCancelJob`, `adminRetryJob`, `adminGetJob` |
 | [job-controls](../preview/job-controls.html) | `/operations/job-controls` | Core | `adminListJobControls`, `adminUpdateJobControl` |
 | [schedules](../preview/schedules.html) | `/operations/schedules` | Core | `adminListJobSchedules`, `adminCreateJobSchedule`, `adminUpdateJobSchedule`, `adminDeleteJobSchedule`, `adminRunDueJobSchedules` |
@@ -277,6 +278,14 @@ Design kit v1.0.0 · 2026-11-30 historical visual baseline. The kit retains 63 v
 - Purpose: Normalize a staged audio source using the server media policy.
 - Visual references: [light](../mockups/light/enqueue-normalize.png) · [dark](../mockups/dark/enqueue-normalize.png) · [HTML](../preview/enqueue-normalize.html).
 - Contract and interaction rule: Exact required fields volume/sourcePath/outputPath. No arbitrary encoding options or direct file write.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### file-inspector — File Inspector
+
+- Route: `/ingest/file-inspector` · scope: **Core**
+- Purpose: Drop one sidecar to see how Melodee reads it, without storing or applying it.
+- Visual references: [light](../mockups/light/file-inspector.png) · [dark](../mockups/dark/file-inspector.png) · [HTML](../preview/file-inspector.html).
+- Contract and interaction rule: One multipart file; the server selects the parser, bounds the report and returns diagnostics. Supported malformed content is still a report. Never persist, cache or apply the file.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### cancel-job — Cancel or retry a job

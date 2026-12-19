@@ -79,6 +79,7 @@ describe("share management", () => {
             releases: [],
             tracks: [{ id: SHARE.targetId, title: "Tidal Forms", favorite: false }],
             nextCursors: {},
+            counts: { artists: 0, releases: 0, tracks: 1 },
           }),
       },
       {

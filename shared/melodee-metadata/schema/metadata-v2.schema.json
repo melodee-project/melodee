@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://melodee.invalid/schema/metadata-v2.json",
+  "title": "Melodee normalized metadata document v2",
+  "description": "Output of Melodee metadata discovery and resolution. This document is never authority for cuts, filesystem operations, source identity or operator overrides.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion"],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "generatedBy": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "release": { "$ref": "#/$defs/release" },
+    "discs": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": { "$ref": "#/$defs/disc" }
+    },
+    "tracks": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": { "$ref": "#/$defs/track" }
+    },
+    "credits": {
+      "type": "array",
+      "maxItems": 4000,
+      "items": { "$ref": "#/$defs/credit" }
+    },
+    "conflicts": {
+      "type": "array",
+      "maxItems": 4000,
+      "items": { "$ref": "#/$defs/conflict" }
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 4000,
+      "items": { "$ref": "#/$defs/source" }
+    },
+    "provenance": {
+      "type": "object",
+      "maxProperties": 40000,
+      "additionalProperties": { "$ref": "#/$defs/provenance" }
+    },
+    "overrides": {
+      "description": "Actionable only in the reserved operator context. Generated documents have no overrides.",
+      "type": "object",
+      "maxProperties": 4000,
+      "additionalProperties": { "$ref": "#/$defs/scalar" }
+    },
+    "appliedCorrections": {
+      "type": "array",
+      "maxItems": 4000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "value"],
+        "properties": {
+          "target": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "value": { "$ref": "#/$defs/scalar" }
+        }
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "maxProperties": 200,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z0-9-]+)+$" },
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+    "year": { "type": "integer", "minimum": 1877, "maximum": 2200 },
+    "position": { "type": "integer", "minimum": 1, "maximum": 5000 },
+    "disc": { "type": "integer", "minimum": 1, "maximum": 1000 },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "pattern": "^(?!/)(?![A-Za-z]:)(?!.*://)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "scalar": {
+      "oneOf": [
+        { "type": "string", "maxLength": 1000 },
+        { "type": "integer" }
+      ]
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": { "$ref": "#/$defs/text" },
+        "artist": { "$ref": "#/$defs/text" },
+        "year": { "$ref": "#/$defs/year" },
+        "originalYear": { "$ref": "#/$defs/year" },
+        "reissueYear": { "$ref": "#/$defs/year" },
+        "genre": { "$ref": "#/$defs/text" },
+        "releaseType": { "$ref": "#/$defs/text" },
+        "date": { "type": "string", "maxLength": 100, "minLength": 1 }
+      }
+    },
+    "disc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["disc"],
+      "properties": {
+        "disc": { "$ref": "#/$defs/disc" },
+        "title": { "$ref": "#/$defs/text" }
+      }
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "disc": { "$ref": "#/$defs/disc" },
+        "number": { "$ref": "#/$defs/position" },
+        "file": { "$ref": "#/$defs/relativePath" },
+        "segment": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "title": { "$ref": "#/$defs/text" },
+        "artist": { "$ref": "#/$defs/text" },
+        "performer": { "$ref": "#/$defs/text" },
+        "order": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+        "credits": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/credit" }
+        }
+      }
+    },
+    "credit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "name"],
+      "properties": {
+        "role": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "track": { "type": "string", "maxLength": 400 }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "parser"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "path": { "$ref": "#/$defs/relativePath" },
+        "parser": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "application": { "type": "string", "maxLength": 200 },
+        "version": { "type": "string", "maxLength": 100 }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "parser", "confidence"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "parser": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "line": { "type": "integer", "minimum": 1 },
+        "pointer": { "type": "string", "maxLength": 1000 },
+        "confidence": { "enum": ["low", "medium", "high"] },
+        "original": { "type": "string", "maxLength": 1000 }
+      }
+    },
+    "conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "field", "resolution", "claims"],
+      "properties": {
+        "target": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "field": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "resolution": { "enum": ["unresolved", "precedence", "explicit_correction"] },
+        "chosen": { "$ref": "#/$defs/scalar" },
+        "claims": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["value", "source", "parser", "sourceClass", "confidence", "selected"],
+            "properties": {
+              "value": { "$ref": "#/$defs/scalar" },
+              "source": { "type": "string", "minLength": 1, "maxLength": 1000 },
+              "parser": { "type": "string", "minLength": 1, "maxLength": 100 },
+              "sourceClass": { "type": "string", "minLength": 1, "maxLength": 50 },
+              "location": {},
+              "confidence": { "enum": ["low", "medium", "high"] },
+              "selected": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

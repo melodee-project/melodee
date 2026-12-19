@@ -38,6 +38,7 @@ import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { ArtistCard } from "./CatalogCards";
 import { ReleaseCurationDialog } from "./ReleaseCurationDialog";
+import { ReleaseAliasesPanel } from "./ReleaseAliasesPanel";
 import { ReleaseMergeDialog } from "./ReleaseMergeDialog";
 import { humanizeToken } from "../../shared/format";
 
@@ -354,6 +355,11 @@ export function ReleaseDetailPage() {
                       <MutationError error={repair.error} onReRead={release.reload} />
                     ) : null}
                   </Panel>
+                  <ReleaseAliasesPanel
+                    releaseId={releaseId}
+                    denied={catalogDenied}
+                    onChanged={release.reload}
+                  />
                 </div>
                 <div className="stack">
                   <Panel title="Related data">

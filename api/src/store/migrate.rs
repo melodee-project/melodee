@@ -533,6 +533,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "account_public_profile",
         sql: include_str!("../../migrations/0108_account_public_profile.sql"),
     },
+    Migration {
+        version: 109,
+        description: "release_alias",
+        sql: include_str!("../../migrations/0109_release_alias.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.
