@@ -20,6 +20,9 @@ pub enum Encoding {
     Cp1251Assumed,
     /// CP1252 selected from competing single-byte interpretations.
     Cp1252Assumed,
+    /// CP1251 and CP1252 decode every byte identically, so the content is
+    /// unambiguous even though the code page label cannot be determined.
+    LegacyShared,
 }
 
 impl Encoding {
@@ -35,6 +38,7 @@ impl Encoding {
             Self::Utf16BeInferred => "UTF-16 BE inferred",
             Self::Cp1251Assumed => "CP1251 assumed",
             Self::Cp1252Assumed => "CP1252 assumed",
+            Self::LegacyShared => "CP1251/CP1252 shared",
         }
     }
 
@@ -61,6 +65,19 @@ pub struct DecodedText {
     pub lines: usize,
 }
 
+/// Byte-level evidence for a refused legacy single-byte decode.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LegacyAmbiguity {
+    /// Zero-based offset of the first byte whose CP1251 and CP1252 readings differ.
+    pub offset: usize,
+    /// One-based line number containing that byte.
+    pub line: usize,
+    /// Byte value at `offset`.
+    pub byte: u8,
+    /// Number of input bytes that decode differently under CP1251 and CP1252.
+    pub differing_bytes: usize,
+}
+
 /// Why bounded text decoding could not safely produce values.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecodeError {
@@ -68,8 +85,9 @@ pub enum DecodeError {
     Binary,
     /// A declared UTF encoding is malformed.
     InvalidEncoding(&'static str),
-    /// Legacy bytes cannot be assigned one defensible interpretation.
-    AmbiguousLegacy,
+    /// Legacy bytes decode differently under the competing single-byte code
+    /// pages and neither reading is clearly more plausible.
+    AmbiguousLegacy(LegacyAmbiguity),
 }
 
 /// Maximum bytes this decoder accepts. Callers apply the shared input limit
@@ -143,23 +161,23 @@ pub fn decode(bytes: &[u8]) -> Result<DecodedText, DecodeError> {
     if let Ok(text) = std::str::from_utf8(bytes) {
         return Ok(finish(text.to_owned(), Encoding::Utf8, false));
     }
-    let cp1251 = Some(decode_cp1251(bytes));
+    let cp1251 = decode_cp1251(bytes);
     let cp1252 = decode_cp1252(bytes);
-    let (text, encoding) = match (cp1251, cp1252) {
-        (Some(left), Some(right)) => {
-            let left_score = plausibility(&left);
-            let right_score = plausibility(&right);
-            if left_score >= 5 && left_score > right_score + 5 {
-                (left, Encoding::Cp1251Assumed)
-            } else if right_score >= 5 && right_score > left_score + 5 {
-                (right, Encoding::Cp1252Assumed)
-            } else {
-                return Err(DecodeError::AmbiguousLegacy);
-            }
+    let (text, encoding) = if cp1251 == cp1252 {
+        // Every high byte has the same reading in both code pages (for example
+        // 0x96 is an en dash in both CP1251 and CP1252). There is no ambiguity
+        // in the decoded content, only in the code-page label.
+        (cp1251, Encoding::LegacyShared)
+    } else {
+        let left_score = plausibility(&cp1251);
+        let right_score = plausibility(&cp1252);
+        if left_score >= 5 && left_score > right_score + 5 {
+            (cp1251, Encoding::Cp1251Assumed)
+        } else if right_score >= 5 && right_score > left_score + 5 {
+            (cp1252, Encoding::Cp1252Assumed)
+        } else {
+            return Err(DecodeError::AmbiguousLegacy(legacy_ambiguity(bytes)));
         }
-        (Some(left), None) => (left, Encoding::Cp1251Assumed),
-        (None, Some(right)) => (right, Encoding::Cp1252Assumed),
-        (None, None) => return Err(DecodeError::AmbiguousLegacy),
     };
     Ok(finish(text, encoding, true))
 }
@@ -286,15 +304,15 @@ fn plausibility(text: &str) -> i32 {
 }
 
 fn decode_cp1251(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len());
-    for &byte in bytes {
-        if byte < 0x80 {
-            out.push(char::from(byte));
-        } else {
-            out.push(CP1251_HIGH[usize::from(byte - 0x80)]);
-        }
+    bytes.iter().map(|&byte| cp1251_char(byte)).collect()
+}
+
+fn cp1251_char(byte: u8) -> char {
+    if byte < 0x80 {
+        char::from(byte)
+    } else {
+        CP1251_HIGH[usize::from(byte - 0x80)]
     }
-    out
 }
 
 const CP1251_HIGH: [char; 128] = [
@@ -316,16 +334,42 @@ const CP1251_HIGH: [char; 128] = [
     '\u{0448}', '\u{0449}', '\u{044a}', '\u{044b}', '\u{044c}', '\u{044d}', '\u{044e}', '\u{044f}',
 ];
 
-fn decode_cp1252(bytes: &[u8]) -> Option<String> {
-    let mut out = String::with_capacity(bytes.len());
-    for &byte in bytes {
-        match byte {
-            0x00..=0x7F => out.push(char::from(byte)),
-            0x80..=0x9F => out.push(*CP1252_C1.get(usize::from(byte - 0x80))?),
-            _ => out.push(char::from(byte)),
+fn decode_cp1252(bytes: &[u8]) -> String {
+    bytes.iter().map(|&byte| cp1252_char(byte)).collect()
+}
+
+fn cp1252_char(byte: u8) -> char {
+    match byte {
+        0x00..=0x7F => char::from(byte),
+        0x80..=0x9F => CP1252_C1[usize::from(byte - 0x80)],
+        _ => char::from(byte),
+    }
+}
+
+/// Locate the first byte whose CP1251 and CP1252 readings differ.
+fn legacy_ambiguity(bytes: &[u8]) -> LegacyAmbiguity {
+    let mut first = None;
+    let mut differing_bytes = 0_usize;
+    for (offset, &byte) in bytes.iter().enumerate() {
+        if cp1251_char(byte) != cp1252_char(byte) {
+            differing_bytes += 1;
+            if first.is_none() {
+                first = Some((offset, byte));
+            }
         }
     }
-    Some(out)
+    let (offset, byte) = first.unwrap_or((0, bytes.first().copied().unwrap_or(0)));
+    let line = bytes[..offset]
+        .iter()
+        .filter(|&&value| value == b'\n')
+        .count()
+        + 1;
+    LegacyAmbiguity {
+        offset,
+        line,
+        byte,
+        differing_bytes,
+    }
 }
 
 const CP1252_C1: [char; 32] = [
@@ -366,10 +410,48 @@ mod tests {
     #[test]
     fn refuses_to_guess_shift_jis_bytes_as_a_legacy_single_byte_code_page() {
         let shift_jis = [0x90, 0xC2, 0x82, 0xA2, 0x8A, 0x43];
-        assert!(matches!(
-            decode(&shift_jis),
-            Err(DecodeError::AmbiguousLegacy)
-        ));
+        let Err(DecodeError::AmbiguousLegacy(ambiguity)) = decode(&shift_jis) else {
+            panic!("shift_jis bytes must be refused");
+        };
+        assert_eq!(ambiguity.offset, 0);
+        assert_eq!(ambiguity.byte, 0x90);
+        assert_eq!(ambiguity.line, 1);
+        assert!(ambiguity.differing_bytes >= 1);
+    }
+
+    #[test]
+    fn accepts_bytes_that_decode_identically_in_cp1251_and_cp1252() {
+        // 0x96 is U+2013 (en dash) in both legacy code pages, so the content
+        // is unambiguous even though the code page label cannot be chosen.
+        let bytes = b"REM COMMENT Coconut \x96 611 811 (Germany) by Mikka\r\n";
+        let decoded = decode(bytes).expect("shared legacy bytes");
+        assert_eq!(decoded.encoding, Encoding::LegacyShared);
+        assert!(decoded.inferred);
+        assert!(decoded.text.contains('–'));
+    }
+
+    #[test]
+    fn still_refuses_legacy_bytes_that_differ_without_clear_evidence() {
+        // 0xC0 is U+0410 in CP1251 and U+00C0 in CP1252; neither reading is
+        // clearly more plausible in isolation.
+        let bytes = b"TITLE \xC0\r\n";
+        let Err(DecodeError::AmbiguousLegacy(ambiguity)) = decode(bytes) else {
+            panic!("differing legacy bytes must stay ambiguous");
+        };
+        assert_eq!(ambiguity.offset, 6);
+        assert_eq!(ambiguity.byte, 0xC0);
+        assert_eq!(ambiguity.line, 1);
+        assert_eq!(ambiguity.differing_bytes, 1);
+    }
+
+    #[test]
+    fn reports_the_line_of_the_first_differing_byte() {
+        let bytes = b"line one\r\nline two\r\nTITLE \xC0\r\n";
+        let Err(DecodeError::AmbiguousLegacy(ambiguity)) = decode(bytes) else {
+            panic!("differing legacy bytes must stay ambiguous");
+        };
+        assert_eq!(ambiguity.byte, 0xC0);
+        assert_eq!(ambiguity.line, 3);
     }
 
     #[test]

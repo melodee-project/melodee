@@ -8,6 +8,29 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Fixed
+
+- `POST /api/v1/admin/ingest/sidecar-inspector/parse` now populates the optional
+  source `line` on `encoding.ambiguous` diagnostics and reports the competing
+  CP1251 and CP1252 code pages with the byte offset of the first differing byte
+  instead of a generic message. Sidecars whose bytes decode identically under
+  CP1251 and CP1252 are decoded and labelled `CP1251/CP1252 shared` by the
+  shared decoder used for ingestion and inspection (ADR-0094, ADR-0097). No
+  contract schema changed.
+
+### Changed
+
+- `GET /api/v1/artworks/{owner_kind}/{owner_id}` now answers
+  `Cache-Control: no-cache` (revalidation against the strong SHA-256 ETag)
+  instead of `public, max-age=300`. A replaced or newly attached cover is
+  observable on the very next request instead of up to five minutes later;
+  unchanged artwork still answers conditional requests with `304` without
+  transferring bytes. The revisioned derivative route keeps its immutable
+  one-year policy and private playlist artwork keeps `private, no-store`. This
+  is a backward-compatible correction under
+  [ADR-0016](../design/ADR/0016-ecosystem-versioning.md); no operation, schema
+  or authorization semantics changed, so the contract artifact is unchanged.
+
 ## 1.16.0 — Sidecar discovery, Release aliases and File Inspector (2026-12-19)
 
 ### Added

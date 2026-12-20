@@ -20,9 +20,14 @@ use crate::store::query;
 
 const CAPABILITY: &str = "admin_catalog";
 const MAX_UPLOAD: usize = 10 * 1024 * 1024;
-/// The owner route is a stable URL, so a newly uploaded cover must become
-/// visible without waiting for an "immutable" cache entry to expire.
-const OWNER_CACHE_CONTROL: &str = "public, max-age=300";
+/// The owner route is a stable URL, so a replaced cover must become visible on
+/// the very next request instead of being served from a stale browser cache.
+/// `no-cache` still stores the response but forces revalidation against the
+/// strong SHA-256 `ETag` before every reuse: unchanged artwork answers `304`
+/// without transferring bytes, while a new revision is fetched immediately.
+/// A freshness window (the former `max-age=300`) kept a freshly uploaded cover
+/// invisible to clients that had loaded the owner URL moments earlier.
+const OWNER_CACHE_CONTROL: &str = "no-cache";
 
 /// Stored artwork DTO.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

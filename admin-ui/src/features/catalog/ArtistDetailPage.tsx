@@ -524,6 +524,18 @@ export function ArtistDetailPage() {
                 </div>
 
                 <aside className="stack" aria-label="Artist context">
+                  <Panel
+                    title="Artwork"
+                    icon={<IconPhoto size={17} />}
+                    actions={
+                      <LinkButton to={`/library/artwork/artist/${artistId}`}>
+                        Manage
+                      </LinkButton>
+                    }
+                  >
+                    <OwnerArtworkPanel ownerKind="artist" ownerId={artistId} />
+                  </Panel>
+
                   <EntityListenerPanel kind="artist" id={artistId} compact />
 
                   <Panel
@@ -653,18 +665,6 @@ export function ArtistDetailPage() {
                   </Panel>
                 </div>
                 <div className="stack">
-                  <Panel
-                    title="Artwork"
-                    icon={<IconPhoto size={17} />}
-                    actions={
-                      <LinkButton to={`/library/artwork/artist/${artistId}`}>
-                        Manage
-                      </LinkButton>
-                    }
-                  >
-                    <OwnerArtworkPanel ownerKind="artist" ownerId={artistId} />
-                  </Panel>
-
                   <ArtistRelationshipsPanel
                     artistId={artistId}
                     catalogDenied={catalogDenied}

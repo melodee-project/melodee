@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Local metadata diagnostics now accept legacy single-byte sidecars whose bytes
+  decode identically in CP1251 and CP1252 (labelled `CP1251/CP1252 shared`), and
+  ambiguous legacy decode diagnostics name CP1251 and CP1252 with the byte
+  offset and source line of the first differing byte (ADR-0094, ADR-0097).
+
 ## 2026.12.10 — offline metadata diagnostics and sidecar parsers (2026-12-19)
 
 ### Added

@@ -173,15 +173,19 @@ unsupported or failing, and 5 when traversal or a file read fails.
 
 UTF-8, UTF-8 with BOM, UTF-16 LE/BE with BOM, inferred UTF-16, CP1251, and a CP1252
 candidate are evaluated within bounds. A BOM is conclusive. CP1251 and CP1252
-are used only when one interpretation has clear evidence; an ambiguous or
-Shift-JIS byte stream is reported rather than converted into plausible-looking
-but corrupt metadata. Heuristic UTF-16 and
-single-byte selections are explicitly marked inferred or assumed; an uncertain
-single-byte decode is not silently presented as verified. Invalid bytes omit the
-affected values instead of replacing them with plausible text. For a stubborn
-CP1251 or newer vendor encoding, preserve the original bytes and supply a sample;
-do not re-save it through an editor that changes line endings or replaces
-characters.
+are compared byte by byte: bytes that decode identically in both code pages
+(such as `0x96`, an en dash in each) are accepted and labelled
+`CP1251/CP1252 shared`, while differing bytes are used only when one
+interpretation has clear evidence. An otherwise ambiguous (for example
+Shift-JIS) byte stream is reported rather than converted into plausible-looking
+but corrupt metadata. Heuristic UTF-16 and single-byte selections are explicitly
+marked inferred or assumed; an uncertain single-byte decode is not silently
+presented as verified. Ambiguous diagnostics name the competing code pages and
+the byte offset and source line of the first differing byte. Invalid bytes omit
+the affected values instead of replacing them with plausible text. For a
+stubborn CP1251 or newer vendor encoding, preserve the original bytes and supply
+a sample; do not re-save it through an editor that changes line endings or
+replaces characters.
 
 CUE and playlist references that are absolute, remote, drive-qualified, or
 contain parent traversal are refused. NFO DTD and entity declarations are not

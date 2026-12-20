@@ -11,6 +11,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Replaced cover artwork is now visible immediately across the Admin UI. The API
+  owner artwork route (`/api/v1/artworks/{owner_kind}/{owner_id}`) revalidates
+  against its content ETag instead of holding a five-minute freshness window, so
+  a page that loaded a cover moments before an edit can no longer be served the
+  stale cached image after navigating back to it (ADR-0016).
+- The Artist and Release detail artwork panels now always show the owner's
+  primary artwork; an additional legacy image (ADR-0054) can no longer be
+  selected as the current cover in place of the primary.
+- Legacy single-byte sidecars whose bytes decode identically under CP1251 and
+  CP1252 (for example a `0x96` en dash in a CUE `REM COMMENT`) are now decoded
+  and ingested instead of being rejected as encoding-ambiguous; the shared
+  decoder labels them `CP1251/CP1252 shared`. Genuinely ambiguous legacy files
+  still fail safely (ADR-0094, ADR-0097).
+- File Inspector diagnostics for an undecodable legacy sidecar now name the
+  competing CP1251 and CP1252 code pages and the byte offset and source line of
+  the first differing byte instead of showing only a generic
+  `encoding.ambiguous` explanation.
+
+### Changed
+
+- The Artist detail page shows the Artist's primary artwork in its Overview,
+  matching the Release detail page. The artwork panel moved from the Curation
+  tab; the dedicated artwork management page is unchanged.
+
 ## [1.16.0] - 2026-12-19
 
 ### Added

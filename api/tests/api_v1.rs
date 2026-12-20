@@ -6302,8 +6302,8 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
     assert_eq!(&placeholder[..2], &[0xFF, 0xD8], "placeholder JPEG magic");
     let placeholder_cache = headers["cache-control"].to_str().expect("cache");
     assert!(
-        placeholder_cache.contains("max-age=300"),
-        "{placeholder_cache}"
+        placeholder_cache.contains("no-cache"),
+        "the stable owner URL must revalidate so a replaced cover is visible: {placeholder_cache}"
     );
     assert!(
         !placeholder_cache.contains("immutable"),
@@ -6476,7 +6476,7 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
     let base = dto["basePath"].as_str().expect("base path").to_owned();
 
     // The stable owner route now resolves to the uploaded 500px derivative.
-    let (status, headers, owner_cover) = harness
+    let (status, headers, revision1_owner_cover) = harness
         .call(
             "GET",
             &format!("/api/v1/artworks/release/{release}"),
@@ -6487,7 +6487,11 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["content-type"], "image/jpeg");
-    assert_eq!(&owner_cover[..2], &[0xFF, 0xD8], "owner JPEG magic");
+    assert_eq!(
+        &revision1_owner_cover[..2],
+        &[0xFF, 0xD8],
+        "owner JPEG magic"
+    );
     assert!(
         !headers["cache-control"]
             .to_str()
@@ -6495,6 +6499,7 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
             .contains("immutable"),
         "new artwork must be observable through the stable owner URL"
     );
+    let revision1_owner_etag = headers["etag"].to_str().expect("etag").to_owned();
 
     let (status, headers, cover) = harness
         .call_raw("GET", &format!("{base}/100"), None, "image/png", Vec::new())
@@ -6574,6 +6579,52 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
     );
     let replacement: Value = serde_json::from_slice(&body).expect("replacement");
     assert_eq!(replacement["revision"], 2);
+    // The replaced cover must be observable through the stable owner URL on the
+    // very next request: revalidation returns the new bytes under a new digest
+    // validator, so a client that loaded the owner URL moments earlier can never
+    // be served a stale cached copy from a freshness window.
+    let (status, headers, replaced_owner_cover) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/release/{release}"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        &replaced_owner_cover[..2],
+        &[0xFF, 0xD8],
+        "owner JPEG magic"
+    );
+    assert_ne!(
+        replaced_owner_cover, revision1_owner_cover,
+        "the replaced cover must be observable through the stable owner URL"
+    );
+    let replaced_owner_etag = headers["etag"].to_str().expect("etag");
+    assert_ne!(
+        replaced_owner_etag, revision1_owner_etag,
+        "the digest validator must change with the cover"
+    );
+    assert!(
+        headers["cache-control"]
+            .to_str()
+            .expect("cache")
+            .contains("no-cache"),
+        "the owner route revalidates instead of serving a stale cached copy"
+    );
+    // A conditional request with the current validator is still a cheap 304.
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/release/{release}"),
+            None,
+            None,
+            &[("if-none-match", replaced_owner_etag)],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
     let (status, _, _) = harness
         .call_raw("GET", &format!("{base}/100"), None, "", Vec::new())
         .await;
@@ -17724,7 +17775,10 @@ async fn private_playlist_artwork_requires_owner_or_explicit_share() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["cache-control"], "private, no-store");
 
-    // A published playlist is readable by anyone and may use public caching.
+    // A published playlist is readable by anyone. Its artworkUrl is the
+    // revisioned variant route, which keeps immutable caching; the privacy
+    // boundary (anonymous read allowed only while published) is what this
+    // asserts.
     let (status, _) = harness
         .json(
             "PUT",

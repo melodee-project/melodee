@@ -1,0 +1,3299 @@
+{
+  "version": 1,
+  "description": "Synthetic expected outcomes for Melodee local artwork. No original files or measured dimensions. See the accompanying addendum for semantics.",
+  "local_minimum": [
+    300,
+    300
+  ],
+  "scenario_defaults": {
+    "artist": "Example Artist",
+    "release": "Example Release",
+    "artist_owner": "unique",
+    "width": 1200,
+    "height": 1200,
+    "read": "stable",
+    "primary_present": false
+  },
+  "cases": [
+    {
+      "id": "L001",
+      "group": "release",
+      "path": "folder.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L002",
+      "group": "release",
+      "path": "Folder.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L003",
+      "group": "release",
+      "path": "Cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L004",
+      "group": "release",
+      "path": "cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L005",
+      "group": "release",
+      "path": "cover.PNG",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L006",
+      "group": "release",
+      "path": "Front.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L007",
+      "group": "release",
+      "path": "front.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L008",
+      "group": "release",
+      "path": "Front.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L009",
+      "group": "release",
+      "path": "album.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L010",
+      "group": "release",
+      "path": "albumart.jpeg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L011",
+      "group": "release",
+      "path": "art.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L012",
+      "group": "release",
+      "path": "folder.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Smooth Jazz",
+        "artist_owner": "system",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L013",
+      "group": "named",
+      "path": "A Milano.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "A Milano",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L014",
+      "group": "named",
+      "path": "Winger - Pull.jpg",
+      "context": {
+        "artist": "Winger",
+        "release": "Pull",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L015",
+      "group": "named",
+      "path": "НЕ Для тех кому за 50 [45].jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Не для тех кому за 50 [45]",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L016",
+      "group": "named",
+      "path": "The Library of the Unwritten-Cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "The Library of the Unwritten",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L017",
+      "group": "named",
+      "path": "The Archive of the Forgotten-Cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "The Archive of the Forgotten",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L018",
+      "group": "named",
+      "path": "Terence Trent D’Arby - Example Release.jpg",
+      "context": {
+        "artist": "Terence Trent D'Arby",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L019",
+      "group": "named",
+      "path": "Café.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Café",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L020",
+      "group": "ambiguous",
+      "path": "Winger - Pull.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L021",
+      "group": "ambiguous",
+      "path": "Pull.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L022",
+      "group": "ambiguous",
+      "path": "Some Other Album-Cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L023",
+      "group": "ambiguous",
+      "path": "Artist Unknown - Frontiers.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L024",
+      "group": "ambiguous",
+      "path": "Bandicoot.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L025",
+      "group": "ambiguous",
+      "path": "band live.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L026",
+      "group": "ambiguous",
+      "path": "A Milano (LIVE).jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L027",
+      "group": "release",
+      "path": "cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": true
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L028",
+      "group": "release",
+      "path": "Cover_min.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 500,
+        "height": 500,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "thumbnail",
+        "decision": "fallback"
+      }
+    },
+    {
+      "id": "L029",
+      "group": "release",
+      "path": "mini-front.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 500,
+        "height": 500,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "thumbnail",
+        "decision": "fallback"
+      }
+    },
+    {
+      "id": "L030",
+      "group": "release",
+      "path": "Cover_min.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 299,
+        "height": 500,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "thumbnail",
+        "decision": "reject"
+      }
+    },
+    {
+      "id": "L031",
+      "group": "release",
+      "path": "mini-front.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 299,
+        "height": 500,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "thumbnail",
+        "decision": "reject"
+      }
+    },
+    {
+      "id": "L032",
+      "group": "release",
+      "path": "Cover_min.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 500,
+        "height": 299,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "thumbnail",
+        "decision": "reject"
+      }
+    },
+    {
+      "id": "L033",
+      "group": "release",
+      "path": "ICV_Header_Enhanced.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 2000,
+        "height": 500,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "header",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L034",
+      "group": "release",
+      "path": "Back.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "back",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L035",
+      "group": "release",
+      "path": "back.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "back",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L036",
+      "group": "release",
+      "path": "Back1.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "back",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L037",
+      "group": "release",
+      "path": "Back2.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "back",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L038",
+      "group": "release",
+      "path": "rear.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "back",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L039",
+      "group": "release",
+      "path": "Booklet.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "booklet",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L040",
+      "group": "release",
+      "path": "booklet01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "booklet",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L041",
+      "group": "release",
+      "path": "Booklet04.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "booklet",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L042",
+      "group": "release",
+      "path": "Booklet/01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "booklet",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L043",
+      "group": "release",
+      "path": "Booklet/Front.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "booklet",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L044",
+      "group": "release",
+      "path": "Scan_01.jpeg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "scan",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L045",
+      "group": "release",
+      "path": "Scan_13.jpeg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "scan",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L046",
+      "group": "release",
+      "path": "Kinks Scans/01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "scan",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L047",
+      "group": "release",
+      "path": "Kinks Scans/06.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "scan",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L048",
+      "group": "release",
+      "path": "Scans/01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "scan",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L049",
+      "group": "release",
+      "path": "digipack1.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "packaging",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L050",
+      "group": "release",
+      "path": "digipack4.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "packaging",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L051",
+      "group": "release",
+      "path": "Digipack Outside.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "packaging",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L052",
+      "group": "release",
+      "path": "Digipack Inside.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "packaging",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L053",
+      "group": "release",
+      "path": "Inlay Front.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "inlay",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L054",
+      "group": "release",
+      "path": "Inlay Back.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "inlay",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L055",
+      "group": "release",
+      "path": "hannah_montana_inlay.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "inlay",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L056",
+      "group": "release",
+      "path": "hannah_montana_inside.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "inlay",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L057",
+      "group": "release",
+      "path": "Inside.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "inlay",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L058",
+      "group": "release",
+      "path": "GPR 149 Insert.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "insert",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L059",
+      "group": "release",
+      "path": "Card 01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L060",
+      "group": "release",
+      "path": "Card 02.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L061",
+      "group": "release",
+      "path": "Animal Magnetism.ks.1.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L062",
+      "group": "release",
+      "path": "Animal Magnetism.ks.7.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L063",
+      "group": "release",
+      "path": "Side1.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "media_side",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L064",
+      "group": "release",
+      "path": "Side2.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "media_side",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L065",
+      "group": "release",
+      "path": "GPR 149 Side One.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "media_side",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L066",
+      "group": "release",
+      "path": "GPR 149 Side Two.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "media_side",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L067",
+      "group": "release",
+      "path": "CD.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "disc",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L068",
+      "group": "release",
+      "path": "CD.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "disc",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L069",
+      "group": "release",
+      "path": "CD 2.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "disc",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L070",
+      "group": "release",
+      "path": "cd1.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "disc",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L071",
+      "group": "release",
+      "path": "cd2.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "disc",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L072",
+      "group": "release",
+      "path": "Disc.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "disc",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L073",
+      "group": "release",
+      "path": "Example Release.cd.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "disc",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L074",
+      "group": "release",
+      "path": "label.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "label",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L075",
+      "group": "release",
+      "path": "Label A.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "label",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L076",
+      "group": "release",
+      "path": "Label B.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "label",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L077",
+      "group": "release",
+      "path": "Matrix.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "matrix",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L078",
+      "group": "release",
+      "path": "Golden Ballads.a.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L079",
+      "group": "release",
+      "path": "Golden Ballads.b.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L080",
+      "group": "release",
+      "path": "Golden Ballads.a-a1.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L081",
+      "group": "release",
+      "path": "Animal Magnetism.a.mini.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L082",
+      "group": "release",
+      "path": "Animal Magnetism.b1.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L083",
+      "group": "release",
+      "path": "00 xtasy 1984 a.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L084",
+      "group": "release",
+      "path": "00 xtasy 1984 a a.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L085",
+      "group": "release",
+      "path": "00 xtasy 1984 b.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L086",
+      "group": "release",
+      "path": "00 xtasy 1984 c.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L087",
+      "group": "artist",
+      "path": "artist.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "photo",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L088",
+      "group": "artist",
+      "path": "ARTIST.JPEG",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "photo",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L089",
+      "group": "artist",
+      "path": "band.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "photo",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L090",
+      "group": "artist",
+      "path": "Band.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "photo",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L091",
+      "group": "artist",
+      "path": "Band 02.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "photo",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L092",
+      "group": "artist",
+      "path": "band-03.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "photo",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L093",
+      "group": "artist",
+      "path": "band01.jpeg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "photo",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L094",
+      "group": "artist",
+      "path": "Logo.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "logo",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L095",
+      "group": "artist",
+      "path": "logo.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "logo",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L096",
+      "group": "artist",
+      "path": "Band & Logo/Logo.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "logo",
+        "decision": "additional"
+      }
+    },
+    {
+      "id": "L097",
+      "group": "artist",
+      "path": "Band & Logo/Band.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "photo",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L098",
+      "group": "artist",
+      "path": "Band & Logo/Artist.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "photo",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L099",
+      "group": "artist",
+      "path": "Band & Logo/01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L100",
+      "group": "artist",
+      "path": "Band & Logo/07.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L101",
+      "group": "artist",
+      "path": "Band & Logo/15.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "artist",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L102",
+      "group": "release",
+      "path": "Cover/01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L103",
+      "group": "release",
+      "path": "Cover/08.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L104",
+      "group": "ambiguous",
+      "path": "01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L105",
+      "group": "ambiguous",
+      "path": "Artwork/01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L106",
+      "group": "ambiguous",
+      "path": "Band & Logo/Front.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L107",
+      "group": "ambiguous",
+      "path": "Band.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "system",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L108",
+      "group": "ambiguous",
+      "path": "artist.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "system",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L109",
+      "group": "ambiguous",
+      "path": "Band & Logo/01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "system",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L110",
+      "group": "ambiguous",
+      "path": "logo.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "system",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L111",
+      "group": "ambiguous",
+      "path": "Band.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "ambiguous",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L112",
+      "group": "ambiguous",
+      "path": "Band & Logo/01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "ambiguous",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L113",
+      "group": "excluded",
+      "path": "01. Example.flac.Spectrogram.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L114",
+      "group": "excluded",
+      "path": "20. Example.flac.spectrogram.PNG",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L115",
+      "group": "excluded",
+      "path": "auCDtect.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L116",
+      "group": "excluded",
+      "path": "spek.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L117",
+      "group": "excluded",
+      "path": "Tau Spectrum.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L118",
+      "group": "excluded",
+      "path": "Tau Tracks.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L119",
+      "group": "excluded",
+      "path": "Tau Frequency.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L120",
+      "group": "excluded",
+      "path": "Tau CD Info.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L121",
+      "group": "excluded",
+      "path": "Tau Spectrum/Tracks.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L122",
+      "group": "excluded",
+      "path": "Tau Spectrum/Frequency.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L123",
+      "group": "excluded",
+      "path": "Tau Spectrum/CD Info.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L124",
+      "group": "excluded",
+      "path": "Tau Spectrum/Cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "technical",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L125",
+      "group": "excluded",
+      "path": "Jolly Roger.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "provenance",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L126",
+      "group": "excluded",
+      "path": "The Pirate Bay.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "provenance",
+        "decision": "exclude"
+      }
+    },
+    {
+      "id": "L127",
+      "group": "named",
+      "path": "Spectrum.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Spectrum",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L128",
+      "group": "named",
+      "path": "Tracks.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Tracks",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L129",
+      "group": "named",
+      "path": "Frequency.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Frequency",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": "release",
+        "purpose": "front",
+        "decision": "candidate"
+      }
+    },
+    {
+      "id": "L130",
+      "group": "ambiguous",
+      "path": "Jolly Roger.png",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Jolly Roger",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "stable",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "unresolved"
+      }
+    },
+    {
+      "id": "L131",
+      "group": "safety",
+      "path": "cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "changed",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "retry"
+      }
+    },
+    {
+      "id": "L132",
+      "group": "safety",
+      "path": "Band.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "vanished",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "retry"
+      }
+    },
+    {
+      "id": "L133",
+      "group": "safety",
+      "path": "cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "corrupt",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "reject"
+      }
+    },
+    {
+      "id": "L134",
+      "group": "safety",
+      "path": "cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "symlink",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "reject"
+      }
+    },
+    {
+      "id": "L135",
+      "group": "safety",
+      "path": "Other Release/cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "outside_scope",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "reject"
+      }
+    },
+    {
+      "id": "L136",
+      "group": "safety",
+      "path": ".consumed/cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "outside_scope",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "reject"
+      }
+    },
+    {
+      "id": "L137",
+      "group": "safety",
+      "path": "../front.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "outside_scope",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "reject"
+      }
+    },
+    {
+      "id": "L138",
+      "group": "safety",
+      "path": "Scans/../../band.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "outside_scope",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "reject"
+      }
+    },
+    {
+      "id": "L139",
+      "group": "safety",
+      "path": "Booklet/01.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "over_byte_limit",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "reject"
+      }
+    },
+    {
+      "id": "L140",
+      "group": "safety",
+      "path": "cover.jpg",
+      "context": {
+        "artist": "Example Artist",
+        "release": "Example Release",
+        "artist_owner": "unique",
+        "width": 1200,
+        "height": 1200,
+        "read": "over_pixel_limit",
+        "primary_present": false
+      },
+      "expected": {
+        "owner": null,
+        "purpose": "unknown",
+        "decision": "reject"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S01",
+      "name": "Independent owners",
+      "files": [
+        "Cover.jpg",
+        "Band.jpg",
+        "Logo.png",
+        "Back.jpg"
+      ],
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": "Band.jpg",
+        "needs_fill": []
+      },
+      "expect_additional": [
+        "Logo.png",
+        "Back.jpg"
+      ]
+    },
+    {
+      "id": "S02",
+      "name": "Only auxiliary art",
+      "files": [
+        "Booklet/Front.jpg",
+        "Inlay Front.png",
+        "Logo.png",
+        "CD.png"
+      ],
+      "expected": {
+        "release_primary": null,
+        "artist_primary": null,
+        "needs_fill": [
+          "release",
+          "artist"
+        ]
+      }
+    },
+    {
+      "id": "S03",
+      "name": "Same number in different contexts",
+      "files": [
+        "Band & Logo/01.jpg",
+        "Cover/01.jpg",
+        "Kinks Scans/01.jpg",
+        "01.jpg"
+      ],
+      "expected": {
+        "release_primary": null,
+        "artist_primary": null,
+        "needs_fill": [
+          "release",
+          "artist"
+        ]
+      }
+    },
+    {
+      "id": "S04",
+      "name": "Large wrong purpose",
+      "files": [
+        "ICV_Header_Enhanced.jpg",
+        "Back.jpg",
+        "auCDtect.png",
+        "Cover_min.jpg",
+        "Front.jpg"
+      ],
+      "expected": {
+        "release_primary": "Front.jpg",
+        "artist_primary": null,
+        "needs_fill": [
+          "artist"
+        ]
+      }
+    },
+    {
+      "id": "S05",
+      "name": "Thumbnail loses to embedded front",
+      "files": [
+        "Cover_min.jpg",
+        "Band.jpg"
+      ],
+      "expected": {
+        "release_primary": "@embedded_front",
+        "artist_primary": "Band.jpg",
+        "needs_fill": []
+      },
+      "embedded_front": [
+        1000,
+        1000
+      ],
+      "dimensions": {
+        "Cover_min.jpg": [
+          400,
+          400
+        ]
+      }
+    },
+    {
+      "id": "S06",
+      "name": "Last local fallback",
+      "files": [
+        "mini-front.jpg",
+        "Logo.png"
+      ],
+      "expected": {
+        "release_primary": "mini-front.jpg",
+        "artist_primary": null,
+        "needs_fill": [
+          "artist"
+        ]
+      },
+      "dimensions": {
+        "mini-front.jpg": [
+          450,
+          450
+        ]
+      }
+    },
+    {
+      "id": "S07",
+      "name": "Named cover beats thumbnail",
+      "files": [
+        "Winger - Pull.jpg",
+        "Cover_min.jpg"
+      ],
+      "expected": {
+        "release_primary": "Winger - Pull.jpg",
+        "artist_primary": null,
+        "needs_fill": [
+          "artist"
+        ]
+      },
+      "artist": "Winger",
+      "release": "Pull"
+    },
+    {
+      "id": "S08",
+      "name": "Do not guess on numbered files",
+      "files": [
+        "Cover/01.jpg",
+        "Cover/02.jpg",
+        "Band & Logo/01.jpg",
+        "Band & Logo/02.jpg"
+      ],
+      "expected": {
+        "release_primary": null,
+        "artist_primary": null,
+        "needs_fill": [
+          "release",
+          "artist"
+        ]
+      }
+    },
+    {
+      "id": "S09",
+      "name": "Compilation ownership",
+      "files": [
+        "folder.jpg",
+        "Band.jpg",
+        "Logo.png"
+      ],
+      "expected": {
+        "release_primary": "folder.jpg",
+        "artist_primary": null,
+        "needs_fill": []
+      },
+      "artist_owner": "system"
+    },
+    {
+      "id": "S10",
+      "name": "Broken first candidate",
+      "files": [
+        "Cover.jpg",
+        "front.png",
+        "Band.jpg"
+      ],
+      "expected": {
+        "release_primary": "front.png",
+        "artist_primary": "Band.jpg",
+        "needs_fill": []
+      },
+      "read": {
+        "Cover.jpg": "corrupt"
+      }
+    },
+    {
+      "id": "S11",
+      "name": "No automatic replacement",
+      "files": [
+        "Cover.jpg",
+        "artist.jpg"
+      ],
+      "expected": {
+        "release_primary": "@existing",
+        "artist_primary": "@existing",
+        "needs_fill": []
+      },
+      "existing": [
+        "release",
+        "artist"
+      ]
+    },
+    {
+      "id": "S12",
+      "name": "Duplicate content",
+      "files": [
+        "Cover.jpg",
+        "Front.jpg",
+        "Band.jpg"
+      ],
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": "Band.jpg",
+        "needs_fill": []
+      },
+      "same_bytes": [
+        [
+          "Cover.jpg",
+          "Front.jpg"
+        ]
+      ],
+      "expect_stored_originals": 2
+    },
+    {
+      "id": "S13",
+      "name": "Changing file",
+      "files": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "expected": {
+        "release_primary": null,
+        "artist_primary": "Band.jpg",
+        "needs_fill": []
+      },
+      "read": {
+        "Cover.jpg": "changed"
+      },
+      "expect_retry": [
+        "release"
+      ]
+    },
+    {
+      "id": "S14",
+      "name": "Ignore unrelated nested release",
+      "files": [
+        "Other Release/cover.jpg",
+        "Band.jpg"
+      ],
+      "expected": {
+        "release_primary": null,
+        "artist_primary": "Band.jpg",
+        "needs_fill": [
+          "release"
+        ]
+      },
+      "read": {
+        "Other Release/cover.jpg": "outside_scope"
+      }
+    },
+    {
+      "id": "S15",
+      "name": "Stable order",
+      "files": [
+        "band02.jpg",
+        "Band 01.jpg",
+        "artist.jpg",
+        "front.jpg",
+        "cover.jpg"
+      ],
+      "expected": {
+        "release_primary": "cover.jpg",
+        "artist_primary": "artist.jpg",
+        "needs_fill": []
+      },
+      "expect_additional": [
+        "band02.jpg",
+        "Band 01.jpg"
+      ]
+    }
+  ],
+  "audio_outcome_defaults": {
+    "entry_points": [
+      "manual",
+      "automatic"
+    ],
+    "tracks_accepted": 0,
+    "new_catalog_owners": 0,
+    "audio_disposition": "unchanged_from_audio_only_control",
+    "artwork_authorizes_consumption": false,
+    "audio_reviews_closed_by_artwork": 0,
+    "local_minimum": [
+      300,
+      300
+    ],
+    "default_image_size": [
+      1200,
+      1200
+    ],
+    "remote_providers": "disabled"
+  },
+  "audio_outcome_scenarios": [
+    {
+      "id": "R01",
+      "name": "Corrupt audio, no resolved Release in report",
+      "audio_case": "all_tracks_corrupt",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "metadata": "verified_sidecar",
+      "report_release": null,
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 2
+      }
+    },
+    {
+      "id": "R02",
+      "name": "Audio probe fails before normal report",
+      "audio_case": "probe_failure_before_report",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "metadata": "verified_sidecar",
+      "has_report": false,
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 2
+      }
+    },
+    {
+      "id": "R03",
+      "name": "Existing audio wins",
+      "audio_case": "inferior_duplicate",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 2
+      }
+    },
+    {
+      "id": "R04",
+      "name": "Nothing changes in audio",
+      "audio_case": "unchanged_duplicate",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 2
+      }
+    },
+    {
+      "id": "R05",
+      "name": "Unsupported audio format",
+      "audio_case": "unsupported_audio",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "metadata": "verified_sidecar",
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 2
+      }
+    },
+    {
+      "id": "R06",
+      "name": "Track review remains open",
+      "audio_case": "audio_review_only",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "review_reason": "audio_quality",
+      "expect_open_review": true,
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 2
+      }
+    },
+    {
+      "id": "R07",
+      "name": "Confirmed Artist, unknown Release",
+      "audio_case": "all_tracks_corrupt",
+      "catalog_match": {
+        "release": "no_catalog_match",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "expected": {
+        "release_primary": null,
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 1
+      }
+    },
+    {
+      "id": "R08",
+      "name": "Confirmed Artist, ambiguous Release",
+      "audio_case": "all_tracks_corrupt",
+      "catalog_match": {
+        "release": "ambiguous",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "expected": {
+        "release_primary": null,
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 1
+      }
+    },
+    {
+      "id": "R09",
+      "name": "Confirmed compilation, unidentified photo owner",
+      "audio_case": "all_tracks_corrupt",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "system"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": null,
+        "new_recovered_primaries": 1
+      }
+    },
+    {
+      "id": "R10",
+      "name": "Existing cover remains current",
+      "audio_case": "all_tracks_corrupt",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "initial_primary": [
+        "release"
+      ],
+      "expected": {
+        "release_primary": "@existing",
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 1
+      }
+    },
+    {
+      "id": "R11",
+      "name": "Existing portrait remains current",
+      "audio_case": "all_tracks_corrupt",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "initial_primary": [
+        "artist"
+      ],
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": "@existing",
+        "new_recovered_primaries": 1
+      }
+    },
+    {
+      "id": "R12",
+      "name": "Conflicting evidence for both owners",
+      "audio_case": "all_tracks_corrupt",
+      "catalog_match": {
+        "release": "conflict",
+        "artist": "ambiguous"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "expected": {
+        "release_primary": null,
+        "artist_primary": null,
+        "new_recovered_primaries": 0
+      }
+    },
+    {
+      "id": "R13",
+      "name": "Invalid local front does not block a portrait",
+      "audio_case": "all_tracks_corrupt",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "dimensions": {
+        "Cover.jpg": [
+          299,
+          900
+        ]
+      },
+      "expected": {
+        "release_primary": null,
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 1
+      }
+    },
+    {
+      "id": "R14",
+      "name": "Manual cover wins during rejected ingest",
+      "audio_case": "all_tracks_corrupt",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "concurrent_upload": "release",
+      "expected": {
+        "release_primary": "@manual_upload",
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 1
+      }
+    },
+    {
+      "id": "R15",
+      "name": "Locked Artist does not block cover",
+      "audio_case": "all_tracks_corrupt",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg"
+      ],
+      "locked": [
+        "artist"
+      ],
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": null,
+        "new_recovered_primaries": 1
+      }
+    },
+    {
+      "id": "R16",
+      "name": "Retry after artwork commit with no audio success",
+      "audio_case": "all_tracks_corrupt",
+      "catalog_match": {
+        "release": "verified",
+        "artist": "verified"
+      },
+      "images": [
+        "Cover.jpg",
+        "Band.jpg",
+        "Logo.png"
+      ],
+      "attempts": 2,
+      "expected_additional_once": [
+        "Logo.png"
+      ],
+      "expected_second_attempt_new_revisions": 0,
+      "expected": {
+        "release_primary": "Cover.jpg",
+        "artist_primary": "Band.jpg",
+        "new_recovered_primaries": 2
+      }
+    }
+  ]
+}

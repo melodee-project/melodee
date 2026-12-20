@@ -3643,6 +3643,28 @@ FILE "album.flac" WAVE
     }
 
     #[test]
+    fn shared_legacy_byte_cue_is_accepted_and_split() {
+        let root =
+            temporary_root("cue-shared-legacy").join("Bad Boys Blue (1988) A World Without You");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("album.wv"), b"fixture").expect("wv");
+        // 0x96 is an en dash in both CP1251 and CP1252. The CUE must not be
+        // rejected as encoding-ambiguous because the decoded text is identical.
+        std::fs::write(
+            root.join("album.cue"),
+            b"REM DATE 1988\r\nREM COMMENT Coconut \x96 611 811 (Germany)\r\nPERFORMER \"Bad Boys Blue\"\r\nTITLE \"A World Without You\"\r\nFILE \"album.wv\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Remix\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Radio Edit\"\r\n    INDEX 01 06:20:68\r\n",
+        )
+        .expect("cue");
+        let probe = |_: &Path| Ok(tags::EmbeddedTags::default());
+        let source = describe_with_probe(&root, &probe).expect("describe");
+        assert_eq!(source.tracks.len(), 2, "one Track per CUE segment");
+        assert!(source.sidecars.cue);
+        assert_eq!(source.tracks[0].title.as_deref(), Some("Remix"));
+        assert_eq!(source.tracks[1].title.as_deref(), Some("Radio Edit"));
+        let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
+
+    #[test]
     fn operator_metadata_override_wins_over_conflicting_cue_and_tags() {
         let root = temporary_root("metadata-override").join("Bad English (1989) Price of Love");
         std::fs::create_dir_all(&root).expect("root");

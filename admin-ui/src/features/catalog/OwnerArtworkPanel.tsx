@@ -32,7 +32,13 @@ export function OwnerArtworkPanel({
     (signal) => listOwnerArtworks({ ownerKind, ownerId }, 25, null, signal),
     `owner-artwork-panel:${ownerKind}:${ownerId}`,
   );
-  const current = (inventory.data?.items ?? []).find((item) => item.current);
+  // The role model (ADR-0054) and the API owner route both treat the primary
+  // artwork as the owner's current artwork; an additional legacy image must not
+  // displace it. Fall back to any current item defensively.
+  const items = inventory.data?.items ?? [];
+  const current =
+    items.find((item) => item.current && item.role === "primary") ??
+    items.find((item) => item.current);
   const detail = useApiResource(
     (signal) => getOwnerArtwork(current?.id ?? "", signal),
     `owner-artwork-panel-detail:${current?.id ?? "none"}`,

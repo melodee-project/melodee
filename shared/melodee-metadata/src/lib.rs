@@ -29,7 +29,7 @@ pub mod report;
 pub mod resolver;
 pub mod util;
 
-pub use decode::{DecodeError, DecodedText, Encoding, decode};
+pub use decode::{DecodeError, DecodedText, Encoding, LegacyAmbiguity, decode};
 pub use document::{
     DocumentContext, MetadataDocumentV2, Readiness, ReleaseFields, TrackRecord, ValidationError,
 };
