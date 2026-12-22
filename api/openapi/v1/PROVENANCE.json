@@ -5,8 +5,8 @@
   "contractStatus": "release-baseline",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "0ec7f49d92f2f52a4ce72ee0995c5d1d0668ce1f3fbd6003fb642387dec58d04",
-  "artifactBytes": 1020312,
+  "artifactSha256": "908fdb6dfbfa3e45803c964ee35cf0d707a87450177a7d11e895c040303b0ad6",
+  "artifactBytes": 1023020,
   "sourceDevelopmentRevision": "59a5cf715d2e444c8b0814fbb355bd683b51c6cb",
   "sourceDevelopmentRevisionShort": "59a5cf7",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -25,10 +25,10 @@
     "status": "published release contract; a supported public API version"
   },
   "counts": {
-    "paths": 272,
-    "operations": 334,
-    "administrativeOperations": 163,
-    "schemas": 454
+    "paths": 273,
+    "operations": 335,
+    "administrativeOperations": 164,
+    "schemas": 456
   },
   "note": "1.17.0 is a MINOR release over the published 1.16.0 contract (ADR-0016: backward-compatible additions). Governing records: ADR-0100, ADR-0101. The previous artifact's digest and source revision are recorded here and in the checked-in contract comparison.",
   "comparison": {

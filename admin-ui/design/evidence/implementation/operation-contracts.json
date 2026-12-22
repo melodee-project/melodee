@@ -2,7 +2,7 @@
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
     "contractVersion": "1.17.0",
-    "artifactSha256": "0ec7f49d92f2f52a4ce72ee0995c5d1d0668ce1f3fbd6003fb642387dec58d04",
+    "artifactSha256": "908fdb6dfbfa3e45803c964ee35cf0d707a87450177a7d11e895c040303b0ad6",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -1434,6 +1434,13 @@
                       "format": "uuid"
                     },
                     "musicbrainzReleaseGroupId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "mainArtistMusicbrainzId": {
                       "type": [
                         "string",
                         "null"
@@ -8198,6 +8205,13 @@
                         "null"
                       ],
                       "format": "uuid"
+                    },
+                    "mainArtistMusicbrainzId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
                     }
                   },
                   "required": [
@@ -8436,6 +8450,13 @@
                       "format": "uuid"
                     },
                     "musicbrainzReleaseGroupId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "mainArtistMusicbrainzId": {
                       "type": [
                         "string",
                         "null"
@@ -10437,6 +10458,13 @@
                       "format": "uuid"
                     },
                     "musicbrainzReleaseGroupId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "mainArtistMusicbrainzId": {
                       "type": [
                         "string",
                         "null"

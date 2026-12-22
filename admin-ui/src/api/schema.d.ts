@@ -3458,6 +3458,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/releases/{release_id}/musicbrainz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link a MusicBrainz release, fill missing metadata, and fetch cover art if absent */
+        post: operations["adminLinkReleaseMusicbrainz"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/releases/{release_id}": {
         parameters: {
             query?: never;
@@ -5293,6 +5310,8 @@ export interface components {
             musicbrainzReleaseId?: string | null;
             /** Format: uuid */
             musicbrainzReleaseGroupId?: string | null;
+            /** Format: uuid */
+            mainArtistMusicbrainzId?: string | null;
         };
         Favorite: {
             /** Format: uuid */
@@ -6004,6 +6023,27 @@ export interface components {
         };
         MusicbrainzReleaseList: {
             items: components["schemas"]["MusicbrainzRelease"][];
+        };
+        MusicbrainzLinkReleaseRequest: {
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            releaseMbid: string;
+            /** Format: uuid */
+            releaseGroupMbid?: string | null;
+        };
+        MusicbrainzLinkReleaseResult: {
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            releaseMbid: string;
+            /** Format: uuid */
+            releaseGroupMbid?: string | null;
+            updatedFields: string[];
+            /** Format: int32 */
+            updatedTracks: number;
+            coverFetched: boolean;
+            coverMessage?: string | null;
         };
         /** @enum {string} */
         AutomationScope: "catalog.read" | "catalog.favorite.write" | "playback.report" | "reporting.read" | "operations.read" | "operations.write" | "catalog.admin.read" | "catalog.admin.write" | "providers.read" | "providers.write" | "listener.read" | "listener.write";
@@ -21496,6 +21536,67 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+        };
+    };
+    adminLinkReleaseMusicbrainz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MusicbrainzLinkReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Release linked and enriched */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicbrainzLinkReleaseResult"];
+                };
+            };
+            /** @description Invalid argument */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Capability/scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Release not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revision conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

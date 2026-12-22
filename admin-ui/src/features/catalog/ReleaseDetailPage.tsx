@@ -6,6 +6,7 @@ import {
   IconDisc,
   IconEdit,
   IconPhoto,
+  IconSearch,
   IconShieldCheck,
   IconTrash,
 } from "@tabler/icons-react";
@@ -40,6 +41,7 @@ import { ArtistCard } from "./CatalogCards";
 import { ReleaseCurationDialog } from "./ReleaseCurationDialog";
 import { ReleaseAliasesPanel } from "./ReleaseAliasesPanel";
 import { ReleaseMergeDialog } from "./ReleaseMergeDialog";
+import { FindMusicbrainzReleaseDialog } from "./FindMusicbrainzReleaseDialog";
 import { humanizeToken } from "../../shared/format";
 
 const MEMBERSHIP_COLUMNS: ReadonlyArray<Column<Membership>> = [
@@ -83,6 +85,8 @@ export function ReleaseDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [tab, setTab] = useState<"overview" | "curation">("overview");
   const [editing, setEditing] = useState(false);
+  const [findingMbRelease, setFindingMbRelease] = useState(false);
+  const [artworkVersion, setArtworkVersion] = useState(0);
   const [merging, setMerging] = useState(false);
   usePageTitle("Release detail");
   const capabilities = useCapabilities();
@@ -113,6 +117,21 @@ export function ReleaseDetailPage() {
               onClick={() => setEditing(true)}
             >
               Edit release
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<IconSearch size={15} />}
+              disabled={
+                catalogDenied || !release.data || !release.data.mainArtistMusicbrainzId
+              }
+              title={
+                release.data && !release.data.mainArtistMusicbrainzId
+                  ? "Set the Artist's MusicBrainz ID first"
+                  : undefined
+              }
+              onClick={() => setFindingMbRelease(true)}
+            >
+              Find MusicBrainz Release
             </Button>
             <LinkButton
               to={`/corrections/locks/release/${releaseId}`}
@@ -176,6 +195,21 @@ export function ReleaseDetailPage() {
           }
           onClose={() => setEditing(false)}
           onSaved={release.reload}
+        />
+      ) : null}
+      {release.data && release.data.mainArtistMusicbrainzId ? (
+        <FindMusicbrainzReleaseDialog
+          key={`${release.data.id}:${release.data.revision}:${findingMbRelease ? "open" : "closed"}`}
+          opened={findingMbRelease}
+          release={release.data}
+          artistMbid={release.data.mainArtistMusicbrainzId}
+          onClose={() => setFindingMbRelease(false)}
+          onSaved={(result) => {
+            release.reload();
+            if (result.coverFetched) {
+              setArtworkVersion((v) => v + 1);
+            }
+          }}
         />
       ) : null}
       <AsyncBoundary
@@ -295,7 +329,7 @@ export function ReleaseDetailPage() {
                     }
                   >
                     <OwnerArtworkPanel
-                      key={`release:${releaseId}`}
+                      key={`release:${releaseId}:${artworkVersion}`}
                       ownerKind="release"
                       ownerId={releaseId}
                     />

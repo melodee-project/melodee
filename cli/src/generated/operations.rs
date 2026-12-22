@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.17.0";
 pub const CONTRACT_SHA256: &str =
-    "0ec7f49d92f2f52a4ce72ee0995c5d1d0668ce1f3fbd6003fb642387dec58d04";
-pub const OPERATION_COUNT: usize = 334;
+    "908fdb6dfbfa3e45803c964ee35cf0d707a87450177a7d11e895c040303b0ad6";
+pub const OPERATION_COUNT: usize = 335;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -1750,6 +1750,20 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: Some("ReleaseMergePreviewRequest"),
         request_content: &["application/json"],
         response_schema: Some("ReleaseMergePreview"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminLinkReleaseMusicbrainz",
+        method: "POST",
+        path: "/api/v1/admin/releases/{release_id}/musicbrainz",
+        tag: "admin",
+        scope: Some("catalog.admin.write"),
+        path_params: &["release_id"],
+        query_params: &[],
+        request_schema: Some("MusicbrainzLinkReleaseRequest"),
+        request_content: &["application/json"],
+        response_schema: Some("MusicbrainzLinkReleaseResult"),
         response_content: &["application/json"],
         success_status: Some(200),
     },

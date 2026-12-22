@@ -260,3 +260,5 @@ export type MusicbrainzArtist = Schemas["MusicbrainzArtist"];
 export type MusicbrainzArtistList = Schemas["MusicbrainzArtistList"];
 export type MusicbrainzRelease = Schemas["MusicbrainzRelease"];
 export type MusicbrainzReleaseList = Schemas["MusicbrainzReleaseList"];
+export type MusicbrainzLinkReleaseRequest = Schemas["MusicbrainzLinkReleaseRequest"];
+export type MusicbrainzLinkReleaseResult = Schemas["MusicbrainzLinkReleaseResult"];

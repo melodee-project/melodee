@@ -212,6 +212,9 @@ pub struct ReleaseDetailDto {
     /// Accepted `MusicBrainz` Release Group UUID, when set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub musicbrainz_release_group_id: Option<String>,
+    /// Accepted `MusicBrainz` Artist UUID of the Release's main Artist, when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_artist_musicbrainz_id: Option<String>,
 }
 
 /// Preferred asset descriptor.
@@ -713,6 +716,12 @@ pub async fn release_detail(
     let external_ids = crate::store::editing::accepted_release_external_ids(api.pool(), id)
         .await
         .map_err(ApiError::from_store)?;
+    let artist_external_ids = crate::store::editing::accepted_artist_external_ids(
+        api.pool(),
+        detail.release.main_artist_id,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
     Ok(Json(ReleaseDetailDto {
         release: ReleaseDto::from(detail.release),
         tracks: detail
@@ -745,6 +754,7 @@ pub async fn release_detail(
         listener_state: listener_state.into(),
         musicbrainz_release_id: external_ids.musicbrainz_release_id,
         musicbrainz_release_group_id: external_ids.musicbrainz_release_group_id,
+        main_artist_musicbrainz_id: artist_external_ids.musicbrainz_id,
     }))
 }
 

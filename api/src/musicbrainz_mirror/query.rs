@@ -443,3 +443,90 @@ pub async fn resolve_release_for_artist_mbid(
         tracks,
     }))
 }
+
+/// Load a specific release and its ordered tracks from `mb_live` by Release MBID.
+pub async fn release_detail_by_mbid(
+    pool: &PgPool,
+    release_mbid: &str,
+) -> Result<Option<LocalReleaseMatch>, sqlx::Error> {
+    let mbid_norm = release_mbid.trim().to_ascii_lowercase();
+    #[allow(clippy::type_complexity)]
+    let row: Option<(
+        i64,
+        String,
+        String,
+        String,
+        Option<i16>,
+        Option<String>,
+        String,
+        bool,
+        bool,
+        Option<String>,
+    )> = sqlx::query_as(
+        "SELECT r.id, r.mbid, rg.mbid, r.name, \
+                COALESCE(rg.first_date_year, rd.date_year), \
+                rg.primary_type, rg.secondary_types, \
+                EXISTS (SELECT 1 FROM mb_live.release_cover rc WHERE rc.release = r.id) AS has_rel_cover, \
+                EXISTS (SELECT 1 FROM mb_live.release_group_cover rgc WHERE rgc.release_group = rg.id) AS has_grp_cover, \
+                (SELECT a.mbid FROM mb_live.artist_release ar JOIN mb_live.artist a ON a.id = ar.artist WHERE ar.release = r.id ORDER BY ar.artist LIMIT 1) \
+         FROM mb_live.release r \
+         JOIN mb_live.release_group rg ON rg.id = r.release_group \
+         LEFT JOIN mb_live.release_date rd ON rd.release = r.id \
+         WHERE r.mbid = $1 \
+         LIMIT 1",
+    )
+    .bind(&mbid_norm)
+    .fetch_optional(pool)
+    .await?;
+
+    let Some((
+        release_id,
+        mbid,
+        group_mbid,
+        title,
+        year,
+        primary_type,
+        secondary_raw,
+        has_release_cover,
+        has_group_cover,
+        artist_mbid,
+    )) = row
+    else {
+        return Ok(None);
+    };
+
+    let track_rows: Vec<(i32, i32, String, Option<i32>)> = sqlx::query_as(
+        "SELECT m.position, t.position, t.name, t.length \
+         FROM mb_live.medium m \
+         JOIN mb_live.track t ON t.medium = m.id \
+         WHERE m.release = $1 \
+         ORDER BY m.position ASC, t.position ASC",
+    )
+    .bind(release_id)
+    .fetch_all(pool)
+    .await?;
+
+    let tracks = track_rows
+        .into_iter()
+        .map(|(disc, pos, name, length_ms)| MirrorTrack {
+            disc_number: i16::try_from(disc).unwrap_or(1),
+            position: i16::try_from(pos).unwrap_or(1),
+            title: name,
+            length_ms,
+        })
+        .collect();
+    let secondary = split_secondary_types(&secondary_raw);
+    let classification = map_classification(primary_type.as_deref(), &secondary);
+
+    Ok(Some(LocalReleaseMatch {
+        artist_mbid: artist_mbid.unwrap_or_default(),
+        release_mbid: mbid,
+        release_group_mbid: group_mbid,
+        title,
+        year,
+        classification,
+        has_release_cover,
+        has_group_cover,
+        tracks,
+    }))
+}

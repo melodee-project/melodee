@@ -1,12 +1,12 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.17.0** by `scripts/admin_inventory.py`.
-Total: **163** administrative operations.
+Total: **164** administrative operations.
 
 | Scope | Count |
 |---|---:|
 | `catalog.admin.read` | 37 |
-| `catalog.admin.write` | 60 |
+| `catalog.admin.write` | 61 |
 | `interactive-only` | 32 |
 | `operations.read` | 9 |
 | `operations.write` | 11 |
@@ -137,6 +137,7 @@ Total: **163** administrative operations.
 | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminMergeRelease` | POST | `/api/v1/admin/releases/{release_id}/merge` | `catalog.admin.write` | `admin_catalog` |
 | `adminPreviewReleaseMerge` | POST | `/api/v1/admin/releases/{release_id}/merge/preview` | `catalog.admin.write` | `admin_catalog` |
+| `adminLinkReleaseMusicbrainz` | POST | `/api/v1/admin/releases/{release_id}/musicbrainz` | `catalog.admin.write` | `admin_catalog` |
 | `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin_reports` |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin_reports` |
 | `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin_reports` |

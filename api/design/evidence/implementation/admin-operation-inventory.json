@@ -1,10 +1,10 @@
 {
   "contractVersion": "1.17.0",
-  "artifactSha256": "0ec7f49d92f2f52a4ce72ee0995c5d1d0668ce1f3fbd6003fb642387dec58d04",
-  "totalAdminOperations": 163,
+  "artifactSha256": "908fdb6dfbfa3e45803c964ee35cf0d707a87450177a7d11e895c040303b0ad6",
+  "totalAdminOperations": 164,
   "byScope": {
     "catalog.admin.read": 37,
-    "catalog.admin.write": 60,
+    "catalog.admin.write": 61,
     "interactive-only": 32,
     "operations.read": 9,
     "operations.write": 11,
@@ -1217,6 +1217,16 @@
       "operationId": "adminPreviewReleaseMerge",
       "method": "POST",
       "path": "/api/v1/admin/releases/{release_id}/merge/preview",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminLinkReleaseMusicbrainz",
+      "method": "POST",
+      "path": "/api/v1/admin/releases/{release_id}/musicbrainz",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [

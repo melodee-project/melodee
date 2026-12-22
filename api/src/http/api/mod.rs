@@ -1189,6 +1189,10 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
             put(editing::update_release).delete(deletion::delete_release),
         )
         .route(
+            "/api/v1/admin/releases/{release_id}/musicbrainz",
+            post(musicbrainz::link_release),
+        )
+        .route(
             "/api/v1/admin/releases/{release_id}/aliases",
             get(admin_catalog::list_release_aliases).post(admin_catalog::create_release_alias),
         )

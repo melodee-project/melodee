@@ -936,6 +936,13 @@
                   "null"
                 ],
                 "format": "uuid"
+              },
+              "mainArtistMusicbrainzId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
               }
             }
           }
@@ -3388,6 +3395,37 @@
             "type": "array",
             "items": { "$ref": "#/components/schemas/MusicbrainzRelease" }
           }
+        }
+      },
+      "MusicbrainzLinkReleaseRequest": {
+        "type": "object",
+        "required": ["revision", "releaseMbid"],
+        "properties": {
+          "revision": { "type": "integer", "format": "int64" },
+          "releaseMbid": { "type": "string", "format": "uuid" },
+          "releaseGroupMbid": { "type": ["string", "null"], "format": "uuid" }
+        }
+      },
+      "MusicbrainzLinkReleaseResult": {
+        "type": "object",
+        "required": [
+          "revision",
+          "releaseMbid",
+          "updatedFields",
+          "updatedTracks",
+          "coverFetched"
+        ],
+        "properties": {
+          "revision": { "type": "integer", "format": "int64" },
+          "releaseMbid": { "type": "string", "format": "uuid" },
+          "releaseGroupMbid": { "type": ["string", "null"], "format": "uuid" },
+          "updatedFields": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "updatedTracks": { "type": "integer", "format": "int32" },
+          "coverFetched": { "type": "boolean" },
+          "coverMessage": { "type": ["string", "null"] }
         }
       },
       "AutomationScope": {
@@ -31539,6 +31577,45 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/v1/admin/releases/{release_id}/musicbrainz": {
+      "post": {
+        "operationId": "adminLinkReleaseMusicbrainz",
+        "summary": "Link a MusicBrainz release, fill missing metadata, and fetch cover art if absent",
+        "tags": ["admin"],
+        "security": [{ "bearerAuth": [] }, { "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "release_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/MusicbrainzLinkReleaseRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Release linked and enriched",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MusicbrainzLinkReleaseResult" }
+              }
+            }
+          },
+          "400": { "description": "Invalid argument" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Capability/scope required" },
+          "404": { "description": "Release not found" },
+          "409": { "description": "Revision conflict" }
         }
       }
     },

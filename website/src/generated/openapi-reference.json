@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "0ec7f49d92f2f52a4ce72ee0995c5d1d0668ce1f3fbd6003fb642387dec58d04"
+    "sha256": "908fdb6dfbfa3e45803c964ee35cf0d707a87450177a7d11e895c040303b0ad6"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 163
+      "count": 164
     },
     {
       "name": "favorites",
@@ -75,8 +75,8 @@
       "count": 2
     }
   ],
-  "pathCount": 272,
-  "operationCount": 334,
+  "pathCount": 273,
+  "operationCount": 335,
   "operations": [
     {
       "method": "GET",
@@ -8094,6 +8094,75 @@
           "contentTypes": [
             "application/json"
           ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/releases/{release_id}/musicbrainz",
+      "operationId": "adminLinkReleaseMusicbrainz",
+      "anchor": "operation-adminlinkreleasemusicbrainz",
+      "tag": "admin",
+      "summary": "Link a MusicBrainz release, fill missing metadata, and fetch cover art if absent",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "release_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "MusicbrainzLinkReleaseRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Release linked and enriched",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid argument",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": []
+        },
+        {
+          "status": "403",
+          "description": "Capability/scope required",
+          "contentTypes": []
+        },
+        {
+          "status": "404",
+          "description": "Release not found",
+          "contentTypes": []
+        },
+        {
+          "status": "409",
+          "description": "Revision conflict",
+          "contentTypes": []
         }
       ]
     },

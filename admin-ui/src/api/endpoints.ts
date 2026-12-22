@@ -91,6 +91,8 @@ import type {
   MoveJobResult,
   MoveResult,
   MusicbrainzArtistList,
+  MusicbrainzLinkReleaseRequest,
+  MusicbrainzLinkReleaseResult,
   MusicbrainzMirrorStatus,
   MusicbrainzReleaseList,
   MusicbrainzSyncRequest,
@@ -1697,6 +1699,8 @@ export type {
   MoveJobResult,
   MoveResult,
   MusicbrainzArtistList,
+  MusicbrainzLinkReleaseRequest,
+  MusicbrainzLinkReleaseResult,
   MusicbrainzMirrorStatus,
   MusicbrainzReleaseList,
   MusicbrainzSyncRequest,
@@ -2415,3 +2419,13 @@ export const listMusicbrainzArtistReleases = (
     signal,
   );
 };
+
+export const linkReleaseMusicbrainz = (
+  releaseId: string,
+  body: MusicbrainzLinkReleaseRequest,
+): Promise<MusicbrainzLinkReleaseResult> =>
+  postJson(
+    "adminLinkReleaseMusicbrainz",
+    `/api/v1/admin/releases/${enc(releaseId)}/musicbrainz`,
+    body,
+  );

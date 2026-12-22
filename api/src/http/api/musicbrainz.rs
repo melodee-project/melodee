@@ -15,10 +15,12 @@ use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Uuid;
 
-use super::{ApiError, Authenticated, NativeApi, RequestId, system_now_ms};
+use super::{ApiError, Authenticated, NativeApi, RequestId, path_id, system_now_ms};
+use crate::artwork::{self, ArtworkRole, OwnerKind};
 use crate::http::AppState;
 use crate::musicbrainz_mirror::{self, MirrorCounts, MusicbrainzMirrorSettings};
-use crate::store::operations;
+use crate::store::editing::{self, ReleaseExternalIds};
+use crate::store::{operations, query};
 
 const CAPABILITY_JOBS: &str = "admin_jobs";
 const CAPABILITY_CATALOG: &str = "admin_catalog";
@@ -434,4 +436,298 @@ pub async fn list_artist_releases(
             })
             .collect(),
     }))
+}
+
+/// Request body for `POST /api/v1/admin/releases/{release_id}/musicbrainz`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkMusicbrainzReleaseBody {
+    /// Expected catalog Release revision for optimistic concurrency.
+    pub revision: i64,
+    /// Selected `MusicBrainz` Release UUID.
+    pub release_mbid: String,
+    /// Optional `MusicBrainz` Release Group UUID (resolved from local mirror when omitted).
+    pub release_group_mbid: Option<String>,
+}
+
+/// Response body for `POST /api/v1/admin/releases/{release_id}/musicbrainz`.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkMusicbrainzReleaseResponse {
+    /// Updated Release revision.
+    pub revision: i64,
+    /// Stored `MusicBrainz` Release UUID.
+    pub release_mbid: String,
+    /// Stored `MusicBrainz` Release Group UUID, when known.
+    pub release_group_mbid: Option<String>,
+    /// Release metadata fields filled from `MusicBrainz`.
+    pub updated_fields: Vec<String>,
+    /// Number of placeholder/missing Track titles filled from `MusicBrainz`.
+    pub updated_tracks: u32,
+    /// Whether a missing cover was fetched and attached from Cover Art Archive.
+    pub cover_fetched: bool,
+    /// Optional status note when cover fetch was skipped or unavailable.
+    pub cover_message: Option<String>,
+}
+
+fn is_placeholder_track_title(title: &str) -> bool {
+    let trimmed = title.trim();
+    if trimmed.is_empty() || trimmed.chars().all(|ch| ch.is_ascii_digit()) {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    for prefix in ["track ", "track_", "track-", "audio track ", "untitled"] {
+        if let Some(rest) = lower.strip_prefix(prefix)
+            && (rest.trim().is_empty() || rest.trim().chars().all(|ch| ch.is_ascii_digit()))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// `POST /api/v1/admin/releases/{release_id}/musicbrainz`
+///
+/// Links a selected `MusicBrainz` release to a catalog Release, fills missing
+/// Release/Track metadata from the local `MusicBrainz` mirror (respecting
+/// active field locks), and fetches the front cover from Cover Art Archive when
+/// the Release currently has no cover artwork.
+#[allow(clippy::too_many_lines)]
+pub async fn link_release(
+    State(state): State<AppState>,
+    Extension(auth): Extension<Authenticated>,
+    Path(release_id): Path<String>,
+    Json(body): Json<LinkMusicbrainzReleaseBody>,
+) -> Result<impl IntoResponse, ApiError> {
+    let api = require_any(&state, &auth, &[CAPABILITY_CATALOG]).await?;
+    let release_pub = path_id::<melodee_domain::public_id::kind::Release>(&release_id, "release")?;
+    if body.revision < 1 {
+        return Err(ApiError::bad_request(
+            "invalid_revision",
+            "revision must be at least 1",
+        ));
+    }
+    let release_mbid = body.release_mbid.trim().to_ascii_lowercase();
+    if Uuid::parse_str(&release_mbid).is_err() {
+        return Err(ApiError::bad_request(
+            "invalid_mbid",
+            "releaseMbid must be a valid UUID",
+        ));
+    }
+    if let Some(group) = body.release_group_mbid.as_deref()
+        && !group.trim().is_empty()
+        && Uuid::parse_str(group.trim()).is_err()
+    {
+        return Err(ApiError::bad_request(
+            "invalid_mbid",
+            "releaseGroupMbid must be a valid UUID",
+        ));
+    }
+
+    let detail = query::release_detail(api.pool(), release_pub.as_uuid())
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("release"))?;
+
+    let mb_match = if let Some(mb_pool) = musicbrainz_mirror::shared_pool().await {
+        musicbrainz_mirror::query::release_detail_by_mbid(&mb_pool, &release_mbid)
+            .await
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
+
+    let release_group_mbid = body
+        .release_group_mbid
+        .as_deref()
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| !value.is_empty())
+        .or_else(|| mb_match.as_ref().map(|m| m.release_group_mbid.clone()));
+
+    let mut updated_fields: Vec<String> = Vec::new();
+    let fill_year = if detail.release.original_year <= 0 {
+        mb_match
+            .as_ref()
+            .and_then(|m| m.year)
+            .filter(|year| *year > 0)
+    } else {
+        None
+    };
+    if fill_year.is_some() {
+        updated_fields.push("originalYear".to_owned());
+    }
+    let fill_classification = if matches!(
+        detail.release.classification.as_str(),
+        "unknown" | "other" | ""
+    ) {
+        mb_match.as_ref().and_then(|m| m.classification.as_deref())
+    } else {
+        None
+    };
+    if fill_classification.is_some() {
+        updated_fields.push("classification".to_owned());
+    }
+
+    let actor = auth.account_public();
+    let edit_result = editing::update_release(
+        api.pool(),
+        release_pub,
+        body.revision,
+        None,
+        fill_year,
+        None,
+        fill_classification,
+        None,
+        ReleaseExternalIds {
+            musicbrainz_release_id: Some(&release_mbid),
+            musicbrainz_release_group_id: release_group_mbid.as_deref(),
+        },
+        &actor,
+        "linked MusicBrainz release from local mirror",
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+
+    let mut updated_tracks = 0u32;
+    if let Some(mb) = &mb_match
+        && !mb.tracks.is_empty()
+    {
+        for membership in &detail.memberships {
+            if !is_placeholder_track_title(&membership.track_title) {
+                continue;
+            }
+            let disc_no = membership.disc_number;
+            let pos = membership.position;
+            let Some(mb_track) = mb
+                .tracks
+                .iter()
+                .find(|t| t.disc_number == disc_no && t.position == pos)
+            else {
+                continue;
+            };
+            let current_rev: Option<i64> = sqlx::query_scalar(
+                "SELECT revision FROM track WHERE public_id = $1 AND retired_at IS NULL",
+            )
+            .bind(membership.track_id.as_uuid())
+            .fetch_optional(api.pool())
+            .await
+            .ok()
+            .flatten();
+            if let Some(rev) = current_rev
+                && editing::update_track(
+                    api.pool(),
+                    membership.track_id,
+                    rev,
+                    &mb_track.title,
+                    &actor,
+                    "filled missing track title from MusicBrainz mirror",
+                )
+                .await
+                .is_ok()
+            {
+                updated_tracks = updated_tracks.saturating_add(1);
+            }
+        }
+    }
+
+    let has_cover: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM artwork WHERE owner_kind = 'release' AND owner_public_id = $1 AND retired_at IS NULL)",
+    )
+    .bind(release_pub.as_uuid())
+    .fetch_one(api.pool())
+    .await
+    .unwrap_or(true);
+
+    let mut cover_fetched = false;
+    let mut cover_message: Option<String> = None;
+    if !has_cover {
+        let mut urls = vec![format!(
+            "https://coverartarchive.org/release/{release_mbid}/front"
+        )];
+        if let Some(group) = release_group_mbid.as_deref() {
+            urls.push(format!(
+                "https://coverartarchive.org/release-group/{group}/front"
+            ));
+        }
+        let hosts = vec![
+            "coverartarchive.org".to_owned(),
+            "archive.org".to_owned(),
+            "*.archive.org".to_owned(),
+        ];
+        let mut last_error: Option<String> = None;
+        if let Some((volume_id, volume)) = api.volumes().writable() {
+            let volume = volume.clone();
+            for url in urls {
+                match crate::provider_artwork::fetch(&url, &hosts, api.max_artwork_bytes()).await {
+                    Ok((bytes, media_type)) => {
+                        match tokio::task::spawn_blocking(move || {
+                            artwork::prepare(&bytes, &media_type)
+                        })
+                        .await
+                        {
+                            Ok(Ok(prepared)) => {
+                                match artwork::import(
+                                    api.pool(),
+                                    &volume,
+                                    volume_id,
+                                    OwnerKind::Release,
+                                    release_pub.as_uuid(),
+                                    &prepared,
+                                    "provider",
+                                    ArtworkRole::Primary,
+                                    Timestamp::from_millis(system_now_ms()),
+                                )
+                                .await
+                                {
+                                    Ok(_) => {
+                                        cover_fetched = true;
+                                        last_error = None;
+                                        break;
+                                    }
+                                    Err(error) => {
+                                        last_error = Some(format!("could not save cover: {error}"));
+                                    }
+                                }
+                            }
+                            Ok(Err(error)) => {
+                                last_error = Some(format!("cover image invalid: {error}"));
+                            }
+                            Err(_) => {
+                                last_error = Some("cover image worker failed".to_owned());
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        tracing::info!(
+                            release_id = %release_pub.to_hyphenated(),
+                            url = %url,
+                            error = %error,
+                            "Cover Art Archive fetch did not return a cover"
+                        );
+                        last_error =
+                            Some("No cover image available on Cover Art Archive".to_owned());
+                    }
+                }
+            }
+        } else {
+            last_error = Some("No writable storage volume is mounted".to_owned());
+        }
+        if !cover_fetched {
+            cover_message = last_error;
+        }
+    }
+
+    Ok((
+        StatusCode::OK,
+        Json(LinkMusicbrainzReleaseResponse {
+            revision: edit_result.revision,
+            release_mbid,
+            release_group_mbid,
+            updated_fields,
+            updated_tracks,
+            cover_fetched,
+            cover_message,
+        }),
+    ))
 }
