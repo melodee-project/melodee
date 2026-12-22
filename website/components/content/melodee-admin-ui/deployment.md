@@ -11,9 +11,8 @@ custom_edit_url: null
 
 This document describes a supportable deployment shape. It does **not** authorize
 a deployment: no tagged `2026.12.11` application release is published; the
-candidate Admin UI image is pending publication and digest pinning for this
-release, and it is not deployed, production-qualified or independently
-security-reviewed.
+candidate Admin UI image is published and digest-pinned in the distribution
+lock, but it is not production-qualified or independently security-reviewed.
 
 ## Same-origin shape
 

@@ -41,8 +41,8 @@ docker image inspect --format '{{json .Config.Labels}}' melodee-api:"$(cat VERSI
 ```
 
 `--version` must print `melodee-api 1.17.0`, and the labels must report the same
-version and revision. The current candidate and every earlier baseline are not
-published; see
+version and revision. A locally built candidate image is not published by this
+command; the released images are managed through the
 [release process](https://github.com/melodee-project/melodee/blob/main/api/docs/release-process.md).
 
 Pin the base images by digest in the release pipeline and record the digests.

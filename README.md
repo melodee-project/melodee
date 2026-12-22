@@ -18,9 +18,8 @@ documentation and system qualification.
 > configurable per-server maximum artwork source-image size (ADR-0101). It also
 > corrects artwork cache revalidation and ambiguous legacy-sidecar decoding.
 > `versions.lock.json` pins all six images by immutable digest; the 1.17.0
-> component images are pending publication for this release and the lock-update
-> follow-up replaces the previous 1.16.0 image digests with registry-confirmed
-> 1.17.0 digests. Manifest status remains `candidate` (not
+> component images are published to GHCR and pinned by registry-confirmed
+> multi-arch index digest. Manifest status remains `candidate` (not
 > production-qualified). See [status](design/STATUS.md) and
 > [qualification evidence](design/evidence/qualification/) for the qualification
 > state. The established C# implementation remains at

@@ -16,8 +16,8 @@ custom_edit_url: null
 - Design system baseline: Melodee Operations `1.0.0` (historical design
   baseline).
 - Release status: `initial-release`; no tagged application release is published.
-  The candidate Admin UI image is pending publication and digest pinning in the
-  distribution lock for this release.
+  The Admin UI image is published to GHCR and pinned by digest in the
+  distribution lock.
 
 The application and the API are versioned independently. The UI pins the exact
 OpenAPI artifact it was generated against. System Status labels that vendored
