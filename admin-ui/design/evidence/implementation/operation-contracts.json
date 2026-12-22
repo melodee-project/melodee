@@ -2,7 +2,7 @@
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
     "contractVersion": "1.17.0",
-    "artifactSha256": "62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362",
+    "artifactSha256": "931cad66b090a6f820f396775c428ca686673049c8f468c5c29c7d77da20a7be",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -1416,6 +1416,20 @@
                       "items": {
                         "$ref": "ReleaseAlias"
                       }
+                    },
+                    "musicbrainzReleaseId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "musicbrainzReleaseGroupId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
                     }
                   },
                   "required": [
@@ -4601,6 +4615,19 @@
                         "disliked",
                         "pinned"
                       ]
+                    },
+                    "musicbrainzId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "wikidataId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
@@ -4674,6 +4701,12 @@
                     "organization",
                     "system"
                   ]
+                },
+                "musicbrainzId": {
+                  "type": "string"
+                },
+                "wikidataId": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -6964,6 +6997,19 @@
                         "disliked",
                         "pinned"
                       ]
+                    },
+                    "musicbrainzId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "wikidataId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
@@ -8130,6 +8176,20 @@
                       "items": {
                         "$ref": "ReleaseAlias"
                       }
+                    },
+                    "musicbrainzReleaseId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "musicbrainzReleaseGroupId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
                     }
                   },
                   "required": [
@@ -8359,6 +8419,20 @@
                       "items": {
                         "$ref": "ReleaseAlias"
                       }
+                    },
+                    "musicbrainzReleaseId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "musicbrainzReleaseGroupId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
                     }
                   },
                   "required": [
@@ -10346,6 +10420,20 @@
                       "items": {
                         "$ref": "ReleaseAlias"
                       }
+                    },
+                    "musicbrainzReleaseId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "musicbrainzReleaseGroupId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
                     }
                   },
                   "required": [

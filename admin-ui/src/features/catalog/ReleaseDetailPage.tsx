@@ -107,6 +107,13 @@ export function ReleaseDetailPage() {
         actions={
           <>
             <LinkButton to="/library/releases">Back to Releases</LinkButton>
+            <Button
+              icon={<IconEdit size={15} />}
+              disabled={catalogDenied || !release.data}
+              onClick={() => setEditing(true)}
+            >
+              Edit release
+            </Button>
             <LinkButton
               to={`/corrections/locks/release/${releaseId}`}
               icon={<IconShieldCheck size={15} />}
@@ -159,6 +166,7 @@ export function ReleaseDetailPage() {
       ) : null}
       {release.data ? (
         <ReleaseCurationDialog
+          key={`${release.data.revision}:${release.data.musicbrainzReleaseId ?? ""}:${release.data.musicbrainzReleaseGroupId ?? ""}`}
           opened={editing}
           release={release.data}
           disabledReason={
@@ -216,6 +224,36 @@ export function ReleaseDetailPage() {
                         {
                           term: "Release id",
                           value: <span className="mono-block">{release.data.id}</span>,
+                        },
+                        {
+                          term: "MusicBrainz Release ID",
+                          value: release.data.musicbrainzReleaseId ? (
+                            <a
+                              className="mono"
+                              href={`https://musicbrainz.org/release/${release.data.musicbrainzReleaseId}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {release.data.musicbrainzReleaseId}
+                            </a>
+                          ) : (
+                            "Not set"
+                          ),
+                        },
+                        {
+                          term: "MusicBrainz Release Group ID",
+                          value: release.data.musicbrainzReleaseGroupId ? (
+                            <a
+                              className="mono"
+                              href={`https://musicbrainz.org/release-group/${release.data.musicbrainzReleaseGroupId}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {release.data.musicbrainzReleaseGroupId}
+                            </a>
+                          ) : (
+                            "Not set"
+                          ),
                         },
                       ]}
                     />

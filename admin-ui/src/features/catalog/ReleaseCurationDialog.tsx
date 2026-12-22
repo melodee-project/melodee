@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Modal, Select, TextInput } from "@mantine/core";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck, IconExternalLink } from "@tabler/icons-react";
 import { updateRelease } from "../../api/endpoints";
 import { useMutation } from "../../shared/useMutation";
 import { useToast } from "../../design-system/Toast";
@@ -8,6 +8,7 @@ import { Notice } from "../../design-system/layout";
 import { MutationError } from "../../design-system/AsyncBoundary";
 import { Button } from "../../design-system/Button";
 import { RELEASE_CLASSIFICATIONS } from "../../shared/status";
+import { musicbrainzSearchUrl, parseMusicBrainzId } from "./providerIds";
 
 const RELEASE_KINDS = [
   { value: "real", label: "Real" },
@@ -22,6 +23,8 @@ export type CurationRelease = {
   originalYear: number;
   classification: string;
   mainArtist: { id: string; name: string };
+  musicbrainzReleaseId?: string | null;
+  musicbrainzReleaseGroupId?: string | null;
 };
 
 /** Edit every scalar Release field in one revision-checked operation. */
@@ -43,6 +46,19 @@ export function ReleaseCurationDialog({
   const [mainArtistId, setMainArtistId] = useState(release.mainArtist.id);
   const [classification, setClassification] = useState(release.classification);
   const [kind, setKind] = useState(release.kind);
+  const [mbReleaseInput, setMbReleaseInput] = useState(
+    release.musicbrainzReleaseId ?? "",
+  );
+  const [mbGroupInput, setMbGroupInput] = useState(
+    release.musicbrainzReleaseGroupId ?? "",
+  );
+  const [attempted, setAttempted] = useState(false);
+
+  const parsedMbRelease = parseMusicBrainzId(mbReleaseInput);
+  const parsedMbGroup = parseMusicBrainzId(mbGroupInput);
+  const mbReleaseInvalid = parsedMbRelease === null;
+  const mbGroupInvalid = parsedMbGroup === null;
+
   const mutation = useMutation(() =>
     updateRelease(release.id, {
       revision: release.revision,
@@ -51,6 +67,8 @@ export function ReleaseCurationDialog({
       mainArtistId: mainArtistId.trim(),
       classification,
       kind,
+      musicbrainzReleaseId: parsedMbRelease ?? "",
+      musicbrainzReleaseGroupId: parsedMbGroup ?? "",
     }),
   );
   const { notify } = useToast();
@@ -61,6 +79,9 @@ export function ReleaseCurationDialog({
     setMainArtistId(release.mainArtist.id);
     setClassification(release.classification);
     setKind(release.kind);
+    setMbReleaseInput(release.musicbrainzReleaseId ?? "");
+    setMbGroupInput(release.musicbrainzReleaseGroupId ?? "");
+    setAttempted(false);
     mutation.reset();
   };
 
@@ -144,6 +165,58 @@ export function ReleaseCurationDialog({
               disabled={Boolean(disabledReason) || mutation.pending}
             />
           </div>
+          <div className="field" style={{ gridColumn: "1 / -1" }}>
+            <label htmlFor="release-curation-mb-release">MusicBrainz Release ID</label>
+            <TextInput
+              id="release-curation-mb-release"
+              value={mbReleaseInput}
+              placeholder="UUID or https://musicbrainz.org/release/…"
+              aria-invalid={attempted && mbReleaseInvalid ? true : undefined}
+              error={
+                attempted && mbReleaseInvalid
+                  ? "Enter a valid MusicBrainz UUID or paste a MusicBrainz release URL."
+                  : undefined
+              }
+              onChange={(event) => setMbReleaseInput(event.currentTarget.value)}
+              disabled={Boolean(disabledReason) || mutation.pending}
+            />
+            <small>
+              Used by Cover Art Archive, fanart.tv and TheAudioDB for exact release
+              covers.{" "}
+              <a
+                href={musicbrainzSearchUrl(
+                  "release",
+                  `${release.title} ${release.mainArtist.name}`,
+                )}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Search MusicBrainz <IconExternalLink size={12} aria-hidden />
+              </a>
+            </small>
+          </div>
+          <div className="field" style={{ gridColumn: "1 / -1" }}>
+            <label htmlFor="release-curation-mb-group">
+              MusicBrainz Release Group ID
+            </label>
+            <TextInput
+              id="release-curation-mb-group"
+              value={mbGroupInput}
+              placeholder="UUID or https://musicbrainz.org/release-group/…"
+              aria-invalid={attempted && mbGroupInvalid ? true : undefined}
+              error={
+                attempted && mbGroupInvalid
+                  ? "Enter a valid MusicBrainz UUID or paste a MusicBrainz release-group URL."
+                  : undefined
+              }
+              onChange={(event) => setMbGroupInput(event.currentTarget.value)}
+              disabled={Boolean(disabledReason) || mutation.pending}
+            />
+            <small>
+              Used by Cover Art Archive Release Group fallback, fanart.tv and
+              TheAudioDB. Leave empty to clear.
+            </small>
+          </div>
         </div>
         <p className="form-note">
           Conditional on revision {release.revision}. Memberships, listener state and
@@ -159,6 +232,8 @@ export function ReleaseCurationDialog({
             pending={mutation.pending}
             disabled={Boolean(disabledReason)}
             onClick={async () => {
+              setAttempted(true);
+              if (mbReleaseInvalid || mbGroupInvalid) return;
               const result = await mutation.run();
               if (result) {
                 notify({

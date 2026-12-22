@@ -1360,10 +1360,11 @@ pub async fn save_source_release_identity(
     Ok(true)
 }
 
-type LocalReleaseRow = (i64, i64, String, String, i16, String, Option<String>);
+type LocalReleaseRow = (i64, i64, Uuid, String, String, i16, String, Option<String>);
 
 #[derive(Debug, Clone)]
 struct LocalReleaseMetadata {
+    artist_public_id: Uuid,
     title: String,
     artist: String,
     year: i16,
@@ -1515,7 +1516,7 @@ async fn local_release_metadata(
     owner_public: Uuid,
 ) -> Result<Option<LocalReleaseMetadata>, crate::store::StoreError> {
     let row: Option<LocalReleaseRow> = sqlx::query_as(
-        "SELECT r.id, a.id, r.title, a.display_name, r.original_year, r.classification, \
+        "SELECT r.id, a.id, a.public_id, r.title, a.display_name, r.original_year, r.classification, \
                 (SELECT e.value FROM artist_external_identifier e \
                  WHERE e.artist_id = a.id AND e.namespace = 'musicbrainz' \
                    AND e.status = 'accepted' LIMIT 1) \
@@ -1525,7 +1526,16 @@ async fn local_release_metadata(
     .bind(owner_public)
     .fetch_optional(pool)
     .await?;
-    let Some((release_id, artist_id, title, artist, year, classification, artist_mbid)) = row
+    let Some((
+        release_id,
+        artist_id,
+        artist_public_id,
+        title,
+        artist,
+        year,
+        classification,
+        artist_mbid,
+    )) = row
     else {
         return Ok(None);
     };
@@ -1540,6 +1550,7 @@ async fn local_release_metadata(
     .fetch_all(pool)
     .await?;
     Ok(Some(LocalReleaseMetadata {
+        artist_public_id,
         title,
         artist,
         year,
@@ -1732,7 +1743,7 @@ async fn resolve_release_match(
     );
     let json = musicbrainz_json(pool, settings, &url).await?;
     let candidates = mb_release_candidates(&json, local);
-    if candidates.is_empty() || candidates.len() > 3 {
+    if candidates.is_empty() || candidates.len() > 5 {
         return Ok(None);
     }
     let mut matches = Vec::new();
@@ -1754,14 +1765,35 @@ async fn resolve_release_match(
     }
     if matches.len() > 1 {
         let year = local.year.to_string();
-        matches.retain(|item| {
-            item.candidate
-                .date
-                .as_deref()
-                .is_some_and(|date| date.starts_with(&year))
-        });
-        if matches.len() == 1 {
-            return Ok(matches.pop());
+        let year_matches: Vec<MbReleaseMatch> = matches
+            .iter()
+            .filter(|item| {
+                item.candidate
+                    .date
+                    .as_deref()
+                    .is_some_and(|date| date.starts_with(&year))
+            })
+            .cloned()
+            .collect();
+        if year_matches.len() == 1 {
+            return Ok(year_matches.into_iter().next());
+        }
+        let pool_to_check = if year_matches.is_empty() {
+            matches
+        } else {
+            year_matches
+        };
+        if let Some(first) = pool_to_check.first()
+            && let (Some(group_mbid), Some(artist_mbid)) = (
+                first.candidate.group_mbid.as_deref(),
+                first.candidate.artist_mbid.as_deref(),
+            )
+            && pool_to_check.iter().all(|item| {
+                item.candidate.group_mbid.as_deref() == Some(group_mbid)
+                    && item.candidate.artist_mbid.as_deref() == Some(artist_mbid)
+            })
+        {
+            return Ok(pool_to_check.into_iter().next());
         }
     }
     Ok(None)
@@ -1935,13 +1967,23 @@ async fn resolve_release_identities(
     settings: &ArtworkRemoteSettings,
     owner_public: Uuid,
 ) -> (Option<IdentityOverrides>, Option<i64>) {
-    let Some(local) = local_release_metadata(pool, owner_public)
+    let Some(mut local) = local_release_metadata(pool, owner_public)
         .await
         .ok()
         .flatten()
     else {
         return (None, None);
     };
+    if local.artist_mbid.is_none() {
+        let (artist_identity, artist_deferred) =
+            resolve_artist_identities(pool, settings, local.artist_public_id, false).await;
+        if let Some(retry_after_ms) = artist_deferred {
+            return (None, Some(retry_after_ms));
+        }
+        if let Some(mbid) = artist_identity.and_then(|identity| identity.artist_mbid) {
+            local.artist_mbid = Some(mbid);
+        }
+    }
     let fingerprint = release_identity_fingerprint(&local);
     let source_identity =
         cached_source_identity(pool, OwnerKind::Release, owner_public, &fingerprint).await;
@@ -2068,13 +2110,23 @@ async fn resolve_missing_release_group(
     owner_public: Uuid,
     accepted_release_mbid: &str,
 ) -> (Option<IdentityOverrides>, Option<i64>) {
-    let Some(local) = local_release_metadata(pool, owner_public)
+    let Some(mut local) = local_release_metadata(pool, owner_public)
         .await
         .ok()
         .flatten()
     else {
         return (None, None);
     };
+    if local.artist_mbid.is_none() {
+        let (artist_identity, artist_deferred) =
+            resolve_artist_identities(pool, settings, local.artist_public_id, false).await;
+        if let Some(retry_after_ms) = artist_deferred {
+            return (None, Some(retry_after_ms));
+        }
+        if let Some(mbid) = artist_identity.and_then(|identity| identity.artist_mbid) {
+            local.artist_mbid = Some(mbid);
+        }
+    }
     let fingerprint = release_identity_fingerprint(&local);
     if let Some(Some(identity)) =
         cached_resolution(pool, OwnerKind::Release, owner_public, &fingerprint).await
@@ -2203,6 +2255,7 @@ async fn resolve_artist_identities(
                     .await
                     .unwrap_or_default();
             local_releases.push(LocalReleaseMetadata {
+                artist_public_id: owner_public,
                 title,
                 artist: artist_name.clone(),
                 year,
@@ -2452,6 +2505,7 @@ async fn cached_artist_identity(pool: &PgPool, owner_public: Uuid) -> Option<Ide
                     .await
                     .ok()?;
             local_releases.push(LocalReleaseMetadata {
+                artist_public_id: owner_public,
                 title,
                 artist: artist_name.clone(),
                 year,

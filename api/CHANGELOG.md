@@ -8,6 +8,24 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Added
+
+- Additive optional provider identifier fields on `/api/v1` Artist and Release
+  detail and edit operations (`musicbrainzId` and `wikidataId` on
+  `ArtistDetail` / `ArtistEditRequest`; `musicbrainzReleaseId` and
+  `musicbrainzReleaseGroupId` on `ReleaseDetail` / `ReleaseEditRequest`),
+  reading and updating accepted rows in `artist_external_identifier` and
+  `release_external_identifier` inside the revision-checked edit transaction
+  (ADR-0016, ADR-0100).
+
+### Fixed
+
+- `resolve_release_identities` now corroborates a missing Artist MBID through
+  `resolve_artist_identities` (still requiring 2+ distinct Releases) before
+  resolving a Release on MusicBrainz, and `resolve_release_match` accepts
+  multiple identical-tracklist pressings belonging to the same MusicBrainz
+  Release Group and Artist MBID instead of marking them ambiguous (ADR-0100).
+
 ## 1.17.0 — Artwork manager, provider discovery and configurable artwork size (2026-12-22)
 
 ### Added

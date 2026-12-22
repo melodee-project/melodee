@@ -206,6 +206,12 @@ pub struct ReleaseDetailDto {
     pub runtime_known_track_count: i64,
     /// Listener state for the authenticated account.
     pub listener_state: ListenerStateDto,
+    /// Accepted `MusicBrainz` Release UUID, when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub musicbrainz_release_id: Option<String>,
+    /// Accepted `MusicBrainz` Release Group UUID, when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub musicbrainz_release_group_id: Option<String>,
 }
 
 /// Preferred asset descriptor.
@@ -354,6 +360,12 @@ pub struct ArtistDetailDto {
     pub track_credit_count: i64,
     /// Listener state for the authenticated account.
     pub listener_state: ListenerStateDto,
+    /// Accepted `MusicBrainz` Artist UUID, when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub musicbrainz_id: Option<String>,
+    /// Accepted Wikidata QID, when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wikidata_id: Option<String>,
 }
 
 /// Complete per-type search match totals, independent of page size.
@@ -698,6 +710,9 @@ pub async fn release_detail(
                 .try_fold(0_i64, i64::checked_add)
         })
         .flatten();
+    let external_ids = crate::store::editing::accepted_release_external_ids(api.pool(), id)
+        .await
+        .map_err(ApiError::from_store)?;
     Ok(Json(ReleaseDetailDto {
         release: ReleaseDto::from(detail.release),
         tracks: detail
@@ -728,6 +743,8 @@ pub async fn release_detail(
         runtime_ms,
         runtime_known_track_count,
         listener_state: listener_state.into(),
+        musicbrainz_release_id: external_ids.musicbrainz_release_id,
+        musicbrainz_release_group_id: external_ids.musicbrainz_release_group_id,
     }))
 }
 
@@ -1362,6 +1379,9 @@ pub async fn artist_detail(
         None
     };
     let items: Vec<ReleaseDto> = releases.into_iter().map(ReleaseDto::from).collect();
+    let external_ids = crate::store::editing::accepted_artist_external_ids(api.pool(), id)
+        .await
+        .map_err(ApiError::from_store)?;
     Ok(Json(ArtistDetailDto {
         id: detail.public_id.to_hyphenated(),
         name: detail.display_name,
@@ -1380,6 +1400,8 @@ pub async fn artist_detail(
         release_count: detail.release_count,
         track_credit_count: detail.track_credit_count,
         listener_state: listener_state.into(),
+        musicbrainz_id: external_ids.musicbrainz_id,
+        wikidata_id: external_ids.wikidata_id,
     }))
 }
 

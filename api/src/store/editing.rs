@@ -147,6 +147,209 @@ pub struct TrackMetadataEdit<'a> {
     pub release: Option<ReleaseContextEdit<'a>>,
 }
 
+/// Accepted external identifiers editable on an Artist.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ArtistExternalIds<'a> {
+    /// `MusicBrainz` Artist UUID; empty string clears the accepted identifier.
+    pub musicbrainz_id: Option<&'a str>,
+    /// Wikidata QID (`Q<digits>`); empty string clears the accepted identifier.
+    pub wikidata_id: Option<&'a str>,
+}
+
+/// Accepted external identifiers editable on a Release.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ReleaseExternalIds<'a> {
+    /// `MusicBrainz` Release UUID; empty string clears the accepted identifier.
+    pub musicbrainz_release_id: Option<&'a str>,
+    /// `MusicBrainz` Release Group UUID; empty string clears the accepted identifier.
+    pub musicbrainz_release_group_id: Option<&'a str>,
+}
+
+/// Stored accepted Artist external identifiers returned in detail views.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AcceptedArtistExternalIds {
+    /// Accepted `MusicBrainz` Artist UUID.
+    pub musicbrainz_id: Option<String>,
+    /// Accepted Wikidata QID.
+    pub wikidata_id: Option<String>,
+}
+
+/// Stored accepted Release external identifiers returned in detail views.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AcceptedReleaseExternalIds {
+    /// Accepted `MusicBrainz` Release UUID.
+    pub musicbrainz_release_id: Option<String>,
+    /// Accepted `MusicBrainz` Release Group UUID.
+    pub musicbrainz_release_group_id: Option<String>,
+}
+
+fn validate_optional_uuid_id(value: &str, field: &str) -> Result<Option<String>, StoreError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let parsed = Uuid::parse_str(trimmed).map_err(|_| {
+        StoreError::InvalidInput(format!("{field} must be a valid MusicBrainz UUID"))
+    })?;
+    Ok(Some(parsed.hyphenated().to_string()))
+}
+
+fn validate_optional_wikidata_id(value: &str) -> Result<Option<String>, StoreError> {
+    let trimmed = value.trim().to_ascii_uppercase();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let Some(digits) = trimmed.strip_prefix('Q') else {
+        return Err(StoreError::InvalidInput(
+            "wikidataId must have Q<digits> form (for example Q12345)".to_owned(),
+        ));
+    };
+    if digits.is_empty()
+        || digits.starts_with('0')
+        || digits.len() > 20
+        || !digits.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(StoreError::InvalidInput(
+            "wikidataId must have Q<digits> form (for example Q12345)".to_owned(),
+        ));
+    }
+    Ok(Some(trimmed))
+}
+
+async fn replace_artist_external_identifier(
+    tx: &mut Transaction<'_, Postgres>,
+    artist_key: i64,
+    namespace: &str,
+    value: Option<&str>,
+    actor: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "DELETE FROM artist_external_identifier \
+         WHERE artist_id = $1 AND namespace = $2 AND status = 'accepted'",
+    )
+    .bind(artist_key)
+    .bind(namespace)
+    .execute(&mut **tx)
+    .await?;
+    if let Some(value) = value {
+        let evidence = format!("admin-edit:{actor}");
+        sqlx::query(
+            "INSERT INTO artist_external_identifier \
+             (artist_id, namespace, value, status, evidence_ref) \
+             VALUES ($1, $2, $3, 'accepted', $4)",
+        )
+        .bind(artist_key)
+        .bind(namespace)
+        .bind(value)
+        .bind(&evidence)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+async fn replace_release_external_identifier(
+    tx: &mut Transaction<'_, Postgres>,
+    release_key: i64,
+    namespace: &str,
+    value: Option<&str>,
+    actor: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "DELETE FROM release_external_identifier \
+         WHERE release_id = $1 AND namespace = $2 AND status = 'accepted'",
+    )
+    .bind(release_key)
+    .bind(namespace)
+    .execute(&mut **tx)
+    .await?;
+    if let Some(value) = value {
+        let evidence = format!("admin-edit:{actor}");
+        sqlx::query(
+            "INSERT INTO release_external_identifier \
+             (release_id, namespace, value, status, evidence_ref) \
+             VALUES ($1, $2, $3, 'accepted', $4)",
+        )
+        .bind(release_key)
+        .bind(namespace)
+        .bind(value)
+        .bind(&evidence)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Read accepted external identifiers for an Artist.
+///
+/// # Errors
+/// Returns [`StoreError`] on database failure.
+pub async fn accepted_artist_external_ids(
+    pool: &PgPool,
+    artist: PublicId<kind::Artist>,
+) -> Result<AcceptedArtistExternalIds, StoreError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT e.namespace, e.value \
+         FROM artist_external_identifier e \
+         JOIN artist a ON a.id = e.artist_id \
+         WHERE a.public_id = $1 AND a.retired_at IS NULL \
+           AND e.status = 'accepted' \
+           AND e.namespace IN ('musicbrainz', 'wikidata') \
+         ORDER BY e.created_at DESC, e.id DESC",
+    )
+    .bind(artist.as_uuid())
+    .fetch_all(pool)
+    .await?;
+    let mut result = AcceptedArtistExternalIds::default();
+    for (namespace, value) in rows {
+        match namespace.as_str() {
+            "musicbrainz" if result.musicbrainz_id.is_none() => {
+                result.musicbrainz_id = Some(value);
+            }
+            "wikidata" if result.wikidata_id.is_none() => {
+                result.wikidata_id = Some(value);
+            }
+            _ => {}
+        }
+    }
+    Ok(result)
+}
+
+/// Read accepted external identifiers for a Release.
+///
+/// # Errors
+/// Returns [`StoreError`] on database failure.
+pub async fn accepted_release_external_ids(
+    pool: &PgPool,
+    release: PublicId<kind::Release>,
+) -> Result<AcceptedReleaseExternalIds, StoreError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT e.namespace, e.value \
+         FROM release_external_identifier e \
+         JOIN release r ON r.id = e.release_id \
+         WHERE r.public_id = $1 AND r.retired_at IS NULL \
+           AND e.status = 'accepted' \
+           AND e.namespace IN ('musicbrainz', 'musicbrainz_release_group') \
+         ORDER BY e.created_at DESC, e.id DESC",
+    )
+    .bind(release.as_uuid())
+    .fetch_all(pool)
+    .await?;
+    let mut result = AcceptedReleaseExternalIds::default();
+    for (namespace, value) in rows {
+        match namespace.as_str() {
+            "musicbrainz" if result.musicbrainz_release_id.is_none() => {
+                result.musicbrainz_release_id = Some(value);
+            }
+            "musicbrainz_release_group" if result.musicbrainz_release_group_id.is_none() => {
+                result.musicbrainz_release_group_id = Some(value);
+            }
+            _ => {}
+        }
+    }
+    Ok(result)
+}
+
 fn validate_optional_text(
     value: &str,
     field: &str,
@@ -266,6 +469,7 @@ pub async fn update_artist(
     display_name: Option<&str>,
     sort_name: Option<&str>,
     kind: Option<&str>,
+    external_ids: ArtistExternalIds<'_>,
     actor: &str,
     reason: &str,
 ) -> Result<EditResult, StoreError> {
@@ -289,7 +493,20 @@ pub async fn update_artist(
             }
         })
         .transpose()?;
-    if display_name.is_none() && sort_name.is_none() && kind.is_none() {
+    let musicbrainz_id = external_ids
+        .musicbrainz_id
+        .map(|value| validate_optional_uuid_id(value, "musicbrainzId"))
+        .transpose()?;
+    let wikidata_id = external_ids
+        .wikidata_id
+        .map(validate_optional_wikidata_id)
+        .transpose()?;
+    if display_name.is_none()
+        && sort_name.is_none()
+        && kind.is_none()
+        && musicbrainz_id.is_none()
+        && wikidata_id.is_none()
+    {
         return Err(StoreError::InvalidInput(
             "at least one Artist field must be supplied".to_owned(),
         ));
@@ -357,6 +574,20 @@ pub async fn update_artist(
     .bind(&next_kind)
     .fetch_one(&mut *tx)
     .await?;
+    if let Some(mbid) = &musicbrainz_id {
+        replace_artist_external_identifier(
+            &mut tx,
+            artist_key,
+            "musicbrainz",
+            mbid.as_deref(),
+            actor,
+        )
+        .await?;
+    }
+    if let Some(qid) = &wikidata_id {
+        replace_artist_external_identifier(&mut tx, artist_key, "wikidata", qid.as_deref(), actor)
+            .await?;
+    }
     audit(
         &mut tx,
         actor,
@@ -386,6 +617,7 @@ pub async fn update_release(
     main_artist: Option<PublicId<kind::Artist>>,
     classification: Option<&str>,
     release_kind: Option<&str>,
+    external_ids: ReleaseExternalIds<'_>,
     actor: &str,
     reason: &str,
 ) -> Result<EditResult, StoreError> {
@@ -399,6 +631,7 @@ pub async fn update_release(
         main_artist,
         classification,
         release_kind,
+        external_ids,
         actor,
         reason,
     )
@@ -417,6 +650,7 @@ async fn apply_release_edit(
     main_artist: Option<PublicId<kind::Artist>>,
     classification: Option<&str>,
     release_kind: Option<&str>,
+    external_ids: ReleaseExternalIds<'_>,
     actor: &str,
     reason: &str,
 ) -> Result<EditResult, StoreError> {
@@ -457,11 +691,21 @@ async fn apply_release_edit(
             }
         })
         .transpose()?;
+    let musicbrainz_release_id = external_ids
+        .musicbrainz_release_id
+        .map(|value| validate_optional_uuid_id(value, "musicbrainzReleaseId"))
+        .transpose()?;
+    let musicbrainz_release_group_id = external_ids
+        .musicbrainz_release_group_id
+        .map(|value| validate_optional_uuid_id(value, "musicbrainzReleaseGroupId"))
+        .transpose()?;
     if title.is_none()
         && original_year.is_none()
         && main_artist.is_none()
         && classification.is_none()
         && release_kind.is_none()
+        && musicbrainz_release_id.is_none()
+        && musicbrainz_release_group_id.is_none()
     {
         return Err(StoreError::InvalidInput(
             "at least one Release field must be supplied".to_owned(),
@@ -613,6 +857,20 @@ async fn apply_release_edit(
     .bind(&next_kind)
     .fetch_one(&mut **tx)
     .await?;
+    if let Some(mbid) = &musicbrainz_release_id {
+        replace_release_external_identifier(tx, release_key, "musicbrainz", mbid.as_deref(), actor)
+            .await?;
+    }
+    if let Some(group_mbid) = &musicbrainz_release_group_id {
+        replace_release_external_identifier(
+            tx,
+            release_key,
+            "musicbrainz_release_group",
+            group_mbid.as_deref(),
+            actor,
+        )
+        .await?;
+    }
     audit(
         tx,
         actor,
@@ -850,6 +1108,7 @@ pub async fn update_track_metadata(
                         context.main_artist_id,
                         context.classification,
                         None,
+                        ReleaseExternalIds::default(),
                         actor,
                         reason,
                     )

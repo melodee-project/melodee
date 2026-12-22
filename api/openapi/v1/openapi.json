@@ -910,6 +910,20 @@
                 "items": {
                   "$ref": "#/components/schemas/ReleaseAlias"
                 }
+              },
+              "musicbrainzReleaseId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "musicbrainzReleaseGroupId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
               }
             }
           }
@@ -8094,6 +8108,19 @@
           },
           "listenerState": {
             "$ref": "#/components/schemas/ListenerState"
+          },
+          "musicbrainzId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "wikidataId": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -8128,6 +8155,14 @@
               "organization",
               "system"
             ]
+          },
+          "musicbrainzId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "wikidataId": {
+            "type": "string",
+            "maxLength": 32
           }
         }
       },
@@ -8175,6 +8210,14 @@
               "real",
               "virtual"
             ]
+          },
+          "musicbrainzReleaseId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "musicbrainzReleaseGroupId": {
+            "type": "string",
+            "maxLength": 64
           }
         }
       },

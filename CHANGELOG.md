@@ -11,8 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Artist and Release detail pages now expose top-level **Edit artist** and
+  **Edit release** buttons opening revision-checked edit dialogs that cover all
+  editable canonical fields plus artwork provider identifiers (`musicbrainzId`
+  and `wikidataId` on Artists; `musicbrainzReleaseId` and
+  `musicbrainzReleaseGroupId` on Releases), accepting either bare IDs or pasted
+  MusicBrainz/Wikidata URLs (ADR-0100, ADR-0016).
+- When an Artist artwork search completes with `artwork.identity.required` and
+  no MusicBrainz Artist ID is stored yet, Admin UI opens a guided dialog to
+  supply the Artist's MusicBrainz ID and immediately re-run the missing-cover
+  search (ADR-0100).
+
 ### Fixed
 
+- Improved MusicBrainz Release identity resolution so multi-release Artists
+  without a manually accepted `musicbrainz` ID automatically corroborate their
+  Artist MBID from 2+ Releases before resolving a Release, and multiple
+  identical-tracklist pressings in the same Release Group and Artist MBID
+  resolve cleanly instead of being discarded as ambiguous (ADR-0100).
 - Allowlisted and validated the ADR-0100 artwork provider configuration
   variables (`MELODEE_ARTWORK_PROVIDERS`, provider API keys, budgets,
   concurrency, nightly schedule and quality-floor settings) in

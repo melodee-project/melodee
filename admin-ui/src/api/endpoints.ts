@@ -1836,6 +1836,8 @@ export const updateArtist = (
     displayName?: string;
     sortName?: string | null;
     kind?: string;
+    musicbrainzId?: string;
+    wikidataId?: string;
   },
 ): Promise<EditResult> =>
   putJson("adminUpdateArtist", `/api/v1/admin/artists/${enc(artistId)}`, body);
@@ -1849,6 +1851,8 @@ export const updateRelease = (
     mainArtistId?: string;
     classification?: string;
     kind?: string;
+    musicbrainzReleaseId?: string;
+    musicbrainzReleaseGroupId?: string;
   },
 ): Promise<EditResult> =>
   putJson("adminUpdateRelease", `/api/v1/admin/releases/${enc(releaseId)}`, body);

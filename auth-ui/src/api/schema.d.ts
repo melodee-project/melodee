@@ -5188,6 +5188,10 @@ export interface components {
             /** Format: int64 */
             runtimeKnownTrackCount: number;
             aliases: components["schemas"]["ReleaseAlias"][];
+            /** Format: uuid */
+            musicbrainzReleaseId?: string | null;
+            /** Format: uuid */
+            musicbrainzReleaseGroupId?: string | null;
         };
         Favorite: {
             /** Format: uuid */
@@ -7109,6 +7113,9 @@ export interface components {
             /** Format: int64 */
             trackCreditCount: number;
             listenerState?: components["schemas"]["ListenerState"];
+            /** Format: uuid */
+            musicbrainzId?: string | null;
+            wikidataId?: string | null;
         };
         ArtistEditRequest: {
             /** Format: int64 */
@@ -7117,6 +7124,8 @@ export interface components {
             sortName?: string;
             /** @enum {string} */
             kind?: "person" | "group" | "ensemble" | "orchestra" | "choir" | "organization" | "system";
+            musicbrainzId?: string;
+            wikidataId?: string;
         };
         ReleaseEditRequest: {
             /** Format: int64 */
@@ -7129,6 +7138,8 @@ export interface components {
             classification?: "studio" | "live" | "compilation" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
             /** @enum {string} */
             kind?: "real" | "virtual";
+            musicbrainzReleaseId?: string;
+            musicbrainzReleaseGroupId?: string;
         };
         TrackEditRequest: {
             /** Format: int64 */
