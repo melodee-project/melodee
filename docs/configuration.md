@@ -229,7 +229,15 @@ closed and error messages name the variable, never the secret value.
 | `MELODEE_GOOGLE_CLIENT_ID`, `MELODEE_GOOGLE_CLIENT_SECRET` | non-empty literal |
 | `MELODEE_GOOGLE_REDIRECT_URI` | exact `http(s)` redirect URI |
 | `MELODEE_AUTH_BROWSER_RETURN_URL` | must stay on `https://<MELODEE_HOSTNAME>` |
-| `MELODEE_ARTWORK_PROVIDER_HOSTS` | optional 1–32 comma-separated bare hostnames; when set, restricts artwork URL fetching to those hosts (empty allows any public HTTPS image URL) |
+| `MELODEE_ARTWORK_PROVIDER_HOSTS` | optional 1–32 comma-separated bare hostnames; when set, restricts artwork URL fetching and provider adapters to those hosts (empty allows public HTTPS) |
+| `MELODEE_ARTWORK_PROVIDERS` | ordered comma-separated `provider:mode` entries (including the optional `musicbrainz` identity resolver); providers are disabled unless configured |
+| `MELODEE_ARTWORK_FANART_API_KEY`, `MELODEE_ARTWORK_THEAUDIODB_API_KEY`, `MELODEE_ARTWORK_BRAVE_API_KEY` | optional provider credentials; redacted in configuration output |
+| `MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS`, `MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS`, `MELODEE_ARTWORK_BRAVE_COST_MICROS`, `MELODEE_ARTWORK_PROVIDER_MAX_SPEND_MICROS` | bounded provider request/spend counters and optional daily per-provider spend cap; zero Brave allowance makes no paid calls |
+| `MELODEE_ARTWORK_MAX_CANDIDATES`, `MELODEE_ARTWORK_PROVIDER_TIMEOUT_SECS`, `MELODEE_ARTWORK_PROVIDER_CONCURRENCY` | bounded candidate downloads, request timeout and per-worker-process per-provider concurrency (1–32, default 1) |
+| `MELODEE_ARTWORK_REMOTE_RELEASE_PREFERRED_WIDTH`, `MELODEE_ARTWORK_REMOTE_RELEASE_PREFERRED_HEIGHT`, `MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_PREFERRED_WIDTH`, `MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_PREFERRED_HEIGHT` | preferred dimensions used to rank provider candidates (defaults 1200×1200 Release, 1000×1000 Artist portrait) |
+| `MELODEE_ARTWORK_LOCAL_MIN_WIDTH`, `MELODEE_ARTWORK_LOCAL_MIN_HEIGHT`, `MELODEE_ARTWORK_REMOTE_RELEASE_MIN_WIDTH`, `MELODEE_ARTWORK_REMOTE_RELEASE_MIN_HEIGHT`, `MELODEE_ARTWORK_REMOTE_RELEASE_ASPECT_PERCENT`, `MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_MIN_WIDTH`, `MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_MIN_HEIGHT`, `MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_ASPECT_PERCENT`, `MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_MIN_WIDTH`, `MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_MIN_HEIGHT`, `MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_ASPECT_PERCENT` | per-origin/per-purpose minimum dimensions and maximum aspect percentages (defaults: local 300×300; Release/portrait 600×600 at 118/160%; logo 300×300 at 300%) |
+| `MELODEE_ARTWORK_NIGHTLY_OWNERS`, `MELODEE_ARTWORK_NIGHTLY_MINUTE`, `MELODEE_ARTWORK_NIGHTLY_MAX_MINUTES` | bounded nightly admissions, server-local minute-of-day and per-run runtime cap |
+| `MELODEE_ARTWORK_ARTIST_COALESCE_SECONDS` | delay before queued Artist portrait provider work becomes eligible (0–3600, default 0) |
 | `MELODEE_WEBAUTHN_ALLOWED_AAGUIDS` | comma-separated 32-hex AAGUIDs (empty allows any authenticator) |
 | `MELODEE_TELEGRAM_BOT_TOKEN` | Telegram bot-token shape |
 | `MELODEE_TELEGRAM_CHAT_ID` | numeric chat id |
@@ -237,6 +245,9 @@ closed and error messages name the variable, never the secret value.
 | `MELODEE_TELEGRAM_EVENTS` | lowercase comma-separated event names |
 | `MELODEE_TELEGRAM_MAX_PER_MINUTE` | 1–60 |
 | `MELODEE_TELEGRAM_API_BASE` | `https` URL (default `https://api.telegram.org`) |
+
+See [Artwork discovery and replacement](artwork-manager.md) for provider
+configuration, limits, troubleshooting and rollback.
 
 Artwork URL fetching accepts any public HTTPS image URL by default. Setting
 `MELODEE_ARTWORK_PROVIDER_HOSTS` restricts it to the listed hosts; loopback HTTP

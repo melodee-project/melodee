@@ -256,7 +256,11 @@ export function ReleaseDetailPage() {
                       </LinkButton>
                     }
                   >
-                    <OwnerArtworkPanel ownerKind="release" ownerId={releaseId} />
+                    <OwnerArtworkPanel
+                      key={`release:${releaseId}`}
+                      ownerKind="release"
+                      ownerId={releaseId}
+                    />
                   </Panel>
 
                   <Panel

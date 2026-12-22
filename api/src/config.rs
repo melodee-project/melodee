@@ -196,6 +196,8 @@ pub struct Settings {
     pub auth_browser_return_url: Option<String>,
     /// Reverse-proxy networks whose forwarding headers may establish a source.
     pub trusted_proxies: Vec<TrustedProxy>,
+    /// Artwork discovery providers (disabled by default).
+    pub artwork_remote: crate::artwork_providers::ArtworkRemoteSettings,
 }
 
 impl Settings {
@@ -295,6 +297,12 @@ impl Settings {
     #[must_use]
     pub fn trusted_proxies(&self) -> &[TrustedProxy] {
         &self.trusted_proxies
+    }
+
+    /// Effective artwork discovery provider configuration.
+    #[must_use]
+    pub fn artwork_remote(&self) -> &crate::artwork_providers::ArtworkRemoteSettings {
+        &self.artwork_remote
     }
 
     /// Read settings from the process environment, applying documented defaults.
@@ -413,6 +421,8 @@ impl Settings {
                 Some(value.to_owned())
             }
         };
+        let artwork_remote =
+            crate::artwork_providers::ArtworkRemoteSettings::from_variables(&vars)?;
         let trusted_proxies = match vars.get(ENV_TRUSTED_PROXIES).map(|value| value.trim()) {
             None | Some("") => Vec::new(),
             Some(value) => value
@@ -452,6 +462,7 @@ impl Settings {
             public_base_url,
             auth_browser_return_url,
             trusted_proxies,
+            artwork_remote,
         })
     }
 }

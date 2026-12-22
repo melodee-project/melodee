@@ -877,9 +877,22 @@ impl JobHandler for ReconcileHandler {
 
 /// Discover, ingest and publish one Release directory staged under a volume's
 /// `inbound/` tree (`JobKind::Ingest`).
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct IngestHandler {
     delete_excluded_content: bool,
+    artwork_settings: crate::artwork_providers::ArtworkRemoteSettings,
+}
+
+async fn parse_source_identity(
+    context: &JobContext,
+    root: &std::path::Path,
+) -> Option<crate::artwork_providers::IdentityOverrides> {
+    let root = root.to_path_buf();
+    context
+        .run_blocking(move || crate::artwork_providers::source_musicbrainz_identity(&root))
+        .await
+        .ok()
+        .flatten()
 }
 
 impl IngestHandler {
@@ -888,7 +901,18 @@ impl IngestHandler {
     pub fn new() -> Self {
         Self {
             delete_excluded_content: false,
+            artwork_settings: crate::artwork_providers::ArtworkRemoteSettings::default(),
         }
+    }
+
+    /// Configure bounded artwork providers for ingest-time queueing.
+    #[must_use]
+    pub fn with_artwork_settings(
+        mut self,
+        settings: crate::artwork_providers::ArtworkRemoteSettings,
+    ) -> Self {
+        self.artwork_settings = settings;
+        self
     }
 
     /// Configure whether excluded (spoken-word) sources are deleted (ADR-0084).
@@ -1074,6 +1098,123 @@ impl JobHandler for IngestHandler {
         {
             Ok(Ok(source)) => source,
             Ok(Err(error)) => {
+                let mut fallback_transient = false;
+                // ART-09 fallback: some source-description failures (a malformed
+                // sidecar, an entry bound, or incomplete metadata) happen before
+                // the normal recovery pass. Recover valid local artwork for the
+                // existing owners from the directory and bounded audio scan; the
+                // source rejection and audio outcome remain unchanged.
+                if matches!(
+                    &error,
+                    crate::ingest::source::SourceError::Malformed { .. }
+                        | crate::ingest::source::SourceError::OversizedSidecar { .. }
+                        | crate::ingest::source::SourceError::TooManyEntries { .. }
+                        | crate::ingest::source::SourceError::Incomplete { .. }
+                ) {
+                    let fallback_root = source_root.clone();
+                    let fallback = context
+                        .run_blocking(move || {
+                            crate::ingest::artwork_recovery::FallbackSource::resolve(&fallback_root)
+                        })
+                        .await;
+                    if let Ok(fallback) = fallback {
+                        if context.is_cancelled() {
+                            return HandlerOutcome::Cancelled;
+                        }
+                        let cancel_token = context.cancel_token();
+                        let source_identity = parse_source_identity(context, &source_root).await;
+                        let fallback_classification =
+                            crate::ingest::source::release_classification_for_type(
+                                fallback.release_type.as_deref(),
+                            );
+                        let recovery =
+                            crate::ingest::artwork_recovery::recover_local_artwork_with_identity_and_classification(
+                                context.pool(),
+                                &volume,
+                                record.id,
+                                &source_root,
+                                fallback.artist.as_deref(),
+                                fallback.title.as_deref(),
+                                fallback.year,
+                                fallback.various_artists,
+                                &cover_roots,
+                                &fallback.audio_files,
+                                self.artwork_settings.quality.local_min_width,
+                                self.artwork_settings.quality.local_min_height,
+                                now,
+                                &cancel_token,
+                                source_identity
+                                    .as_ref()
+                                    .and_then(|identity| identity.artist_mbid.as_deref()),
+                                source_identity
+                                    .as_ref()
+                                    .and_then(|identity| identity.release_mbid.as_deref()),
+                                Some(fallback_classification),
+                            )
+                            .await;
+                        fallback_transient = recovery.transient > 0;
+                        if recovery.artist_primary + recovery.release_primary + recovery.additional
+                            > 0
+                            || recovery.unresolved
+                            || recovery.invalid > 0
+                            || recovery.duplicates > 0
+                            || recovery.transient > 0
+                        {
+                            let _ = context
+                                .audit(
+                                    "ingest.artwork_recovery",
+                                    source_path,
+                                    &format!(
+                                        "source-rejected:{} {}",
+                                        error.reason_code(),
+                                        recovery.audit_detail()
+                                    ),
+                                )
+                                .await;
+                        }
+                        if self.artwork_settings.automatic_image_available() {
+                            match crate::ingest::artwork_recovery::queue_missing_artwork_for_source_with_identity(
+                                context.pool(),
+                                fallback.artist.as_deref(),
+                                fallback.title.as_deref(),
+                                fallback.year,
+                                fallback.various_artists,
+                                now,
+                                source_identity
+                                    .as_ref()
+                                    .and_then(|identity| identity.artist_mbid.as_deref()),
+                                source_identity
+                                    .as_ref()
+                                    .and_then(|identity| identity.release_mbid.as_deref()),
+                                &fallback.audio_files,
+                                self.artwork_settings.artist_coalesce_secs,
+                                Some(fallback_classification),
+                            )
+                            .await
+                            {
+                                Ok(Some(batch)) => {
+                                    let _ = context
+                                        .audit(
+                                            "ingest.artwork_search_enqueue",
+                                            source_path,
+                                            &format!("source-rejected:batch={}", batch.hyphenated()),
+                                        )
+                                        .await;
+                                }
+                                Ok(None) => {}
+                                Err(error) => {
+                                    let _ = context
+                                        .audit(
+                                            "ingest.artwork_search_enqueue_failed",
+                                            source_path,
+                                            error.reason_code(),
+                                        )
+                                        .await;
+                                }
+                            }
+                        }
+                    }
+                }
                 let _ = context
                     .audit("ingest.source_rejected", source_path, error.reason_code())
                     .await;
@@ -1083,6 +1224,9 @@ impl JobHandler for IngestHandler {
                     reason = error.reason_code(),
                     "ingest source rejected"
                 );
+                if fallback_transient {
+                    return HandlerOutcome::TransientFailure("ingest.artwork.transient".to_owned());
+                }
                 return HandlerOutcome::PermanentFailure(error.reason_code().to_owned());
             }
             Err(_) => {
@@ -1128,6 +1272,131 @@ impl JobHandler for IngestHandler {
                 None
             }
         };
+        // ART-09: collect and publish eligible local artwork for already existing
+        // owners before the audio pipeline can reject every Track, return an early
+        // failure, quarantine the source, or roll back an audio effect. This pass
+        // never creates catalog entities, never changes audio state, and never
+        // grants cleanup rights. Cancellation is checked before each publication.
+        if context.is_cancelled() {
+            return HandlerOutcome::Cancelled;
+        }
+        let recovery_artist = if source.conflicts.contains(&"main_artist") {
+            None
+        } else {
+            source.main_artist.as_deref()
+        };
+        let recovery_release = if source.conflicts.contains(&"release_title") {
+            None
+        } else {
+            source.title.as_deref()
+        };
+        let recovery_year = if source.conflicts.contains(&"release_year") {
+            None
+        } else {
+            source.metadata_document.release.year
+        };
+        let cancel_token = context.cancel_token();
+        let recovery_audio: Vec<std::path::PathBuf> = source
+            .tracks
+            .iter()
+            .map(|track| track.path.clone())
+            .collect();
+        let source_identity = parse_source_identity(context, &source_root).await;
+        let source_classification = crate::ingest::source::release_classification_for_type(
+            source.metadata_document.release.release_type.as_deref(),
+        );
+        let recovery =
+            crate::ingest::artwork_recovery::recover_local_artwork_with_identity_and_classification(
+                context.pool(),
+                &volume,
+                record.id,
+                &source_root,
+                recovery_artist,
+            recovery_release,
+            recovery_year,
+            source.various_artists,
+            &cover_roots,
+            &recovery_audio,
+            self.artwork_settings.quality.local_min_width,
+            self.artwork_settings.quality.local_min_height,
+            now,
+            &cancel_token,
+            source_identity
+                .as_ref()
+                .and_then(|identity| identity.artist_mbid.as_deref()),
+            source_identity
+                .as_ref()
+                .and_then(|identity| identity.release_mbid.as_deref()),
+            Some(source_classification),
+        )
+        .await;
+        if recovery.artist_primary + recovery.release_primary + recovery.additional > 0
+            || recovery.unresolved
+            || recovery.invalid > 0
+            || recovery.duplicates > 0
+            || recovery.transient > 0
+        {
+            let _ = context
+                .audit(
+                    "ingest.artwork_recovery",
+                    source_path,
+                    &recovery.audit_detail(),
+                )
+                .await;
+        }
+        if context.is_cancelled() {
+            return HandlerOutcome::Cancelled;
+        }
+        if self.artwork_settings.automatic_image_available() {
+            match crate::ingest::artwork_recovery::queue_missing_artwork_for_source_with_identity(
+                context.pool(),
+                recovery_artist,
+                recovery_release,
+                recovery_year,
+                source.various_artists,
+                now,
+                source_identity
+                    .as_ref()
+                    .and_then(|identity| identity.artist_mbid.as_deref()),
+                source_identity
+                    .as_ref()
+                    .and_then(|identity| identity.release_mbid.as_deref()),
+                &recovery_audio,
+                self.artwork_settings.artist_coalesce_secs,
+                Some(source_classification),
+            )
+            .await
+            {
+                Ok(Some(batch)) => {
+                    let _ = context
+                        .audit(
+                            "ingest.artwork_search_enqueue",
+                            source_path,
+                            &format!("batch={}", batch.hyphenated()),
+                        )
+                        .await;
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    let _ = context
+                        .audit(
+                            "ingest.artwork_search_enqueue_failed",
+                            source_path,
+                            error.reason_code(),
+                        )
+                        .await;
+                    tracing::warn!(
+                        job = %context.job.public_id().to_hyphenated(),
+                        source = source_path,
+                        reason = error.reason_code(),
+                        "ingest could not queue missing artwork search"
+                    );
+                }
+            }
+        }
+        if recovery.transient > 0 {
+            return HandlerOutcome::TransientFailure("ingest.artwork.transient".to_owned());
+        }
         let input_result = source.to_release_input(
             operation,
             generation,
@@ -1530,6 +1799,152 @@ impl JobHandler for IngestHandler {
                         &format!("attached={gallery_attached}"),
                     )
                     .await;
+            }
+            let artist_name = match &input.main_artist {
+                crate::ingest::pipeline::MainArtistInput::Billing { name, .. } => {
+                    Some(name.as_str())
+                }
+                crate::ingest::pipeline::MainArtistInput::VariousArtists => Some("Various Artists"),
+            };
+            let cancel = context.cancel_token();
+            let source_identity = parse_source_identity(context, &source_root).await;
+            // Newly committed Releases did not exist during pre-audio recovery.
+            // Run the classifier-backed local recovery again with the known
+            // owner names/year so named covers and thumbnail fallbacks can fill
+            // missing primaries; the generous scan is bounded and idempotent.
+            let post_commit_audio: Vec<std::path::PathBuf> = source
+                .tracks
+                .iter()
+                .map(|track| track.path.clone())
+                .collect();
+            let post_commit_recovery =
+                crate::ingest::artwork_recovery::recover_local_artwork_with_identity_and_classification(
+                    context.pool(),
+                    &volume,
+                    record.id,
+                    &source_root,
+                    artist_name,
+                    Some(input.title.as_str()),
+                    Some(input.year.year()),
+                    source.various_artists,
+                    &cover_roots,
+                    &post_commit_audio,
+                    self.artwork_settings.quality.local_min_width,
+                    self.artwork_settings.quality.local_min_height,
+                    now,
+                    &cancel,
+                    source_identity
+                        .as_ref()
+                        .and_then(|identity| identity.artist_mbid.as_deref()),
+                    source_identity
+                        .as_ref()
+                        .and_then(|identity| identity.release_mbid.as_deref()),
+                    Some(input.classification),
+                )
+                .await;
+            if post_commit_recovery.artist_primary
+                + post_commit_recovery.release_primary
+                + post_commit_recovery.additional
+                > 0
+                || post_commit_recovery.unresolved
+            {
+                let _ = context
+                    .audit(
+                        "ingest.artwork_recovery",
+                        source_path,
+                        &post_commit_recovery.audit_detail(),
+                    )
+                    .await;
+            }
+            let classified_additional =
+                crate::ingest::artwork_recovery::attach_classified_additional(
+                    context.pool(),
+                    &volume,
+                    record.id,
+                    release_public_id,
+                    &source_root,
+                    &cover_roots,
+                    artist_name,
+                    Some(input.title.as_str()),
+                    self.artwork_settings.quality.local_min_width,
+                    self.artwork_settings.quality.local_min_height,
+                    now,
+                    &cancel,
+                )
+                .await;
+            if classified_additional > 0 {
+                let _ = context
+                    .audit(
+                        "ingest.artwork_additional",
+                        source_path,
+                        &format!("attached={classified_additional}"),
+                    )
+                    .await;
+            }
+            if let Some(identity) = &source_identity {
+                match crate::artwork_providers::save_source_release_identity(
+                    context.pool(),
+                    release_public_id,
+                    identity,
+                )
+                .await
+                {
+                    Ok(true) => {
+                        let _ = context
+                            .audit(
+                                "ingest.artwork_identity",
+                                source_path,
+                                identity.evidence.as_deref().unwrap_or("source-musicbrainz"),
+                            )
+                            .await;
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        let _ = context
+                            .audit(
+                                "ingest.artwork_identity_failed",
+                                source_path,
+                                error.reason_code(),
+                            )
+                            .await;
+                    }
+                }
+            }
+            if self.artwork_settings.automatic_image_available() {
+                match crate::ingest::artwork_recovery::queue_missing_artwork_for_committed_release(
+                    context.pool(),
+                    release_public_id,
+                    now,
+                    self.artwork_settings.artist_coalesce_secs,
+                )
+                .await
+                {
+                    Ok(Some(batch)) => {
+                        let _ = context
+                            .audit(
+                                "ingest.artwork_search_enqueue",
+                                source_path,
+                                &format!("batch={}", batch.hyphenated()),
+                            )
+                            .await;
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        let _ = context
+                            .audit(
+                                "ingest.artwork_search_enqueue_failed",
+                                source_path,
+                                error.reason_code(),
+                            )
+                            .await;
+                        tracing::warn!(
+                            job = %context.job.public_id().to_hyphenated(),
+                            source = source_path,
+                            reason = error.reason_code(),
+                            "ingest could not queue committed-release artwork search"
+                        );
+                    }
+                }
             }
         }
         // A review-only/rejected run commits no domain effect; it is recorded as
@@ -3349,6 +3764,489 @@ impl JobHandler for DropJanitorHandler {
     }
 }
 
+/// Execute one durable artwork discovery batch or a due nightly slot
+/// (ADR-0100). Provider requests and publication happen in the manager; this
+/// handler owns the job lease, target claiming, cancellation and committed
+/// per-target outcomes.
+#[derive(Debug, Clone)]
+pub struct ArtworkSearchHandler {
+    settings: crate::artwork_providers::ArtworkRemoteSettings,
+    force_nightly: bool,
+}
+
+impl ArtworkSearchHandler {
+    /// Build a local-only handler (all remote providers disabled).
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            settings: crate::artwork_providers::ArtworkRemoteSettings::default(),
+            force_nightly: false,
+        }
+    }
+
+    /// Build with explicit provider configuration.
+    #[must_use]
+    pub fn with_settings(settings: crate::artwork_providers::ArtworkRemoteSettings) -> Self {
+        Self {
+            settings,
+            force_nightly: false,
+        }
+    }
+
+    /// Test hook: evaluate the nightly slot regardless of the local clock,
+    /// while preserving the one-batch-per-date guard.
+    #[must_use]
+    pub fn force_nightly(mut self) -> Self {
+        self.force_nightly = true;
+        self
+    }
+
+    #[allow(clippy::too_many_lines)]
+    async fn run_batch(
+        &self,
+        context: &JobContext,
+        batch_public: melodee_domain::public_id::PublicId<
+            melodee_domain::public_id::kind::ArtworkSearch,
+        >,
+    ) -> HandlerOutcome {
+        let now = Timestamp::from_millis(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| {
+                    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+                }),
+        );
+        let Some(batch) =
+            crate::store::artwork_search::get_batch(context.pool(), batch_public.as_uuid())
+                .await
+                .unwrap_or(None)
+        else {
+            return HandlerOutcome::PermanentFailure("artwork.batch.missing".to_owned());
+        };
+        if batch.preview || matches!(batch.status.as_str(), "completed" | "cancelled") {
+            return HandlerOutcome::Succeeded;
+        }
+        let now_ms = i64::try_from(now.as_millis()).unwrap_or(i64::MAX);
+        let current_date = if batch.trigger == "nightly" || batch.scope_kind == "nightly_missing" {
+            match crate::store::artwork_search::local_date_and_minutes(context.pool()).await {
+                Ok((date, _, _)) => Some(date),
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            }
+        } else {
+            None
+        };
+        let nightly_deadline =
+            (batch.trigger == "nightly" || batch.scope_kind == "nightly_missing").then(|| {
+                let same_night = current_date
+                    .as_deref()
+                    .zip(batch.night_date.as_deref())
+                    .is_some_and(|(current, night)| current == night);
+                let window_start = if same_night {
+                    batch.started_at_ms.unwrap_or(batch.created_at_ms)
+                } else {
+                    now_ms
+                };
+                let window_ms = self.settings.nightly_max_minutes.saturating_mul(60_000);
+                window_start.saturating_add(window_ms)
+            });
+        let mut deadline_hit = false;
+        // A new job attempt means any target still in `running` was abandoned
+        // by an earlier attempt. The job lease, not a fixed ten-minute age,
+        // decides when that attempt is no longer live, so recover immediately.
+        if let Err(error) =
+            crate::store::artwork_search::recover_stale_targets(context.pool(), batch.public_id, 0)
+                .await
+        {
+            return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+        }
+        if let Err(error) =
+            crate::store::artwork_search::mark_batch_running(context.pool(), batch.public_id).await
+        {
+            return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+        }
+        let volume = match crate::artwork_manager::writable_volume(context.pool()).await {
+            Ok(volume) => volume,
+            Err(error) => return HandlerOutcome::TransientFailure(error.reason_code().to_owned()),
+        };
+        let mut processed = 0_i64;
+        let mut cancelled_run = false;
+        let mut deadline_now_ms = None;
+        loop {
+            let current_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| {
+                    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
+                });
+            if nightly_deadline.is_some_and(|deadline| current_ms >= deadline) {
+                deadline_hit = true;
+                deadline_now_ms = Some(current_ms);
+                break;
+            }
+            if crate::store::artwork_search::batch_cancelled(context.pool(), batch.public_id)
+                .await
+                .unwrap_or(false)
+            {
+                let _ = crate::store::artwork_search::cancel_batch(
+                    context.pool(),
+                    batch.public_id,
+                    "operator",
+                )
+                .await;
+                return HandlerOutcome::Cancelled;
+            }
+            if context.is_cancelled() {
+                // Worker timeout/shutdown cancels this run, not the durable
+                // batch. Pending targets are rescheduled below.
+                cancelled_run = true;
+                break;
+            }
+            let target = match crate::store::artwork_search::claim_next_target(
+                context.pool(),
+                batch.public_id,
+            )
+            .await
+            {
+                Ok(Some(target)) => target,
+                Ok(None) => break,
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            };
+            let target_now = Timestamp::from_millis(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |duration| {
+                        u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+                    }),
+            );
+            let Some((volume, volume_id)) = volume.as_ref() else {
+                let retry_at = i64::try_from(target_now.as_millis())
+                    .unwrap_or(i64::MAX)
+                    .saturating_add(60_000);
+                let _ = crate::store::artwork_search::complete_target(
+                    context.pool(),
+                    target.public_id,
+                    crate::store::artwork_search::TargetResult::Failed,
+                    "artwork.storage.unavailable",
+                    None,
+                    None,
+                    Some(retry_at),
+                )
+                .await;
+                processed += 1;
+                continue;
+            };
+            let fence =
+                crate::store::jobs::AttemptFence::new(context.internal_id, context.owner_epoch);
+            let outcome = crate::artwork_manager::run_target(
+                context.pool(),
+                volume,
+                *volume_id,
+                &self.settings,
+                &target,
+                target_now,
+                Some(&fence),
+            )
+            .await;
+            if outcome.is_err() {
+                return HandlerOutcome::TransientFailure("artwork.target.record".to_owned());
+            }
+            processed += 1;
+            let total = i64::from(batch.total_targets.max(1));
+            let percent = u8::try_from((processed * 100 / total).clamp(0, 100)).unwrap_or(0);
+            let _ = context
+                .progress(
+                    "artwork_search",
+                    Some(percent),
+                    Some(processed.cast_unsigned()),
+                )
+                .await;
+            if processed >= i64::from(context.batch_size.max(1)) * 100 {
+                break;
+            }
+        }
+        if deadline_hit {
+            let retry_at_ms = deadline_now_ms
+                .unwrap_or_else(|| i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
+                .saturating_add(86_400_000);
+            if let Err(error) = crate::store::artwork_search::defer_pending_targets(
+                context.pool(),
+                batch.public_id,
+                retry_at_ms,
+            )
+            .await
+            {
+                return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+            }
+        }
+        match crate::store::artwork_search::next_pending_attempt_ms(context.pool(), batch.public_id)
+            .await
+        {
+            Ok(Some(run_after_ms)) => {
+                match crate::store::artwork_search::other_active_batch_job(
+                    context.pool(),
+                    batch.public_id,
+                    context.internal_id,
+                )
+                .await
+                {
+                    Ok(false) => {
+                        let job = melodee_domain::jobs::JobId::generate();
+                        let payload = serde_json::json!({
+                            "batchId": batch.public_id.hyphenated().to_string()
+                        })
+                        .to_string();
+                        if let Err(error) = crate::store::jobs::enqueue_with_argument(
+                            context.pool(),
+                            job,
+                            JobKind::ArtworkSearch,
+                            0,
+                            &[melodee_domain::jobs::ResourceClass::Network],
+                            Timestamp::from_millis(u64::try_from(run_after_ms).unwrap_or(u64::MAX)),
+                            &payload,
+                        )
+                        .await
+                        {
+                            return HandlerOutcome::TransientFailure(
+                                error.reason_code().to_owned(),
+                            );
+                        }
+                    }
+                    Ok(true) => {}
+                    Err(error) => {
+                        return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                    }
+                }
+            }
+            Ok(None) => {}
+            Err(error) => {
+                return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+            }
+        }
+        if let Err(error) =
+            crate::store::artwork_search::finish_batch_if_done(context.pool(), batch.public_id)
+                .await
+        {
+            return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+        }
+        let _ = context
+            .audit(
+                "artwork.search.run",
+                &batch.public_id.hyphenated().to_string(),
+                &format!(
+                    "processed={processed} total={} status={}",
+                    batch.total_targets,
+                    crate::store::artwork_search::get_batch(context.pool(), batch.public_id)
+                        .await
+                        .ok()
+                        .flatten()
+                        .map_or_else(|| "unknown".to_owned(), |batch| batch.status)
+                ),
+            )
+            .await;
+        if cancelled_run {
+            HandlerOutcome::Cancelled
+        } else {
+            HandlerOutcome::Succeeded
+        }
+    }
+}
+
+impl Default for ArtworkSearchHandler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl JobHandler for ArtworkSearchHandler {
+    #[allow(clippy::too_many_lines)]
+    async fn handle(&self, context: &JobContext) -> HandlerOutcome {
+        let payload = match crate::store::jobs::argument(context.pool(), context.internal_id).await
+        {
+            Ok(Some(value)) => value,
+            Ok(None) => return HandlerOutcome::PermanentFailure("job.argument.missing".to_owned()),
+            Err(error) => return HandlerOutcome::TransientFailure(error.reason_code().to_owned()),
+        };
+        let payload: serde_json::Value = match serde_json::from_str(&payload) {
+            Ok(value) => value,
+            Err(_) => return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned()),
+        };
+        if payload["review"].as_bool() == Some(true) {
+            let owner_kind = match payload["ownerKind"].as_str() {
+                Some("artist") => crate::artwork::OwnerKind::Artist,
+                Some("release") => crate::artwork::OwnerKind::Release,
+                _ => return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned()),
+            };
+            let Some(owner_id) = payload["ownerId"].as_str() else {
+                return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+            };
+            let Ok(owner) = sqlx::types::Uuid::parse_str(owner_id) else {
+                return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+            };
+            let Some(purpose) = payload["purpose"]
+                .as_str()
+                .and_then(crate::artwork::ArtworkPurpose::parse)
+            else {
+                return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+            };
+            let request_id = context.job.public_id().as_uuid();
+            return match crate::http::api::artwork_alternatives::execute_review_search(
+                context.pool(),
+                &self.settings,
+                request_id,
+                owner_kind,
+                owner,
+                purpose,
+            )
+            .await
+            {
+                Ok(_) => HandlerOutcome::Succeeded,
+                Err(code) => HandlerOutcome::PermanentFailure(code.to_owned()),
+            };
+        }
+        if let Some(mode) = payload["mode"].as_str() {
+            if mode != "nightly_slot" {
+                return HandlerOutcome::PermanentFailure("job.argument.unsupported".to_owned());
+            }
+            let (date, previous_date, minute) =
+                match crate::store::artwork_search::local_date_and_minutes(context.pool()).await {
+                    Ok(value) => value,
+                    Err(error) => {
+                        return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                    }
+                };
+            if let Ok(Some(active)) =
+                crate::store::artwork_search::active_nightly_batch(context.pool()).await
+            {
+                let Ok(public) = melodee_domain::public_id::PublicId::<
+                    melodee_domain::public_id::kind::ArtworkSearch,
+                >::parse(&active.hyphenated().to_string()) else {
+                    return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+                };
+                return self.run_batch(context, public).await;
+            }
+            let due_date = if self.force_nightly || minute >= self.settings.nightly_minute {
+                date.clone()
+            } else {
+                previous_date
+            };
+            let existing =
+                match crate::store::artwork_search::find_nightly_batch(context.pool(), &due_date)
+                    .await
+                {
+                    Ok(batch) => batch,
+                    Err(error) => {
+                        return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                    }
+                };
+            if let Some(batch) = existing {
+                if matches!(batch.status.as_str(), "completed" | "cancelled") {
+                    return HandlerOutcome::Succeeded;
+                }
+                let Ok(public) = melodee_domain::public_id::PublicId::<
+                    melodee_domain::public_id::kind::ArtworkSearch,
+                >::parse(&batch.public_id.hyphenated().to_string()) else {
+                    return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+                };
+                return self.run_batch(context, public).await;
+            }
+            let limit = self.settings.nightly_owners;
+            let (artist_key, release_key) = if self.settings.mode("musicbrainz")
+                == crate::artwork_providers::ProviderMode::Disabled
+            {
+                (
+                    Some(
+                        self.settings
+                            .nightly_evidence_key(crate::artwork::ArtworkPurpose::ArtistPortrait),
+                    ),
+                    Some(
+                        self.settings
+                            .nightly_evidence_key(crate::artwork::ArtworkPurpose::Front),
+                    ),
+                )
+            } else {
+                (None, None)
+            };
+            let artist_prefix = self
+                .settings
+                .nightly_evidence_prefix(crate::artwork::ArtworkPurpose::ArtistPortrait);
+            let release_prefix = self
+                .settings
+                .nightly_evidence_prefix(crate::artwork::ArtworkPurpose::Front);
+            let (targets, next_artist, next_release, _) =
+                match crate::store::artwork_search::nightly_targets_with_cache(
+                    context.pool(),
+                    limit,
+                    artist_key.as_deref(),
+                    release_key.as_deref(),
+                    Some(&artist_prefix),
+                    Some(&release_prefix),
+                )
+                .await
+                {
+                    Ok(value) => value,
+                    Err(error) => {
+                        return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                    }
+                };
+            let now_ms = i64::try_from(
+                Timestamp::from_millis(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |duration| {
+                            u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+                        }),
+                )
+                .as_millis(),
+            )
+            .unwrap_or(i64::MAX);
+            let batch = match crate::store::artwork_search::create_batch(
+                context.pool(),
+                "scheduler",
+                "nightly",
+                "nightly_missing",
+                None,
+                crate::artwork::ArtworkPurpose::Front,
+                None,
+                &targets,
+                Some(&date),
+                false,
+                now_ms,
+            )
+            .await
+            {
+                Ok(batch) => batch,
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            };
+            let _ = crate::store::artwork_search::save_nightly_cursors(
+                context.pool(),
+                next_artist,
+                next_release,
+            )
+            .await;
+            let Ok(public) = melodee_domain::public_id::PublicId::<
+                melodee_domain::public_id::kind::ArtworkSearch,
+            >::parse(&batch.public_id.hyphenated().to_string()) else {
+                return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+            };
+            return self.run_batch(context, public).await;
+        }
+        let Some(batch_id) = payload["batchId"].as_str() else {
+            return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+        };
+        let Ok(public) = melodee_domain::public_id::PublicId::<
+            melodee_domain::public_id::kind::ArtworkSearch,
+        >::parse(batch_id) else {
+            return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+        };
+        self.run_batch(context, public).await
+    }
+}
+
 /// Composite handler registered by the API worker supervisor.
 ///
 /// One supervisor claims any admissible kind, so the bounded concurrency ceiling
@@ -3361,6 +4259,7 @@ pub struct LibraryHandlers {
     delete_videos: bool,
     delete_excluded_content: bool,
     janitor: crate::ingest::janitor::JanitorPolicy,
+    artwork_settings: crate::artwork_providers::ArtworkRemoteSettings,
 }
 
 impl LibraryHandlers {
@@ -3372,6 +4271,7 @@ impl LibraryHandlers {
             delete_videos: true,
             delete_excluded_content: false,
             janitor: crate::ingest::janitor::JanitorPolicy::report_only(),
+            artwork_settings: crate::artwork_providers::ArtworkRemoteSettings::default(),
         }
     }
 
@@ -3395,6 +4295,16 @@ impl LibraryHandlers {
     #[must_use]
     pub fn with_janitor(mut self, janitor: crate::ingest::janitor::JanitorPolicy) -> Self {
         self.janitor = janitor;
+        self
+    }
+
+    /// Configure artwork discovery providers.
+    #[must_use]
+    pub fn with_artwork_settings(
+        mut self,
+        settings: crate::artwork_providers::ArtworkRemoteSettings,
+    ) -> Self {
+        self.artwork_settings = settings;
         self
     }
 }
@@ -3620,6 +4530,7 @@ impl JobHandler for LibraryHandlers {
             JobKind::Ingest => {
                 IngestHandler::new()
                     .with_delete_excluded_content(self.delete_excluded_content)
+                    .with_artwork_settings(self.artwork_settings.clone())
                     .handle(context)
                     .await
             }
@@ -3637,6 +4548,11 @@ impl JobHandler for LibraryHandlers {
                     .await
             }
             JobKind::ReviewReconcile => ReviewReconcileHandler::new().handle(context).await,
+            JobKind::ArtworkSearch => {
+                ArtworkSearchHandler::with_settings(self.artwork_settings.clone())
+                    .handle(context)
+                    .await
+            }
         }
     }
 }

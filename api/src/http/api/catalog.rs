@@ -1323,6 +1323,16 @@ pub async fn artist_detail(
 ) -> Result<Json<ArtistDetailDto>, ApiError> {
     let api = api(&state)?;
     let id = path_id::<kind::Artist>(&artist_id, "artist")?;
+    let missing_only = match page.artwork.as_deref() {
+        None | Some("all") => false,
+        Some("missing") => true,
+        Some(_) => {
+            return Err(ApiError::bad_request(
+                "invalid_artwork_filter",
+                "artwork must be all or missing",
+            ));
+        }
+    };
     let page = page.parse()?;
     let detail = query::artist_detail(api.pool(), id.as_uuid())
         .await
@@ -1335,9 +1345,15 @@ pub async fn artist_detail(
     let listener_state = listener::artist_state(api.pool(), authenticated.account_key, key)
         .await
         .map_err(ApiError::from_store)?;
-    let releases = query::artist_releases(api.pool(), id.as_uuid(), page.after, page.limit + 1)
-        .await
-        .map_err(ApiError::from_store)?;
+    let releases = query::artist_releases_filtered(
+        api.pool(),
+        id.as_uuid(),
+        page.after,
+        page.limit + 1,
+        missing_only,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
     let mut releases = releases;
     let next_cursor = if i64::try_from(releases.len()).unwrap_or(i64::MAX) > page.limit {
         releases.truncate(usize::try_from(page.limit).unwrap_or(0));

@@ -26,8 +26,10 @@ import { useToast } from "../../design-system/Toast";
 import { PageHeader, Panel, Notice, KeyValueList } from "../../design-system/layout";
 import { MutationError } from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
+import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { ApiError } from "../../api/errors";
 import { ArtistCard, ReleaseCard } from "./CatalogCards";
+import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
 
 const OWNER_KINDS = ["artist", "release", "track", "playlist"] as const;
 type OwnerKind = (typeof OWNER_KINDS)[number];
@@ -168,6 +170,13 @@ function OwnerArtworkInventory({
         : Promise.resolve({ items: [], nextCursor: null }),
     `owner-artwork:${ownerKind}:${ownerId}:${reloadToken}`,
   );
+  const primary = useApiResource(
+    (signal) =>
+      supported
+        ? listOwnerArtworks({ ownerKind, ownerId, current: "primary" }, 1, null, signal)
+        : Promise.resolve({ items: [], nextCursor: null }),
+    `owner-artwork-current:${ownerKind}:${ownerId}:${reloadToken}`,
+  );
   const detail = useApiResource(
     (signal) => getOwnerArtwork(selected ?? "", signal),
     `owner-artwork-detail:${selected ?? "none"}`,
@@ -181,7 +190,7 @@ function OwnerArtworkInventory({
   // contract publishes owner-scoped artwork list/detail, so existing artwork
   // is never invisible after a refresh.
   useEffect(() => {
-    const current = (inventory.data?.items ?? []).find((item) => item.current);
+    const current = (primary.data?.items ?? []).find((item) => item.current);
     if (!current) return;
     let cancelled = false;
     getOwnerArtwork(current.id)
@@ -194,7 +203,7 @@ function OwnerArtworkInventory({
     return () => {
       cancelled = true;
     };
-  }, [inventory.data]);
+  }, [primary.data]);
 
   if (!supported) {
     return (
@@ -275,6 +284,9 @@ export function ArtworkPage() {
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [artwork, setArtwork] = useState<ArtworkResponse | null>(null);
+  const [confirmUpload, setConfirmUpload] = useState(false);
+  const [checkingCurrent, setCheckingCurrent] = useState(false);
+  const [replaceRevision, setReplaceRevision] = useState<number | null>(null);
   const [inventoryToken, setInventoryToken] = useState(0);
   const [providerUrl, setProviderUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
@@ -292,6 +304,56 @@ export function ArtworkPage() {
   const fetchProvider = useMutation((url: string) =>
     fetchProviderArtwork(ownerKind, ownerId, url),
   );
+
+  async function requestUpload() {
+    if (!file) return;
+    setCheckingCurrent(true);
+    try {
+      if (isOwnerKind(ownerKind) && ownerKind !== "playlist") {
+        const currentPrimary = await listOwnerArtworks(
+          { ownerKind, ownerId, current: "primary" },
+          1,
+          null,
+        );
+        const primaryItem = currentPrimary.items[0];
+        if (primaryItem) {
+          setReplaceRevision(primaryItem.revision);
+          setConfirmUpload(true);
+        } else {
+          void runUpload();
+        }
+      } else {
+        void runUpload();
+      }
+    } catch {
+      // If the authoritative read fails, warn rather than replace silently.
+      setConfirmUpload(true);
+    } finally {
+      setCheckingCurrent(false);
+    }
+  }
+
+  async function runUpload() {
+    if (!file) return;
+    const result = await upload.run({
+      blob: file,
+      type:
+        file.type === "image/png"
+          ? "image/png"
+          : file.type === "image/webp"
+            ? "image/webp"
+            : "image/jpeg",
+    });
+    if (result) {
+      setArtwork(result);
+      setInventoryToken((token) => token + 1);
+      notify({
+        tone: "success",
+        title: "Artwork uploaded",
+        message: `Revision ${result.revision}.`,
+      });
+    }
+  }
 
   if (!isOwnerKind(ownerKind)) {
     return (
@@ -357,6 +419,15 @@ export function ArtworkPage() {
           <span className="mono">admin_catalog</span>.
         </Notice>
       ) : null}
+      {ownerKind !== "playlist" ? (
+        <Panel title="Find, review and restore" icon={<IconPhoto size={17} />}>
+          <OwnerArtworkPanel
+            ownerKind={ownerKind}
+            ownerId={ownerId}
+            reloadToken={inventoryToken}
+          />
+        </Panel>
+      ) : null}
       <div className="split">
         <div className="stack">
           <Panel title="Upload artwork" icon={<IconUpload size={17} />}>
@@ -410,34 +481,40 @@ export function ArtworkPage() {
               <Button
                 variant="primary"
                 icon={<IconUpload size={15} />}
-                pending={upload.pending}
-                disabled={!file || catalogDenied}
-                onClick={async () => {
-                  if (!file) return;
-                  const result = await upload.run({
-                    blob: file,
-                    type:
-                      file.type === "image/png"
-                        ? "image/png"
-                        : file.type === "image/webp"
-                          ? "image/webp"
-                          : "image/jpeg",
-                  });
-                  if (result) {
-                    setArtwork(result);
-                    setInventoryToken((token) => token + 1);
-                    notify({
-                      tone: "success",
-                      title: "Artwork uploaded",
-                      message: `Revision ${result.revision}.`,
-                    });
-                  }
+                pending={upload.pending || checkingCurrent}
+                disabled={!file || catalogDenied || checkingCurrent}
+                onClick={() => {
+                  void requestUpload();
                 }}
               >
                 Upload artwork
               </Button>
             </div>
           </Panel>
+
+          <ConfirmDialog
+            opened={confirmUpload}
+            title="Replace current artwork?"
+            intro="Uploading a file replaces the current artwork as a new revision."
+            entity={
+              artwork || replaceRevision !== null
+                ? {
+                    label: "Current revision",
+                    value: String(artwork?.revision ?? replaceRevision),
+                  }
+                : undefined
+            }
+            consequence="The old revision remains available and can be restored later. A later upload or edit still wins."
+            confirmLabel="Upload replacement"
+            destructive
+            pending={upload.pending}
+            error={upload.error}
+            onCancel={() => setConfirmUpload(false)}
+            onConfirm={() => {
+              setConfirmUpload(false);
+              void runUpload();
+            }}
+          />
 
           <Panel title="Fetch from an image URL" icon={<IconPhoto size={17} />}>
             <div className="field">

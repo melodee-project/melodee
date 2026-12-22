@@ -45,6 +45,12 @@ pub struct EmbeddedTags {
     pub bpm: Option<u16>,
     /// Genre claim (retained as evidence, not an identity key).
     pub genre: Option<String>,
+    /// Proposed `MusicBrainz` Release id from embedded tags.
+    pub musicbrainz_album_id: Option<String>,
+    /// Proposed `MusicBrainz` Artist id from embedded tags.
+    pub musicbrainz_artist_id: Option<String>,
+    /// Proposed `MusicBrainz` Release Group id from embedded tags.
+    pub musicbrainz_release_group_id: Option<String>,
     /// Named fields whose value was present but unusable.
     pub invalid: Vec<&'static str>,
 }
@@ -65,6 +71,9 @@ impl EmbeddedTags {
             && self.comment.is_none()
             && self.bpm.is_none()
             && self.genre.is_none()
+            && self.musicbrainz_album_id.is_none()
+            && self.musicbrainz_artist_id.is_none()
+            && self.musicbrainz_release_group_id.is_none()
             && self.invalid.is_empty()
     }
 }
@@ -169,6 +178,17 @@ fn apply_tags(tags: &mut EmbeddedTags, object: &serde_json::Map<String, Value>) 
                 None => tags.invalid.push("bpm"),
             },
             "genre" => set(&mut tags.genre, value.to_owned()),
+            "musicbrainz album id" | "musicbrainz_albumid" | "musicbrainz_album_id" => {
+                set(&mut tags.musicbrainz_album_id, value.to_owned());
+            }
+            "musicbrainz artist id" | "musicbrainz_artistid" | "musicbrainz_artist_id" => {
+                set(&mut tags.musicbrainz_artist_id, value.to_owned());
+            }
+            "musicbrainz release group id"
+            | "musicbrainz_releasegroupid"
+            | "musicbrainz_release_group_id" => {
+                set(&mut tags.musicbrainz_release_group_id, value.to_owned());
+            }
             // `ffprobe` reports a translated semantic name for most ID3 frames
             // but passes some raw ID3v2 frame identifiers through unchanged. In
             // particular an ID3v2.2 source exposes its year as `TYER`, which the
@@ -260,6 +280,32 @@ mod tests {
         assert_eq!(tags.comment.as_deref(), Some("An editorial note"));
         assert_eq!(tags.bpm, Some(128));
         assert_eq!(tags.invalid.len(), 0);
+    }
+
+    #[test]
+    fn musicbrainz_id_tags_are_preserved_as_evidence() {
+        let document = serde_json::json!({
+            "format": {
+                "tags": {
+                    "MusicBrainz Album Id": "11111111-1111-1111-1111-111111111111",
+                    "MUSICBRAINZ_ARTISTID": "22222222-2222-2222-2222-222222222222",
+                    "musicbrainz_release_group_id": "33333333-3333-3333-3333-333333333333"
+                }
+            }
+        });
+        let tags = from_document(&document);
+        assert_eq!(
+            tags.musicbrainz_album_id.as_deref(),
+            Some("11111111-1111-1111-1111-111111111111")
+        );
+        assert_eq!(
+            tags.musicbrainz_artist_id.as_deref(),
+            Some("22222222-2222-2222-2222-222222222222")
+        );
+        assert_eq!(
+            tags.musicbrainz_release_group_id.as_deref(),
+            Some("33333333-3333-3333-3333-333333333333")
+        );
     }
 
     #[test]

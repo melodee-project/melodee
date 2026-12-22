@@ -66,6 +66,9 @@ pub mod kind {
     /// One artwork selection.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct Artwork;
+    /// One durable artwork discovery request or target (ADR-0100).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct ArtworkSearch;
     /// One immutable report snapshot.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct ReportSnapshot;
@@ -170,6 +173,10 @@ impl EntityKind for kind::ProviderSnapshot {
 
 impl EntityKind for kind::Artwork {
     const NAME: &'static str = "artwork";
+}
+
+impl EntityKind for kind::ArtworkSearch {
+    const NAME: &'static str = "artwork_search";
 }
 
 impl EntityKind for kind::ReportSnapshot {

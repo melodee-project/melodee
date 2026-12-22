@@ -1788,6 +1788,19 @@ p a,
   gap: 14px;
   padding: 16px;
 }
+.release-card-shell {
+  position: relative;
+  min-width: 0;
+}
+.release-card-shell .release-select {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
 .release-grid .release-card {
   display: flex;
   flex-direction: column;

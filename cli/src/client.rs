@@ -500,6 +500,18 @@ impl ApiClient {
         })
     }
 
+    /// Fetch a bounded binary administrative response (for example a transient
+    /// review-only artwork preview).
+    pub(crate) fn admin_binary(&self, path: &str, accept: &str) -> Result<Vec<u8>> {
+        let response = self.admin_response_headers("GET", path, &[], None, accept, &[])?;
+        let frames = read_limit(response, 10 * 1024 * 1024)
+            .map_err(|_| CliError::contract("binary response exceeds the client limit"))?;
+        if frames.is_empty() {
+            return Err(CliError::contract("binary response was empty"));
+        }
+        Ok(frames)
+    }
+
     /// Execute a request with explicit headers whose success body is empty
     /// (`204`) or ignored.
     pub(crate) fn admin_response_headers(

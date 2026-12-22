@@ -9,8 +9,9 @@ database.
 is pending.** The device grant, passkeys, Google (controlled provider), account
 contacts, sessions, automation credentials, compatibility credentials, recovery
 and installation bootstrap have automated real-browser evidence recorded against
-the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.16.0` (SHA-256
-`a22bf649e500…`); its generated bindings, drift checks and the ordinary gate pass.
+the `1.0.0`/`1.0.1` artifacts. The vendored contract is now the unreleased
+`1.16.0` artwork candidate (SHA-256
+`a01528978a9479…`); its generated bindings, drift checks and the ordinary gate pass.
 The next live run must re-qualify the browser suite against the current contract.
 No tagged application release is published; the `2026.12.2` Auth UI image is
 published to GHCR and pinned by immutable digest in the distribution lock and,
@@ -113,7 +114,7 @@ The authoritative OpenAPI artifact is vendored byte-for-byte at
 [`contracts/openapi/v1/openapi.json`](contracts/openapi/v1/openapi.json) from
 `api/openapi/v1/openapi.json` in this consolidated repository, contract `1.16.0`,
 SHA-256
-`a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360` (911,768
+`714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6` (996,578
 bytes). The
 generated bindings are in `src/api/schema.d.ts`. `npm run contract:check` verifies
 the digest, surface, required operations/schemas and generated output. The

@@ -1,11 +1,11 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.16.0`**, URL major
-`1`. The contract is the **1.16.0 release baseline**, a MINOR additive release over the
-published 1.15.0 contract (ADR-0016): a shared bounded sidecar metadata engine
-and offline diagnostics (ADR-0097), administrable Release aliases and complete
-native-search counts (ADR-0098), and the read-only administrative sidecar File
-Inspector (ADR-0099). The preceding 1.15.0 release added opt-in public listener
+The authoritative working contract is **OpenAPI 3.1, contract `1.16.0`**, URL
+major `1`. The current **unreleased 1.16.0 artwork candidate** extends the
+published v1.16.0 baseline (ADR-0097 sidecar metadata/offline diagnostics,
+ADR-0098 Release aliases/native-search counts and ADR-0099 File Inspector) with
+the artwork-manager surface (ADR-0100). The candidate comparison over v1.16.0
+records 52 functional additions. The preceding 1.15.0 release added opt-in public listener
 profiles and self-service profile settings/avatar controls (ADR-0095), public
 HTTPS artwork URL fetching (ADR-0096), WebP catalog artwork uploads
 (ADR-0049-C04), and server-sorted Release/Artist views with the additive
@@ -19,16 +19,16 @@ featured-artist repair and storage volume detail. The policy is in
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360 |
-| Artifact bytes | 911,768 |
-| Source development revision | `03489e5` |
+| SHA-256 | 714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6 |
+| Artifact bytes | 996,578 |
+| Source development revision | `43c84a3` |
 | Served | `GET /api/v1/openapi.json` |
 | Version header | `X-Melodee-API-Version: 1.16.0` |
 | ETag | `"openapi-1.16.0"` |
 | URL major | `/api/v1` |
-| Paths / operations | 250 / 309 (**140 administrative**) |
-| Schemas | 409 |
-| Comparison | [1.15.0 → 1.16.0 diff](../design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.md) — additive: 6 added operations, 14 added schemas, additive fields |
+| Paths / operations | 267 / 328 (**159 administrative**), 441 schemas |
+| Schemas | 441 |
+| Comparison | [current candidate over v1.16.0](../design/evidence/implementation/openapi-diff-1.16.0-to-1.16.0-artwork.md) — additive: 52 functional additions, additive fields |
 
 The 1.11.0 release added six administrative operations and no breaking change:
 

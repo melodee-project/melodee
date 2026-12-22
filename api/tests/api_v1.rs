@@ -4514,7 +4514,7 @@ async fn missing_artwork_reports_clear_after_primary_artwork_upload() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=blue:s=600x600:d=1",
+            "color=c=blue:s=600x600:d=1,drawbox=x=0:y=0:w=300:h=300:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&source)
@@ -6442,7 +6442,7 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=red:s=800x600:d=1",
+            "color=c=red:s=800x600:d=1,drawbox=x=0:y=0:w=400:h=300:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&source)
@@ -6553,7 +6553,7 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=blue:s=800x600:d=1",
+            "color=c=blue:s=800x600:d=1,drawbox=x=0:y=0:w=400:h=300:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&replacement_source)
@@ -6775,7 +6775,7 @@ async fn webp_artwork_uploads_are_accepted_for_release_and_artist() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=green:s=480x360:d=1",
+            "color=c=green:s=480x360:d=1,drawbox=x=0:y=0:w=240:h=180:color=gray:t=fill",
         ])
         .args(["-frames:v", "1", "-c:v", "libwebp"])
         .arg(&source)
@@ -9280,7 +9280,7 @@ async fn playlists_support_entries_revisions_modes_import_export_and_merge() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=blue:s=400x400:d=1",
+            "color=c=blue:s=400x400:d=1,drawbox=x=0:y=0:w=200:h=200:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&cover_source)
@@ -14109,7 +14109,7 @@ async fn provider_artwork_fetch_is_allowlisted_bounded_and_imported() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=blue:s=640x480:d=1",
+            "color=c=blue:s=640x480:d=1,drawbox=x=0:y=0:w=320:h=240:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&source)
@@ -14192,7 +14192,9 @@ async fn artwork_cache_budget_prunes_retired_variants_and_protects_current() {
                 "-f",
                 "lavfi",
                 "-i",
-                &format!("color=c={color}:s=600x600:d=1"),
+                &format!(
+                    "color=c={color}:s=600x600:d=1,drawbox=x=0:y=0:w=300:h=300:color=gray:t=fill"
+                ),
             ])
             .args(["-frames:v", "1"])
             .arg(path)
@@ -17725,7 +17727,7 @@ async fn private_playlist_artwork_requires_owner_or_explicit_share() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=purple:s=400x400:d=1",
+            "color=c=purple:s=400x400:d=1,drawbox=x=0:y=0:w=200:h=200:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&cover_path)
@@ -19477,6 +19479,61 @@ async fn asset_merge_and_owner_artwork_reads_are_authorized_and_bounded() {
     .execute(&harness.db.pool)
     .await
     .expect("artwork fixture");
+    sqlx::query(
+        "INSERT INTO artwork_provenance \
+         (artwork_id, provider, entity_kind, external_id, provider_image_id, \
+          source_reference, attribution, decision_evidence, policy_version, match_confidence) \
+         SELECT id, 'cover_art_archive', 'release', 'fixture-mbid', 'front-1', 'provider', \
+                'Cover Art Archive', 'fixture evidence', 'artwork-policy-v1', 'verified' \
+         FROM artwork WHERE public_id = $1",
+    )
+    .bind(artwork_public.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("provenance fixture");
+    sqlx::query(
+        "INSERT INTO artwork_identity_resolution \
+         (owner_kind, owner_public_id, metadata_fingerprint, provider, status, \
+          release_mbid, evidence, expires_at) \
+         VALUES ('release', $1, 'fixture-fingerprint', 'musicbrainz', 'proposed', \
+                 '55555555-5555-5555-5555-555555555555', 'fixture evidence', \
+                 now() + interval '1 hour')",
+    )
+    .bind(harness.release_id.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("identity evidence fixture");
+    let (status, identity) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks/release/{}/identity",
+                harness.release_id.to_hyphenated()
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{identity}");
+    assert_eq!(identity["resolution"]["provider"], "musicbrainz");
+    assert_eq!(identity["resolution"]["status"], "proposed");
+    assert_eq!(
+        identity["resolution"]["releaseMbid"],
+        "55555555-5555-5555-5555-555555555555"
+    );
+    assert!(identity["resolution"]["expiresAtMillis"].is_number());
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks/release/{}/identity",
+                harness.release_id.to_hyphenated()
+            ),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, inventory) = harness
         .json(
             "GET",
@@ -19490,6 +19547,56 @@ async fn asset_merge_and_owner_artwork_reads_are_authorized_and_bounded() {
         .await;
     assert_eq!(status, StatusCode::OK, "{inventory}");
     assert_eq!(inventory["items"].as_array().expect("items").len(), 1);
+    let (status, primary_role) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks?ownerKind=release&ownerId={}&role=primary",
+                harness.release_id.to_hyphenated()
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{primary_role}");
+    assert_eq!(
+        primary_role["items"]
+            .as_array()
+            .expect("primary role")
+            .len(),
+        1
+    );
+    let (status, additional_role) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks?ownerKind=release&ownerId={}&role=additional",
+                harness.release_id.to_hyphenated()
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{additional_role}");
+    assert_eq!(
+        additional_role["items"]
+            .as_array()
+            .expect("additional role")
+            .len(),
+        0
+    );
+    let (status, invalid_role) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks?ownerKind=release&ownerId={}&role=banana",
+                harness.release_id.to_hyphenated()
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid_role}");
     let item = &inventory["items"][0];
     assert_eq!(item["id"], artwork_public.to_hyphenated());
     assert_eq!(item["ownerKind"], "release");
@@ -19497,6 +19604,21 @@ async fn asset_merge_and_owner_artwork_reads_are_authorized_and_bounded() {
     assert_eq!(item["current"], true);
     assert_eq!(item["derivativeCount"], 0);
     assert_eq!(item["sourceKind"], "upload");
+    let (status, current) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks?ownerKind=release&ownerId={}&current=primary&limit=1",
+                harness.release_id.to_hyphenated()
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{current}");
+    assert_eq!(current["items"].as_array().expect("current items").len(), 1);
+    assert_eq!(current["items"][0]["id"], artwork_public.to_hyphenated());
+    assert_eq!(current["items"][0]["revision"], 1);
     assert!(
         !item["relativePath"]
             .as_str()
@@ -22142,7 +22264,31 @@ async fn favorite_releases_self_avatar_and_track_artwork_fallback() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["content-type"], "image/jpeg");
     assert_ne!(placeholder, Vec::<u8>::new());
-    let bytes = std::fs::read("assets/artwork/artist.jpg").expect("artwork fixture");
+    let artwork_path = std::env::temp_dir().join(format!(
+        "melodee-api-artwork-{}-{}.jpg",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos())
+    ));
+    let generated = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=orange:s=400x400:d=1,drawbox=x=0:y=0:w=200:h=200:color=gray:t=fill",
+            "-frames:v",
+            "1",
+            artwork_path.to_string_lossy().as_ref(),
+        ])
+        .status()
+        .expect("ffmpeg available");
+    assert!(generated.success(), "generate artwork fixture");
+    let bytes = std::fs::read(&artwork_path).expect("artwork fixture");
+    let _ = std::fs::remove_file(&artwork_path);
     let (status, _, body) = harness
         .call_raw(
             "POST",
@@ -22634,5 +22780,304 @@ async fn search_reports_totals_beyond_the_page_size() {
     assert_eq!(second["tracks"].as_array().expect("tracks").len(), 5);
     assert_eq!(second["counts"]["tracks"], 55);
 
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn artwork_review_search_runs_in_worker_and_polls_transient_candidates() {
+    use axum::extract::Query;
+    use axum::http::header;
+    use axum::routing::get;
+    use melodee_api::artwork_providers::{ArtworkRemoteSettings, ProviderMode, ProviderSecret};
+    use melodee_api::job_handlers::ArtworkSearchHandler;
+    use melodee_domain::jobs::{JobId, JobKind, ResourceClass};
+    use std::collections::HashMap;
+
+    let harness = Harness::create("review-worker", 1, 1).await;
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-review-worker",
+    )
+    .await
+    .expect("capability");
+    let source = std::env::temp_dir().join(format!(
+        "melodee-review-image-{}-{}.png",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=purple:s=900x900:d=1,drawbox=x=0:y=0:w=450:h=450:color=gray:t=fill",
+        ])
+        .args(["-frames:v", "1"])
+        .arg(&source)
+        .status()
+        .expect("ffmpeg");
+    assert!(generated.success(), "generate review fixture");
+    let image = Arc::new(std::fs::read(&source).expect("image"));
+    let _ = std::fs::remove_file(&source);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener");
+    let address = listener.local_addr().expect("address");
+    let image_route = image.clone();
+    let app = axum::Router::new()
+        .route(
+            "/images/search",
+            get(
+                move |Query(_query): Query<HashMap<String, String>>| async move {
+                    axum::Json(json!({
+                        "results": [{
+                            "title": "Review candidate",
+                            "url": "https://example.invalid/page",
+                            "source": "fixture",
+                            "properties": {
+                                "url": format!("http://127.0.0.1:{}/image.png", address.port())
+                            }
+                        }]
+                    }))
+                },
+            ),
+        )
+        .route(
+            "/image.png",
+            get(move || {
+                let image = image_route.clone();
+                async move {
+                    (
+                        [(header::CONTENT_TYPE, "image/png")],
+                        image.as_ref().clone(),
+                    )
+                }
+            }),
+        );
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let mut settings = ArtworkRemoteSettings {
+        providers: vec![("brave".to_owned(), ProviderMode::ReviewRequired)],
+        brave_key: Some(ProviderSecret::new("fixture-key")),
+        brave_daily_requests: 10,
+        allowed_hosts: vec!["127.0.0.1".to_owned()],
+        ..ArtworkRemoteSettings::default()
+    };
+    settings.base_urls.insert(
+        "brave".to_owned(),
+        format!("http://127.0.0.1:{}/images/search", address.port()),
+    );
+    let job = JobId::generate();
+    let request_id = job.public_id().to_hyphenated();
+    let payload = json!({
+        "review": true,
+        "ownerKind": "release",
+        "ownerId": harness.release_id.as_uuid().hyphenated().to_string(),
+        "purpose": "front",
+    })
+    .to_string();
+    let worker_now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    melodee_api::store::jobs::enqueue_with_argument(
+        &harness.db.pool,
+        job,
+        JobKind::ArtworkSearch,
+        0,
+        &[ResourceClass::Network],
+        worker_now,
+        &payload,
+    )
+    .await
+    .expect("enqueue review job");
+    let report = melodee_api::jobs_runtime::run_once(
+        &harness.db.pool,
+        "review-worker",
+        &ArtworkSearchHandler::with_settings(settings),
+        worker_now,
+        30_000,
+    )
+    .await
+    .expect("runner")
+    .expect("review job claimed");
+    assert_eq!(report.state, "succeeded", "{report:?}");
+    let (status, polled) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/artwork-alternatives/{request_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{polled}");
+    assert_eq!(polled["status"], "completed");
+    assert_eq!(polled["items"].as_array().expect("items").len(), 1);
+    let candidate_id = polled["items"][0]["id"].as_str().expect("candidate id");
+    let (status, headers, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/admin/artwork-alternatives/{candidate_id}/preview"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()),
+        Some("image/jpeg")
+    );
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/artwork-alternatives/{request_id}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn artwork_search_submission_replay_with_idempotency_key_creates_one_batch() {
+    let harness = Harness::create("artwork-idempotent", 1, 1).await;
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-artwork-idempotent",
+    )
+    .await
+    .expect("capability");
+    let body = json!({
+        "scope": "targets",
+        "purpose": "front",
+        "targets": [{
+            "ownerKind": "release",
+            "ownerId": harness.release_id.to_hyphenated(),
+            "intent": "fill"
+        }]
+    });
+    let mut batch_ids = Vec::new();
+    for _ in 0..2 {
+        let (status, _, bytes) = harness
+            .call(
+                "POST",
+                "/api/v1/admin/artwork-searches",
+                Some(&harness.token_a),
+                Some(body.clone()),
+                &[("idempotency-key", "replay-fixture")],
+            )
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        let value: Value = serde_json::from_slice(&bytes).expect("batch json");
+        batch_ids.push(value["id"].as_str().expect("batch id").to_owned());
+    }
+    assert_eq!(batch_ids[0], batch_ids[1]);
+    let jobs: (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM job j JOIN job_argument a ON a.job_id = j.id \
+         WHERE j.kind = 'artwork_search' AND a.payload_json LIKE $1",
+    )
+    .bind(format!("%{}%", batch_ids[0]))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("jobs");
+    assert_eq!(jobs.0, 1, "a replay must not enqueue a second job");
+    let batches: (i64,) =
+        sqlx::query_as("SELECT count(*) FROM artwork_search_batch WHERE requested_by = $1")
+            .bind(format!("account:{}", harness.account_a.to_hyphenated()))
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("batches");
+    assert_eq!(batches.0, 1, "a replay must not create a second batch");
+    sqlx::query("UPDATE job SET state = 'cancelled' WHERE kind = 'artwork_search'")
+        .execute(&harness.db.pool)
+        .await
+        .expect("cancel job");
+    let (status, _, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/admin/artwork-searches",
+            Some(&harness.token_a),
+            Some(body.clone()),
+            &[("idempotency-key", "replay-fixture")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let replay: Value = serde_json::from_slice(&bytes).expect("replay batch json");
+    assert_eq!(
+        replay["id"].as_str(),
+        Some(batch_ids[0].as_str()),
+        "replay must return the same durable batch"
+    );
+    let active_jobs: (i64, i32) = sqlx::query_as(
+        "SELECT count(*), COALESCE(max(j.priority), 0)::integer FROM job j \
+         JOIN job_argument a ON a.job_id = j.id \
+         WHERE j.kind = 'artwork_search' AND j.state IN ('queued', 'running') \
+           AND a.payload_json LIKE $1",
+    )
+    .bind(format!("%{}%", batch_ids[0]))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("active replay job");
+    assert_eq!(
+        active_jobs.0, 1,
+        "replay must re-enqueue a missing active job for the durable batch"
+    );
+    assert_eq!(
+        active_jobs.1, 10,
+        "interactive artwork work must carry the interactive priority"
+    );
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn review_alternative_rejects_owner_purpose_mismatch() {
+    let harness = Harness::create("review-pair", 1, 1).await;
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-review-pair",
+    )
+    .await
+    .expect("capability");
+    let (status, _, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/admin/artwork-alternatives",
+            Some(&harness.token_a),
+            Some(json!({
+                "ownerKind": "release",
+                "ownerId": harness.release_id.to_hyphenated(),
+                "purpose": "artist_logo"
+            })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(
+        text.contains("do not match"),
+        "unexpected validation response: {text}"
+    );
     harness.cleanup().await;
 }

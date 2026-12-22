@@ -1,5 +1,58 @@
 # Status
 
+## Unreleased — Artwork discovery and replacement (2026-12-20)
+
+- Owner-directed implementation of the Artwork Manager (ADR-0100) is in
+  progress on the assigned branch; no version bump, tag or publication has been
+  made. The working contract carries additive artwork-search, provider-status,
+  identity-evidence, lock, restore and exclusion operations: 267 paths / 328
+  operations / 159 administrative operations / 441 schemas (artifact SHA-256
+  `714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6`). This
+  unreleased candidate extends the published v1.16.0 baseline; its additive diff
+  is [candidate comparison](../api/design/evidence/implementation/openapi-diff-1.16.0-to-1.16.0-artwork.md).
+- Delivered in source: migrations `0110_artwork_manager.sql`,
+  `0111_artwork_identity_resolution.sql`, `0112_artwork_active_lookup.sql`,
+  `0113_artwork_lookup_waiters.sql`, `0114_artwork_provider_throttle.sql`,
+  `0115_artwork_provider_credentials.sql`, `0116_artwork_running_lookup.sql`,
+  `0117_artwork_active_nightly.sql` and `0118_artwork_provider_attempts.sql`;
+  purpose-aware local
+  classification and ART-09 recovery in the real ingest handler; durable
+  batch/target work with conditional publication, locks, exclusions and visual
+  fingerprints; Cover Art Archive, fanart.tv, TheAudioDB and
+  Wikidata/Wikimedia adapters; worker registration and a bounded local-time
+  nightly schedule; Admin UI owner actions, revision restore, exclusion
+  revocation, cross-page Release selection, all-missing work, independent
+  multi-select Artist gallery replacement, transient review-only alternatives
+  with server previews and explicit selection, a schedule control panel and
+  bounded, expiring MusicBrainz/Wikidata no-ID identity resolution with
+  independent corroboration, no accepted-ID writes and read-only evidence in the
+  owner panel.
+- Focused evidence: classifier/provider-config/conformance unit tests, redirect
+  policy test, contract tests and the `artwork_manager` integration suite
+  (conditional publication, ART-09 corrupt-audio recovery, CAA/Brave/MusicBrainz
+  fixtures, nightly guard). These are fixture/targeted results, not
+  live-provider, browser, scale, soak or release qualification.
+- Round 4 independent review fixes: conservative local classification for
+  ordinary release titles and ambiguous band/numbered names, system-Artist
+  compilation cover recovery, conditional legacy cover imports, strict
+  JPEG/PNG provider media types, composition-required quality upgrades, durable
+  target retries, explicit manual negative-cache bypass, authoritative
+  current-primary UI reads, ingest-triggered missing-artwork search dispatch
+  with active-target coalescing, the shared job-resource enqueue fix, and a
+  worker-only asynchronous review-alternatives flow, configurable
+  local/remote per-purpose quality floors, and Release-root/cover-root bounded
+  local recovery.
+- Remaining qualification and implementation gaps are listed in
+  `design/artwork-manager/WORKLOG.md`. Notably: no live provider credentials
+  were used; source-provided MusicBrainz ids are proposed evidence only;
+  expanded nightly reporting, scale proof G, cross-worker provider limits and
+  the interleaved S13 scenario proof remain open, along with live-provider
+  qualification and the final audit rerun.
+  Local additional alternatives, Release Group edition guarding, ordered
+  track-sequence corroboration, preferred-size ranking and per-worker-process
+  per-provider concurrency are implemented.
+
+
 ## 1.16.0 — Sidecar discovery, Release aliases and File Inspector (2026-12-19)
 
 - Source identity: product and API `1.16.0`; Admin UI `2026.12.10`; Auth UI
@@ -7,13 +60,15 @@
   1.15.0 baseline (ADR-0016, ADR-0097, ADR-0098, ADR-0099). Released as tag
   `v1.16.0` with a GitHub release; component images are published to GHCR and
   pinned by registry-confirmed multi-arch index digest.
-- Contract `1.16.0`, SHA-256
+- Released v1.16.0 baseline: SHA-256
   `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360`, 911,768 bytes,
   250 paths / 309 operations / 140 administrative operations / 409 schemas. The
   1.15.0 → 1.16.0 diff is additive: six added operations, fourteen added schemas,
   the required native-search `counts` object and the bounded Release detail alias
   collection
   ([evidence](../api/design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.md)).
+  The current unreleased artwork candidate extends this baseline to the candidate
+  contract recorded in the Unreleased section.
 - Additions: shared bounded sidecar metadata engine, added parsers and offline
   diagnostics (`melodee metadata ...`, ADR-0097); administrable Release aliases
   (migration `0109_release_alias.sql`, ADR-0098) and complete native-search

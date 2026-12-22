@@ -15,6 +15,7 @@
 //! A retry of step 4 with the same effect identity returns the existing effect and
 //! adds no counters. The `EffectId` is generated at claim time so retries are stable.
 
+pub mod artwork_recovery;
 pub mod cover;
 pub mod inbound;
 pub mod janitor;

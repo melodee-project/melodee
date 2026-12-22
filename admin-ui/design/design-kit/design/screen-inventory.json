@@ -36,7 +36,7 @@
     ],
     "route": "/search?q=tidal+forms",
     "scope": "Core",
-    "note": "Query and limit only; facets must not silently filter beyond returned scope. Context columns require detail enrichment; otherwise show —.",
+    "note": "Query and limit only; facets must not silently filter beyond returned scope. Context columns require detail enrichment; otherwise show \u2014.",
     "state": "ready",
     "light": "mockups/light/search.png",
     "dark": "mockups/dark/search.png",
@@ -44,7 +44,7 @@
   },
   {
     "id": "tracks",
-    "title": "Library · Tracks",
+    "title": "Library \u00b7 Tracks",
     "group": "Library",
     "subtitle": "Canonical Tracks are the primary catalog records. Release membership is context.",
     "ops": [
@@ -63,7 +63,7 @@
   },
   {
     "id": "track-detail",
-    "title": "Track · Tidal Forms",
+    "title": "Track \u00b7 Tidal Forms",
     "group": "Library",
     "subtitle": "Inspect canonical identity, Release memberships, preferred media and editorial controls.",
     "ops": [
@@ -91,7 +91,7 @@
   },
   {
     "id": "artists",
-    "title": "Library · Artists",
+    "title": "Library \u00b7 Artists",
     "group": "Library",
     "subtitle": "Browse canonical Artist identities and curated aliases.",
     "ops": [
@@ -111,7 +111,7 @@
   },
   {
     "id": "artist-detail",
-    "title": "Artist · Blue District",
+    "title": "Artist \u00b7 Blue District",
     "group": "Library",
     "subtitle": "Manage canonical Artist name evidence, aliases and locks.",
     "ops": [
@@ -128,7 +128,21 @@
       "adminListArtistRelationships",
       "adminCreateArtistRelationship",
       "adminUpdateArtistRelationship",
-      "adminDeleteArtistRelationship"
+      "adminDeleteArtistRelationship",
+      "adminArtistArtworkSummary",
+      "adminPreviewArtworkSearch",
+      "adminSubmitArtworkSearch",
+      "adminGetArtworkSearch",
+      "adminListOwnerArtworks",
+      "adminGetOwnerArtwork",
+      "adminRestoreArtwork",
+      "adminListArtworkExclusions",
+      "adminRevokeArtworkExclusion",
+      "adminSearchArtworkAlternatives",
+      "adminPreviewArtworkAlternative",
+      "adminSelectArtworkAlternative",
+      "adminGetArtworkIdentity",
+      "adminGetArtworkAlternativeRequest"
     ],
     "route": "/library/artists/:artistId",
     "scope": "Core",
@@ -170,7 +184,7 @@
   },
   {
     "id": "releases",
-    "title": "Library · Releases",
+    "title": "Library \u00b7 Releases",
     "group": "Library",
     "subtitle": "Browse canonical Releases and inspect their Track memberships.",
     "ops": [
@@ -189,7 +203,7 @@
   },
   {
     "id": "release-detail",
-    "title": "Release · Tidal Forms",
+    "title": "Release \u00b7 Tidal Forms",
     "group": "Library",
     "subtitle": "Canonical Release metadata, Track membership and classification.",
     "ops": [
@@ -198,7 +212,20 @@
       "adminReleaseLocks",
       "adminSetReleaseLock",
       "adminReleaseReleaseLock",
-      "adminUploadArtwork"
+      "adminUploadArtwork",
+      "adminPreviewArtworkSearch",
+      "adminSubmitArtworkSearch",
+      "adminGetArtworkSearch",
+      "adminListOwnerArtworks",
+      "adminGetOwnerArtwork",
+      "adminRestoreArtwork",
+      "adminListArtworkExclusions",
+      "adminRevokeArtworkExclusion",
+      "adminSearchArtworkAlternatives",
+      "adminPreviewArtworkAlternative",
+      "adminSelectArtworkAlternative",
+      "adminGetArtworkIdentity",
+      "adminGetArtworkAlternativeRequest"
     ],
     "route": "/library/releases/:releaseId",
     "scope": "Core",
@@ -210,7 +237,7 @@
   },
   {
     "id": "virtual-releases",
-    "title": "Library · Virtual Releases",
+    "title": "Library \u00b7 Virtual Releases",
     "group": "Library",
     "subtitle": "Inspect release references without duplicating audio files.",
     "ops": [
@@ -239,7 +266,7 @@
     ],
     "route": "/corrections/reviews",
     "scope": "Core",
-    "note": "List endpoint has no published filter parameters; local filters are labeled current page. Delete selected closes 1–100 selected open cases with an audit entry; a review linked to a committed Track deletes that Track through the catalog cascade and reports an incomplete Release. It is not a blanket resolve-all and cases with no canonical Track are removed from the queue only.",
+    "note": "List endpoint has no published filter parameters; local filters are labeled current page. Delete selected closes 1\u2013100 selected open cases with an audit entry; a review linked to a committed Track deletes that Track through the catalog cascade and reports an incomplete Release. It is not a blanket resolve-all and cases with no canonical Track are removed from the queue only.",
     "state": "ready",
     "light": "mockups/light/reviews.png",
     "dark": "mockups/dark/reviews.png",
@@ -247,7 +274,7 @@
   },
   {
     "id": "review-detail",
-    "title": "Review · R-1842",
+    "title": "Review \u00b7 R-1842",
     "group": "Library",
     "subtitle": "Inspect immutable evidence and record a deliberate editorial decision.",
     "ops": [
@@ -329,7 +356,7 @@
   },
   {
     "id": "track-quality",
-    "title": "Track Quality · MQS",
+    "title": "Track Quality \u00b7 MQS",
     "group": "Library",
     "subtitle": "Inspect revisioned metadata and audio assessments and admission evidence.",
     "ops": [
@@ -406,7 +433,7 @@
   },
   {
     "id": "job-detail",
-    "title": "Job · J-48291",
+    "title": "Job \u00b7 J-48291",
     "group": "Ingest",
     "subtitle": "Inspect current state, progress and eligible controls for one durable job.",
     "ops": [
@@ -522,7 +549,10 @@
       "adminCreateJobSchedule",
       "adminUpdateJobSchedule",
       "adminDeleteJobSchedule",
-      "adminRunDueJobSchedules"
+      "adminRunDueJobSchedules",
+      "adminPreviewNightlyArtwork",
+      "adminRunNightlyArtwork",
+      "adminListArtworkSearches"
     ],
     "route": "/operations/schedules",
     "scope": "Core",
@@ -587,7 +617,7 @@
   },
   {
     "id": "volume-editor",
-    "title": "Volume · music-primary",
+    "title": "Volume \u00b7 music-primary",
     "group": "Storage",
     "subtitle": "Change placement status, priority and minimum-free-space policy.",
     "ops": [
@@ -621,7 +651,7 @@
   },
   {
     "id": "asset-detail",
-    "title": "Asset · A-8162",
+    "title": "Asset \u00b7 A-8162",
     "group": "Storage",
     "subtitle": "Inspect immutable media attributes, location, verification and lifecycle.",
     "ops": [
@@ -710,7 +740,7 @@
     ],
     "route": "/library/artwork/maintenance",
     "scope": "Core",
-    "note": "Bounded derivative maintenance: keep 0–100 revisions per owner (default 2) and a derivative cache byte budget. The server reports removed/files-removed counts; the UI never assumes success before that response.",
+    "note": "Bounded derivative maintenance: keep 0\u2013100 revisions per owner (default 2) and a derivative cache byte budget. The server reports removed/files-removed counts; the UI never assumes success before that response.",
     "state": "ready",
     "light": "mockups/light/artwork-prune.png",
     "dark": "mockups/dark/artwork-prune.png",
@@ -718,7 +748,7 @@
   },
   {
     "id": "report-catalog",
-    "title": "Reports · Catalog",
+    "title": "Reports \u00b7 Catalog",
     "group": "Reports",
     "subtitle": "Canonical identity counts, memberships and playable Track coverage.",
     "ops": [
@@ -735,7 +765,7 @@
   },
   {
     "id": "report-ingestion",
-    "title": "Reports · Ingestion",
+    "title": "Reports \u00b7 Ingestion",
     "group": "Reports",
     "subtitle": "Measure replay-safe ingestion outcomes by local day and coverage.",
     "ops": [
@@ -751,7 +781,7 @@
   },
   {
     "id": "report-storage",
-    "title": "Reports · Storage",
+    "title": "Reports \u00b7 Storage",
     "group": "Reports",
     "subtitle": "Inspect lifecycle counts and physical byte accounting.",
     "ops": [
@@ -768,7 +798,7 @@
   },
   {
     "id": "report-quality",
-    "title": "Reports · Quality / MQS",
+    "title": "Reports \u00b7 Quality / MQS",
     "group": "Reports",
     "subtitle": "Review queue age, assessment coverage and reported outcomes.",
     "ops": [
@@ -786,7 +816,7 @@
   },
   {
     "id": "report-providers",
-    "title": "Reports · Providers",
+    "title": "Reports \u00b7 Providers",
     "group": "Reports",
     "subtitle": "Inspect provider snapshot/cache health, budgets and circuit status.",
     "ops": [
@@ -803,7 +833,7 @@
   },
   {
     "id": "report-jobs",
-    "title": "Reports · Jobs",
+    "title": "Reports \u00b7 Jobs",
     "group": "Reports",
     "subtitle": "Inspect durable job states, retrying work and recent attempt outcomes.",
     "ops": [
@@ -820,7 +850,7 @@
   },
   {
     "id": "report-release-missing-artwork",
-    "title": "Reports · Releases without artwork",
+    "title": "Reports \u00b7 Releases without artwork",
     "group": "Reports",
     "subtitle": "Active Releases whose current primary artwork is missing.",
     "ops": [
@@ -833,7 +863,7 @@
   },
   {
     "id": "report-artist-missing-artwork",
-    "title": "Reports · Artists without artwork",
+    "title": "Reports \u00b7 Artists without artwork",
     "group": "Reports",
     "subtitle": "Active Artists whose current primary artwork is missing.",
     "ops": [
@@ -859,7 +889,7 @@
   },
   {
     "id": "report-snapshots",
-    "title": "Reports · Snapshots",
+    "title": "Reports \u00b7 Snapshots",
     "group": "Reports",
     "subtitle": "Capture and inspect immutable server-generated report snapshots.",
     "ops": [
@@ -877,7 +907,7 @@
   },
   {
     "id": "report-snapshot-detail",
-    "title": "Snapshot · SN-112",
+    "title": "Snapshot \u00b7 SN-112",
     "group": "Reports",
     "subtitle": "Inspect an immutable report and its original dictionary version.",
     "ops": [
@@ -921,7 +951,7 @@
   },
   {
     "id": "account-detail",
-    "title": "Account · Library administrator",
+    "title": "Account \u00b7 Library administrator",
     "group": "Users",
     "subtitle": "Inspect account capability grants and session lifecycle.",
     "ops": [
@@ -950,7 +980,7 @@
     ],
     "route": "/access/accounts/:accountId/profile",
     "scope": "Core",
-    "note": "Visible to platform administrators holding admin_accounts and, through the self route, to the account owner. All-time counts plus a bounded 30-day statistics window; display-name and JPEG/PNG avatar (≤10 MiB) editing with confirmation. No contact addresses, credential secrets or fabricated metrics.",
+    "note": "Visible to platform administrators holding admin_accounts and, through the self route, to the account owner. All-time counts plus a bounded 30-day statistics window; display-name and JPEG/PNG avatar (\u226410 MiB) editing with confirmation. No contact addresses, credential secrets or fabricated metrics.",
     "state": "ready"
   },
   {
@@ -1270,7 +1300,7 @@
     "group": "System",
     "subtitle": "The administration layout stays closed until the API confirms the browser session and administrative authorization.",
     "ops": [],
-    "route": "—",
+    "route": "\u2014",
     "scope": "Superseded",
     "note": "The implemented behavior is defined by design/design-kit/design/ACCEPTANCE.md and docs/authentication.md; this preview is retained only as historical context and is not a product route.",
     "state": "ready",
@@ -1284,7 +1314,7 @@
     "group": "System",
     "subtitle": "Required states for every data surface and mutation.",
     "ops": [],
-    "route": "—",
+    "route": "\u2014",
     "scope": "Design-only",
     "note": "Required across routes; do not use a production /states route.",
     "state": "ready",
@@ -1298,7 +1328,7 @@
     "group": "System",
     "subtitle": "Canonical components and visual hierarchy for implementation parity.",
     "ops": [],
-    "route": "—",
+    "route": "\u2014",
     "scope": "Design-only",
     "note": "Reference components, not product route.",
     "state": "ready",
@@ -1308,7 +1338,7 @@
   },
   {
     "id": "dynamic-playlists",
-    "title": "Library · Dynamic Playlists",
+    "title": "Library \u00b7 Dynamic Playlists",
     "group": "Library",
     "subtitle": "Catalog templates, personal definitions and shared definitions with server-side search and permissions-driven actions.",
     "ops": [
@@ -1332,7 +1362,7 @@
   },
   {
     "id": "dynamic-playlist-detail",
-    "title": "Dynamic Playlist · Definition",
+    "title": "Dynamic Playlist \u00b7 Definition",
     "group": "Library",
     "subtitle": "Metadata-first definition detail with an explicit bounded evaluation preview and distinct snapshot export.",
     "ops": [
@@ -1355,7 +1385,7 @@
   },
   {
     "id": "dynamic-playlist-editor",
-    "title": "Dynamic Playlist · Editor",
+    "title": "Dynamic Playlist \u00b7 Editor",
     "group": "Library",
     "subtitle": "Revision-bound new/copy/edit form with server MQL validation, positioned diagnostics and draft preview.",
     "ops": [
@@ -1378,7 +1408,7 @@
   },
   {
     "id": "dynamic-playlist-import",
-    "title": "Dynamic Playlist · Import",
+    "title": "Dynamic Playlist \u00b7 Import",
     "group": "Library",
     "subtitle": "Definition JSON import with server-owned conversion, acknowledgements, replace-or-copy conflict decisions and stable apply keys.",
     "ops": [
@@ -1394,7 +1424,7 @@
   },
   {
     "id": "dynamic-playlist-rating-sharing",
-    "title": "Dynamic Playlist · Rating sharing",
+    "title": "Dynamic Playlist \u00b7 Rating sharing",
     "group": "Library",
     "subtitle": "Current-account community rating-sharing consent with revision guard and explicit withdrawal explanation.",
     "ops": [

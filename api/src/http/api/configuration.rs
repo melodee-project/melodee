@@ -160,7 +160,87 @@ fn report() -> ConfigurationReportDto {
             section(
                 "providers",
                 "Metadata and artwork providers",
-                vec![value(env::ENV_ARTWORK_PROVIDER_HOSTS, false)],
+                vec![
+                    value(env::ENV_ARTWORK_PROVIDER_HOSTS, false),
+                    value(crate::artwork_providers::ENV_PROVIDERS, false),
+                    secret(
+                        crate::artwork_providers::ENV_FANART_KEY,
+                        Some("Secret; never exposed."),
+                    ),
+                    secret(
+                        crate::artwork_providers::ENV_AUDIODB_KEY,
+                        Some("Secret; never exposed."),
+                    ),
+                    secret(
+                        crate::artwork_providers::ENV_BRAVE_KEY,
+                        Some("Secret; never exposed."),
+                    ),
+                    value(crate::artwork_providers::ENV_DAILY_REQUESTS, false),
+                    value(crate::artwork_providers::ENV_BRAVE_DAILY_REQUESTS, false),
+                    value(crate::artwork_providers::ENV_BRAVE_COST_MICROS, false),
+                    value(crate::artwork_providers::ENV_MAX_SPEND_MICROS, false),
+                    value(crate::artwork_providers::ENV_MAX_CANDIDATES, false),
+                    value(crate::artwork_providers::ENV_TIMEOUT_SECS, false),
+                    value(crate::artwork_providers::ENV_PROVIDER_CONCURRENCY, false),
+                    value(crate::artwork_providers::ENV_NIGHTLY_OWNERS, false),
+                    value(crate::artwork_providers::ENV_NIGHTLY_MINUTE, false),
+                    value(crate::artwork_providers::ENV_NIGHTLY_MAX_MINUTES, false),
+                    value(crate::artwork_providers::ENV_ARTIST_COALESCE_SECONDS, false),
+                    value(crate::artwork_providers::ENV_LOCAL_MIN_WIDTH, false),
+                    value(crate::artwork_providers::ENV_LOCAL_MIN_HEIGHT, false),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_RELEASE_MIN_WIDTH,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_RELEASE_MIN_HEIGHT,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_RELEASE_ASPECT_PERCENT,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_RELEASE_PREFERRED_WIDTH,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_RELEASE_PREFERRED_HEIGHT,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_ARTIST_PORTRAIT_MIN_WIDTH,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_ARTIST_PORTRAIT_MIN_HEIGHT,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_ARTIST_PORTRAIT_ASPECT_PERCENT,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_ARTIST_PORTRAIT_PREFERRED_WIDTH,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_ARTIST_PORTRAIT_PREFERRED_HEIGHT,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_ARTIST_LOGO_MIN_WIDTH,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_ARTIST_LOGO_MIN_HEIGHT,
+                        false,
+                    ),
+                    value(
+                        crate::artwork_providers::ENV_REMOTE_ARTIST_LOGO_ASPECT_PERCENT,
+                        false,
+                    ),
+                ],
             ),
             section(
                 "operations",

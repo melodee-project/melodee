@@ -265,6 +265,8 @@ pub struct JsonMetadata {
     pub main_artist: Option<String>,
     /// Release year.
     pub year: Option<u16>,
+    /// Release type hint such as Album, Live, Compilation or Soundtrack.
+    pub release_type: Option<String>,
     /// Optional per-track completion entries.
     pub tracks: Vec<JsonTrack>,
 }
@@ -1538,11 +1540,15 @@ fn describe_with_probe(
                             .filter(|entry| entry.number.is_none())
                     })
             {
+                let mut known_artists = track.performers.clone();
+                if let Some(main) = main_artist.as_deref() {
+                    known_artists.push(main.to_owned());
+                }
                 add_track_text_claim(
                     &mut shared_claims,
                     &reference,
                     FieldKind::TrackTitle,
-                    strip_affix_for_known_artist(found.title.as_deref(), main_artist.as_deref())
+                    strip_affix_for_known_artists(found.title.as_deref(), &known_artists)
                         .as_deref(),
                     SourceClass::Nfo,
                     "nfo",
@@ -1798,6 +1804,11 @@ fn strip_affix_for_known_artist(raw: Option<&str>, main_artist: Option<&str>) ->
     let raw = raw?;
     let known: Vec<String> = main_artist.map_or_else(Vec::new, |value| vec![value.to_owned()]);
     strip_known_artist_affix(raw, &known)
+}
+
+fn strip_affix_for_known_artists(raw: Option<&str>, known: &[String]) -> Option<String> {
+    let raw = raw?;
+    strip_known_artist_affix(raw, known)
 }
 
 fn path_matches(left: &str, right: &str) -> bool {
@@ -2245,7 +2256,9 @@ impl SourceRelease {
             source_namespace: source_namespace.to_owned(),
             title: self.title.clone().expect("checked"),
             kind: ReleaseKind::Real,
-            classification: ReleaseClassification::Studio,
+            classification: release_classification_for_type(
+                self.metadata_document.release.release_type.as_deref(),
+            ),
             main_artist: if self.various_artists
                 || self.main_artist.as_deref().is_some_and(is_various_marker)
             {
@@ -2452,6 +2465,43 @@ fn single_file_segments(sheet: &CueSheet) -> Result<Vec<MediaSegment>, SourceErr
         .collect())
 }
 
+/// Map a source Release type hint to the independent classification dimension.
+///
+/// Ambiguous or absent hints are Studio; recognized live, compilation,
+/// soundtrack, cast, classical and spoken-word markers are preserved.
+#[must_use]
+pub fn release_classification_for_type(value: Option<&str>) -> ReleaseClassification {
+    let Some(value) = value else {
+        return ReleaseClassification::Studio;
+    };
+    let lower = value.trim().to_ascii_lowercase();
+    if lower.contains("live") {
+        ReleaseClassification::Live
+    } else if lower.contains("compil") || lower.contains("greatest hits") {
+        ReleaseClassification::Compilation
+    } else if lower.contains("soundtrack") || lower == "ost" {
+        ReleaseClassification::Soundtrack
+    } else if lower.contains("original cast") || lower.contains("cast recording") {
+        ReleaseClassification::OriginalCast
+    } else if lower.contains("classical") {
+        ReleaseClassification::Classical
+    } else if lower.contains("spoken") || lower.contains("audiobook") {
+        ReleaseClassification::SpokenWord
+    } else if lower.contains("studio")
+        || lower.contains("album")
+        || lower == "ep"
+        || lower.contains("single")
+        || lower == "lp"
+        || lower == "cd"
+        || lower == "cds"
+        || lower.contains("maxi")
+    {
+        ReleaseClassification::Studio
+    } else {
+        ReleaseClassification::Other
+    }
+}
+
 /// Parse a bounded JSON metadata sidecar.
 ///
 /// Only allowlisted scalar fields and a bounded track list are retained; an
@@ -2468,6 +2518,7 @@ pub fn parse_json_metadata(input: &str) -> JsonMetadata {
         title: document.release.title,
         main_artist: document.release.artist,
         year: document.release.year,
+        release_type: document.release.release_type,
         tracks: document
             .tracks
             .into_iter()
@@ -3988,6 +4039,110 @@ FILE "album.flac" WAVE
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
+    fn quirky_nfo_tracklist_does_not_conflict_with_per_track_tags() {
+        let base = temporary_root("nfo-quirky");
+        let root = base.join(
+            "A Perfect Pitch For - A Perfect Pitch For Un-Grinching Scrooge (2026 Hip Hop Rap) [FLAC 24-44]",
+        );
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(
+            root.join("01. Yewtree - Oh, What a Merry Christmas Day.flac"),
+            b"fixture one",
+        )
+        .expect("audio one");
+        std::fs::write(
+            root.join("02. Knows Yne - All I Want for Christmas Is You.flac"),
+            b"fixture two",
+        )
+        .expect("audio two");
+        std::fs::write(
+            root.join("00.Info.nfo"),
+            "Artist...............: A Perfect Pitch For\n\
+             Album................: A Perfect Pitch For Un-Grinching Scrooge\n\
+             Year.................: 2026\n\n\
+             Tracklisting\n\
+             001. Yewtree - Oh, What a Merry Christmas Day [01:49]\n\
+             002. Knows Yne - All I Want for Christmas Is You (02:17)\n",
+        )
+        .expect("nfo");
+        let probe = |path: &Path| {
+            let contents = std::fs::read(path).unwrap_or_default();
+            Ok(if contents == b"fixture one" {
+                tags::EmbeddedTags {
+                    title: Some("Oh, What a Merry Christmas Day".to_owned()),
+                    artist: Some("Yewtree".to_owned()),
+                    album: Some("A Perfect Pitch For Un-Grinching Scrooge".to_owned()),
+                    track_number: Some(1),
+                    year: Some(2026),
+                    ..tags::EmbeddedTags::default()
+                }
+            } else {
+                tags::EmbeddedTags {
+                    title: Some("All I Want for Christmas Is You".to_owned()),
+                    artist: Some("Knows Yne".to_owned()),
+                    album: Some("A Perfect Pitch For Un-Grinching Scrooge".to_owned()),
+                    track_number: Some(2),
+                    year: Some(2026),
+                    ..tags::EmbeddedTags::default()
+                }
+            })
+        };
+        let source = describe_with_probe(&root, &probe).expect("describe");
+        assert!(source.sidecars.nfo);
+        assert_eq!(source.main_artist.as_deref(), Some("A Perfect Pitch For"));
+        assert_eq!(
+            source.tracks[0].title.as_deref(),
+            Some("Oh, What a Merry Christmas Day")
+        );
+        assert_eq!(
+            source.tracks[1].title.as_deref(),
+            Some("All I Want for Christmas Is You")
+        );
+        assert!(
+            !source.conflicts.contains(&"release_title")
+                && !source.conflicts.contains(&"main_artist")
+                && !source.conflicts.contains(&"release_year"),
+            "release conflicts: {:?}",
+            source.conflicts
+        );
+        assert!(
+            source
+                .tracks
+                .iter()
+                .all(|track| !track.conflicts.contains(&"track_title")),
+            "track conflicts: {:?}",
+            source
+                .tracks
+                .iter()
+                .map(|t| &t.conflicts)
+                .collect::<Vec<_>>()
+        );
+        let input = source
+            .to_release_input(
+                OperationId::generate(),
+                SourceGeneration::first(),
+                "unit",
+                2026,
+                ArtistKind::Group,
+                ArtistKind::Group,
+            )
+            .expect("quirky NFO source remains publishable");
+        assert_eq!(
+            input
+                .tracks
+                .iter()
+                .map(|track| track.title.as_str())
+                .collect::<Vec<_>>(),
+            vec![
+                "Oh, What a Merry Christmas Day",
+                "All I Want for Christmas Is You"
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn utf16_log_and_quality_text_fill_artist_album_and_tracklist() {
         let base = temporary_root("log-text");
         let root = base.join("ABBA - Gold (Christmas) (1996)");
@@ -4135,5 +4290,47 @@ FILE "album.flac" WAVE
         assert_eq!(source.tracks[0].performers, vec!["Oklou", "Rob"]);
         assert_eq!(source.year, Some(1999));
         let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
+}
+
+#[cfg(test)]
+mod release_classification_tests {
+    use super::release_classification_for_type;
+    use melodee_domain::release::ReleaseClassification;
+
+    #[test]
+    fn release_type_hints_preserve_meaningful_classifications() {
+        assert_eq!(
+            release_classification_for_type(Some("Album")),
+            ReleaseClassification::Studio
+        );
+        assert_eq!(
+            release_classification_for_type(Some("Live")),
+            ReleaseClassification::Live
+        );
+        assert_eq!(
+            release_classification_for_type(Some("Compilation")),
+            ReleaseClassification::Compilation
+        );
+        assert_eq!(
+            release_classification_for_type(Some("Original Soundtrack")),
+            ReleaseClassification::Soundtrack
+        );
+        assert_eq!(
+            release_classification_for_type(Some("Original Cast Recording")),
+            ReleaseClassification::OriginalCast
+        );
+        assert_eq!(
+            release_classification_for_type(Some("Spoken Word")),
+            ReleaseClassification::SpokenWord
+        );
+        assert_eq!(
+            release_classification_for_type(None),
+            ReleaseClassification::Studio
+        );
+        assert_eq!(
+            release_classification_for_type(Some("Other")),
+            ReleaseClassification::Other
+        );
     }
 }

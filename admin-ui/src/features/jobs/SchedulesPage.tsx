@@ -5,13 +5,19 @@ import {
   IconPlayerPlay,
   IconPlus,
   IconRefresh,
+  IconSearch,
 } from "@tabler/icons-react";
 import {
+  cancelArtworkSearch,
+  getArtworkProviders,
+  listArtworkSearches,
   listJobSchedules,
+  previewNightlyArtwork,
   runDueJobSchedules,
+  runNightlyArtwork,
   updateJobSchedule,
 } from "../../api/endpoints";
-import type { JobSchedule } from "../../api/types";
+import type { ArtworkProviders, JobSchedule } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
@@ -22,6 +28,7 @@ import {
   AsyncBoundary,
   ForbiddenState,
   EmptyState,
+  MutationError,
 } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { Button, LinkButton } from "../../design-system/Button";
@@ -30,6 +37,7 @@ import {
   formatDateTime,
   formatInterval,
   humanizeToken,
+  jobKindLabel,
   utcTitle,
 } from "../../shared/format";
 
@@ -41,7 +49,7 @@ const COLUMNS = (
     header: "Job kind",
     render: (schedule) => (
       <Link to={`/operations/schedules/${schedule.id}`} className="row-strong">
-        {humanizeToken(schedule.kind)}
+        {jobKindLabel(schedule.kind)}
       </Link>
     ),
   },
@@ -108,6 +116,77 @@ const COLUMNS = (
   },
 ];
 
+type ArtworkProvider = ArtworkProviders["providers"][number];
+
+const PROVIDER_COLUMNS: ReadonlyArray<Column<ArtworkProvider>> = [
+  {
+    key: "provider",
+    header: "Provider",
+    render: (provider) => (
+      <span className="row-strong">{humanizeToken(provider.id)}</span>
+    ),
+  },
+  {
+    key: "mode",
+    header: "Mode",
+    render: (provider) => (
+      <StatusPill
+        tone={
+          provider.mode === "automatic"
+            ? "success"
+            : provider.mode === "disabled"
+              ? "neutral"
+              : "info"
+        }
+        label={humanizeToken(provider.mode)}
+      />
+    ),
+  },
+  {
+    key: "credential",
+    header: "Credential",
+    render: (provider) =>
+      provider.credentialConfigured ? "Configured" : "Not configured",
+  },
+  {
+    key: "ready",
+    header: "Ready",
+    render: (provider) => (
+      <StatusPill
+        tone={provider.ready ? "success" : "warning"}
+        label={
+          provider.ready
+            ? provider.mode === "review_required"
+              ? "Review ready"
+              : "Ready"
+            : "Not ready"
+        }
+      />
+    ),
+  },
+  {
+    key: "purposes",
+    header: "Purposes",
+    render: (provider) =>
+      provider.purposes.length > 0
+        ? provider.purposes.map(humanizeToken).join(", ")
+        : "—",
+  },
+  {
+    key: "requiredIdentifiers",
+    header: "Requires",
+    render: (provider) =>
+      provider.requiredIdentifiers.length > 0
+        ? provider.requiredIdentifiers.map(humanizeToken).join(", ")
+        : "—",
+  },
+  {
+    key: "reason",
+    header: "Reason",
+    render: (provider) => provider.reason,
+  },
+];
+
 export function SchedulesPage() {
   usePageTitle("Job Schedules");
   const navigate = useNavigate();
@@ -117,8 +196,29 @@ export function SchedulesPage() {
     (signal) => listJobSchedules(signal),
     "job-schedules",
   );
+  const catalogDenied = capabilities.check("admin_catalog") === "denied";
+  const nightlyPreview = useApiResource(
+    (signal) => previewNightlyArtwork(signal),
+    "artwork-nightly-preview",
+    { enabled: !jobsDenied && !catalogDenied },
+  );
+  const artworkSearches = useApiResource(
+    (signal) => listArtworkSearches(signal),
+    "artwork-searches",
+    { enabled: !jobsDenied && !catalogDenied },
+  );
+  const artworkProviders = useApiResource(
+    (signal) => getArtworkProviders(signal),
+    "artwork-providers",
+    { enabled: !jobsDenied && !catalogDenied },
+  );
   const [toggleTarget, setToggleTarget] = useState<JobSchedule | null>(null);
   const [runDueOpen, setRunDueOpen] = useState(false);
+  const [runNightlyOpen, setRunNightlyOpen] = useState(false);
+  const nightlyMutation = useMutation(() => runNightlyArtwork());
+  const cancelNightlyMutation = useMutation((batchId: string) =>
+    cancelArtworkSearch(batchId),
+  );
   const toggleMutation = useMutation((schedule: JobSchedule) =>
     updateJobSchedule(schedule.id, !schedule.enabled, schedule.revision),
   );
@@ -161,6 +261,189 @@ export function SchedulesPage() {
         run has passed. It is not a per-schedule “run now” control. Overlap policy and
         occurrence identity are enforced by the server.
       </Notice>
+      <Panel
+        title="Find missing artwork"
+        icon={<IconSearch size={17} />}
+        sub="Bounded local-time nightly sweep; preview never contacts a provider"
+        actions={
+          <div className="button-row">
+            <Button
+              compact
+              icon={<IconRefresh size={14} aria-hidden />}
+              pending={nightlyPreview.refreshing}
+              disabled={catalogDenied}
+              onClick={nightlyPreview.reload}
+            >
+              Preview
+            </Button>
+            <Button
+              compact
+              variant="primary"
+              icon={<IconPlayerPlay size={14} aria-hidden />}
+              disabled={catalogDenied || nightlyMutation.pending}
+              onClick={() => setRunNightlyOpen(true)}
+            >
+              Run now
+            </Button>
+            <LinkButton to="/operations/jobs?kind=artwork_search">
+              Filtered jobs
+            </LinkButton>
+          </div>
+        }
+      >
+        {catalogDenied ? (
+          <ForbiddenState capability="admin_catalog" retry={nightlyPreview.reload} />
+        ) : (
+          <div className="stack-sm">
+            {nightlyPreview.status === "error" ? (
+              <MutationError
+                error={nightlyPreview.error}
+                onReRead={nightlyPreview.reload}
+              />
+            ) : nightlyPreview.data ? (
+              <p className="small">
+                Backlog: {nightlyPreview.data.artists} Artists and{" "}
+                {nightlyPreview.data.releases} Releases are missing a required primary.
+                Eligible for admission (including deferred retries){" "}
+                {nightlyPreview.data.eligible} · locked {nightlyPreview.data.locked} ·
+                already pending {nightlyPreview.data.alreadyPending} · deferred{" "}
+                {nightlyPreview.data.deferred} · cached {nightlyPreview.data.cached}.
+                The next admitted sweep is capped at {nightlyPreview.data.limit} owners
+                at local minute{" "}
+                {Math.floor(nightlyPreview.data.minute / 60)
+                  .toString()
+                  .padStart(2, "0")}
+                :{(nightlyPreview.data.minute % 60).toString().padStart(2, "0")}; the
+                worker run is capped at {nightlyPreview.data.maxMinutes} minutes.
+                Preview made no provider calls and changed no artwork.
+              </p>
+            ) : (
+              <div className="skeleton" style={{ height: 26 }} />
+            )}
+            {artworkSearches.data?.items.find(
+              (batch) =>
+                batch.trigger === "nightly" || batch.scopeKind === "nightly_missing",
+            )
+              ? (() => {
+                  const last = artworkSearches.data.items.find(
+                    (batch) =>
+                      batch.trigger === "nightly" ||
+                      batch.scopeKind === "nightly_missing",
+                  );
+                  if (!last) return null;
+                  const active = artworkSearches.data.items.find(
+                    (batch) =>
+                      (batch.trigger === "nightly" ||
+                        batch.scopeKind === "nightly_missing") &&
+                      (batch.status === "pending" || batch.status === "running"),
+                  );
+                  return (
+                    <>
+                      <p className="small">
+                        Last sweep: {last.status} · {last.filled + last.replaced} filled
+                        or replaced · {last.unchanged} unchanged · {last.skipped}{" "}
+                        skipped · {last.failed} failed · {last.needsReview} needs review
+                        · {formatDateTime(last.createdAtMillis)}
+                      </p>
+                      {active ? (
+                        <div className="button-row">
+                          <Button
+                            compact
+                            variant="ghost"
+                            pending={cancelNightlyMutation.pending}
+                            onClick={() => {
+                              void cancelNightlyMutation
+                                .run(active.id)
+                                .then((result) => {
+                                  if (result) artworkSearches.reload();
+                                });
+                            }}
+                          >
+                            Cancel active sweep
+                          </Button>
+                        </div>
+                      ) : null}
+                      {cancelNightlyMutation.error ? (
+                        <MutationError error={cancelNightlyMutation.error} />
+                      ) : null}
+                    </>
+                  );
+                })()
+              : null}
+            <p className="form-note">
+              The installed schedule is named “Find missing artwork”. Pause or resume it
+              with the schedule row below. Run now creates a bounded manual sweep even
+              when the schedule is paused; cancel an active sweep from the last-sweep
+              summary. Existing primaries are never replaced by this operation.
+            </p>
+          </div>
+        )}
+      </Panel>
+      <Panel
+        title="Artwork providers"
+        icon={<IconSearch size={17} />}
+        sub="Effective configuration and sanitized readiness"
+        actions={
+          <Button
+            compact
+            icon={<IconRefresh size={14} aria-hidden />}
+            pending={artworkProviders.refreshing}
+            disabled={catalogDenied}
+            onClick={artworkProviders.reload}
+          >
+            Refresh
+          </Button>
+        }
+      >
+        {catalogDenied ? (
+          <ForbiddenState capability="admin_catalog" retry={artworkProviders.reload} />
+        ) : artworkProviders.status === "error" ? (
+          <MutationError
+            error={artworkProviders.error}
+            onReRead={artworkProviders.reload}
+          />
+        ) : artworkProviders.data ? (
+          <div className="stack-sm">
+            <p className="small">
+              Daily requests {artworkProviders.data.dailyRequests} · Brave requests{" "}
+              {artworkProviders.data.braveDailyRequests} · nightly cap{" "}
+              {artworkProviders.data.nightlyOwners} owners at{" "}
+              {Math.floor(artworkProviders.data.nightlyMinute / 60)
+                .toString()
+                .padStart(2, "0")}
+              :{(artworkProviders.data.nightlyMinute % 60).toString().padStart(2, "0")}{" "}
+              local · max candidates {artworkProviders.data.maxCandidates}
+            </p>
+            <DataTable
+              rows={artworkProviders.data.providers}
+              columns={PROVIDER_COLUMNS}
+              rowKey={(provider) => provider.id}
+              caption="Artwork provider readiness"
+              minWidth={760}
+              empty={<EmptyState title="No artwork providers" />}
+            />
+            {artworkProviders.data.purposeOrders.length > 0 ? (
+              <div className="stack-sm">
+                <p className="small">Effective provider order</p>
+                <ul className="small">
+                  {artworkProviders.data.purposeOrders.map((order) => (
+                    <li key={order.purpose}>
+                      {humanizeToken(order.purpose)}:{" "}
+                      {order.providers.length > 0
+                        ? order.providers
+                            .map((provider) => humanizeToken(provider.id))
+                            .join(" > ")
+                        : "none"}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="skeleton" style={{ height: 26 }} />
+        )}
+      </Panel>
       <Panel title="Schedules" icon={<IconCalendar size={17} />} flush>
         {jobsDenied ? (
           <div className="panel-body">
@@ -215,7 +498,7 @@ export function SchedulesPage() {
         entity={{
           label: "Schedule",
           value: toggleTarget?.id ?? "",
-          detail: toggleTarget ? humanizeToken(toggleTarget.kind) : undefined,
+          detail: toggleTarget ? jobKindLabel(toggleTarget.kind) : undefined,
         }}
         confirmLabel={toggleTarget?.enabled ? "Disable schedule" : "Enable schedule"}
         pending={toggleMutation.pending}
@@ -240,6 +523,37 @@ export function SchedulesPage() {
         onResolveConflict={() => {
           schedules.reload();
           setToggleTarget(null);
+        }}
+      />
+
+      <ConfirmDialog
+        opened={runNightlyOpen}
+        title="Run a missing-artwork sweep now?"
+        intro="This resolves up to the configured owner limit from the whole catalog and enqueues one durable batch. The provider worker fills only missing primaries and keeps every current image."
+        consequence="Preview is separate and makes no provider calls. If the configured providers are disabled, resolved targets stop for review instead of making external requests."
+        confirmLabel="Run sweep now"
+        pending={nightlyMutation.pending}
+        error={nightlyMutation.error}
+        onCancel={() => {
+          setRunNightlyOpen(false);
+          nightlyMutation.reset();
+        }}
+        onConfirm={async () => {
+          const result = await nightlyMutation.run();
+          if (result) {
+            notify({
+              tone: "success",
+              title: "Artwork sweep queued",
+              message: `${result.admitted} target(s) admitted.`,
+            });
+            setRunNightlyOpen(false);
+            artworkSearches.reload();
+            nightlyPreview.reload();
+          }
+        }}
+        onResolveConflict={() => {
+          artworkSearches.reload();
+          setRunNightlyOpen(false);
         }}
       />
 

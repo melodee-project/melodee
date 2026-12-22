@@ -4,14 +4,14 @@
     "title": "Melodee Native API",
     "version": "1.16.0",
     "summary": "Versioned native client API",
-    "description": "Melodee native API. Release 1.16.0: a MINOR release over the published 1.15.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0097, ADR-0098, ADR-0099. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+    "description": "Melodee native API. Unreleased 1.16.0 artwork candidate based on the published v1.16.0 baseline under ADR-0016 (backward-compatible additions); governing records: ADR-0097, ADR-0098, ADR-0099, ADR-0100. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
     }
   },
   "x-melodee-api-major": "1",
-  "x-melodee-contract-status": "release-baseline",
+  "x-melodee-contract-status": "candidate",
   "servers": [
     {
       "url": "/",
@@ -8677,7 +8677,8 @@
           "retiredAtMillis",
           "current",
           "original",
-          "derivativeCount"
+          "derivativeCount",
+          "purpose"
         ],
         "properties": {
           "id": {
@@ -8704,6 +8705,22 @@
             "enum": [
               "primary",
               "additional"
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "front",
+              "back",
+              "booklet",
+              "packaging",
+              "disc",
+              "label",
+              "matrix",
+              "artist_portrait",
+              "artist_logo",
+              "other",
+              "unknown"
             ]
           },
           "sourceKind": {
@@ -8760,6 +8777,16 @@
           "derivativeCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "provenance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OwnerArtworkProvenance"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -14021,6 +14048,1215 @@
           "maxDiagnostics",
           "formats"
         ]
+      },
+      "ArtworkPurpose": {
+        "type": "string",
+        "enum": [
+          "front",
+          "back",
+          "booklet",
+          "packaging",
+          "disc",
+          "label",
+          "matrix",
+          "artist_portrait",
+          "artist_logo",
+          "other",
+          "unknown"
+        ]
+      },
+      "ArtworkSearchBatch": {
+        "type": "object",
+        "required": [
+          "id",
+          "requestedBy",
+          "trigger",
+          "scopeKind",
+          "purpose",
+          "preview",
+          "status",
+          "totalTargets",
+          "processed",
+          "filled",
+          "replaced",
+          "unchanged",
+          "skipped",
+          "failed",
+          "needsReview",
+          "createdAtMillis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "nightly",
+              "ingest",
+              "replacement"
+            ]
+          },
+          "scopeKind": {
+            "type": "string",
+            "enum": [
+              "targets",
+              "artist_missing",
+              "nightly_missing"
+            ]
+          },
+          "artistId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "front",
+              "artist_portrait",
+              "artist_logo"
+            ]
+          },
+          "preview": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "completed",
+              "cancelled",
+              "failed"
+            ]
+          },
+          "totalTargets": {
+            "type": "integer"
+          },
+          "processed": {
+            "type": "integer"
+          },
+          "filled": {
+            "type": "integer"
+          },
+          "replaced": {
+            "type": "integer"
+          },
+          "unchanged": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "needsReview": {
+            "type": "integer"
+          },
+          "nightDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "startedAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "finishedAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "cancelledAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        }
+      },
+      "ArtworkSearchTarget": {
+        "type": "object",
+        "required": [
+          "id",
+          "ownerKind",
+          "ownerId",
+          "purpose",
+          "intent",
+          "state",
+          "attempts"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerKind": {
+            "type": "string",
+            "enum": [
+              "artist",
+              "release"
+            ]
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "front",
+              "artist_portrait",
+              "artist_logo"
+            ]
+          },
+          "intent": {
+            "type": "string",
+            "enum": [
+              "fill",
+              "replace"
+            ]
+          },
+          "expectedArtworkId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedAdditionalArtworkId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "expectedAdditionalRevision": {
+            "type": "integer",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "succeeded",
+              "skipped",
+              "failed",
+              "needs_review",
+              "cancelled"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "outcomeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "provider": {
+            "type": "string",
+            "nullable": true
+          },
+          "resultArtworkId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "resultRevision": {
+            "type": "integer",
+            "nullable": true
+          },
+          "nextAttemptAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        }
+      },
+      "ArtworkSearchDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "requestedBy",
+          "trigger",
+          "scopeKind",
+          "purpose",
+          "preview",
+          "status",
+          "totalTargets",
+          "processed",
+          "filled",
+          "replaced",
+          "unchanged",
+          "skipped",
+          "failed",
+          "needsReview",
+          "createdAtMillis",
+          "targets",
+          "hasMore"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "nightly",
+              "ingest",
+              "replacement"
+            ]
+          },
+          "scopeKind": {
+            "type": "string",
+            "enum": [
+              "targets",
+              "artist_missing",
+              "nightly_missing"
+            ]
+          },
+          "artistId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "front",
+              "artist_portrait",
+              "artist_logo"
+            ]
+          },
+          "preview": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "completed",
+              "cancelled",
+              "failed"
+            ]
+          },
+          "totalTargets": {
+            "type": "integer"
+          },
+          "processed": {
+            "type": "integer"
+          },
+          "filled": {
+            "type": "integer"
+          },
+          "replaced": {
+            "type": "integer"
+          },
+          "unchanged": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "needsReview": {
+            "type": "integer"
+          },
+          "nightDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "startedAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "finishedAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "cancelledAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkSearchTarget"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ArtworkSearchList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkSearchBatch"
+            }
+          }
+        }
+      },
+      "ArtworkSearchPreview": {
+        "type": "object",
+        "required": [
+          "total",
+          "missing",
+          "existing",
+          "manual",
+          "locked",
+          "artistPortraitMissing",
+          "artistPortraitLocked"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "missing": {
+            "type": "integer"
+          },
+          "existing": {
+            "type": "integer"
+          },
+          "manual": {
+            "type": "integer"
+          },
+          "locked": {
+            "type": "integer"
+          },
+          "artistPortraitMissing": {
+            "type": "boolean"
+          },
+          "artistPortraitLocked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ArtworkSearchTargetInput": {
+        "type": "object",
+        "required": [
+          "ownerKind",
+          "ownerId",
+          "intent"
+        ],
+        "properties": {
+          "ownerKind": {
+            "type": "string",
+            "enum": [
+              "artist",
+              "release"
+            ]
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "intent": {
+            "type": "string",
+            "enum": [
+              "fill",
+              "replace"
+            ]
+          },
+          "expectedArtworkId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          },
+          "expectedAdditionalArtworkId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedAdditionalRevision": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "incorrect",
+              "poor_quality",
+              "different_image"
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "front",
+              "artist_portrait",
+              "artist_logo"
+            ],
+            "description": "Optional per-target purpose override for mixed additional Artist gallery replacement."
+          }
+        }
+      },
+      "ArtworkSearchRequest": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "targets",
+              "artist_missing"
+            ]
+          },
+          "artistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "front",
+              "artist_portrait",
+              "artist_logo"
+            ]
+          },
+          "targets": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/components/schemas/ArtworkSearchTargetInput"
+            }
+          }
+        }
+      },
+      "ArtworkSearchPreviewRequest": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "targets",
+              "artist_missing"
+            ]
+          },
+          "artistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "front",
+              "artist_portrait",
+              "artist_logo"
+            ]
+          },
+          "targets": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/components/schemas/ArtworkSearchTargetInput"
+            }
+          }
+        }
+      },
+      "ProviderStatus": {
+        "type": "object",
+        "required": [
+          "id",
+          "mode",
+          "credentialConfigured",
+          "ready",
+          "reason",
+          "purposes",
+          "requiredIdentifiers"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "automatic",
+              "review_required"
+            ]
+          },
+          "credentialConfigured": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "purposes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requiredIdentifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ArtworkProviders": {
+        "type": "object",
+        "required": [
+          "providers",
+          "dailyRequests",
+          "braveDailyRequests",
+          "nightlyOwners",
+          "nightlyMinute",
+          "maxCandidates",
+          "nightlyMaxMinutes",
+          "purposeOrders"
+        ],
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderStatus"
+            }
+          },
+          "dailyRequests": {
+            "type": "integer"
+          },
+          "braveDailyRequests": {
+            "type": "integer"
+          },
+          "nightlyOwners": {
+            "type": "integer"
+          },
+          "nightlyMinute": {
+            "type": "integer"
+          },
+          "maxCandidates": {
+            "type": "integer"
+          },
+          "nightlyMaxMinutes": {
+            "type": "integer"
+          },
+          "purposeOrders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderPurposeOrder"
+            }
+          }
+        }
+      },
+      "ArtistArtworkSummary": {
+        "type": "object",
+        "required": [
+          "releaseCount",
+          "missingCount",
+          "manualCount",
+          "lockedCount",
+          "artistPortraitMissing",
+          "artistPortraitLocked"
+        ],
+        "properties": {
+          "releaseCount": {
+            "type": "integer"
+          },
+          "missingCount": {
+            "type": "integer"
+          },
+          "manualCount": {
+            "type": "integer"
+          },
+          "lockedCount": {
+            "type": "integer"
+          },
+          "artistPortraitMissing": {
+            "type": "boolean"
+          },
+          "artistPortraitLocked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ArtworkLockRequest": {
+        "type": "object",
+        "required": [
+          "purpose",
+          "reason"
+        ],
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "front",
+              "artist_portrait",
+              "artist_logo"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "ArtworkLockResult": {
+        "type": "object",
+        "required": [
+          "locked",
+          "purpose"
+        ],
+        "properties": {
+          "locked": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "ArtworkRestoreRequest": {
+        "type": "object",
+        "required": [
+          "artworkId",
+          "expectedArtworkId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "artworkId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedArtworkId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "ArtworkRestoreResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        }
+      },
+      "ArtworkNightlyPreview": {
+        "type": "object",
+        "required": [
+          "artists",
+          "releases",
+          "limit",
+          "minute",
+          "eligible",
+          "locked",
+          "alreadyPending",
+          "deferred",
+          "cached",
+          "maxMinutes"
+        ],
+        "properties": {
+          "artists": {
+            "type": "integer"
+          },
+          "releases": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "minute": {
+            "type": "integer"
+          },
+          "eligible": {
+            "type": "integer"
+          },
+          "locked": {
+            "type": "integer"
+          },
+          "alreadyPending": {
+            "type": "integer"
+          },
+          "deferred": {
+            "type": "integer"
+          },
+          "cached": {
+            "type": "integer"
+          },
+          "maxMinutes": {
+            "type": "integer"
+          }
+        }
+      },
+      "ArtworkNightlyRun": {
+        "type": "object",
+        "required": [
+          "batch",
+          "admitted"
+        ],
+        "properties": {
+          "batch": {
+            "$ref": "#/components/schemas/ArtworkSearchBatch"
+          },
+          "admitted": {
+            "type": "integer"
+          }
+        }
+      },
+      "ArtworkExclusion": {
+        "type": "object",
+        "required": [
+          "id",
+          "purpose",
+          "reason",
+          "createdAtMillis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "contentDigest": {
+            "type": "string",
+            "nullable": true
+          },
+          "visualFingerprint": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "incorrect",
+              "poor_quality",
+              "different_image"
+            ]
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revokedAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        }
+      },
+      "ArtworkExclusionList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkExclusion"
+            }
+          }
+        }
+      },
+      "ArtworkExclusionRevoked": {
+        "type": "object",
+        "required": [
+          "revoked"
+        ],
+        "properties": {
+          "revoked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ArtworkAlternativesRequest": {
+        "type": "object",
+        "required": [
+          "ownerKind",
+          "ownerId",
+          "purpose"
+        ],
+        "properties": {
+          "ownerKind": {
+            "type": "string",
+            "enum": [
+              "artist",
+              "release"
+            ]
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "front",
+              "artist_portrait",
+              "artist_logo"
+            ]
+          }
+        }
+      },
+      "ArtworkAlternative": {
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "evidence",
+          "confidence",
+          "width",
+          "height",
+          "expiresAtMillis",
+          "previewUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "attribution": {
+            "type": "string",
+            "nullable": true
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "expiresAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "previewUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "ArtworkAlternativesResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "items",
+          "diagnostics"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkAlternative"
+            }
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "expired",
+              "failed"
+            ]
+          }
+        }
+      },
+      "ArtworkAlternativeSelectRequest": {
+        "type": "object",
+        "required": [
+          "intent"
+        ],
+        "properties": {
+          "intent": {
+            "type": "string",
+            "enum": [
+              "fill",
+              "replace"
+            ]
+          },
+          "expectedArtworkId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          },
+          "expectedAdditionalArtworkId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedAdditionalRevision": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "incorrect",
+              "poor_quality",
+              "different_image"
+            ]
+          }
+        }
+      },
+      "ArtworkAlternativeSelected": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "outcome"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "outcome": {
+            "type": "string"
+          }
+        }
+      },
+      "ArtworkIdentityResolution": {
+        "type": "object",
+        "required": [
+          "provider",
+          "metadataFingerprint",
+          "status",
+          "evidence",
+          "expiresAtMillis"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "metadataFingerprint": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "ambiguous",
+              "no_match"
+            ]
+          },
+          "artistMbid": {
+            "type": "string",
+            "nullable": true
+          },
+          "releaseMbid": {
+            "type": "string",
+            "nullable": true
+          },
+          "releaseGroupMbid": {
+            "type": "string",
+            "nullable": true
+          },
+          "wikidataQid": {
+            "type": "string",
+            "nullable": true
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "expiresAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ArtworkIdentityState": {
+        "type": "object",
+        "required": [
+          "resolution"
+        ],
+        "properties": {
+          "resolution": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArtworkIdentityResolution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ArtworkAlternativeRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "status"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "OwnerArtworkProvenance": {
+        "type": "object",
+        "required": [
+          "provider",
+          "policyVersion"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "entityKind": {
+            "type": "string",
+            "nullable": true
+          },
+          "externalId": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerImageId": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "attribution": {
+            "type": "string",
+            "nullable": true
+          },
+          "decisionEvidence": {
+            "type": "string",
+            "nullable": true
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "matchConfidence": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ProviderPurposeOrder": {
+        "type": "object",
+        "required": [
+          "purpose",
+          "providers"
+        ],
+        "properties": {
+          "purpose": {
+            "type": "string"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderOrderEntry"
+            }
+          }
+        }
+      },
+      "ProviderOrderEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "mode"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "automatic",
+              "review_required"
+            ]
+          }
+        }
       }
     }
   },
@@ -28890,6 +30126,20 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "artwork",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "missing"
+              ],
+              "default": "all"
+            },
+            "description": "Filter the Release page by current front artwork. The cursor applies to the filtered subset."
           }
         ],
         "responses": {
@@ -30288,6 +31538,18 @@
             }
           },
           {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "additional"
+              ]
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -30306,6 +31568,18 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "current",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "primary"
+              ]
+            },
+            "description": "Return only the authoritative current primary artwork for ownerKind and ownerId; cannot be combined with cursor."
           }
         ],
         "responses": {
@@ -36486,17 +37760,2045 @@
           }
         }
       }
+    },
+    "/api/v1/admin/artwork-searches": {
+      "get": {
+        "operationId": "adminListArtworkSearches",
+        "summary": "List recent artwork search batches",
+        "description": "Returns durable batch receipts ordered by newest first.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recent batches",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkSearchList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "adminSubmitArtworkSearch",
+        "summary": "Submit a durable artwork search batch",
+        "description": "Creates explicit owner targets or a server-resolved Artist missing-cover set and returns 202. Provider calls happen only in the worker.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted search receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkSearchBatch"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale selected artwork",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkSearchRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Optional replay-protection key. Reusing the same key with the same request returns the existing batch without new work."
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artwork-searches/preview": {
+      "post": {
+        "operationId": "adminPreviewArtworkSearch",
+        "summary": "Preview artwork search confirmation counts",
+        "description": "Counts missing, existing, manual and locked targets without provider calls, work rows or artwork changes.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preview counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkSearchPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkSearchPreviewRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artwork-searches/{search_id}": {
+      "get": {
+        "operationId": "adminGetArtworkSearch",
+        "summary": "Read artwork search progress and targets",
+        "description": "Cursor-paged target outcomes and committed counts for one durable batch.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Batch detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkSearchDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "search_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artwork-searches/{search_id}/cancel": {
+      "post": {
+        "operationId": "adminCancelArtworkSearch",
+        "summary": "Cancel an artwork search batch",
+        "description": "Cancels pending and running targets while retaining completed artwork changes.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkSearchBatch"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "search_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artwork-providers": {
+      "get": {
+        "operationId": "adminListArtworkProviders",
+        "summary": "List effective artwork provider status",
+        "description": "Sanitized provider modes, credential readiness, limits and night schedule settings.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Provider status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkProviders"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artists/{artist_id}/artwork-summary": {
+      "get": {
+        "operationId": "adminArtistArtworkSummary",
+        "summary": "Read full-discography artwork counts",
+        "description": "Server-side counts over the main Artist or explicit Release-credit membership, independent of Release pagination.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artwork summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistArtworkSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "front",
+                "artist_portrait",
+                "artist_logo"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artworks/{owner_kind}/{owner_id}/lock": {
+      "post": {
+        "operationId": "adminLockArtworkPurpose",
+        "summary": "Lock an owner artwork purpose from automated replacement",
+        "description": "Prevents automatic fills and replacements for this owner and purpose. A manual upload remains an explicit operator action.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lock state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkLockResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "owner_kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "artist",
+                "release"
+              ]
+            }
+          },
+          {
+            "name": "owner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkLockRequest"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "adminUnlockArtworkPurpose",
+        "summary": "Release an owner artwork purpose lock",
+        "description": "Releases the active operator lock for one owner and purpose.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lock state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkLockResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "owner_kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "artist",
+                "release"
+              ]
+            }
+          },
+          {
+            "name": "owner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "front",
+                "artist_portrait",
+                "artist_logo"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore": {
+      "post": {
+        "operationId": "adminRestoreArtwork",
+        "summary": "Restore a retained artwork revision",
+        "description": "Regenerates derivatives if needed and conditionally publishes the retained original as a new primary revision.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Restored revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkRestoreResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Current primary changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "owner_kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "artist",
+                "release"
+              ]
+            }
+          },
+          {
+            "name": "owner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkRestoreRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artwork-searches/nightly-preview": {
+      "get": {
+        "operationId": "adminPreviewNightlyArtwork",
+        "summary": "Preview the nightly missing-artwork backlog",
+        "description": "Counts eligible Artists and Releases using indexed catalog reads only. No provider call, work insertion, schedule change or artwork mutation occurs.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkNightlyPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artwork-searches/nightly-run": {
+      "post": {
+        "operationId": "adminRunNightlyArtwork",
+        "summary": "Run a bounded missing-artwork sweep now",
+        "description": "Server-resolves up to the configured nightly owner limit currently missing artwork and enqueues one durable batch. Existing primaries are never replaced.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkNightlyRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions": {
+      "get": {
+        "operationId": "adminListArtworkExclusions",
+        "summary": "List owner/purpose artwork exclusions",
+        "description": "Returns durable incorrect-image exclusions and their revocation state. Exclusions are scoped to the owner and purpose and never delete artwork.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "owner_kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "artist",
+                "release"
+              ]
+            }
+          },
+          {
+            "name": "owner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkExclusionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions/{exclusion_id}": {
+      "delete": {
+        "operationId": "adminRevokeArtworkExclusion",
+        "summary": "Revoke an artwork exclusion",
+        "description": "Reverses an owner/purpose exclusion so a previously rejected image may be considered again.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "owner_kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "artist",
+                "release"
+              ]
+            }
+          },
+          {
+            "name": "owner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "exclusion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkExclusionRevoked"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artwork-alternatives": {
+      "post": {
+        "operationId": "adminSearchArtworkAlternatives",
+        "summary": "Search transient review-only artwork alternatives",
+        "description": "Explicitly queries providers configured in review_required mode, validates candidates, and holds original/preview bytes only in process memory for a short expiry. No provider URL, response or image is stored in PostgreSQL or managed storage.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkAlternativesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Review search queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkAlternativeRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artwork-alternatives/{candidate_id}/preview": {
+      "get": {
+        "operationId": "adminPreviewArtworkAlternative",
+        "summary": "Preview one transient review candidate",
+        "description": "Returns the server-generated JPEG preview for a non-expired candidate held in process memory. Requires admin_catalog.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "candidate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JPEG preview",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artwork-alternatives/{candidate_id}/select": {
+      "post": {
+        "operationId": "adminSelectArtworkAlternative",
+        "summary": "Explicitly select a review-only artwork alternative",
+        "description": "Revalidates the candidate owner, purpose, exclusion/current identity, provider review mode, expected revision and owner lock before conditional publication. The original provider URL is never accepted from the client.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "candidate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkAlternativeSelectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Published revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkAlternativeSelected"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale or excluded candidate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artworks/{owner_kind}/{owner_id}/identity": {
+      "get": {
+        "operationId": "adminGetArtworkIdentity",
+        "summary": "Read proposed identity evidence for one owner",
+        "description": "Returns the latest proposed MusicBrainz/Wikidata resolution evidence, including expired evidence, for one Artist or Release. This endpoint never writes accepted canonical identifiers and always returns a state object with a nullable resolution.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "owner_kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "artist",
+                "release"
+              ]
+            }
+          },
+          {
+            "name": "owner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current proposed identity evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkIdentityState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artwork-alternatives/{request_id}": {
+      "get": {
+        "operationId": "adminGetArtworkAlternativeRequest",
+        "summary": "Read an asynchronous review search request",
+        "description": "Returns the worker status and transient review candidates for a review-search job. Provider calls occur only in the worker. Candidate bytes remain in process memory until expiry.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review request state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkAlternativesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
-    "sourceDevelopmentRevision": "03489e5e709734521a469bc107dcd94b750b6ec6",
+    "sourceDevelopmentRevision": "43c84a33ac7c8cf08428f8921400172645aa709b",
     "contractVersion": "1.16.0",
-    "contractStatus": "release-baseline",
+    "contractStatus": "candidate",
     "releaseBaseline": false,
     "releaseKind": "increment",
-    "previousArtifactVersion": "1.15.0",
-    "previousArtifactSha256": "473aeca7ef56b513a99623fab7bfee4b24b5755870b6ac6bd31dabe3701480ef",
+    "previousArtifactVersion": "1.16.0",
+    "previousArtifactSha256": "a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360",
     "note": "Release metadata regeneration for a MINOR release over 1.15.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
   }
 }

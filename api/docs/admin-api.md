@@ -1,8 +1,8 @@
 # Administrative API additions
 
-> The current candidate native contract is **1.16.0** (250 paths / 309 operations
-> / 140 administrative operations / 409 schemas; SHA-256
-> `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360`). The
+> The current candidate native contract is **1.16.0** (267 paths / 328 operations
+> / 159 administrative operations / 441 schemas; SHA-256
+> `714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6`). The
 > authoritative surface and provenance are
 > [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and
 > [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json); release

@@ -12,6 +12,7 @@ import {
   formatTime,
   humanizeToken,
   utcTitle,
+  jobKindLabel,
 } from "../../shared/format";
 import {
   PageHeader,
@@ -324,7 +325,7 @@ export function JobsPage() {
             value={kind || null}
             placeholder="All kinds"
             clearable
-            data={JOB_KINDS.map((value) => ({ value, label: humanizeToken(value) }))}
+            data={JOB_KINDS.map((value) => ({ value, label: jobKindLabel(value) }))}
             onChange={(value) => navigation.setFilter("kind", value)}
           />
         </div>

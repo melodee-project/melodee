@@ -28,6 +28,8 @@ mod admin_accounts;
 mod admin_catalog;
 mod artist_merge;
 mod artist_relationships;
+pub(crate) mod artwork_alternatives;
+mod artwork_search;
 mod artworks;
 mod auth_tokens;
 mod bootstrap;
@@ -1398,6 +1400,74 @@ pub fn router() -> Router<AppState> {
             "/api/v1/auth/sessions/{session_id}",
             axum::routing::delete(sessions::revoke),
         )
+        .route(
+            "/api/v1/admin/artwork-searches",
+            get(artwork_search::list).post(artwork_search::submit),
+        )
+        .route(
+            "/api/v1/admin/artwork-alternatives",
+            post(artwork_alternatives::search),
+        )
+        .route(
+            "/api/v1/admin/artwork-alternatives/{request_id}",
+            get(artwork_alternatives::status),
+        )
+        .route(
+            "/api/v1/admin/artwork-alternatives/{candidate_id}/preview",
+            get(artwork_alternatives::preview),
+        )
+        .route(
+            "/api/v1/admin/artwork-alternatives/{candidate_id}/select",
+            post(artwork_alternatives::select),
+        )
+        .route(
+            "/api/v1/admin/artwork-searches/preview",
+            post(artwork_search::preview),
+        )
+        .route(
+            "/api/v1/admin/artwork-searches/nightly-preview",
+            get(artwork_search::nightly_preview),
+        )
+        .route(
+            "/api/v1/admin/artwork-searches/nightly-run",
+            post(artwork_search::nightly_run),
+        )
+        .route(
+            "/api/v1/admin/artwork-searches/{search_id}",
+            get(artwork_search::detail),
+        )
+        .route(
+            "/api/v1/admin/artwork-searches/{search_id}/cancel",
+            post(artwork_search::cancel),
+        )
+        .route(
+            "/api/v1/admin/artwork-providers",
+            get(artwork_search::providers),
+        )
+        .route(
+            "/api/v1/admin/artists/{artist_id}/artwork-summary",
+            get(artwork_search::artist_summary),
+        )
+        .route(
+            "/api/v1/admin/artworks/{owner_kind}/{owner_id}/lock",
+            post(artwork_search::lock).delete(artwork_search::unlock),
+        )
+        .route(
+            "/api/v1/admin/artworks/{owner_kind}/{owner_id}/identity",
+            get(artwork_search::identity),
+        )
+        .route(
+            "/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore",
+            post(artwork_search::restore),
+        )
+        .route(
+            "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions",
+            get(artwork_search::list_exclusions),
+        )
+        .route(
+            "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions/{exclusion_id}",
+            axum::routing::delete(artwork_search::revoke_exclusion),
+        )
         .route("/api/v1/admin/artworks", get(owner_artworks::list))
         .route(
             "/api/v1/admin/artworks/{artwork_id}",
@@ -1863,6 +1933,16 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         // delegates the destructive action.
         return None;
     }
+    if path.starts_with("/api/v1/admin/artwork-searches")
+        || path.starts_with("/api/v1/admin/artwork-alternatives")
+        || path == "/api/v1/admin/artwork-providers"
+    {
+        return match method {
+            "GET" => Some("catalog.admin.read"),
+            "POST" | "PUT" | "PATCH" | "DELETE" => Some("catalog.admin.write"),
+            _ => None,
+        };
+    }
     if path == "/api/v1/admin/artworks"
         || path.starts_with("/api/v1/admin/artworks/")
         || path.starts_with("/api/v1/admin/corrections/")
@@ -2069,6 +2149,12 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
     if path.starts_with("/api/v1/admin/auth/") {
         return Some("admin_accounts");
     }
+    if path.starts_with("/api/v1/admin/artwork-searches")
+        || path.starts_with("/api/v1/admin/artwork-alternatives")
+        || path == "/api/v1/admin/artwork-providers"
+    {
+        return Some("admin_catalog");
+    }
     if path.starts_with("/api/v1/admin/artworks")
         || path.starts_with("/api/v1/admin/corrections/")
         || path.starts_with("/api/v1/admin/reviews")
@@ -2123,6 +2209,9 @@ pub fn requires_recent_auth(method: &str, path: &str) -> bool {
         || path.starts_with("/api/v1/admin/providers/circuits")
         || path == "/api/v1/admin/artworks/prune"
         || path == "/api/v1/admin/artworks/prune-cache"
+        || path.ends_with("/restore")
+        || path.ends_with("/lock")
+        || (path.starts_with("/api/v1/admin/artwork-alternatives/") && path.ends_with("/select"))
     {
         return true;
     }
@@ -2502,6 +2591,8 @@ pub struct PageQuery {
     pub limit: Option<u32>,
     /// Opaque public-id cursor.
     pub cursor: Option<String>,
+    /// Optional bounded view filter; the Artist discography uses `missing`.
+    pub artwork: Option<String>,
 }
 
 impl PageQuery {
@@ -2841,7 +2932,8 @@ mod tests {
         assert!(
             PageQuery {
                 limit: Some(0),
-                cursor: None
+                cursor: None,
+                artwork: None
             }
             .parse()
             .is_err()
@@ -2849,7 +2941,8 @@ mod tests {
         assert!(
             PageQuery {
                 limit: Some(MAX_PAGE_SIZE + 1),
-                cursor: None
+                cursor: None,
+                artwork: None
             }
             .parse()
             .is_err()
@@ -2857,7 +2950,8 @@ mod tests {
         assert!(
             PageQuery {
                 limit: Some(10),
-                cursor: None
+                cursor: None,
+                artwork: None
             }
             .parse()
             .is_ok()
@@ -2865,7 +2959,8 @@ mod tests {
         assert!(
             PageQuery {
                 limit: Some(10),
-                cursor: Some("bad".to_owned())
+                cursor: Some("bad".to_owned()),
+                artwork: None
             }
             .parse()
             .is_err()

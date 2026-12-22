@@ -4661,7 +4661,7 @@ async fn watcher_consumes_a_multidisc_release_and_cleans_up_the_release_director
             "-f",
             "lavfi",
             "-i",
-            "color=c=blue:s=500x500:d=1",
+            "color=c=blue:s=500x500:d=1,drawbox=x=0:y=0:w=250:h=250:color=gray:t=fill",
             "-frames:v",
             "1",
             album.join("cover.jpg").to_string_lossy().as_ref(),
@@ -4904,7 +4904,9 @@ async fn watcher_attaches_numbered_band_photos_as_artist_artwork() {
                 "-f",
                 "lavfi",
                 "-i",
-                &format!("color=c={color}:s=500x500:d=1"),
+                &format!(
+                    "color=c={color}:s=500x500:d=1,drawbox=x=0:y=0:w=250:h=250:color=gray:t=fill"
+                ),
                 "-frames:v",
                 "1",
                 discography.join(name).to_string_lossy().as_ref(),

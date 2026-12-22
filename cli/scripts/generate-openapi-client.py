@@ -56,6 +56,8 @@ def scope_for(path: str, method: str):
         return None
     if path.startswith("/api/v1/admin/storage/"):
         return None
+    if path.startswith("/api/v1/admin/artwork-searches") or path.startswith("/api/v1/admin/artwork-alternatives") or path == "/api/v1/admin/artwork-providers":
+        return "catalog.admin.read" if method == "GET" else "catalog.admin.write"
     if path == "/api/v1/admin/artworks" or path.startswith((
         "/api/v1/admin/artworks/", "/api/v1/admin/corrections/", "/api/v1/admin/reviews",
         "/api/v1/admin/tracks/", "/api/v1/admin/releases/", "/api/v1/admin/artists/",

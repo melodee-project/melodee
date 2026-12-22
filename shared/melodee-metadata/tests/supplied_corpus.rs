@@ -89,6 +89,17 @@ struct CorpusExpect {
     release: serde_json::Map<String, serde_json::Value>,
     #[serde(default)]
     absent: serde_json::Value,
+    #[serde(default)]
+    tracks: Vec<CorpusTrack>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct CorpusTrack {
+    number: Option<u16>,
+    disc: Option<u16>,
+    file: Option<String>,
+    segment: Option<u16>,
+    title: Option<String>,
 }
 
 #[test]
@@ -316,6 +327,60 @@ fn supplied_manifest_curated_corpus_matches_expected_outcomes_and_fields() {
                     }
                 }
             }
+            if std::path::Path::new(&entry.path)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("nfo"))
+            {
+                assert_eq!(
+                    doc.tracks.len(),
+                    entry.expect.tracks.len(),
+                    "{}: track count",
+                    entry.path
+                );
+                for (index, expected) in entry.expect.tracks.iter().enumerate() {
+                    let actual = &doc.tracks[index];
+                    if let Some(number) = expected.number {
+                        assert_eq!(
+                            actual.number,
+                            Some(number),
+                            "{}: track {index} number",
+                            entry.path
+                        );
+                    }
+                    if let Some(disc) = expected.disc {
+                        assert_eq!(
+                            actual.disc,
+                            Some(disc),
+                            "{}: track {index} disc",
+                            entry.path
+                        );
+                    }
+                    if let Some(file) = expected.file.as_deref() {
+                        assert_eq!(
+                            actual.file.as_deref(),
+                            Some(file),
+                            "{}: track {index} file",
+                            entry.path
+                        );
+                    }
+                    if let Some(segment) = expected.segment {
+                        assert_eq!(
+                            actual.segment,
+                            Some(segment),
+                            "{}: track {index} segment",
+                            entry.path
+                        );
+                    }
+                    if let Some(title) = expected.title.as_deref() {
+                        assert_eq!(
+                            actual.title.as_deref(),
+                            Some(title),
+                            "{}: track {index} title",
+                            entry.path
+                        );
+                    }
+                }
+            }
         }
         checked += 1;
     }
@@ -364,4 +429,45 @@ fn supplied_new_format_examples_parse_with_expected_parsers() {
         );
         assert_eq!(parsed.outcome, Outcome::Success, "{rel}: expected SUCCESS");
     }
+}
+
+#[test]
+fn supplemental_kodi_album_nfo_parses_xml_and_plain_tracklist() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../design/test-sidecar-files/03-examples/nfo/metadata-nfo-kodi-album-v1.nfo");
+    if !root.is_file() {
+        return;
+    }
+    let bytes = fs::read(&root).expect("read supplemental nfo");
+    let parsed = parse_bytes(
+        &Registry::production(),
+        "metadata-nfo-kodi-album-v1.nfo",
+        &bytes,
+        InputRole::Ordinary,
+        &ParseContext::default(),
+        None,
+    )
+    .expect("parse supplemental nfo");
+    assert_eq!(parsed.parser_id.as_deref(), Some("nfo"));
+    assert_eq!(parsed.outcome, Outcome::Success);
+    let resolution = resolve(ResolutionInput {
+        claims: parsed.claims,
+        sources: vec![SourceInfo {
+            id: parsed.name.clone(),
+            path: parsed.name.clone(),
+            parser: "nfo".to_owned(),
+            application: parsed.application.clone(),
+            version: parsed.version.clone(),
+        }],
+        audio_files: Vec::new(),
+    });
+    let doc = resolution.document;
+    assert_eq!(doc.release.artist.as_deref(), Some("Example Artist"));
+    assert_eq!(doc.release.title.as_deref(), Some("Example Album"));
+    assert_eq!(doc.release.year, Some(2001));
+    assert_eq!(doc.tracks.len(), 2);
+    assert_eq!(doc.tracks[0].number, Some(1));
+    assert_eq!(doc.tracks[0].title.as_deref(), Some("Opening Track"));
+    assert_eq!(doc.tracks[1].number, Some(2));
+    assert_eq!(doc.tracks[1].title.as_deref(), Some("Second Track"));
 }

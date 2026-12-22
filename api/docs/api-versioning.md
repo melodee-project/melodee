@@ -5,7 +5,11 @@ Versioning for release and contract metadata. The current contract is **`1.16.0`
 a MINOR additive release over the published 1.15.0 contract (ADR-0016):
 a shared bounded sidecar metadata engine and offline diagnostics (ADR-0097),
 administrable Release aliases and complete native-search counts (ADR-0098), and
-the read-only administrative sidecar File Inspector (ADR-0099). The preceding
+the read-only administrative sidecar File Inspector (ADR-0099). The working
+tree also carries additive artwork discovery administration, local recovery,
+independent gallery replacement, transient review-only alternatives and
+read-only proposed identity evidence (ADR-0100), pending the next MINOR contract
+release. The preceding
 1.15.0 release added opt-in public listener profiles and self-service profile
 settings/avatar controls (ADR-0095), public HTTPS artwork URL fetching
 (ADR-0096), WebP catalog artwork uploads (ADR-0049-C04), and server-sorted
@@ -53,21 +57,21 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.16.0` |
 | URL major | `1` |
-| SHA-256 | a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360 |
-| Artifact bytes | 911,768 |
-| Paths / operations | 250 / 309 |
-| Administrative operations | 140 |
-| Schemas | 409 |
-| Source development revision | `03489e5` (the revision embedded in the artifact; the release commit is created later by the repository server) |
+| SHA-256 | 714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6 |
+| Artifact bytes | 996,578 |
+| Paths / operations | 267 / 328 |
+| Administrative operations | 159 |
+| Schemas | 441 |
+| Source development revision | `43c84a3` (the revision embedded in the artifact; the release commit is created later by the repository server) |
 
-The 1.16.0 release adds a MINOR additive contract over the published 1.15.0
-contract: six added operations (`GET/POST /api/v1/admin/releases/{release_id}/aliases`,
-`PATCH/DELETE /api/v1/admin/releases/{release_id}/aliases/{alias_id}`, and
-`GET /api/v1/admin/ingest/sidecar-inspector` plus its `parse` operation), fourteen
-added schemas, the required native-search `counts` object, and the bounded
-Release detail alias collection; nothing removed or redefined. The
-machine-readable comparison against 1.15.0 is
-[openapi-diff-1.15.0-to-1.16.0.json](../design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.json).
+The published v1.16.0 release added six alias/sidecar operations and fourteen
+schemas over the published 1.15.0 contract. The current **unreleased** working
+candidate extends that released baseline with the artwork-manager discovery,
+review, publication, provenance, lock, exclusion and restore surface; its
+comparison against v1.16.0 records 52 functional additions and its candidate
+artifact is shown in the table above. Neither comparison removes or redefines an
+operation. The machine-readable candidate comparison is
+[openapi-diff-1.16.0-to-1.16.0-artwork.json](../design/evidence/implementation/openapi-diff-1.16.0-to-1.16.0-artwork.json).
 Production qualification remains a separate gate.
 
 Full provenance is recorded in

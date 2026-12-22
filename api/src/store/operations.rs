@@ -732,6 +732,66 @@ pub async fn ensure_review_reconciler(pool: &PgPool, now: Timestamp) -> Result<u
     Ok(1)
 }
 
+/// Advisory lock serialising the artwork nightly-slot schedule seed.
+const ARTWORK_SCHEDULE_LOCK_KEY: i64 = 0x4D45_4C4F_4152_5457;
+
+/// How often the artwork night-slot guard runs. The handler enforces the
+/// configured local-time minute and a durable once-per-local-date guard, so a
+/// frequent scheduler tick cannot produce more than one logical nightly sweep
+/// and survives missed runs and DST changes.
+pub const ARTWORK_SCHEDULE_INTERVAL_MS: i64 = 15 * 60 * 1_000;
+
+/// Install the single idempotent **Find missing artwork** schedule.
+///
+/// Any existing `artwork_search` schedule (including a retired one) suppresses
+/// the seed, so an operator pause/delete/replace is never undone by a restart.
+/// The schedule enqueues a bounded slot-check job; the handler owns the
+/// local-time comparison and the one-batch-per-date uniqueness constraint.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn ensure_artwork_schedule(pool: &PgPool, now: Timestamp) -> Result<u64, StoreError> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(ARTWORK_SCHEDULE_LOCK_KEY)
+        .execute(&mut *transaction)
+        .await?;
+    let existing: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM job_schedule WHERE kind = 'artwork_search' LIMIT 1")
+            .fetch_optional(&mut *transaction)
+            .await?;
+    if existing.is_some() {
+        transaction.rollback().await?;
+        return Ok(0);
+    }
+    let public_id = PublicId::<kind::Job>::generate();
+    sqlx::query(
+        "INSERT INTO job_schedule \
+         (public_id, kind, interval_ms, next_run_at, overlap_policy, payload_json, updated_by) \
+         VALUES ($1, 'artwork_search', $2, \
+                 to_timestamp($3::bigint / 1000.0) + ($2 * interval '1 millisecond'), \
+                 'skip', $4, 'system')",
+    )
+    .bind(public_id.as_uuid())
+    .bind(ARTWORK_SCHEDULE_INTERVAL_MS)
+    .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
+    .bind(r#"{"mode":"nightly_slot"}"#)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    audit(
+        pool,
+        "system",
+        "job_schedule.seed",
+        &public_id.to_hyphenated(),
+        &format!(
+            "kind=artwork_search interval_ms={ARTWORK_SCHEDULE_INTERVAL_MS} local-time guard owned by handler"
+        ),
+    )
+    .await?;
+    Ok(1)
+}
+
 /// Coalesce missed intervals and enqueue one job per due schedule.
 ///
 /// Returns the number of newly enqueued occurrences. Re-running for the same
@@ -1223,7 +1283,7 @@ pub async fn record_audio_upgrade(
     audit(pool, "system", "ingest.audio_upgraded", target, detail).await
 }
 
-async fn audit(
+pub(crate) async fn audit(
     pool: &PgPool,
     actor: &str,
     action: &str,
@@ -1442,6 +1502,8 @@ pub const AUTH_EVENT_RETENTION_DAYS: i32 = 730;
 pub const OPERATIONS_AUDIT_RETENTION_DAYS: i32 = 365;
 /// Terminal job/attempt/argument retention: 30 days.
 pub const TERMINAL_JOB_RETENTION_DAYS: i32 = 30;
+/// Per-provider artwork attempt history retention: 90 days.
+pub const ARTWORK_PROVIDER_ATTEMPT_RETENTION_DAYS: i32 = 90;
 /// Terminal notification delivery retention: 30 days.
 pub const NOTIFICATION_DELIVERY_RETENTION_DAYS: i32 = 30;
 /// Bounded notification event evidence retention: 90 days.
@@ -1458,6 +1520,8 @@ pub const RETENTION_BATCH_ROWS: i64 = 5_000;
 pub struct RetentionPolicy {
     /// Days a terminal job (and its attempts/arguments) is kept.
     pub terminal_job_days: i32,
+    /// Days artwork provider-attempt history is kept.
+    pub artwork_provider_attempt_days: i32,
     /// Days a terminal notification delivery is kept.
     pub notification_delivery_days: i32,
     /// Days notification event evidence is kept without a linked delivery.
@@ -1476,6 +1540,7 @@ impl Default for RetentionPolicy {
     fn default() -> Self {
         Self {
             terminal_job_days: TERMINAL_JOB_RETENTION_DAYS,
+            artwork_provider_attempt_days: ARTWORK_PROVIDER_ATTEMPT_RETENTION_DAYS,
             notification_delivery_days: NOTIFICATION_DELIVERY_RETENTION_DAYS,
             notification_event_days: NOTIFICATION_EVENT_RETENTION_DAYS,
             ingestion_milestone_days: INGESTION_MILESTONE_RETENTION_DAYS,
@@ -1490,6 +1555,7 @@ impl RetentionPolicy {
     fn validate(self) -> Result<Self, StoreError> {
         let windows = [
             self.terminal_job_days,
+            self.artwork_provider_attempt_days,
             self.notification_delivery_days,
             self.notification_event_days,
             self.ingestion_milestone_days,
@@ -1523,6 +1589,8 @@ pub struct RetentionReport {
     pub notification_deliveries: u64,
     /// Notification events removed.
     pub notification_events: u64,
+    /// Per-provider artwork attempts removed.
+    pub artwork_provider_attempts: u64,
     /// Ingestion stage milestones removed.
     pub ingestion_milestones: u64,
     /// Authentication security events removed.
@@ -1538,6 +1606,7 @@ impl RetentionReport {
         self.jobs
             .saturating_add(self.job_attempts)
             .saturating_add(self.schedule_occurrences)
+            .saturating_add(self.artwork_provider_attempts)
             .saturating_add(self.notification_deliveries)
             .saturating_add(self.notification_events)
             .saturating_add(self.ingestion_milestones)
@@ -1682,6 +1751,22 @@ pub async fn prune_operational_history_with(
         .await?
         .rows_affected();
     tx.commit().await?;
+
+    report.artwork_provider_attempts = sqlx::query(
+        "WITH doomed AS ( \
+             SELECT id FROM artwork_provider_attempt \
+             WHERE created_at < to_timestamp($1::bigint / 1000.0) \
+                               - make_interval(days => $2) \
+             ORDER BY created_at, id LIMIT $3 \
+         ) \
+         DELETE FROM artwork_provider_attempt a USING doomed x WHERE a.id = x.id",
+    )
+    .bind(at)
+    .bind(policy.artwork_provider_attempt_days)
+    .bind(policy.batch_rows)
+    .execute(pool)
+    .await?
+    .rows_affected();
 
     report.notification_deliveries = sqlx::query(
         "WITH doomed AS ( \

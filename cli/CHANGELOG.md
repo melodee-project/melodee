@@ -2,8 +2,29 @@
 
 ## [Unreleased]
 
+### Added
+
+- New `admin artwork` subcommands expose durable searches (`searches`,
+  `search-show`, `find`, `preview`), scheduled nightly preview/run, provider
+  readiness, Artist artwork totals, purpose lock/unlock, revision restore,
+  proposed identity evidence, exclusion list/revoke and queued review-only
+  alternatives search/status/preview/select (ADR-0016, ADR-0100).
+
+### Changed
+
+- The vendored contract now has 328 operations (159 administrative). `melodee
+  admin coverage` reflects the additive artwork-search, provider-status, lock,
+  restore and exclusion operations; existing commands and flags are unchanged
+  (ADR-0016, ADR-0100). CLI user documentation now reports the current
+  267-path / 328-operation / 159-administrative surface and places the new
+  artwork subcommands under `Added`.
+
 ### Fixed
 
+- Local NFO diagnostics now recognize bracketed track positions, `|`
+  separators, nested XML `<track>` entries, XML headers followed by a plain tracklist and
+  trailing `[mm:ss]`/`(mm:ss)`/`hh:mm:ss` durations, and no longer include those durations in reported track
+  titles (ADR-0090, ADR-0094, ADR-0097).
 - Local metadata diagnostics now accept legacy single-byte sidecars whose bytes
   decode identically in CP1251 and CP1252 (labelled `CP1251/CP1252 shared`), and
   ambiguous legacy decode diagnostics name CP1251 and CP1252 with the byte

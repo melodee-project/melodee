@@ -764,7 +764,7 @@ pub async fn upload_avatar(
         .unwrap_or("")
         .to_owned();
     let prepared =
-        tokio::task::spawn_blocking(move || artwork::prepare(bytes.as_ref(), &media_type))
+        tokio::task::spawn_blocking(move || artwork::prepare_avatar(bytes.as_ref(), &media_type))
             .await
             .map_err(|error| ApiError::internal(format!("avatar worker failed: {error}")))?
             .map_err(avatar_error)?;

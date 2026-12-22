@@ -82,6 +82,7 @@ async fn main() -> ExitCode {
             settings.auto_ingest_delete_videos(),
             settings.spoken_word_delete(),
             settings.drop_janitor().clone(),
+            settings.artwork_remote().clone(),
         ))
     });
     let notifier = state.api().and_then(|api| {
@@ -312,12 +313,14 @@ async fn worker_loop(
     auto_ingest_delete_videos: bool,
     spoken_word_delete: bool,
     drop_janitor: melodee_api::ingest::janitor::JanitorPolicy,
+    artwork_remote: melodee_api::artwork_providers::ArtworkRemoteSettings,
 ) {
     let handlers = Arc::new(
         LibraryHandlers::new()
             .with_delete_videos(auto_ingest_delete_videos)
             .with_delete_excluded_content(spoken_word_delete)
-            .with_janitor(drop_janitor),
+            .with_janitor(drop_janitor)
+            .with_artwork_settings(artwork_remote),
     );
     if let Err(error) = jobs_runtime::run_worker(
         pool,

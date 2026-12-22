@@ -1,27 +1,27 @@
-# Downstream contract handoff — native API 1.16.0
+# Downstream contract handoff — native API 1.16.0 candidate
 
-## Current contract (1.16.0 release baseline)
+## Current contract (unreleased 1.16.0 artwork candidate)
 
 - **Contract:** OpenAPI 3.1.0, version `1.16.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360
-- **Artifact bytes:** 911,768
-- **Surface:** 250 paths / 309 operations / 140 administrative operations /
-  409 schemas
-- **Source development revision:** `03489e5` (the revision embedded in the
+- **SHA-256:** 714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6
+- **Artifact bytes:** 996,578
+- **Surface:** 267 paths / 328 operations / 159 administrative operations /
+  441 schemas
+- **Source development revision:** `43c84a3` (the revision embedded in the
   artifact's provenance; the release commit is created later by the repository
   server)
 - **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.16.0`,
   `ETag: "openapi-1.16.0"`
-- **Status:** the **1.16.0 release baseline**, a MINOR additive contract over the
-  published 1.15.0 contract (tag `v1.15.0`): a shared bounded sidecar metadata
-  engine and offline diagnostics (ADR-0097), administrable Release aliases and
-  complete native-search counts (ADR-0098), and the read-only administrative
-  sidecar File Inspector (ADR-0099); nothing removed or redefined. Component
-  images are published and pinned by registry-confirmed multi-arch index digest;
-  production qualification remains a separate gate.
-- **ADRs:** governed by ADR-0097, ADR-0098 and ADR-0099; the contract is
-  additive under `/api/v1` per ADR-0016.
+- **Status:** the **unreleased 1.16.0 artwork candidate** extends the published
+  v1.16.0 baseline (sidecar metadata engine/offline diagnostics ADR-0097,
+  administrable Release aliases and native-search counts ADR-0098, and the
+  read-only administrative sidecar File Inspector ADR-0099) with the artwork
+  manager surface (ADR-0100); nothing removed or redefined. The candidate diff
+  over v1.16.0 records 52 functional additions. The candidate is not the
+  published 1.16.0 artifact and is not production qualified.
+- **ADRs:** governed by ADR-0097, ADR-0098, ADR-0099 and ADR-0100; the contract
+  is additive under `/api/v1` per ADR-0016.
 
 The preceding 1.11.1 PATCH release carried ingest review-recording and
 stale-review fixes plus release-metadata tooling. The preceding 1.11.0 MINOR
@@ -44,6 +44,9 @@ aggregate decisions. All additions are additive under `/api/v1`;
 optional field. The machine-readable comparisons are
 [openapi-diff-1.15.0-to-1.16.0.json](../design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.json)
 (1.16.0: additive, 6 new operations, 14 new schemas, additive fields),
+and the unreleased artwork candidate over v1.16.0 is
+[openapi-diff-1.16.0-to-1.16.0-artwork.json](../design/evidence/implementation/openapi-diff-1.16.0-to-1.16.0-artwork.json)
+(52 functional additions),
 [openapi-diff-1.14.0-to-1.15.0.json](../design/evidence/implementation/openapi-diff-1.14.0-to-1.15.0.json)
 (1.15.0: additive, 6 new operations, 10 new schemas, additive fields/parameters),
 [openapi-diff-1.13.0-to-1.14.0.json](../design/evidence/implementation/openapi-diff-1.13.0-to-1.14.0.json)
@@ -114,23 +117,23 @@ pin from the current baseline.
 |---|---|
 | Repository | `melodee-project/melodee` |
 | Path | `api/openapi/v1/openapi.json` |
-| Source development revision | `03489e5` (the revision embedded in the artifact) |
+| Source development revision | `43c84a3` (the revision embedded in the artifact) |
 | Baseline provenance | Working tree based on that revision; the release commit is created by the repository server |
 | Contract version | `1.16.0` |
 | URL major | `1` |
-| SHA-256 | a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360 |
-| Artifact bytes | 911,768 |
-| Surface | 250 paths / 309 operations / 140 administrative / 409 schemas |
-| Previous published contract | `1.15.0`, SHA-256 `8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9` (tag `v1.15.0`) |
+| SHA-256 | 714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6 |
+| Artifact bytes | 996,578 |
+| Surface | 267 paths / 328 operations / 159 administrative / 441 schemas |
+| Previous published contract | `1.16.0`, SHA-256 `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360` (tag `v1.16.0`) |
 
 Acquire the artifact byte-for-byte from the recorded revision (or the
 repository-server commit that contains it):
 
 ```bash
-git show 03489e5e709734521a469bc107dcd94b750b6ec6:api/openapi/v1/openapi.json \
+git show 43c84a33ac7c8cf08428f8921400172645aa709b:api/openapi/v1/openapi.json \
   > contracts/openapi/v1/openapi.json
 sha256sum contracts/openapi/v1/openapi.json
-# a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360
+# 714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6
 ```
 
 The source development revision is the baseline embedded in the artifact. The
@@ -309,7 +312,7 @@ they are repeated because all five clients must re-verify them against the curre
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360 and its
+   714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6 and its
    `info.version` is `1.16.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.

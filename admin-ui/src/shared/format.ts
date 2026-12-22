@@ -175,6 +175,13 @@ export function humanizeToken(value: string | null | undefined): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
+/** Operator-facing label for internal job/schedule kinds that have a product
+ * name distinct from their storage token. */
+export function jobKindLabel(value: string | null | undefined): string {
+  if (value === "artwork_search") return "Find missing artwork";
+  return humanizeToken(value);
+}
+
 export function formatHttpUrl(url: string | null | undefined): string {
   if (!url) return DASH;
   return url;

@@ -2,7 +2,7 @@
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
     "contractVersion": "1.16.0",
-    "artifactSha256": "a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360",
+    "artifactSha256": "714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -4487,6 +4487,18 @@
                 "type": "string",
                 "format": "uuid"
               }
+            },
+            {
+              "name": "artwork",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "missing"
+                ]
+              }
             }
           ],
           "requestBody": null,
@@ -5282,6 +5294,1464 @@
             }
           ],
           "documentedSuccessBody": false
+        },
+        {
+          "operationId": "adminArtistArtworkSummary",
+          "method": "GET",
+          "path": "/api/v1/admin/artists/{artist_id}/artwork-summary",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Read full-discography artwork counts",
+          "capability": "admin_catalog",
+          "automationScope": "catalog.admin.read",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "artist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "purpose",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "front",
+                  "artist_portrait",
+                  "artist_logo"
+                ]
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtistArtworkSummary",
+                  "type": "object",
+                  "properties": {
+                    "releaseCount": {
+                      "type": "integer"
+                    },
+                    "missingCount": {
+                      "type": "integer"
+                    },
+                    "manualCount": {
+                      "type": "integer"
+                    },
+                    "lockedCount": {
+                      "type": "integer"
+                    },
+                    "artistPortraitMissing": {
+                      "type": "boolean"
+                    },
+                    "artistPortraitLocked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "releaseCount",
+                    "missingCount",
+                    "manualCount",
+                    "lockedCount",
+                    "artistPortraitMissing",
+                    "artistPortraitLocked"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminPreviewArtworkSearch",
+          "method": "POST",
+          "path": "/api/v1/admin/artwork-searches/preview",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Preview artwork search confirmation counts",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": {
+            "application/json": {
+              "$ref": "ArtworkSearchPreviewRequest",
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "targets",
+                    "artist_missing"
+                  ]
+                },
+                "artistId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "purpose": {
+                  "type": "string",
+                  "enum": [
+                    "front",
+                    "artist_portrait",
+                    "artist_logo"
+                  ]
+                },
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "ArtworkSearchTargetInput"
+                  }
+                }
+              },
+              "required": [
+                "scope",
+                "purpose"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkSearchPreview",
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "missing": {
+                      "type": "integer"
+                    },
+                    "existing": {
+                      "type": "integer"
+                    },
+                    "manual": {
+                      "type": "integer"
+                    },
+                    "locked": {
+                      "type": "integer"
+                    },
+                    "artistPortraitMissing": {
+                      "type": "boolean"
+                    },
+                    "artistPortraitLocked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "missing",
+                    "existing",
+                    "manual",
+                    "locked",
+                    "artistPortraitMissing",
+                    "artistPortraitLocked"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminSubmitArtworkSearch",
+          "method": "POST",
+          "path": "/api/v1/admin/artwork-searches",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Submit a durable artwork search batch",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "ArtworkSearchRequest",
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "targets",
+                    "artist_missing"
+                  ]
+                },
+                "artistId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "purpose": {
+                  "type": "string",
+                  "enum": [
+                    "front",
+                    "artist_portrait",
+                    "artist_logo"
+                  ]
+                },
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "ArtworkSearchTargetInput"
+                  }
+                }
+              },
+              "required": [
+                "scope",
+                "purpose"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "202",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkSearchBatch",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "requestedBy": {
+                      "type": "string"
+                    },
+                    "trigger": {
+                      "type": "string",
+                      "enum": [
+                        "manual",
+                        "nightly",
+                        "ingest",
+                        "replacement"
+                      ]
+                    },
+                    "scopeKind": {
+                      "type": "string",
+                      "enum": [
+                        "targets",
+                        "artist_missing",
+                        "nightly_missing"
+                      ]
+                    },
+                    "artistId": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid"
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "enum": [
+                        "front",
+                        "artist_portrait",
+                        "artist_logo"
+                      ]
+                    },
+                    "preview": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "running",
+                        "completed",
+                        "cancelled",
+                        "failed"
+                      ]
+                    },
+                    "totalTargets": {
+                      "type": "integer"
+                    },
+                    "processed": {
+                      "type": "integer"
+                    },
+                    "filled": {
+                      "type": "integer"
+                    },
+                    "replaced": {
+                      "type": "integer"
+                    },
+                    "unchanged": {
+                      "type": "integer"
+                    },
+                    "skipped": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "integer"
+                    },
+                    "needsReview": {
+                      "type": "integer"
+                    },
+                    "nightDate": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "createdAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "startedAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    },
+                    "finishedAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    },
+                    "cancelledAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "requestedBy",
+                    "trigger",
+                    "scopeKind",
+                    "purpose",
+                    "preview",
+                    "status",
+                    "totalTargets",
+                    "processed",
+                    "filled",
+                    "replaced",
+                    "unchanged",
+                    "skipped",
+                    "failed",
+                    "needsReview",
+                    "createdAtMillis"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminGetArtworkSearch",
+          "method": "GET",
+          "path": "/api/v1/admin/artwork-searches/{search_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Read artwork search progress and targets",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "search_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkSearchDetail",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "requestedBy": {
+                      "type": "string"
+                    },
+                    "trigger": {
+                      "type": "string",
+                      "enum": [
+                        "manual",
+                        "nightly",
+                        "ingest",
+                        "replacement"
+                      ]
+                    },
+                    "scopeKind": {
+                      "type": "string",
+                      "enum": [
+                        "targets",
+                        "artist_missing",
+                        "nightly_missing"
+                      ]
+                    },
+                    "artistId": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid"
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "enum": [
+                        "front",
+                        "artist_portrait",
+                        "artist_logo"
+                      ]
+                    },
+                    "preview": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "running",
+                        "completed",
+                        "cancelled",
+                        "failed"
+                      ]
+                    },
+                    "totalTargets": {
+                      "type": "integer"
+                    },
+                    "processed": {
+                      "type": "integer"
+                    },
+                    "filled": {
+                      "type": "integer"
+                    },
+                    "replaced": {
+                      "type": "integer"
+                    },
+                    "unchanged": {
+                      "type": "integer"
+                    },
+                    "skipped": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "integer"
+                    },
+                    "needsReview": {
+                      "type": "integer"
+                    },
+                    "nightDate": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "createdAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "startedAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    },
+                    "finishedAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    },
+                    "cancelledAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    },
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ArtworkSearchTarget"
+                      }
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "requestedBy",
+                    "trigger",
+                    "scopeKind",
+                    "purpose",
+                    "preview",
+                    "status",
+                    "totalTargets",
+                    "processed",
+                    "filled",
+                    "replaced",
+                    "unchanged",
+                    "skipped",
+                    "failed",
+                    "needsReview",
+                    "createdAtMillis",
+                    "targets",
+                    "hasMore"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminListOwnerArtworks",
+          "method": "GET",
+          "path": "/api/v1/admin/artworks",
+          "tags": [
+            "admin"
+          ],
+          "summary": "List owner artwork revisions",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "ownerKind",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "artist",
+                  "release",
+                  "track"
+                ]
+              }
+            },
+            {
+              "name": "ownerId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "role",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "primary",
+                  "additional"
+                ]
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "current",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "primary"
+                ]
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "OwnerArtworkPage",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "OwnerArtwork"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminGetOwnerArtwork",
+          "method": "GET",
+          "path": "/api/v1/admin/artworks/{artwork_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Get one owner artwork revision",
+          "capability": "admin_catalog",
+          "automationScope": "catalog.admin.read",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "artwork_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "OwnerArtworkDetail",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "ownerKind": {
+                      "type": "string",
+                      "enum": [
+                        "artist",
+                        "release",
+                        "track"
+                      ]
+                    },
+                    "ownerId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "primary",
+                        "additional"
+                      ]
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "enum": [
+                        "front",
+                        "back",
+                        "booklet",
+                        "packaging",
+                        "disc",
+                        "label",
+                        "matrix",
+                        "artist_portrait",
+                        "artist_logo",
+                        "other",
+                        "unknown"
+                      ]
+                    },
+                    "sourceKind": {
+                      "type": "string",
+                      "enum": [
+                        "upload",
+                        "provider",
+                        "auto_ingest"
+                      ]
+                    },
+                    "contentDigest": {
+                      "type": "string"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "mediaType": {
+                      "type": "string"
+                    },
+                    "byteSize": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "storageVolumeId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "relativePath": {
+                      "type": "string"
+                    },
+                    "createdAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "retiredAtMillis": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "current": {
+                      "type": "boolean"
+                    },
+                    "original": {
+                      "type": "boolean"
+                    },
+                    "derivativeCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "provenance": {
+                      "oneOf": [
+                        {
+                          "$ref": "OwnerArtworkProvenance"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "derivatives": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ArtworkDerivative"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ownerKind",
+                    "ownerId",
+                    "revision",
+                    "role",
+                    "sourceKind",
+                    "contentDigest",
+                    "width",
+                    "height",
+                    "mediaType",
+                    "byteSize",
+                    "storageVolumeId",
+                    "relativePath",
+                    "createdAtMillis",
+                    "retiredAtMillis",
+                    "current",
+                    "original",
+                    "derivativeCount",
+                    "purpose",
+                    "derivatives"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminRestoreArtwork",
+          "method": "POST",
+          "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Restore a retained artwork revision",
+          "capability": "admin_catalog",
+          "automationScope": "catalog.admin.write",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "owner_kind",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "artist",
+                  "release"
+                ]
+              }
+            },
+            {
+              "name": "owner_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "ArtworkRestoreRequest",
+              "type": "object",
+              "properties": {
+                "artworkId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "expectedArtworkId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "expectedRevision": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "artworkId",
+                "expectedArtworkId",
+                "expectedRevision"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkRestoreResult",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "revision"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminListArtworkExclusions",
+          "method": "GET",
+          "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions",
+          "tags": [
+            "admin"
+          ],
+          "summary": "List owner/purpose artwork exclusions",
+          "capability": "admin_catalog",
+          "automationScope": "catalog.admin.read",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "owner_kind",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "artist",
+                  "release"
+                ]
+              }
+            },
+            {
+              "name": "owner_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkExclusionList",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ArtworkExclusion"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminRevokeArtworkExclusion",
+          "method": "DELETE",
+          "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions/{exclusion_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Revoke an artwork exclusion",
+          "capability": "admin_catalog",
+          "automationScope": "catalog.admin.write",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "owner_kind",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "artist",
+                  "release"
+                ]
+              }
+            },
+            {
+              "name": "owner_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "exclusion_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkExclusionRevoked",
+                  "type": "object",
+                  "properties": {
+                    "revoked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "revoked"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminSearchArtworkAlternatives",
+          "method": "POST",
+          "path": "/api/v1/admin/artwork-alternatives",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Search transient review-only artwork alternatives",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": {
+            "application/json": {
+              "$ref": "ArtworkAlternativesRequest",
+              "type": "object",
+              "properties": {
+                "ownerKind": {
+                  "type": "string",
+                  "enum": [
+                    "artist",
+                    "release"
+                  ]
+                },
+                "ownerId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "purpose": {
+                  "type": "string",
+                  "enum": [
+                    "front",
+                    "artist_portrait",
+                    "artist_logo"
+                  ]
+                }
+              },
+              "required": [
+                "ownerKind",
+                "ownerId",
+                "purpose"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "202",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkAlternativeRequest",
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminPreviewArtworkAlternative",
+          "method": "GET",
+          "path": "/api/v1/admin/artwork-alternatives/{candidate_id}/preview",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Preview one transient review candidate",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "candidate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "image/jpeg": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminSelectArtworkAlternative",
+          "method": "POST",
+          "path": "/api/v1/admin/artwork-alternatives/{candidate_id}/select",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Explicitly select a review-only artwork alternative",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "candidate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "ArtworkAlternativeSelectRequest",
+              "type": "object",
+              "properties": {
+                "intent": {
+                  "type": "string",
+                  "enum": [
+                    "fill",
+                    "replace"
+                  ]
+                },
+                "expectedArtworkId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "expectedRevision": {
+                  "type": "integer"
+                },
+                "expectedAdditionalArtworkId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "expectedAdditionalRevision": {
+                  "type": "integer"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "incorrect",
+                    "poor_quality",
+                    "different_image"
+                  ]
+                }
+              },
+              "required": [
+                "intent"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkAlternativeSelected",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "outcome": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "revision",
+                    "outcome"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminGetArtworkIdentity",
+          "method": "GET",
+          "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/identity",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Read proposed identity evidence for one owner",
+          "capability": "admin_catalog",
+          "automationScope": "catalog.admin.read",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "owner_kind",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "artist",
+                  "release"
+                ]
+              }
+            },
+            {
+              "name": "owner_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkIdentityState",
+                  "type": "object",
+                  "properties": {
+                    "resolution": {
+                      "oneOf": [
+                        {
+                          "$ref": "ArtworkIdentityResolution"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "resolution"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminGetArtworkAlternativeRequest",
+          "method": "GET",
+          "path": "/api/v1/admin/artwork-alternatives/{request_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Read an asynchronous review search request",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "request_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkAlternativesResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ArtworkAlternative"
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "completed",
+                        "expired",
+                        "failed"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "items",
+                    "diagnostics"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
         }
       ]
     },
@@ -5335,6 +6805,18 @@
               "schema": {
                 "type": "string",
                 "format": "uuid"
+              }
+            },
+            {
+              "name": "artwork",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "missing"
+                ]
               }
             }
           ],
@@ -7191,6 +8673,1380 @@
                     "height",
                     "sizes",
                     "basePath"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminPreviewArtworkSearch",
+          "method": "POST",
+          "path": "/api/v1/admin/artwork-searches/preview",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Preview artwork search confirmation counts",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": {
+            "application/json": {
+              "$ref": "ArtworkSearchPreviewRequest",
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "targets",
+                    "artist_missing"
+                  ]
+                },
+                "artistId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "purpose": {
+                  "type": "string",
+                  "enum": [
+                    "front",
+                    "artist_portrait",
+                    "artist_logo"
+                  ]
+                },
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "ArtworkSearchTargetInput"
+                  }
+                }
+              },
+              "required": [
+                "scope",
+                "purpose"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkSearchPreview",
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "missing": {
+                      "type": "integer"
+                    },
+                    "existing": {
+                      "type": "integer"
+                    },
+                    "manual": {
+                      "type": "integer"
+                    },
+                    "locked": {
+                      "type": "integer"
+                    },
+                    "artistPortraitMissing": {
+                      "type": "boolean"
+                    },
+                    "artistPortraitLocked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "missing",
+                    "existing",
+                    "manual",
+                    "locked",
+                    "artistPortraitMissing",
+                    "artistPortraitLocked"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminSubmitArtworkSearch",
+          "method": "POST",
+          "path": "/api/v1/admin/artwork-searches",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Submit a durable artwork search batch",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "ArtworkSearchRequest",
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "targets",
+                    "artist_missing"
+                  ]
+                },
+                "artistId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "purpose": {
+                  "type": "string",
+                  "enum": [
+                    "front",
+                    "artist_portrait",
+                    "artist_logo"
+                  ]
+                },
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "ArtworkSearchTargetInput"
+                  }
+                }
+              },
+              "required": [
+                "scope",
+                "purpose"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "202",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkSearchBatch",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "requestedBy": {
+                      "type": "string"
+                    },
+                    "trigger": {
+                      "type": "string",
+                      "enum": [
+                        "manual",
+                        "nightly",
+                        "ingest",
+                        "replacement"
+                      ]
+                    },
+                    "scopeKind": {
+                      "type": "string",
+                      "enum": [
+                        "targets",
+                        "artist_missing",
+                        "nightly_missing"
+                      ]
+                    },
+                    "artistId": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid"
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "enum": [
+                        "front",
+                        "artist_portrait",
+                        "artist_logo"
+                      ]
+                    },
+                    "preview": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "running",
+                        "completed",
+                        "cancelled",
+                        "failed"
+                      ]
+                    },
+                    "totalTargets": {
+                      "type": "integer"
+                    },
+                    "processed": {
+                      "type": "integer"
+                    },
+                    "filled": {
+                      "type": "integer"
+                    },
+                    "replaced": {
+                      "type": "integer"
+                    },
+                    "unchanged": {
+                      "type": "integer"
+                    },
+                    "skipped": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "integer"
+                    },
+                    "needsReview": {
+                      "type": "integer"
+                    },
+                    "nightDate": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "createdAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "startedAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    },
+                    "finishedAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    },
+                    "cancelledAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "requestedBy",
+                    "trigger",
+                    "scopeKind",
+                    "purpose",
+                    "preview",
+                    "status",
+                    "totalTargets",
+                    "processed",
+                    "filled",
+                    "replaced",
+                    "unchanged",
+                    "skipped",
+                    "failed",
+                    "needsReview",
+                    "createdAtMillis"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminGetArtworkSearch",
+          "method": "GET",
+          "path": "/api/v1/admin/artwork-searches/{search_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Read artwork search progress and targets",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "search_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkSearchDetail",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "requestedBy": {
+                      "type": "string"
+                    },
+                    "trigger": {
+                      "type": "string",
+                      "enum": [
+                        "manual",
+                        "nightly",
+                        "ingest",
+                        "replacement"
+                      ]
+                    },
+                    "scopeKind": {
+                      "type": "string",
+                      "enum": [
+                        "targets",
+                        "artist_missing",
+                        "nightly_missing"
+                      ]
+                    },
+                    "artistId": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid"
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "enum": [
+                        "front",
+                        "artist_portrait",
+                        "artist_logo"
+                      ]
+                    },
+                    "preview": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "running",
+                        "completed",
+                        "cancelled",
+                        "failed"
+                      ]
+                    },
+                    "totalTargets": {
+                      "type": "integer"
+                    },
+                    "processed": {
+                      "type": "integer"
+                    },
+                    "filled": {
+                      "type": "integer"
+                    },
+                    "replaced": {
+                      "type": "integer"
+                    },
+                    "unchanged": {
+                      "type": "integer"
+                    },
+                    "skipped": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "integer"
+                    },
+                    "needsReview": {
+                      "type": "integer"
+                    },
+                    "nightDate": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "errorCode": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "createdAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "startedAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    },
+                    "finishedAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    },
+                    "cancelledAtMillis": {
+                      "type": "integer",
+                      "nullable": true,
+                      "format": "int64"
+                    },
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ArtworkSearchTarget"
+                      }
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "requestedBy",
+                    "trigger",
+                    "scopeKind",
+                    "purpose",
+                    "preview",
+                    "status",
+                    "totalTargets",
+                    "processed",
+                    "filled",
+                    "replaced",
+                    "unchanged",
+                    "skipped",
+                    "failed",
+                    "needsReview",
+                    "createdAtMillis",
+                    "targets",
+                    "hasMore"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminListOwnerArtworks",
+          "method": "GET",
+          "path": "/api/v1/admin/artworks",
+          "tags": [
+            "admin"
+          ],
+          "summary": "List owner artwork revisions",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "ownerKind",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "artist",
+                  "release",
+                  "track"
+                ]
+              }
+            },
+            {
+              "name": "ownerId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "role",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "primary",
+                  "additional"
+                ]
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "current",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "primary"
+                ]
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "OwnerArtworkPage",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "OwnerArtwork"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminGetOwnerArtwork",
+          "method": "GET",
+          "path": "/api/v1/admin/artworks/{artwork_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Get one owner artwork revision",
+          "capability": "admin_catalog",
+          "automationScope": "catalog.admin.read",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "artwork_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "OwnerArtworkDetail",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "ownerKind": {
+                      "type": "string",
+                      "enum": [
+                        "artist",
+                        "release",
+                        "track"
+                      ]
+                    },
+                    "ownerId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "primary",
+                        "additional"
+                      ]
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "enum": [
+                        "front",
+                        "back",
+                        "booklet",
+                        "packaging",
+                        "disc",
+                        "label",
+                        "matrix",
+                        "artist_portrait",
+                        "artist_logo",
+                        "other",
+                        "unknown"
+                      ]
+                    },
+                    "sourceKind": {
+                      "type": "string",
+                      "enum": [
+                        "upload",
+                        "provider",
+                        "auto_ingest"
+                      ]
+                    },
+                    "contentDigest": {
+                      "type": "string"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "mediaType": {
+                      "type": "string"
+                    },
+                    "byteSize": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "storageVolumeId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "relativePath": {
+                      "type": "string"
+                    },
+                    "createdAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "retiredAtMillis": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "current": {
+                      "type": "boolean"
+                    },
+                    "original": {
+                      "type": "boolean"
+                    },
+                    "derivativeCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "provenance": {
+                      "oneOf": [
+                        {
+                          "$ref": "OwnerArtworkProvenance"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "derivatives": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ArtworkDerivative"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ownerKind",
+                    "ownerId",
+                    "revision",
+                    "role",
+                    "sourceKind",
+                    "contentDigest",
+                    "width",
+                    "height",
+                    "mediaType",
+                    "byteSize",
+                    "storageVolumeId",
+                    "relativePath",
+                    "createdAtMillis",
+                    "retiredAtMillis",
+                    "current",
+                    "original",
+                    "derivativeCount",
+                    "purpose",
+                    "derivatives"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminRestoreArtwork",
+          "method": "POST",
+          "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Restore a retained artwork revision",
+          "capability": "admin_catalog",
+          "automationScope": "catalog.admin.write",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "owner_kind",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "artist",
+                  "release"
+                ]
+              }
+            },
+            {
+              "name": "owner_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "ArtworkRestoreRequest",
+              "type": "object",
+              "properties": {
+                "artworkId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "expectedArtworkId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "expectedRevision": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "artworkId",
+                "expectedArtworkId",
+                "expectedRevision"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkRestoreResult",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "revision"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminListArtworkExclusions",
+          "method": "GET",
+          "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions",
+          "tags": [
+            "admin"
+          ],
+          "summary": "List owner/purpose artwork exclusions",
+          "capability": "admin_catalog",
+          "automationScope": "catalog.admin.read",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "owner_kind",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "artist",
+                  "release"
+                ]
+              }
+            },
+            {
+              "name": "owner_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkExclusionList",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ArtworkExclusion"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminRevokeArtworkExclusion",
+          "method": "DELETE",
+          "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions/{exclusion_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Revoke an artwork exclusion",
+          "capability": "admin_catalog",
+          "automationScope": "catalog.admin.write",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "owner_kind",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "artist",
+                  "release"
+                ]
+              }
+            },
+            {
+              "name": "owner_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "exclusion_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkExclusionRevoked",
+                  "type": "object",
+                  "properties": {
+                    "revoked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "revoked"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminSearchArtworkAlternatives",
+          "method": "POST",
+          "path": "/api/v1/admin/artwork-alternatives",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Search transient review-only artwork alternatives",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": {
+            "application/json": {
+              "$ref": "ArtworkAlternativesRequest",
+              "type": "object",
+              "properties": {
+                "ownerKind": {
+                  "type": "string",
+                  "enum": [
+                    "artist",
+                    "release"
+                  ]
+                },
+                "ownerId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "purpose": {
+                  "type": "string",
+                  "enum": [
+                    "front",
+                    "artist_portrait",
+                    "artist_logo"
+                  ]
+                }
+              },
+              "required": [
+                "ownerKind",
+                "ownerId",
+                "purpose"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "202",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkAlternativeRequest",
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "status"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminPreviewArtworkAlternative",
+          "method": "GET",
+          "path": "/api/v1/admin/artwork-alternatives/{candidate_id}/preview",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Preview one transient review candidate",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "candidate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "image/jpeg": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminSelectArtworkAlternative",
+          "method": "POST",
+          "path": "/api/v1/admin/artwork-alternatives/{candidate_id}/select",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Explicitly select a review-only artwork alternative",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "candidate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "ArtworkAlternativeSelectRequest",
+              "type": "object",
+              "properties": {
+                "intent": {
+                  "type": "string",
+                  "enum": [
+                    "fill",
+                    "replace"
+                  ]
+                },
+                "expectedArtworkId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "expectedRevision": {
+                  "type": "integer"
+                },
+                "expectedAdditionalArtworkId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "expectedAdditionalRevision": {
+                  "type": "integer"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "incorrect",
+                    "poor_quality",
+                    "different_image"
+                  ]
+                }
+              },
+              "required": [
+                "intent"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkAlternativeSelected",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "outcome": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "revision",
+                    "outcome"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminGetArtworkIdentity",
+          "method": "GET",
+          "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/identity",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Read proposed identity evidence for one owner",
+          "capability": "admin_catalog",
+          "automationScope": "catalog.admin.read",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "owner_kind",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "artist",
+                  "release"
+                ]
+              }
+            },
+            {
+              "name": "owner_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkIdentityState",
+                  "type": "object",
+                  "properties": {
+                    "resolution": {
+                      "oneOf": [
+                        {
+                          "$ref": "ArtworkIdentityResolution"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "resolution"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminGetArtworkAlternativeRequest",
+          "method": "GET",
+          "path": "/api/v1/admin/artwork-alternatives/{request_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Read an asynchronous review search request",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "request_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkAlternativesResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ArtworkAlternative"
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "completed",
+                        "expired",
+                        "failed"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "items",
+                    "diagnostics"
                   ]
                 }
               }
@@ -13384,6 +16240,294 @@
             }
           ],
           "documentedSuccessBody": false
+        },
+        {
+          "operationId": "adminPreviewNightlyArtwork",
+          "method": "GET",
+          "path": "/api/v1/admin/artwork-searches/nightly-preview",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Preview the nightly missing-artwork backlog",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkNightlyPreview",
+                  "type": "object",
+                  "properties": {
+                    "artists": {
+                      "type": "integer"
+                    },
+                    "releases": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "minute": {
+                      "type": "integer"
+                    },
+                    "eligible": {
+                      "type": "integer"
+                    },
+                    "locked": {
+                      "type": "integer"
+                    },
+                    "alreadyPending": {
+                      "type": "integer"
+                    },
+                    "deferred": {
+                      "type": "integer"
+                    },
+                    "cached": {
+                      "type": "integer"
+                    },
+                    "maxMinutes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "artists",
+                    "releases",
+                    "limit",
+                    "minute",
+                    "eligible",
+                    "locked",
+                    "alreadyPending",
+                    "deferred",
+                    "cached",
+                    "maxMinutes"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminRunNightlyArtwork",
+          "method": "POST",
+          "path": "/api/v1/admin/artwork-searches/nightly-run",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Run a bounded missing-artwork sweep now",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "202",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkNightlyRun",
+                  "type": "object",
+                  "properties": {
+                    "batch": {
+                      "$ref": "ArtworkSearchBatch",
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "requestedBy": {
+                          "type": "string"
+                        },
+                        "trigger": {
+                          "type": "string",
+                          "enum": [
+                            "manual",
+                            "nightly",
+                            "ingest",
+                            "replacement"
+                          ]
+                        },
+                        "scopeKind": {
+                          "type": "string",
+                          "enum": [
+                            "targets",
+                            "artist_missing",
+                            "nightly_missing"
+                          ]
+                        },
+                        "artistId": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "uuid"
+                        },
+                        "purpose": {
+                          "type": "string",
+                          "enum": [
+                            "front",
+                            "artist_portrait",
+                            "artist_logo"
+                          ]
+                        },
+                        "preview": {
+                          "type": "boolean"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "running",
+                            "completed",
+                            "cancelled",
+                            "failed"
+                          ]
+                        },
+                        "totalTargets": {
+                          "type": "integer"
+                        },
+                        "processed": {
+                          "type": "integer"
+                        },
+                        "filled": {
+                          "type": "integer"
+                        },
+                        "replaced": {
+                          "type": "integer"
+                        },
+                        "unchanged": {
+                          "type": "integer"
+                        },
+                        "skipped": {
+                          "type": "integer"
+                        },
+                        "failed": {
+                          "type": "integer"
+                        },
+                        "needsReview": {
+                          "type": "integer"
+                        },
+                        "nightDate": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "errorCode": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "createdAtMillis": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "startedAtMillis": {
+                          "type": "integer",
+                          "nullable": true,
+                          "format": "int64"
+                        },
+                        "finishedAtMillis": {
+                          "type": "integer",
+                          "nullable": true,
+                          "format": "int64"
+                        },
+                        "cancelledAtMillis": {
+                          "type": "integer",
+                          "nullable": true,
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "requestedBy",
+                        "trigger",
+                        "scopeKind",
+                        "purpose",
+                        "preview",
+                        "status",
+                        "totalTargets",
+                        "processed",
+                        "filled",
+                        "replaced",
+                        "unchanged",
+                        "skipped",
+                        "failed",
+                        "needsReview",
+                        "createdAtMillis"
+                      ]
+                    },
+                    "admitted": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "batch",
+                    "admitted"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminListArtworkSearches",
+          "method": "GET",
+          "path": "/api/v1/admin/artwork-searches",
+          "tags": [
+            "admin"
+          ],
+          "summary": "List recent artwork search batches",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkSearchList",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ArtworkSearchBatch"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
         }
       ]
     },
@@ -16130,6 +19274,18 @@
               }
             },
             {
+              "name": "role",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "primary",
+                  "additional"
+                ]
+              }
+            },
+            {
               "name": "limit",
               "in": "query",
               "required": false,
@@ -16144,6 +19300,17 @@
               "schema": {
                 "type": "string",
                 "format": "uuid"
+              }
+            },
+            {
+              "name": "current",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "primary"
+                ]
               }
             }
           ],
@@ -16242,6 +19409,22 @@
                         "additional"
                       ]
                     },
+                    "purpose": {
+                      "type": "string",
+                      "enum": [
+                        "front",
+                        "back",
+                        "booklet",
+                        "packaging",
+                        "disc",
+                        "label",
+                        "matrix",
+                        "artist_portrait",
+                        "artist_logo",
+                        "other",
+                        "unknown"
+                      ]
+                    },
                     "sourceKind": {
                       "type": "string",
                       "enum": [
@@ -16297,6 +19480,16 @@
                       "type": "integer",
                       "format": "int64"
                     },
+                    "provenance": {
+                      "oneOf": [
+                        {
+                          "$ref": "OwnerArtworkProvenance"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "derivatives": {
                       "type": "array",
                       "items": {
@@ -16323,6 +19516,7 @@
                     "current",
                     "original",
                     "derivativeCount",
+                    "purpose",
                     "derivatives"
                   ]
                 }
@@ -28142,5 +31336,5 @@
       ]
     }
   ],
-  "referencedOperationCount": 168
+  "referencedOperationCount": 183
 }

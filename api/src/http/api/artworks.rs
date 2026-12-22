@@ -624,6 +624,15 @@ fn provider_error(error: crate::provider_artwork::ProviderArtworkError) -> ApiEr
             "invalid_provider_content_type",
             "provider image must be JPEG or PNG",
         ),
+        Provider::Status(status) => ApiError::unprocessable(
+            "provider_status",
+            format!("provider returned status {status}"),
+        ),
+        Provider::StatusWithRetry(status, delay) => ApiError::unprocessable(
+            "provider_status",
+            format!("provider returned status {status} with Retry-After {delay}ms"),
+        ),
+        Provider::Redirect(reason) => ApiError::unprocessable("provider_redirect_refused", reason),
     }
 }
 
