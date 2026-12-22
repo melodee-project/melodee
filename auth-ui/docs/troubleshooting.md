@@ -117,8 +117,8 @@ revocation.
 
 The device client polls at the server-advertised interval. Wait one cycle, and
 ensure the CLI uses the same API origin and registered client id as the browser
-approval. The CLI now vendors contract `1.7.0`, so a CLI built from this
-repository should accept the current server; a stale pre-1.7.0 CLI must be
+approval. The CLI now vendors contract `1.17.0`, so a CLI built from this
+repository should accept the current server; a stale pre-1.17.0 CLI must be
 rebuilt or the deterministic test client used instead.
 
 ## Where the evidence lives

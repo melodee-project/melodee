@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 2026.12.11 — artwork manager and configurable artwork size (2026-12-22)
+
 ### Added
 
 - New `admin artwork` subcommands expose durable searches (`searches`,

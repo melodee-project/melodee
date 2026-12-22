@@ -1,16 +1,16 @@
 # Developing the Melodee API
 
-Status: **1.7.0 feature candidate.** This guide documents commands and
+Status: **1.17.0 release candidate.** This guide documents commands and
 behavior that were executed and verified in this repository. The API implements
 the canonical Catalog, the secured native API v1, media inspection/normalization
 and storage publication, CMA/MQS ingestion, durable jobs and the worker runtime,
 native authentication and sessions, listener state, playlists and MQL, reporting,
 notifications, compatibility adapters, administrative surfaces, and a local
-container deployment candidate. Its image is published to GHCR with a pinned
-digest, but the service is **not production-qualified** and the OpenAPI artifact
-itself is not published. The authoritative surface is
-[`openapi/v1/openapi.json`](../openapi/v1/openapi.json) — 234 paths / 287
-operations / 126 administrative operations / 363 schemas — and
+container deployment candidate. Its image publication and lock pin are pending
+for this release, the service is **not production-qualified** and the OpenAPI
+artifact itself is not published. The authoritative surface is
+[`openapi/v1/openapi.json`](../openapi/v1/openapi.json) — 267 paths / 328
+operations / 159 administrative operations / 444 schemas — and
 [`PROVENANCE.json`](../openapi/v1/PROVENANCE.json) records the candidate state.
 No command below is evidence of publication or production qualification.
 
@@ -134,7 +134,7 @@ It answers `503` with `not_ready` until both are available; it is never a restar
 signal. Unknown paths answer `404` and an unsupported method answers `405` by
 default.
 
-`version` is the compiled contract version (`1.7.0` for the current feature
+`version` is the compiled contract version (`1.17.0` for the current release
 candidate; `1.0.0` was the first official baseline). Root `VERSION` is the
 authoritative release version; the design
 baseline identity (`0.2.0`) remains recorded in the design package and the

@@ -1,11 +1,13 @@
 # CLI OpenAPI pin coordination
 
-The authoritative working contract is **OpenAPI 3.1, contract `1.16.0`**, URL
-major `1`. The current **unreleased 1.16.0 artwork candidate** extends the
-published v1.16.0 baseline (ADR-0097 sidecar metadata/offline diagnostics,
-ADR-0098 Release aliases/native-search counts and ADR-0099 File Inspector) with
-the artwork-manager surface (ADR-0100). The candidate comparison over v1.16.0
-records 52 functional additions. The preceding 1.15.0 release added opt-in public listener
+The authoritative native contract is **OpenAPI 3.1, contract `1.17.0`**, URL
+major `1`. The contract is the **1.17.0 release baseline**, a MINOR additive
+release over the published 1.16.0 contract (ADR-0016): purpose-aware artwork
+discovery and replacement (ADR-0100) and a configurable per-server maximum
+artwork source-image size (ADR-0101). The preceding 1.16.0 release added the
+shared sidecar metadata engine, offline diagnostics, Release aliases, search
+counts and the File Inspector (ADR-0097, ADR-0098, ADR-0099); the preceding
+1.15.0 release added opt-in public listener
 profiles and self-service profile settings/avatar controls (ADR-0095), public
 HTTPS artwork URL fetching (ADR-0096), WebP catalog artwork uploads
 (ADR-0049-C04), and server-sorted Release/Artist views with the additive
@@ -19,16 +21,16 @@ featured-artist repair and storage volume detail. The policy is in
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379 |
-| Artifact bytes | 1,001,056 |
-| Source development revision | `711a92a` |
+| SHA-256 | 62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362 |
+| Artifact bytes | 1,001,077 |
+| Source development revision | `59a5cf7` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.16.0` |
-| ETag | `"openapi-1.16.0"` |
+| Version header | `X-Melodee-API-Version: 1.17.0` |
+| ETag | `"openapi-1.17.0"` |
 | URL major | `/api/v1` |
 | Paths / operations | 267 / 328 (**159 administrative**), 444 schemas |
 | Schemas | 444 |
-| Comparison | [current candidate over v1.16.0](../design/evidence/implementation/openapi-diff-1.16.0-to-1.16.0-artwork.md) — additive: 52 functional additions, additive fields |
+| Comparison | [1.16.0 → 1.17.0 diff](../design/evidence/implementation/openapi-diff-1.16.0-to-1.17.0.md) — additive: 19 added operations, 35 added schemas, additive fields/parameters |
 
 The 1.11.0 release added six administrative operations and no breaking change:
 
@@ -44,13 +46,14 @@ optional field; existing operations, fields and clients are unchanged.
 
 Clients that ignore unknown operations need no code change; a client that wants
 the new operations must re-vendor the artifact and regenerate its typed bindings.
-The 1.16.0 release adds six administrative operations and fourteen schemas: the
-Release alias list/create/update/delete operations and the read-only sidecar
-inspector describe/parse operations, plus the required native-search `counts`
-object and bounded Release detail aliases; existing operations, fields and clients
-are unchanged. A client that pins the digest must re-vendor and regenerate its
-typed bindings. Release alias mutations require `admin_catalog`; sidecar
-inspection requires `admin_storage` and an interactive session.
+The 1.17.0 release adds nineteen administrative operations and thirty-five
+schemas for artwork searches, provider status, identity evidence, purpose locks,
+restores and exclusions, plus the optional `maxArtworkBytes` capabilities field
+and additive artwork-owner fields; existing operations, fields and clients are
+unchanged. A client that pins the digest must re-vendor and regenerate its typed
+bindings. Matching, review selection, lock/restore and exclusion mutations require
+the corresponding administrative capability; review-only alternatives remain
+worker-driven and require explicit operator selection.
 
 The `melodee-cli` owner should vendor this artifact into its
 `contracts/openapi/v1/openapi.json`, update its pinned digest and expected
@@ -60,7 +63,7 @@ version/ETag, and re-run its contract/live checks. This repository does not modi
 ## Transition from development-era pins
 
 A CLI pinned to a development-era contract (`1.6.2` and earlier) or to a prior
-release must adopt the current `1.16.0` contract explicitly:
+release must adopt the current `1.17.0` contract explicitly:
 
 1. Vendor the artifact from the source development revision above (or the
    repository-server commit that contains it) with
@@ -68,7 +71,7 @@ release must adopt the current `1.16.0` contract explicitly:
 2. Update `EXPECTED_SHA256`, the expected contract version and the expected
    ETag/header in `scripts/check-openapi.py` and `src/contract.rs`.
 3. Regenerate any typed bindings; review schema changes against the
-   [comparison](../design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.md).
+   [comparison](../design/evidence/implementation/openapi-diff-1.16.0-to-1.17.0.md).
 4. Update `contracts/api-v1.observed.md` with the new commit and blob digests.
 5. Run unit, contract and the disposable live suite against the current release server.
 6. Declare `supportedApiContract: ">=1.0.0 <2.0.0"` (or the reviewed subset this
@@ -99,7 +102,8 @@ major and is rejected by the client until it implements that major.
   `1.11.1` is the published PATCH release over 1.11.0, `1.12.0` is the
   published MINOR release over 1.11.1, `1.13.0` is the published MINOR release
   over 1.12.0, `1.14.0` is the published MINOR release over 1.13.0, `1.15.0` is
-  the published MINOR release over 1.14.0, and `1.16.0` is the current published
-  MINOR release over 1.15.0.
+  the published MINOR release over 1.14.0, `1.16.0` is the published MINOR
+  release over 1.15.0, and `1.17.0` is the current published MINOR release over
+  1.16.0.
 - Earlier revisions (`1.0.1`–`1.6.2`) were internal development artifacts and were
   never published as supported public API versions.

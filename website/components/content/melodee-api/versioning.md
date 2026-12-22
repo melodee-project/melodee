@@ -6,19 +6,19 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.16.0</code>. License MIT. Status: distribution 1.16.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.17.0</code>. License MIT. Status: distribution 1.17.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **`1.16.0`**,
-a MINOR additive release over the published 1.15.0 contract (ADR-0016):
-a shared bounded sidecar metadata engine and offline diagnostics (ADR-0097),
-administrable Release aliases and complete native-search counts (ADR-0098), and
-the read-only administrative sidecar File Inspector (ADR-0099). The working
-tree also carries additive artwork discovery administration, local recovery,
-independent gallery replacement, transient review-only alternatives and
-read-only proposed identity evidence (ADR-0100), pending the next MINOR contract
-release. The preceding
+Versioning for release and contract metadata. The current contract is **`1.17.0`**,
+a MINOR additive release over the published 1.16.0 contract (ADR-0016):
+purpose-aware artwork discovery and replacement with durable searches, provider
+adapters, conditional publication, review-only alternatives and local ART-09
+recovery (ADR-0100), plus a configurable per-server maximum artwork source-image
+size (ADR-0101). The preceding 1.16.0 release added a shared bounded sidecar
+metadata engine and offline diagnostics (ADR-0097), administrable Release aliases
+and complete native-search counts (ADR-0098), and the read-only administrative
+sidecar File Inspector (ADR-0099). The preceding
 1.15.0 release added opt-in public listener profiles and self-service profile
 settings/avatar controls (ADR-0095), public HTTPS artwork URL fetching
 (ADR-0096), WebP catalog artwork uploads (ADR-0049-C04), and server-sorted
@@ -48,8 +48,8 @@ optional field, and nothing was removed or redefined. All of these are additive
 under `/api/v1`. The earlier `1.0.0`–`1.6.2` revisions were internal development
 artifacts; `1.7.0` (tag `v1.7.0`), `1.8.0` (tag `v1.8.0`), `1.9.0` (tag `v1.9.0`),
 `1.10.0` (tag `v1.10.0`), `1.11.0` (tag `v1.11.0`), `1.11.1` (tag `v1.11.1`),
-`1.12.0` (tag `v1.12.0`), `1.13.0` (tag `v1.13.0`), `1.14.0` (tag `v1.14.0`)
-and `1.15.0` (tag `v1.15.0`) are published API versions.
+`1.12.0` (tag `v1.12.0`), `1.13.0` (tag `v1.13.0`), `1.14.0` (tag `v1.14.0`),
+`1.15.0` (tag `v1.15.0`) and `1.16.0` (tag `v1.16.0`) are published API versions.
 The ecosystem policy is recorded in [ADR-0016](https://github.com/melodee-project/melodee/blob/main/design/ADR/0016-ecosystem-versioning.md).
 
 ## Current contract
@@ -58,29 +58,28 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](/api-reference/) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.16.0`
-- `ETag: "openapi-1.16.0"`
+- `X-Melodee-API-Version: 1.17.0`
+- `ETag: "openapi-1.17.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.16.0` |
+| Contract version | `1.17.0` |
 | URL major | `1` |
-| SHA-256 | cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379 |
-| Artifact bytes | 1,001,056 |
+| SHA-256 | 62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362 |
+| Artifact bytes | 1,001,077 |
 | Paths / operations | 267 / 328 |
 | Administrative operations | 159 |
 | Schemas | 444 |
-| Source development revision | `711a92a` (the revision embedded in the artifact; the release commit is created later by the repository server) |
+| Source development revision | `59a5cf7` (the revision embedded in the artifact; the release commit is created later by the repository server) |
 
-The published v1.16.0 release added six alias/sidecar operations and fourteen
-schemas over the published 1.15.0 contract. The current **unreleased** working
-candidate extends that released baseline with the artwork-manager discovery,
-review, publication, provenance, lock, exclusion and restore surface; its
-comparison against v1.16.0 records 52 functional additions and its candidate
-artifact is shown in the table above. Neither comparison removes or redefines an
-operation. The machine-readable candidate comparison is
-[openapi-diff-1.16.0-to-1.16.0-artwork.json](https://github.com/melodee-project/melodee/blob/main/api/design/evidence/implementation/openapi-diff-1.16.0-to-1.16.0-artwork.json).
+The 1.17.0 release adds a MINOR additive contract over the published 1.16.0
+contract: nineteen added administrative operations for artwork searches, provider
+status, identity evidence, purpose locks, restores and exclusions, thirty-five
+added schemas, the optional `maxArtworkBytes` capabilities field and additive
+artwork-owner fields; nothing removed or redefined. The machine-readable
+comparison against 1.16.0 is
+[openapi-diff-1.16.0-to-1.17.0.json](https://github.com/melodee-project/melodee/blob/main/api/design/evidence/implementation/openapi-diff-1.16.0-to-1.17.0.json).
 Production qualification remains a separate gate.
 
 Full provenance is recorded in
@@ -88,9 +87,10 @@ Full provenance is recorded in
 (`/healthz`, `/api/v1/capabilities`, `/api/v1/admin/metrics` and
 `melodee-api --version`) is the same Cargo package version.
 
-The release is published from the release tag `v1.16.0`: component images on
+The release is published from the release tag `v1.17.0`: component images on
 GHCR and the GitHub release are created from the release tag (see
-[release process](https://github.com/melodee-project/melodee/blob/main/api/docs/release-process.md)). Component images are published and pinned by
+[release process](https://github.com/melodee-project/melodee/blob/main/api/docs/release-process.md)). Component images are pending publication
+and pinning for this release; after publication they are pinned by
 registry-confirmed multi-arch index digest. Production qualification remains a
 separate gate. `openapi/v1/PROVENANCE.json` records the release provenance and the
 previous published 1.16.0 contract.
@@ -125,7 +125,8 @@ first supported public API version; `1.8.0` through `1.11.0` are the published
 additive releases over it, `1.11.1` is the published PATCH release over 1.11.0,
 `1.13.0` is the published MINOR release over 1.12.0, `1.14.0` is the published
 MINOR release over 1.13.0, `1.15.0` is the published MINOR release over 1.14.0,
-and `1.16.0` is the current release over 1.15.0.
+`1.16.0` is the published MINOR release over 1.15.0, and `1.17.0` is the current
+release over 1.16.0.
 Clients pinned to a development-era revision must adopt the current artifact
 explicitly and must
 not auto-select the numerically highest version or add a permanent arbitrary

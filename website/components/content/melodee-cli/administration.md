@@ -6,12 +6,12 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.10</code>. License MIT. Status: source candidate 2026.12.10; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.11</code>. License MIT. Status: source candidate 2026.12.11; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 `melodee admin` is the scriptable administrative surface over the published
 native API. It never accesses PostgreSQL or media volumes directly. Every one of
-the **159** administrative operations in the pinned 1.16.0 contract has a reviewed
+the **159** administrative operations in the pinned 1.17.0 contract has a reviewed
 command path; `melodee admin coverage` is the authoritative offline matrix
 ([committed copy](https://github.com/melodee-project/melodee/blob/main/cli/design/C6-COVERAGE.md)).
 

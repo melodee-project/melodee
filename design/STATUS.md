@@ -1,57 +1,32 @@
 # Status
 
-## Unreleased — Artwork discovery and replacement (2026-12-20)
+## 1.17.0 — Artwork manager and configurable artwork size (2026-12-22)
 
-- Owner-directed implementation of the Artwork Manager (ADR-0100) is in
-  progress on the assigned branch; no version bump, tag or publication has been
-  made. The working contract carries additive artwork-search, provider-status,
-  identity-evidence, lock, restore and exclusion operations: 267 paths / 328
-  operations / 159 administrative operations / 444 schemas (artifact SHA-256
-  `cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379`). This
-  unreleased candidate extends the published v1.16.0 baseline; its additive diff
-  is [candidate comparison](../api/design/evidence/implementation/openapi-diff-1.16.0-to-1.16.0-artwork.md).
-- Delivered in source: migrations `0110_artwork_manager.sql`,
-  `0111_artwork_identity_resolution.sql`, `0112_artwork_active_lookup.sql`,
-  `0113_artwork_lookup_waiters.sql`, `0114_artwork_provider_throttle.sql`,
-  `0115_artwork_provider_credentials.sql`, `0116_artwork_running_lookup.sql`,
-  `0117_artwork_active_nightly.sql` and `0118_artwork_provider_attempts.sql`;
-  purpose-aware local
-  classification and ART-09 recovery in the real ingest handler; durable
-  batch/target work with conditional publication, locks, exclusions and visual
-  fingerprints; Cover Art Archive, fanart.tv, TheAudioDB and
-  Wikidata/Wikimedia adapters; worker registration and a bounded local-time
-  nightly schedule; Admin UI owner actions, revision restore, exclusion
-  revocation, cross-page Release selection, all-missing work, independent
-  multi-select Artist gallery replacement, transient review-only alternatives
-  with server previews and explicit selection, a schedule control panel and
-  bounded, expiring MusicBrainz/Wikidata no-ID identity resolution with
-  independent corroboration, no accepted-ID writes and read-only evidence in the
-  owner panel.
-- Focused evidence: classifier/provider-config/conformance unit tests, redirect
-  policy test, contract tests and the `artwork_manager` integration suite
-  (conditional publication, ART-09 corrupt-audio recovery, CAA/Brave/MusicBrainz
-  fixtures, nightly guard). These are fixture/targeted results, not
-  live-provider, browser, scale, soak or release qualification.
-- Round 4 independent review fixes: conservative local classification for
-  ordinary release titles and ambiguous band/numbered names, system-Artist
-  compilation cover recovery, conditional legacy cover imports, strict
-  JPEG/PNG provider media types, composition-required quality upgrades, durable
-  target retries, explicit manual negative-cache bypass, authoritative
-  current-primary UI reads, ingest-triggered missing-artwork search dispatch
-  with active-target coalescing, the shared job-resource enqueue fix, and a
-  worker-only asynchronous review-alternatives flow, configurable
-  local/remote per-purpose quality floors, and Release-root/cover-root bounded
-  local recovery.
-- Remaining qualification and implementation gaps are listed in
-  `design/artwork-manager/WORKLOG.md`. Notably: no live provider credentials
-  were used; source-provided MusicBrainz ids are proposed evidence only;
-  scale proof G baseline comparison, cross-worker provider limits and the
-  interleaved S13 scenario proof remain open, along with live-provider
-  qualification and the final audit rerun.
-  Local additional alternatives, Release Group edition guarding, ordered
-  track-sequence corroboration, preferred-size ranking and per-worker-process
-  per-provider concurrency are implemented.
-
+- Source identity: product and API `1.17.0`; Admin UI `2026.12.11`; Auth UI
+  `2026.12.2`; CLI `2026.12.11`. MINOR additive contract over the published
+  1.16.0 baseline (ADR-0016, ADR-0100, ADR-0101). Release preparation is in
+  progress; component image publication and the lock digest update remain
+  pending.
+- Contract `1.17.0`, SHA-256
+  `62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362`, 1,001,077
+  bytes, 267 paths / 328 operations / 159 administrative operations / 444 schemas.
+  The 1.16.0 → 1.17.0 diff is additive: nineteen added administrative operations,
+  thirty-five added schemas, the optional `maxArtworkBytes` capability field and
+  additive artwork-owner fields
+  ([evidence](../api/design/evidence/implementation/openapi-diff-1.16.0-to-1.17.0.md)).
+- Additions: purpose-aware artwork discovery and replacement (migrations `0110`
+  through `0118`, ADR-0100) with durable searches, provider adapters disabled by
+  default, conditional publication, owner purpose locks, reversible exclusions,
+  revision restore, review-only alternatives, expiring proposed identity evidence
+  and local ART-09 recovery independent of audio acceptance; configurable
+  `MELODEE_ARTWORK_MAX_BYTES` (default 50 MiB) across API, bundled edge, Admin UI
+  and CLI (ADR-0101); Admin UI provider/search/progress controls; CLI
+  `admin artwork` commands; artwork cache revalidation and ambiguous
+  legacy-sidecar decoding corrections.
+- Website tooling moves `parse5` to 8.1.1 for GHSA-wp8c-jm64-5g84 with a regression
+  test and reviewed override; no distribution runtime behavior changes.
+- Qualification status is unchanged (`candidate`); production qualification
+  remains a separate owner-authorized step.
 
 ## 1.16.0 — Sidecar discovery, Release aliases and File Inspector (2026-12-19)
 
@@ -67,8 +42,8 @@
   the required native-search `counts` object and the bounded Release detail alias
   collection
   ([evidence](../api/design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.md)).
-  The current unreleased artwork candidate extends this baseline to the candidate
-  contract recorded in the Unreleased section.
+  The subsequent 1.17.0 release extends this baseline with the artwork-manager
+  contract recorded above.
 - Additions: shared bounded sidecar metadata engine, added parsers and offline
   diagnostics (`melodee metadata ...`, ADR-0097); administrable Release aliases
   (migration `0109_release_alias.sql`, ADR-0098) and complete native-search

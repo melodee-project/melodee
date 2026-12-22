@@ -1,12 +1,14 @@
 # Changelog
 
 This file records release history. The published baseline is `1.8.0` (tag
-`v1.8.0`); `1.16.0` is the current release over `1.15.0`.
+`v1.8.0`); `1.17.0` is the current release over `1.16.0`.
 Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
+
+## 1.17.0 — Artwork manager, provider discovery and configurable artwork size (2026-12-22)
 
 ### Added
 

@@ -87,7 +87,7 @@ services:
       additional_contexts:
         melodee-metadata: ${MELODEE_METADATA_SRC:-./shared/melodee-metadata}
       args:
-        VERSION: "1.16.0"
+        VERSION: "1.17.0"
         SOURCE_REVISION: ${MELODEE_SOURCE_REVISION:-unrecorded}
         SOURCE_DIRTY: ${MELODEE_SOURCE_DIRTY:-unrecorded}
         SOURCE_SHA256: ${MELODEE_SOURCE_SHA256:-unrecorded}

@@ -1,0 +1,168 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "@docusaurus/plugin-content-blog": {
+      "name": "@docusaurus/plugin-content-blog",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        "cheerio"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic",
+        "@docusaurus/theme-classic"
+      ],
+      "range": "<=4.0.0-canary-7182",
+      "nodes": [
+        "node_modules/@docusaurus/plugin-content-blog"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/preset-classic": {
+      "name": "@docusaurus/preset-classic",
+      "severity": "high",
+      "isDirect": true,
+      "via": [
+        "@docusaurus/plugin-content-blog",
+        "@docusaurus/theme-classic"
+      ],
+      "effects": [],
+      "range": "<=4.0.0-canary-7182",
+      "nodes": [
+        "node_modules/@docusaurus/preset-classic"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/theme-classic": {
+      "name": "@docusaurus/theme-classic",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/plugin-content-blog"
+      ],
+      "effects": [],
+      "range": "<=4.0.0-canary-7182",
+      "nodes": [
+        "node_modules/@docusaurus/theme-classic"
+      ],
+      "fixAvailable": true
+    },
+    "@easyops-cn/docusaurus-search-local": {
+      "name": "@easyops-cn/docusaurus-search-local",
+      "severity": "high",
+      "isDirect": true,
+      "via": [
+        "cheerio"
+      ],
+      "effects": [],
+      "range": ">=0.44.5",
+      "nodes": [
+        "node_modules/@easyops-cn/docusaurus-search-local"
+      ],
+      "fixAvailable": {
+        "name": "@easyops-cn/docusaurus-search-local",
+        "version": "0.44.4",
+        "isSemVerMajor": true
+      }
+    },
+    "cheerio": {
+      "name": "cheerio",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        "parse5",
+        "parse5-htmlparser2-tree-adapter",
+        "parse5-parser-stream"
+      ],
+      "effects": [
+        "@docusaurus/plugin-content-blog",
+        "@easyops-cn/docusaurus-search-local"
+      ],
+      "range": ">=1.0.0-rc.1",
+      "nodes": [
+        "node_modules/@easyops-cn/docusaurus-search-local/node_modules/cheerio",
+        "node_modules/cheerio"
+      ],
+      "fixAvailable": false
+    },
+    "parse5": {
+      "name": "parse5",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1253787,
+          "name": "parse5",
+          "dependency": "parse5",
+          "title": "parse5: denial of service through incorrect low-surrogate pairing",
+          "url": "https://github.com/advisories/GHSA-wp8c-jm64-5g84",
+          "severity": "high",
+          "cwe": [
+            "CWE-248"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": ">=7.0.0 <8.1.1"
+        }
+      ],
+      "effects": [
+        "cheerio",
+        "parse5-htmlparser2-tree-adapter",
+        "parse5-parser-stream"
+      ],
+      "range": "7.0.0 - 8.1.0",
+      "nodes": [
+        "node_modules/parse5"
+      ],
+      "fixAvailable": false
+    },
+    "parse5-htmlparser2-tree-adapter": {
+      "name": "parse5-htmlparser2-tree-adapter",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        "parse5"
+      ],
+      "effects": [],
+      "range": "7.0.0 - 7.1.0",
+      "nodes": [
+        "node_modules/parse5-htmlparser2-tree-adapter"
+      ],
+      "fixAvailable": true
+    },
+    "parse5-parser-stream": {
+      "name": "parse5-parser-stream",
+      "severity": "high",
+      "isDirect": false,
+      "via": [
+        "parse5"
+      ],
+      "effects": [],
+      "range": "7.0.0 - 7.1.2",
+      "nodes": [
+        "node_modules/parse5-parser-stream"
+      ],
+      "fixAvailable": true
+    }
+  },
+  "metadata": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 8,
+      "critical": 0,
+      "total": 8
+    },
+    "dependencies": {
+      "prod": 1409,
+      "dev": 2,
+      "optional": 22,
+      "peer": 1,
+      "peerOptional": 0,
+      "total": 1433
+    }
+  }
+}

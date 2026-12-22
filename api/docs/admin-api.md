@@ -1,8 +1,8 @@
 # Administrative API additions
 
-> The current candidate native contract is **1.16.0** (267 paths / 328 operations
+> The current native contract is **1.17.0** (267 paths / 328 operations
 > / 159 administrative operations / 444 schemas; SHA-256
-> `cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379`). The
+> `62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362`). The
 > authoritative surface and provenance are
 > [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and
 > [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json); release
@@ -243,7 +243,7 @@ owner-authorized delivery check. See [telegram-notifications.md](telegram-notifi
 
 Inventory benchmark: [adm-inventory.md](../design/evidence/implementation/adm-inventory.md).
 
-## Account administration (historical 1.8.0 heading; current in 1.7.0)
+## Account administration (historical 1.8.0 heading; current in 1.17.0)
 
 Capability `admin_accounts` and an interactive session are required for every
 account operation, including reads. Mutations additionally require **recent

@@ -18,13 +18,13 @@ database.
 is pending.** The device grant, passkeys, Google (controlled provider), account
 contacts, sessions, automation credentials, compatibility credentials, recovery
 and installation bootstrap have automated real-browser evidence recorded against
-the `1.0.0`/`1.0.1` artifacts. The vendored contract is now the unreleased
-`1.16.0` artwork candidate (SHA-256
-`cc784d67120f…`); its generated bindings, drift checks and the ordinary gate pass.
-The next live run must re-qualify the browser suite against the current contract.
-No tagged application release is published; the `2026.12.2` Auth UI image is
-published to GHCR and pinned by immutable digest in the distribution lock and,
-with owner authorization, deployed to the production installation. Live Google, physical/synchronized authenticators and
+the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.17.0`
+(SHA-256 `62b9fa6e141e…`); its generated bindings, drift checks and the ordinary
+gate pass. The next live run must re-qualify the browser suite against the
+current contract. No tagged application release is published; the `2026.12.2`
+Auth UI image is pending republication to GHCR and pinning by immutable digest
+in the distribution lock for this release and, with owner authorization,
+deployed to the production installation. Live Google, physical/synchronized authenticators and
 independent security approval remain external. The application version is CalVer
 `2026.12.2` (`initial-release`). See the
 [master completion audit](https://github.com/melodee-project/melodee/blob/main/auth-ui/design/evidence/MASTER-COMPLETION-AUDIT.md),
@@ -121,9 +121,9 @@ See [tests/integration/README.md](https://github.com/melodee-project/melodee/blo
 
 The authoritative OpenAPI artifact is vendored byte-for-byte at
 [`contracts/openapi/v1/openapi.json`](/api-reference/) from
-`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.16.0`,
+`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.17.0`,
 SHA-256
-`cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379` (1,001,056
+`62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362` (1,001,077
 bytes). The
 generated bindings are in `src/api/schema.d.ts`. `npm run contract:check` verifies
 the digest, surface, required operations/schemas and generated output. The
@@ -132,7 +132,7 @@ version in [`release-metadata.json`](https://github.com/melodee-project/melodee/
 
 Observed upstream gaps are recorded in the historical
 [contracts/API-BASELINE.md](https://github.com/melodee-project/melodee/blob/main/auth-ui/contracts/API-BASELINE.md) (the 1.0.1 banner lists
-what changed). The CLI now vendors the same `1.16.0` artifact. No route or field
+what changed). The CLI now vendors the same `1.17.0` artifact. No route or field
 is invented in this repository.
 
 ## Security model
@@ -181,7 +181,8 @@ Application releases use Calendar Versioning `YYYY.M.PATCH` with an unpadded
 month and a patch sequence starting at zero, as required by ecosystem ADR-0016.
 The current application version is `2026.12.2` with release status
 `initial-release`; no tagged application release is published, and the candidate
-image is published to GHCR and pinned by immutable digest in the distribution lock.
+image is pending republication to GHCR and pinning by immutable digest in the
+distribution lock for this release.
 `VERSION`, `package.json`, `package-lock.json`, `release-metadata.json`, the
 emitted `version.json`, the UI footer and OCI labels are checked by
 `npm run version:check`. `scripts/release-build.sh` builds and labels a local
@@ -201,7 +202,7 @@ Passkey verification is **virtual-authenticator only** in automated evidence.
 Physical security keys, platform biometrics, synchronized passkey providers,
 Android/iOS devices, protected-object recovery and hardware replacement are not
 qualified. Google is exercised against a controlled OpenID Connect fixture, not
-live Google. The CLI now vendors the same `1.16.0` contract; the device wire flow is proven with
+live Google. The CLI now vendors the same `1.17.0` contract; the device wire flow is proven with
 a deterministic native client.
 
 ## Documentation

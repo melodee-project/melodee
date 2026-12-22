@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.16.0</code>. License MIT. Status: distribution 1.16.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.17.0</code>. License MIT. Status: distribution 1.17.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 This repository ships a **deployment candidate**, not a published release. No
@@ -40,7 +40,7 @@ docker run --rm --entrypoint /usr/local/bin/melodee-api \
 docker image inspect --format '{{json .Config.Labels}}' melodee-api:"$(cat VERSION)"-candidate
 ```
 
-`--version` must print `melodee-api 1.7.0`, and the labels must report the same
+`--version` must print `melodee-api 1.17.0`, and the labels must report the same
 version and revision. The current candidate and every earlier baseline are not
 published; see
 [release process](https://github.com/melodee-project/melodee/blob/main/api/docs/release-process.md).

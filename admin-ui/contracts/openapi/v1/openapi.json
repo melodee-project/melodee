@@ -2,16 +2,16 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.16.0",
+    "version": "1.17.0",
     "summary": "Versioned native client API",
-    "description": "Melodee native API. Unreleased 1.16.0 artwork candidate based on the published v1.16.0 baseline under ADR-0016 (backward-compatible additions); governing records: ADR-0097, ADR-0098, ADR-0099, ADR-0100, ADR-0101. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+    "description": "Melodee native API. Release 1.17.0: a MINOR release over the published 1.16.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0100, ADR-0101. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
     }
   },
   "x-melodee-api-major": "1",
-  "x-melodee-contract-status": "candidate",
+  "x-melodee-contract-status": "release-baseline",
   "servers": [
     {
       "url": "/",
@@ -39973,13 +39973,13 @@
   },
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
-    "sourceDevelopmentRevision": "711a92a191cf5d74277054e52600a499ec6b9571",
-    "contractVersion": "1.16.0",
-    "contractStatus": "candidate",
+    "sourceDevelopmentRevision": "59a5cf715d2e444c8b0814fbb355bd683b51c6cb",
+    "contractVersion": "1.17.0",
+    "contractStatus": "release-baseline",
     "releaseBaseline": false,
     "releaseKind": "increment",
     "previousArtifactVersion": "1.16.0",
     "previousArtifactSha256": "a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360",
-    "note": "Unreleased Artwork Manager candidate over the published v1.16.0 baseline. The functional contract delta is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+    "note": "Release metadata regeneration for a MINOR release over 1.16.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
   }
 }

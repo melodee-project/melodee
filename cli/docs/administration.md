@@ -2,7 +2,7 @@
 
 `melodee admin` is the scriptable administrative surface over the published
 native API. It never accesses PostgreSQL or media volumes directly. Every one of
-the **159** administrative operations in the pinned 1.16.0 contract has a reviewed
+the **159** administrative operations in the pinned 1.17.0 contract has a reviewed
 command path; `melodee admin coverage` is the authoritative offline matrix
 ([committed copy](../design/C6-COVERAGE.md)).
 
