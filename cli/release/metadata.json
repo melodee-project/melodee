@@ -9,7 +9,7 @@
   "supportedApiContract": ">=1.0.0 <2.0.0",
   "apiUrlMajor": 1,
   "pinnedApiContract": "1.17.0",
-  "pinnedApiContractSha256": "5c7004a76937b197304f1c7fbed3d289db47003ea9fd258b36ea4119961aa618",
+  "pinnedApiContractSha256": "816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf",
   "requiredCapabilities": {
     "base": [
       "catalog.read",

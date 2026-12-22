@@ -521,7 +521,9 @@ fn parse_log_buffer_capacity(
     }
     let parsed: usize = raw.parse().map_err(|_| ConfigError::InvalidCapacity {
         variable: ENV_LOG_BUFFER_CAPACITY,
-        reason: format!("expected an integer between 100 and {MAX_LOG_BUFFER_CAPACITY}, got {raw:?}"),
+        reason: format!(
+            "expected an integer between 100 and {MAX_LOG_BUFFER_CAPACITY}, got {raw:?}"
+        ),
     })?;
     if !(100..=MAX_LOG_BUFFER_CAPACITY).contains(&parsed) {
         return Err(ConfigError::InvalidCapacity {
@@ -540,7 +542,9 @@ fn parse_pagination(
         Some(raw) => {
             let parsed: u32 = raw.parse().map_err(|_| ConfigError::InvalidCapacity {
                 variable: ENV_DEFAULT_PAGE_SIZE,
-                reason: format!("expected an integer between 1 and {HARD_MAX_PAGE_SIZE}, got {raw:?}"),
+                reason: format!(
+                    "expected an integer between 1 and {HARD_MAX_PAGE_SIZE}, got {raw:?}"
+                ),
             })?;
             if !(1..=HARD_MAX_PAGE_SIZE).contains(&parsed) {
                 return Err(ConfigError::InvalidCapacity {
@@ -556,7 +560,9 @@ fn parse_pagination(
         Some(raw) => {
             let parsed: u32 = raw.parse().map_err(|_| ConfigError::InvalidCapacity {
                 variable: ENV_MAX_PAGE_SIZE,
-                reason: format!("expected an integer between 1 and {HARD_MAX_PAGE_SIZE}, got {raw:?}"),
+                reason: format!(
+                    "expected an integer between 1 and {HARD_MAX_PAGE_SIZE}, got {raw:?}"
+                ),
             })?;
             if !(1..=HARD_MAX_PAGE_SIZE).contains(&parsed) {
                 return Err(ConfigError::InvalidCapacity {

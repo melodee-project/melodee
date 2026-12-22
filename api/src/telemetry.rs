@@ -120,7 +120,13 @@ impl LogRingBuffer {
         }
     }
 
-    fn push(&self, level: String, target: String, message: String, fields: BTreeMap<String, String>) {
+    fn push(
+        &self,
+        level: String,
+        target: String,
+        message: String,
+        fields: BTreeMap<String, String>,
+    ) {
         let timestamp_millis = now_millis();
         let Ok(mut state) = self.inner.lock() else {
             return;
@@ -401,10 +407,30 @@ mod tests {
     #[test]
     fn ring_buffer_evicts_oldest_and_paginates_newest_first() {
         let buf = LogRingBuffer::new(3, "info".to_owned());
-        buf.push("INFO".into(), "api::a".into(), "first".into(), BTreeMap::new());
-        buf.push("WARN".into(), "api::b".into(), "second".into(), BTreeMap::new());
-        buf.push("ERROR".into(), "api::c".into(), "third".into(), BTreeMap::new());
-        buf.push("INFO".into(), "api::d".into(), "fourth".into(), BTreeMap::new());
+        buf.push(
+            "INFO".into(),
+            "api::a".into(),
+            "first".into(),
+            BTreeMap::new(),
+        );
+        buf.push(
+            "WARN".into(),
+            "api::b".into(),
+            "second".into(),
+            BTreeMap::new(),
+        );
+        buf.push(
+            "ERROR".into(),
+            "api::c".into(),
+            "third".into(),
+            BTreeMap::new(),
+        );
+        buf.push(
+            "INFO".into(),
+            "api::d".into(),
+            "fourth".into(),
+            BTreeMap::new(),
+        );
 
         let page1 = buf.query(&LogQuery {
             limit: 2,
@@ -479,7 +505,10 @@ mod tests {
         visitor.record_pair("api_key", "super-secret".into());
         visitor.record_pair("authorization", "Bearer xyz".into());
         visitor.record_pair("provider", "cover_art_archive".into());
-        assert_eq!(visitor.fields.get("api_key").map(String::as_str), Some("<redacted>"));
+        assert_eq!(
+            visitor.fields.get("api_key").map(String::as_str),
+            Some("<redacted>")
+        );
         assert_eq!(
             visitor.fields.get("authorization").map(String::as_str),
             Some("<redacted>")

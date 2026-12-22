@@ -181,8 +181,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        111,
-        "one hundred eleven embedded forward migrations expected (through 0118 artwork provider attempts)"
+        113,
+        "one hundred thirteen embedded forward migrations expected (through 0120 playback presence occurrence)"
     );
     assert_eq!(applied[85].1, "quality_score_lineage");
     assert_eq!(applied[86].1, "media_asset_source_digest");

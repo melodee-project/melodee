@@ -45,11 +45,19 @@ pub async fn list(
         ));
     }
 
-    let level = match query.level.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    let level = match query
+        .level
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         None => None,
         Some(raw) => {
             let upper = raw.to_ascii_uppercase();
-            if matches!(upper.as_str(), "ERROR" | "WARN" | "INFO" | "DEBUG" | "TRACE") {
+            if matches!(
+                upper.as_str(),
+                "ERROR" | "WARN" | "INFO" | "DEBUG" | "TRACE"
+            ) {
                 Some(upper)
             } else {
                 return Err(ApiError::bad_request(

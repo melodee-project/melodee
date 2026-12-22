@@ -59,7 +59,6 @@ pub struct ExecuteDto {
     pub next_cursor: Option<String>,
 }
 
-
 /// `GET /api/v1/mql/fields`
 pub async fn fields() -> Json<mql::Registry> {
     Json(mql::registry())

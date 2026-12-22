@@ -21,7 +21,7 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.17.0";
 pub const CONTRACT_SHA256: &str =
-    "5c7004a76937b197304f1c7fbed3d289db47003ea9fd258b36ea4119961aa618";
+    "816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf";
 pub const OPERATION_COUNT: usize = 336;
 
 /// Published automation/device scope vocabulary.
@@ -1323,8 +1323,8 @@ pub const OPERATIONS: &[Operation] = &[
         id: "adminListLogs",
         method: "GET",
         path: "/api/v1/admin/logs",
-        tag: "operations",
-        scope: None,
+        tag: "admin",
+        scope: Some("operations.read"),
         path_params: &[],
         query_params: &["q", "level", "target", "cursor", "limit"],
         request_schema: None,
@@ -1408,7 +1408,7 @@ pub const OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/api/v1/admin/musicbrainz/artists",
         tag: "admin",
-        scope: None,
+        scope: Some("catalog.admin.read"),
         path_params: &[],
         query_params: &["q", "limit"],
         request_schema: None,
@@ -1422,7 +1422,7 @@ pub const OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases",
         tag: "admin",
-        scope: None,
+        scope: Some("catalog.admin.read"),
         path_params: &["artist_mbid"],
         query_params: &["limit"],
         request_schema: None,
@@ -1436,7 +1436,7 @@ pub const OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/api/v1/admin/musicbrainz/status",
         tag: "admin",
-        scope: None,
+        scope: Some("operations.read"),
         path_params: &[],
         query_params: &[],
         request_schema: None,
@@ -1450,7 +1450,7 @@ pub const OPERATIONS: &[Operation] = &[
         method: "POST",
         path: "/api/v1/admin/musicbrainz/sync",
         tag: "admin",
-        scope: None,
+        scope: Some("operations.write"),
         path_params: &[],
         query_params: &[],
         request_schema: Some("MusicbrainzSyncRequest"),

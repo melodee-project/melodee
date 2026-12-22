@@ -33,10 +33,10 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
     assert_eq!(value["contract"], "1.17.0");
-    assert_eq!(value["operation_count"], 328);
-    assert_eq!(value["admin_operation_count"], 159);
+    assert_eq!(value["operation_count"], 336);
+    assert_eq!(value["admin_operation_count"], 165);
     let rows = value["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 159);
+    assert_eq!(rows.len(), 165);
     for row in rows {
         let command = row["cli_command"].as_str().unwrap();
         assert!(

@@ -4710,6 +4710,12 @@ fn coverage_command(id: &str) -> &'static str {
         "adminNowPlaying" => "admin now-playing ...",
         "adminGetConfiguration" => "admin configuration",
         "adminGetDoctor" => "admin doctor",
+        "adminListLogs" => "admin logs ...",
+        "adminMusicbrainzStatus" => "admin musicbrainz status",
+        "adminTriggerMusicbrainzSync" => "admin musicbrainz sync",
+        "adminSearchMusicbrainzArtists" => "admin musicbrainz artists ...",
+        "adminListMusicbrainzArtistReleases" => "admin musicbrainz artist-releases ID ...",
+        "adminLinkReleaseMusicbrainz" => "admin catalog release link-musicbrainz ID ...",
         "adminReportMissingReleaseArtwork" => "admin reports missing-release-artwork ...",
         "adminReportMissingArtistArtwork" => "admin reports missing-artist-artwork ...",
         "adminBulkDeleteReviews" => "admin catalog reviews-delete ID ... --yes",
@@ -4942,6 +4948,12 @@ pub fn coverage_live(id: &str) -> &'static str {
         // loopback mock tests only, no live exercise yet.
         "adminGetConfiguration"
         | "adminGetDoctor"
+        | "adminListLogs"
+        | "adminMusicbrainzStatus"
+        | "adminTriggerMusicbrainzSync"
+        | "adminSearchMusicbrainzArtists"
+        | "adminListMusicbrainzArtistReleases"
+        | "adminLinkReleaseMusicbrainz"
         | "adminReportMissingReleaseArtwork"
         | "adminReportMissingArtistArtwork"
         | "adminBulkDeleteReviews"

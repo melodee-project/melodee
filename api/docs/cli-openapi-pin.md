@@ -21,7 +21,7 @@ featured-artist repair and storage volume detail. The policy is in
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362 |
+| SHA-256 | 816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf |
 | Artifact bytes | 1,001,077 |
 | Source development revision | `59a5cf7` |
 | Served | `GET /api/v1/openapi.json` |

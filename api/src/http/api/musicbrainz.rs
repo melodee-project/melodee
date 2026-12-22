@@ -592,7 +592,8 @@ pub async fn link_release(
     let mut updated_tracks = 0u32;
     if let Some(mb) = &mb_match {
         let mb_title = mb.title.trim();
-        if !mb_title.is_empty() && !mb_title.eq_ignore_ascii_case(detail.release.title.trim())
+        if !mb_title.is_empty()
+            && !mb_title.eq_ignore_ascii_case(detail.release.title.trim())
             && let Ok(Some(release_key)) =
                 crate::store::query::release_key(api.pool(), release_pub.as_uuid()).await
             && let Ok(alias) =
@@ -687,7 +688,11 @@ pub async fn link_release(
             max_bytes: api.max_artwork_bytes(),
             timeout_secs: 20,
             content_type_prefix: "image/",
-            user_agent: concat!("Melodee/", env!("CARGO_PKG_VERSION"), " (https://melodee.org)"),
+            user_agent: concat!(
+                "Melodee/",
+                env!("CARGO_PKG_VERSION"),
+                " (https://melodee.org)"
+            ),
             headers: &headers,
             max_redirects: 5,
         };
