@@ -2,7 +2,7 @@
 
 > The current candidate native contract is **1.16.0** (267 paths / 328 operations
 > / 159 administrative operations / 444 schemas; SHA-256
-> `aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a`). The
+> `cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379`). The
 > authoritative surface and provenance are
 > [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and
 > [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json); release
@@ -271,11 +271,13 @@ session, refresh, magic link, passkey, Google or automation credential.
 
 `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}` requires `admin_catalog`
 and a writable Storage Volume. Artist, Release, Track and Playlist owners accept
-`image/jpeg`, `image/png` or `image/webp` bytes (1 byte–10 MiB); decoded
-dimensions are bounded to 12,000 px and 80,000,000 pixels. The original is
-stored through the Storage Volume boundary with its declared media type and
-extension, while 100/250/500 px delivery derivatives remain JPEG. Account avatar
-uploads and provider artwork fetches remain JPEG/PNG only (ADR-0049-C04).
+`image/jpeg`, `image/png` or `image/webp` bytes (1 byte–the configured artwork
+maximum; default 50 MiB); decoded dimensions are bounded to 12,000 px and
+80,000,000 pixels. The original is stored through the Storage Volume boundary
+with its declared media type and extension, while 100/250/500 px delivery
+derivatives remain JPEG. Account avatar uploads and provider artwork fetches
+remain JPEG/PNG only (ADR-0049-C04) and use the same configured source-image
+maximum (ADR-0101).
 `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` accepts a public
 HTTPS image URL by default; a non-empty `MELODEE_ARTWORK_PROVIDER_HOSTS` list
 restricts it to those hosts (ADR-0096).

@@ -178,7 +178,8 @@ cascade.
 - `/library/artwork/:ownerKind/:ownerId` lists the owner's current, retired and
   additional artwork revisions with cursor pagination, and opens a selected
   revision's detail and derivatives. It accepts JPEG, PNG or WebP uploads up to
-  10 MiB or downloads a public HTTPS image URL. `/library/artwork/maintenance` prunes retired
+  the server-configured artwork maximum (default 50 MiB) or downloads a public
+  HTTPS image URL. `/library/artwork/maintenance` prunes retired
   derivative revisions (keep 0–100 per owner, default 2) and enforces a derivative
   cache byte budget; the server reports removed/files-removed counts and the UI
   never claims success before that response.
@@ -309,7 +310,8 @@ editor exists.
   listening counts and a bounded 30-day statistics panel. A platform
   administrator holding `admin_accounts` can edit the display name (1–200
   characters, unique among active accounts) and upload or remove a JPEG/PNG
-  avatar up to 10 MiB. The account owner can read its own profile through the
+  avatar up to the server-configured artwork maximum (default 50 MiB). The
+  account owner can read its own profile through the
   self route; the panel never shows contact addresses, credential secrets or
   fabricated metrics.
 - `/access/devices` manages only the caller’s sessions. The current session signs

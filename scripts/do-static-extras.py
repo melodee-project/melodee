@@ -118,7 +118,8 @@ def write_configs(prefix: Path) -> list[Path]:
     key, cert = self_signed_certificate(prefix)
 
     edge = substitute((ROOT / 'config/nginx/default.conf.template').read_text(),
-                      {'MELODEE_HOSTNAME': 'edge.test'})
+                      {'MELODEE_HOSTNAME': 'edge.test',
+                       'MELODEE_ARTWORK_MAX_BYTES': '52428800'})
     edge = (edge.replace('error_log /var/log/nginx/error.log crit;',
                          f'error_log {prefix}/edge-error.log crit;')
                 .replace('/etc/nginx/conf.d/melodee-proxy.inc', str(inc))

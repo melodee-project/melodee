@@ -40,7 +40,8 @@ OPTIONAL_SETTINGS = {'MELODEE_STORAGE_GID', 'MELODEE_APP_DB_PASSWORD', 'MELODEE_
                      'MELODEE_DB_ADMIN_URL', 'MELODEE_DB_APP_URL', 'MELODEE_DB_CLIENT_IMAGE',
                      'MELODEE_DB_TLS_CA_PATH', 'MELODEE_EDGE_MODE', 'MELODEE_EDGE_PORT',
                      'MELODEE_API_UID', 'MELODEE_API_GID',
-                     'MELODEE_JOB_MAX_SLOTS', 'MELODEE_AUTO_INGEST_DELETE_VIDEOS',
+                     'MELODEE_JOB_MAX_SLOTS', 'MELODEE_ARTWORK_MAX_BYTES',
+                     'MELODEE_AUTO_INGEST_DELETE_VIDEOS',
                      'MELODEE_DEVICE_CLIENT_IDS',
                      'MELODEE_DROP_JANITOR_ENFORCE', 'MELODEE_DROP_JANITOR_SETTLE_SECS',
                      'MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS',
@@ -252,6 +253,13 @@ def validate_settings(values: dict[str, str]) -> None:
         raise Failure('MELODEE_EDGE_PORT must be a TCP port number.')
     if edge_port and edge_mode != 'proxy-front':
         raise Failure('MELODEE_EDGE_PORT is only used with MELODEE_EDGE_MODE=proxy-front.')
+    artwork_max_bytes = values.get('MELODEE_ARTWORK_MAX_BYTES', '')
+    if artwork_max_bytes and (
+            not artwork_max_bytes.isdigit()
+            or not 1 <= int(artwork_max_bytes) <= 536_870_912):
+        raise Failure(
+            'MELODEE_ARTWORK_MAX_BYTES must be an integer from 1 through 536870912 bytes.'
+        )
     if not HOST_RE.fullmatch(values['MELODEE_HOSTNAME']):
         raise Failure('Hostname must be a lowercase DNS name, without scheme, port or path.')
     try:

@@ -1185,7 +1185,7 @@ fn artwork_search_body(args: &ArtworkSearchArgs) -> Result<Value> {
 
 #[derive(Subcommand, Debug)]
 pub enum ArtworkCommand {
-    /// Upload raw JPEG/PNG/WebP artwork (1 byte..10 MiB) for an artist, release or track.
+    /// Upload raw JPEG/PNG/WebP artwork within the server-configured maximum for an artist, release or track.
     Upload {
         #[arg(value_parser = ["artist", "release", "track"])]
         owner_kind: String,
@@ -3462,6 +3462,36 @@ fn inspect_sidecar(client: &ApiClient, file: &Path) -> Result<Outcome> {
     Ok(Outcome::Report(value))
 }
 
+fn read_upload_image(file: &Path, what: &str, max_bytes: Option<u64>) -> Result<Vec<u8>> {
+    let metadata =
+        fs::metadata(file).map_err(|_| CliError::io(format!("cannot read {what} file")))?;
+    if !metadata.is_file() {
+        return Err(CliError::io(format!("cannot read {what} file")));
+    }
+    if metadata.len() == 0 {
+        return Err(CliError::input(format!("{what} must not be empty")));
+    }
+    if let Some(max_bytes) = max_bytes
+        && metadata.len() > max_bytes
+    {
+        return Err(CliError::input(format!(
+            "{what} must be between 1 byte and {max_bytes} bytes"
+        )));
+    }
+    let bytes = fs::read(file).map_err(|_| CliError::io(format!("cannot read {what} file")))?;
+    if bytes.is_empty() {
+        return Err(CliError::input(format!("{what} must not be empty")));
+    }
+    if let Some(max_bytes) = max_bytes
+        && u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max_bytes
+    {
+        return Err(CliError::input(format!(
+            "{what} must be between 1 byte and {max_bytes} bytes"
+        )));
+    }
+    Ok(bytes)
+}
+
 fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> {
     match command {
         ArtworkCommand::Upload {
@@ -3472,10 +3502,6 @@ fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> 
             yes,
         } => {
             confirm("upload artwork", &format!("{owner_kind} {owner_id}"), *yes)?;
-            let bytes = fs::read(file).map_err(|_| CliError::io("cannot read artwork file"))?;
-            if bytes.is_empty() || bytes.len() > 10 * 1024 * 1024 {
-                return Err(CliError::input("artwork must be between 1 byte and 10 MiB"));
-            }
             let content_type = content_type.clone().unwrap_or_else(|| {
                 match file
                     .extension()
@@ -3496,6 +3522,8 @@ fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> 
                     "artwork content type must be image/jpeg, image/png or image/webp",
                 ));
             }
+            let max_artwork_bytes = client.capabilities()?.max_artwork_bytes;
+            let bytes = read_upload_image(file, "artwork", max_artwork_bytes)?;
             let value = client
                 .admin_upload(
                     &format!(
@@ -4049,10 +4077,6 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
             yes,
         } => {
             confirm("upload account avatar", id, *yes)?;
-            let bytes = fs::read(file).map_err(|_| CliError::io("cannot read avatar file"))?;
-            if bytes.is_empty() || bytes.len() > 10 * 1024 * 1024 {
-                return Err(CliError::input("avatar must be between 1 byte and 10 MiB"));
-            }
             let content_type = content_type.clone().unwrap_or_else(|| {
                 match file
                     .extension()
@@ -4069,6 +4093,8 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
                     "avatar content type must be image/jpeg or image/png",
                 ));
             }
+            let max_artwork_bytes = client.capabilities()?.max_artwork_bytes;
+            let bytes = read_upload_image(file, "avatar", max_artwork_bytes)?;
             let value = client
                 .admin_upload(
                     &format!("api/v1/admin/accounts/{}/avatar", public_id(id)?),
@@ -4950,7 +4976,7 @@ fn coverage_limitation(id: &str) -> &'static str {
             "retirement is idempotent, hides the schedule from active listings and retains occurrence/job history"
         }
         "adminUploadArtwork" => {
-            "raw JPEG/PNG/WebP body of 1 byte..10 MiB; decoded dimensions are server-bounded to 12,000 px and 80,000,000 pixels"
+            "raw JPEG/PNG/WebP body of 1 byte..server-configured maximum; decoded dimensions are server-bounded to 12,000 px and 80,000,000 pixels"
         }
         "adminReportIngestion" => {
             "inclusive epoch-ms range defaults to 30 days, maximum 366 days; IANA timezone defaults to UTC and invalid zones are 422"
@@ -4984,7 +5010,7 @@ fn coverage_limitation(id: &str) -> &'static str {
         | "uploadAdminAccountAvatar"
         | "getAdminAccountAvatar"
         | "deleteAdminAccountAvatar" => {
-            "requires admin_accounts and recent interactive authentication; avatar bytes are bounded to 10 MiB"
+            "requires admin_accounts and recent interactive authentication; avatar bytes are bounded to the server-configured maximum"
         }
         _ => "",
     }

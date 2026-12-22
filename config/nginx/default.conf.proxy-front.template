@@ -62,7 +62,7 @@ server {
     gzip_vary on;
     gzip_min_length 1024;
     gzip_types text/css application/javascript application/json image/svg+xml;
-    # Browser/UI default. API routes override this with a provisional bound below.
+    # Browser/UI default. API routes override this with the configured artwork bound.
     client_max_body_size 1m;
     # Docker DNS resolves replacement containers dynamically. Preserve URI and args.
     resolver 127.0.0.11 valid=10s ipv6=off;
@@ -129,9 +129,9 @@ server {
         proxy_pass $api;
     }
     location ^~ /api/ {
-        # Provisional API request bound; qualify exact per-route upload/artwork
-        # limits against the selected API contract (D-06). Share routes keep 1m.
-        client_max_body_size 16m;
+        # Artwork source-image bound shared with MELODEE_ARTWORK_MAX_BYTES; the
+        # API still enforces finer per-route body limits. Share routes keep 1m.
+        client_max_body_size ${MELODEE_ARTWORK_MAX_BYTES};
         include /etc/nginx/conf.d/melodee-proxy.inc;
         include /etc/nginx/conf.d/melodee-streaming.inc;
         proxy_pass $api;

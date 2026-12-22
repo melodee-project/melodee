@@ -10,6 +10,14 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- `MELODEE_ARTWORK_MAX_BYTES` (1–536870912 bytes, default 52428800 = 50 MiB)
+  configures the maximum source image size for catalog artwork uploads, account
+  avatars, manual URL fetches and provider candidate downloads (ADR-0101,
+  amending ADR-0049 and ADR-0096). Invalid values fail startup. The capabilities
+  response exposes the effective value as the additive optional
+  `maxArtworkBytes` field, and the route body limits use the configured value
+  instead of fixed 10 MiB/2 MiB constants. Decoded dimension and pixel bounds
+  are unchanged.
 - Configurable preferred candidate dimensions and per-worker-process
   per-provider concurrency; CAA thumbnail metadata ranks candidates nearest the
   preferred size first.

@@ -10,9 +10,6 @@
 
 use reqwest::Url;
 
-/// Maximum accepted provider image size (10 MiB, matching upload).
-pub const MAX_BYTES: usize = 10 * 1024 * 1024;
-
 /// Provider fetch failure.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProviderArtworkError {
@@ -208,7 +205,8 @@ pub(crate) fn validate_url(
 ///
 /// A public HTTPS URL is accepted without configuration. When `allowed_hosts`
 /// is non-empty, only those hosts are accepted; an explicitly allowlisted
-/// loopback host may use loopback HTTP for controlled tests.
+/// loopback host may use loopback HTTP for controlled tests. The caller sets
+/// the source-image byte bound through `max_bytes`.
 ///
 /// # Errors
 /// Returns [`ProviderArtworkError`] for disallowed URLs, transport/status
@@ -217,6 +215,7 @@ pub(crate) fn validate_url(
 pub async fn fetch(
     url: &str,
     allowed_hosts: &[String],
+    max_bytes: usize,
 ) -> Result<(Vec<u8>, String), ProviderArtworkError> {
     let parsed = Url::parse(url).map_err(|_| ProviderArtworkError::Invalid("malformed URL"))?;
     let (host, port, allowlisted) = validate_url(&parsed, allowed_hosts)?;
@@ -293,7 +292,7 @@ pub async fn fetch(
     }
     if response
         .content_length()
-        .is_some_and(|length| usize::try_from(length).map_or(true, |length| length > MAX_BYTES))
+        .is_some_and(|length| usize::try_from(length).map_or(true, |length| length > max_bytes))
     {
         return Err(ProviderArtworkError::TooLarge);
     }
@@ -316,7 +315,7 @@ pub async fn fetch(
         .await
         .map_err(|error| ProviderArtworkError::Fetch(error.to_string()))?
     {
-        if bytes.len().saturating_add(chunk.len()) > MAX_BYTES {
+        if bytes.len().saturating_add(chunk.len()) > max_bytes {
             return Err(ProviderArtworkError::TooLarge);
         }
         bytes.extend_from_slice(&chunk);
@@ -590,6 +589,7 @@ mod tests {
         let (bytes, media_type) = fetch(
             &format!("http://{address}/cover"),
             &["127.0.0.1".to_owned()],
+            1024,
         )
         .await
         .expect("retry succeeds");
@@ -680,7 +680,7 @@ mod tests {
             matches!(manual_style, Err(ProviderArtworkError::Redirect(_))),
             "manual-style policy must not follow redirects: {manual_style:?}"
         );
-        let manual = fetch(&start, &hosts).await;
+        let manual = fetch(&start, &hosts, 1024).await;
         assert!(
             manual.is_err(),
             "existing manual URL fetch stays no-redirect"

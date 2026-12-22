@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The maximum accepted artwork source-image size is now a per-server
+  configuration, `MELODEE_ARTWORK_MAX_BYTES` (1–536870912 bytes, default
+  52428800 = 50 MiB). It applies to catalog artwork uploads, account avatars and
+  fetched artwork; the bundled edge receives the same value, and the API
+  advertises the effective bound as `maxArtworkBytes` in its capabilities
+  response so Admin UI and CLI validation follow the server (ADR-0101, amending
+  ADR-0049 and ADR-0096).
 - Artwork providers can now rank candidates by configurable preferred sizes
   and limit per-provider concurrency per worker process
   (`MELODEE_ARTWORK_REMOTE_*_PREFERRED_*`, `MELODEE_ARTWORK_PROVIDER_CONCURRENCY`).

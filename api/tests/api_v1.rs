@@ -228,6 +228,21 @@ impl Harness {
             None,
             Some(google),
             vec!["127.0.0.1".to_owned()],
+            None,
+        )
+        .await
+    }
+
+    async fn create_with_artwork_limit(tag: &str, max_artwork_bytes: usize) -> Self {
+        Self::create_full(
+            tag,
+            1,
+            1,
+            None,
+            None,
+            None,
+            vec!["127.0.0.1".to_owned()],
+            Some(max_artwork_bytes),
         )
         .await
     }
@@ -247,15 +262,26 @@ impl Harness {
             allowed_aaguids,
             None,
             vec!["127.0.0.1".to_owned()],
+            None,
         )
         .await
     }
 
     async fn create_without_provider_allowlist(tag: &str, track_seconds: u32, count: u16) -> Self {
-        Self::create_full(tag, track_seconds, count, None, None, None, Vec::new()).await
+        Self::create_full(
+            tag,
+            track_seconds,
+            count,
+            None,
+            None,
+            None,
+            Vec::new(),
+            None,
+        )
+        .await
     }
 
-    #[allow(clippy::too_many_lines)] // explicit branch order and input breadth
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // explicit fixture matrix
     async fn create_full(
         tag: &str,
         track_seconds: u32,
@@ -264,6 +290,7 @@ impl Harness {
         allowed_aaguids: Option<Vec<String>>,
         google: Option<melodee_api::config::GoogleSettings>,
         provider_artwork_hosts: Vec<String>,
+        max_artwork_bytes: Option<usize>,
     ) -> Self {
         let db = TestDb::create().await;
         let space = Space::create(&db, tag).await;
@@ -390,6 +417,9 @@ impl Harness {
             allowed_aaguids: allowed_aaguids.unwrap_or_default(),
         });
         api = api.with_provider_artwork_hosts(&provider_artwork_hosts);
+        if let Some(max_artwork_bytes) = max_artwork_bytes {
+            api = api.with_max_artwork_bytes(max_artwork_bytes);
+        }
         let api = Arc::new(api);
         let token_a = api
             .issue_session(account_a, "test", 3_600_000, 86_400_000)
@@ -789,6 +819,7 @@ async fn browse_search_detail_and_paging_are_bounded() {
     );
     assert_eq!(capabilities["rangeStreaming"], true);
     assert_eq!(capabilities["streamValidator"], "sha256");
+    assert_eq!(capabilities["maxArtworkBytes"], 52_428_800);
     assert!(capabilities["playPolicyRevision"].as_u64().unwrap_or(0) > 0);
 
     harness.cleanup().await;
@@ -14111,6 +14142,130 @@ async fn provider_artwork_fetch_is_enabled_without_an_allowlist_and_rejects_non_
         circuits.is_empty(),
         "client-policy rejections must not open the host circuit: {circuits:?}"
     );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn configured_artwork_limit_applies_to_catalog_and_avatar_uploads() {
+    use melodee_api::store::operations;
+
+    let limit = 3 * 1024 * 1024;
+    let harness = Harness::create_with_artwork_limit("artwork-upload-limit", limit).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let release = harness.release_id.to_hyphenated();
+
+    let (status, capabilities) = harness
+        .json("GET", "/api/v1/capabilities", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{capabilities}");
+    assert_eq!(capabilities["maxArtworkBytes"], limit as u64);
+
+    let over_limit = vec![0_u8; limit + 1];
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}"),
+            Some(&harness.token_a),
+            "image/png",
+            over_limit.clone(),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "catalog artwork must use the configured route limit"
+    );
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            "/api/v1/profile/avatar",
+            Some(&harness.token_a),
+            "image/png",
+            over_limit,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "the self avatar route must use the configured route limit"
+    );
+
+    // A body above Axum's historical 2 MiB default but below the configured
+    // limit must reach image validation instead of being rejected by the route.
+    let over_old_default = vec![0_u8; 2 * 1024 * 1024 + 512];
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}"),
+            Some(&harness.token_a),
+            "image/png",
+            over_old_default.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            "/api/v1/profile/avatar",
+            Some(&harness.token_a),
+            "image/png",
+            over_old_default,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn provider_artwork_fetch_uses_the_configured_maximum() {
+    use axum::routing::get;
+    use melodee_api::store::operations;
+
+    let harness = Harness::create_with_artwork_limit("provider-artwork-limit", 1024).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let payload = axum::body::Bytes::from(vec![0_u8; 2048]);
+    let app = axum::Router::new().route(
+        "/cover.png",
+        get(move || {
+            let payload = payload.clone();
+            async move { ([(axum::http::header::CONTENT_TYPE, "image/png")], payload) }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+
+    let release = harness.release_id.to_hyphenated();
+    let (status, error) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}/fetch"),
+            Some(&harness.token_a),
+            Some(serde_json::json!({
+                "url": format!("http://127.0.0.1:{}/cover.png", address.port())
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+    assert_eq!(error["error"]["code"], "provider_image_too_large");
 
     harness.cleanup().await;
 }

@@ -129,7 +129,8 @@ origin; browser session cookies rely on it (ADR-0015). Examples:
 [nginx](https://github.com/melodee-project/melodee/blob/main/api/deploy/nginx-melodee.conf) and
 [Caddy](https://github.com/melodee-project/melodee/blob/main/api/deploy/Caddyfile). Preserve `Origin` and `Sec-Fetch-*`; enable HTTPS/HSTS;
 rate-limit `/api/v1/public/shares/` (the API has no per-IP limiter); raise body
-limits for artwork (10 MiB) but not globally.
+limits for artwork to match `MELODEE_ARTWORK_MAX_BYTES` (default 50 MiB) but not
+globally. The API remains authoritative if an external proxy is lower or higher.
 
 The API remains headless: do not bake either UI into this image, and do not expose
 `/api/v1/admin/*` to the public internet without the proxy's authentication layer

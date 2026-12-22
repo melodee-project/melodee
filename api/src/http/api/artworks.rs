@@ -19,7 +19,6 @@ use crate::store::StoreError;
 use crate::store::query;
 
 const CAPABILITY: &str = "admin_catalog";
-const MAX_UPLOAD: usize = 10 * 1024 * 1024;
 /// The owner route is a stable URL, so a replaced cover must become visible on
 /// the very next request instead of being served from a stale browser cache.
 /// `no-cache` still stores the response but forces revalidation against the
@@ -56,10 +55,11 @@ pub async fn upload(
     bytes: Bytes,
 ) -> Result<(StatusCode, Json<ArtworkDto>), ApiError> {
     let api = require_capability(&state, &authenticated, CAPABILITY).await?;
-    if bytes.is_empty() || bytes.len() > MAX_UPLOAD {
+    let max_upload = api.max_artwork_bytes();
+    if bytes.is_empty() || bytes.len() > max_upload {
         return Err(ApiError::bad_request(
             "invalid_upload",
-            "artwork body must be between 1 byte and 10 MiB",
+            format!("artwork body must be between 1 byte and {max_upload} bytes"),
         ));
     }
     let media_type = headers
@@ -526,7 +526,7 @@ pub async fn fetch(
             "provider host is temporarily circuit-open after repeated failures",
         ));
     }
-    let fetched = crate::provider_artwork::fetch(&body.url, &hosts).await;
+    let fetched = crate::provider_artwork::fetch(&body.url, &hosts, api.max_artwork_bytes()).await;
     let (bytes, media_type) = match fetched {
         Ok(value) => {
             let _ = crate::store::provider_circuit::record_success(api.pool(), &host).await;
@@ -617,9 +617,10 @@ fn provider_error(error: crate::provider_artwork::ProviderArtworkError) -> ApiEr
     match error {
         Provider::Invalid(detail) => ApiError::unprocessable("invalid_provider_url", detail),
         Provider::Fetch(detail) => ApiError::unprocessable("provider_fetch_failed", detail),
-        Provider::TooLarge => {
-            ApiError::unprocessable("provider_image_too_large", "provider image is too large")
-        }
+        Provider::TooLarge => ApiError::unprocessable(
+            "provider_image_too_large",
+            "provider image exceeds the configured artwork maximum",
+        ),
         Provider::ContentType => ApiError::unprocessable(
             "invalid_provider_content_type",
             "provider image must be JPEG or PNG",

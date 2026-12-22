@@ -263,7 +263,7 @@ fn every_mounted_native_operation_is_published() {
     // source scan is deterministic and does not need router introspection.
     let source = std::fs::read_to_string("src/http/api/mod.rs").expect("api router source");
     let start = source
-        .find("pub fn router() -> Router<AppState> {")
+        .find("pub fn router(max_artwork_bytes: usize) -> Router<AppState> {")
         .expect("router");
     let end = source[start..]
         .find("/// Attach a correlation id and echo it on the response.")

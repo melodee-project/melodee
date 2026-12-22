@@ -616,3 +616,18 @@ media/database resources; the full gate result is recorded with the change.
 APE, DST-compressed DFF, WMA Lossless and long-form M4B timing remain manual
 qualification items. Evidence:
 [source-format-coverage.md](evidence/implementation/source-format-coverage.md).
+
+## Configurable artwork source-image limit (2026-12-22)
+
+ADR-0101 adds the validated per-server `MELODEE_ARTWORK_MAX_BYTES` setting
+(1–536870912 bytes, default 52428800 = 50 MiB) for catalog artwork uploads,
+account avatars, manual artwork URL fetches and provider candidate downloads.
+The API route body limits use the configured value, the capabilities response
+advertises the effective value as additive `maxArtworkBytes`, and the bundled
+edge derives its API request bound from the same setting. Decoded dimension and
+pixel limits remain unchanged and no migration is added.
+
+Status: **VERIFIED implementation + targeted automated tests** against
+synthetic disposable resources; the full component/repository gate result is
+recorded with the change. Admin UI and CLI consume the advertised value and
+defer to the API when an older server omits it.

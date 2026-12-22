@@ -68,8 +68,9 @@ No path rewriting or CORS workaround. The edge rate-limits public-share routes.
 Shared proxy headers live in `proxy.inc`; only API streaming/SSE and compatibility
 locations include `streaming.inc`, which disables response buffering and extends
 the read timeout, leaving static UI/API responses buffered. Request bodies are
-capped at 1 MiB by default and provisionally at 16 MiB on `/api/`; the exact
-upload/artwork bounds still require qualification (D-06). Access logging is off
+capped at 1 MiB by default and at the configured `MELODEE_ARTWORK_MAX_BYTES`
+(default 50 MiB) on `/api/`; per-route API body limits remain authoritative
+(D-06). Access logging is off
 at the edge and Auth adapter. API/admin logs, crash dumps and other possible
 leaks still require security review.
 

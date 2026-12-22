@@ -28,7 +28,8 @@ status_reference: "Same direct owner instruction in the 2026-12-18 session selec
 supersedes: []
 superseded_by: []
 amends: []
-amended_by: []
+amended_by:
+  - ADR-0101
 refines: []
 related_adrs:
   - ADR-0008

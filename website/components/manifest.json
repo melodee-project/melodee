@@ -30,8 +30,8 @@
           "slug": "versioning",
           "title": "Native API versioning and OpenAPI contract",
           "sidebarLabel": "Versioning",
-          "sourceSha256": "d36a863702793d4ad8d0eba0f25549519bb535fc67ebaf7d9ca8ba73d6910825",
-          "outputSha256": "06f03c386005d9f914cb067691e7d939f36f20df71f0f99549ee4d50900b2b65",
+          "sourceSha256": "a60a535957ca65a0169e3d0c9de703dd6dec15793b6d0a6e780e963fecfd35f7",
+          "outputSha256": "5c8f4031c16516e526da0a6965d2ef8abd005674027a6a2c9ab7246f1e834126",
           "assets": []
         },
         {
@@ -80,8 +80,8 @@
           "slug": "public-profiles",
           "title": "Public listener profiles",
           "sidebarLabel": "Public profiles",
-          "sourceSha256": "52e660cea215f83919a76335ec0dd0e83eb6590a1a8bd9495294351579680720",
-          "outputSha256": "a4eae34bfe670d3b6490a54d1ada747316fb845581065c8930ffd9a41b44a6e0",
+          "sourceSha256": "a6966c762051ed3c18f0d52c39794203ed645fc88dabc24aa3f2547d9bde3af6",
+          "outputSha256": "f87804d8ae60c98e6f58f6e079ce4433984b5694f2be719606e7499c159eb193",
           "assets": []
         },
         {
@@ -110,8 +110,8 @@
           "slug": "deployment",
           "title": "Deployment candidate (container-first)",
           "sidebarLabel": "Deployment candidate",
-          "sourceSha256": "dc3b7c7779bc270e97333580d80bd771c69a5172f942d0c7f456c6d3f13efc29",
-          "outputSha256": "c801a4c56c256a3a5a8cf814a500664ac4dd83343588be28a23532cf8b07c991",
+          "sourceSha256": "67db05b05c7954bf2ad9a032ccddf99f9d3c2fd07d4741a02ba8ffd54bda1967",
+          "outputSha256": "5519ce512aabfc00e34674cd9b03d47838b372db35814b443e3abf1628c0b6c6",
           "assets": []
         },
         {
@@ -203,8 +203,8 @@
           "slug": "commands",
           "title": "Commands",
           "sidebarLabel": "Commands",
-          "sourceSha256": "a54d702972274dfe436203f35d1223c3f6093988aef97c74d98a3df5b09414c7",
-          "outputSha256": "b976ec6487b6c70aa41284d8944455108ab32a8abc2ea8c7b289bd1511326370",
+          "sourceSha256": "fcfe68b43d210ecb65aa5238da37ee3b0930b02a84b34b4429080b50f9688ef8",
+          "outputSha256": "e900b9207145f6a44ec9912f2bb54cacdca2e5eb48ad33f6d5cd79037fef534f",
           "assets": []
         },
         {
@@ -213,8 +213,8 @@
           "slug": "administration",
           "title": "Administration and reporting",
           "sidebarLabel": "Administration",
-          "sourceSha256": "a3a7e94ec8e71140b16bc0f4b6793d0d3543a1c5f1e71d4c439a71dfb200b6f4",
-          "outputSha256": "17f7db4e2251be615648e47b946ccc3507669a1786b07ed7b65fc912a8d41f14",
+          "sourceSha256": "3fd92fa6a1c6fdc325219cdb5911011ffd502b6ee78d479079a30aeb41792e6e",
+          "outputSha256": "01f994734acd9f1a06a549a54aae45686bf79440a4277b908026cddadeffbd7e",
           "assets": []
         },
         {
@@ -256,8 +256,8 @@
           "slug": "overview",
           "title": "melodee-admin-ui",
           "sidebarLabel": "Overview",
-          "sourceSha256": "fc7b5bb097ab4c277e1fc1f3d5e655f8d08826be166bee0f7e66d05b8140768b",
-          "outputSha256": "719d69e0bf14bb4f9b24805c7bf5ae832db64137ab211bb57644a2312e179fb2",
+          "sourceSha256": "3c6c6a7b0ceef34544afad06d94761670d6a9c67be4a515ae3d8dcff266e7e51",
+          "outputSha256": "5e1af6331e8deb9a6e6948b31be9425bbfff611468806134726a52c9de6c7d3f",
           "assets": []
         },
         {
@@ -276,8 +276,8 @@
           "slug": "administration",
           "title": "Administration guide",
           "sidebarLabel": "Administration",
-          "sourceSha256": "809596520cf00827f7249b37b38a85c20516ca57ea9e35d591b8e21767298699",
-          "outputSha256": "e1d8e6bd02e04caa3bbe090140bd99b8bf2c9c498dc3992198ed3db373089f62",
+          "sourceSha256": "d81b2c8c82438226c67fa83a536beb31b52a962043cd483f94b4a6e23af77cb1",
+          "outputSha256": "e2a29990889d97d3dfd320fdcc9b69d9d137ed266f6186256f752d6f4cac76b0",
           "assets": []
         },
         {
@@ -349,8 +349,8 @@
           "slug": "overview",
           "title": "Melodee Auth UI",
           "sidebarLabel": "Overview",
-          "sourceSha256": "1b91c52b2b9f343a8c8ce2fdb546f2136e2cd9f5001216b966eecbc92a257bc6",
-          "outputSha256": "da5f3a49454b4e119d81f19e243b75f389d35ab7d253c2ebde814617201a8d03",
+          "sourceSha256": "7f282e2f93622b064583a5e600a79c0c4a3d78f67c0fe6d0810f630aca4f3e01",
+          "outputSha256": "4a87320dc342cb0b5c7e2f3d1eb54f94881fb50e0b8a517048193e3b0cdbf6d4",
           "assets": []
         },
         {

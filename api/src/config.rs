@@ -305,6 +305,12 @@ impl Settings {
         &self.artwork_remote
     }
 
+    /// Maximum source image bytes accepted for artwork upload and fetch paths.
+    #[must_use]
+    pub fn max_artwork_bytes(&self) -> usize {
+        self.artwork_remote.max_artwork_bytes
+    }
+
     /// Read settings from the process environment, applying documented defaults.
     ///
     /// # Errors
@@ -1574,6 +1580,25 @@ mod tests {
             settings(&[(ENV_JOB_MAX_SLOTS, "33")]),
             Err(ConfigError::InvalidCapacity { .. })
         ));
+    }
+
+    #[test]
+    fn artwork_max_bytes_is_exposed_and_invalid_values_fail_startup() {
+        let defaults = settings(&[]).expect("defaults");
+        assert_eq!(
+            defaults.max_artwork_bytes(),
+            crate::artwork_providers::DEFAULT_ARTWORK_MAX_BYTES
+        );
+        assert_eq!(defaults.max_artwork_bytes(), 52_428_800);
+        let configured = settings(&[(crate::artwork_providers::ENV_ARTWORK_MAX_BYTES, "1048576")])
+            .expect("explicit maximum");
+        assert_eq!(configured.max_artwork_bytes(), 1_048_576);
+        for value in ["", "0", "536870913", "50m"] {
+            assert!(
+                settings(&[(crate::artwork_providers::ENV_ARTWORK_MAX_BYTES, value)]).is_err(),
+                "{value:?} must fail startup"
+            );
+        }
     }
 
     #[test]

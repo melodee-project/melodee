@@ -4,11 +4,11 @@
 
 - **Contract:** OpenAPI 3.1.0, version `1.16.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a
-- **Artifact bytes:** 1,000,641
+- **SHA-256:** cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379
+- **Artifact bytes:** 1,001,056
 - **Surface:** 267 paths / 328 operations / 159 administrative operations /
   444 schemas
-- **Source development revision:** `43c84a3` (the revision embedded in the
+- **Source development revision:** `711a92a` (the revision embedded in the
   artifact's provenance; the release commit is created later by the repository
   server)
 - **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.16.0`,
@@ -117,12 +117,12 @@ pin from the current baseline.
 |---|---|
 | Repository | `melodee-project/melodee` |
 | Path | `api/openapi/v1/openapi.json` |
-| Source development revision | `43c84a3` (the revision embedded in the artifact) |
+| Source development revision | `711a92a` (the revision embedded in the artifact) |
 | Baseline provenance | Working tree based on that revision; the release commit is created by the repository server |
 | Contract version | `1.16.0` |
 | URL major | `1` |
-| SHA-256 | aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a |
-| Artifact bytes | 1,000,641 |
+| SHA-256 | cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379 |
+| Artifact bytes | 1,001,056 |
 | Surface | 267 paths / 328 operations / 159 administrative / 444 schemas |
 | Previous published contract | `1.16.0`, SHA-256 `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360` (tag `v1.16.0`) |
 
@@ -134,7 +134,7 @@ Acquire the artifact byte-for-byte from the authoritative working-tree file:
 ```bash
 cp api/openapi/v1/openapi.json contracts/openapi/v1/openapi.json
 sha256sum contracts/openapi/v1/openapi.json
-# aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a
+# cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379
 ```
 
 The source development revision is the baseline embedded in the artifact. The
@@ -313,7 +313,7 @@ they are repeated because all five clients must re-verify them against the curre
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a and its
+   cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379 and its
    `info.version` is `1.16.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.

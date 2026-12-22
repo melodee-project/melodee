@@ -12,8 +12,8 @@
   "contractVersion": "1.16.0",
   "contractStatus": "candidate",
   "apiMajor": "1",
-  "artifactSha256": "aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a",
-  "artifactBytes": 1000641,
+  "artifactSha256": "cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379",
+  "artifactBytes": 1001056,
   "surface": {
     "paths": 267,
     "operations": 328,

@@ -38,7 +38,7 @@ recent interactive authentication and are audited.
 |---|---|
 | `GET /api/v1/profile/settings` | Current visibility, display name, tagline, email display choice, selected verified email, website URL display choice, avatar revision, `profileKey`, `profilePath` and `emailPath` |
 | `PATCH /api/v1/profile/settings` | Partial update of `isPublic`, `displayName`, `tagline`, `showEmail`, `email`, `websiteUrl` and `showWebsiteUrl`. Absent fields are unchanged; explicit `null` clears a nullable field |
-| `POST /api/v1/profile/avatar` | Upload or replace the account avatar; JPEG/PNG up to 10 MiB; recent auth |
+| `POST /api/v1/profile/avatar` | Upload or replace the account avatar; JPEG/PNG up to the configured artwork maximum (default 50 MiB); recent auth |
 | `DELETE /api/v1/profile/avatar` | Remove every avatar revision and its derivatives; recent auth |
 | `GET /api/v1/profile/avatar` | Existing self avatar read (interactive or `listener.read` device credential) |
 

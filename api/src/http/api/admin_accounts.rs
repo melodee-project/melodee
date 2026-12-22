@@ -362,8 +362,6 @@ pub struct AccountAvatarDto {
     pub media_type: String,
 }
 
-const MAX_AVATAR_BYTES: usize = 10 * 1024 * 1024;
-
 fn avatar_error(error: ArtworkError) -> ApiError {
     match error {
         ArtworkError::Invalid(detail) => ApiError::bad_request("invalid_avatar", detail),
@@ -388,10 +386,11 @@ pub async fn upload_avatar(
     accounts::require_active(api.pool(), account)
         .await
         .map_err(|_| ApiError::not_found("account"))?;
-    if bytes.is_empty() || bytes.len() > MAX_AVATAR_BYTES {
+    let max_avatar = api.max_artwork_bytes();
+    if bytes.is_empty() || bytes.len() > max_avatar {
         return Err(ApiError::bad_request(
             "invalid_avatar",
-            "avatar body must be between 1 byte and 10 MiB",
+            format!("avatar body must be between 1 byte and {max_avatar} bytes"),
         ));
     }
     let media_type = headers

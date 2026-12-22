@@ -23,6 +23,7 @@ one IPv4 bind address and one host.
 | `MELODEE_INBOUND_PATH` | Host path mounted at `/media/inbound`, the sibling of the library mount (ADR-0047). |
 | `MELODEE_TLS_PATH` | Host directory with `fullchain.pem` and `privkey.pem`; read-only in the edge. |
 | `MELODEE_CLI_PATH` | Private host workspace mounted at `/workspace` only for the CLI. |
+| `MELODEE_ARTWORK_MAX_BYTES` | Maximum source image bytes for artwork uploads, account avatars and fetched artwork; 1–536870912, default `52428800` (50 MiB). Forwarded to the API and bundled edge; keep any external proxy at least this large. |
 | `MELODEE_CA_FILE` / `MELODEE_CA_BUNDLE` | Optional host-only launcher input: absolute path to a read-only PEM certificate bundle for a private CA. Not stored in `.env`; see [CLI](cli.md). |
 | `MELODEE_AUTO_INGEST_DELETE_VIDEOS` | Automatic ingestion: delete video files from a watched drop folder that also contains music files. A folder with videos and no music anywhere beneath it is ignored. Default `true`; set `false` to leave videos in place. |
 | `MELODEE_DROP_JANITOR_ENFORCE` | Drop janitor (ADR-0067): enable the destructive enforce phase. Default `false` (report-only). Enforce is an owner decision after reviewing the dry-run report; the first enforce run is never automatic. A queued run can only narrow this setting, never widen it. |
@@ -38,8 +39,10 @@ Admin UI → System → Configuration is a read-only projection of the effective
 process environment: non-secret values are shown, every secret is reported only
 as configured or absent, and the response sets `restartRequired: true`.
 Configuration remains environment-only, so edit `.env` or `config/api.env` and
-restart the API to apply a change. Admin UI → System → Doctor is the companion
-read-only health report; it runs bounded checks and never mutates configuration.
+restart the API to apply a change. The effective artwork source-image bound is
+also advertised to clients as `maxArtworkBytes` by `GET /api/v1/capabilities`.
+Admin UI → System → Doctor is the companion read-only health report; it runs
+bounded checks and never mutates configuration.
 
 `install` verifies the mounts before migrating: library and inbound must be
 group-writable with the setgid bit (mode 2770) and owned by

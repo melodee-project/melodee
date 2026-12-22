@@ -723,7 +723,7 @@
     ],
     "route": "/library/artwork/:ownerKind/:ownerId",
     "scope": "Core",
-    "note": "Lists the owner's current, retired and additional artwork revisions with cursor pagination and opens a selected revision's detail and derivatives. Upload accepts JPEG/PNG/WebP up to 10 MiB; URL fetch accepts public HTTPS image URLs (or configured allowlisted hosts). Prune is a separate bounded workflow.",
+    "note": "Lists the owner's current, retired and additional artwork revisions with cursor pagination and opens a selected revision's detail and derivatives. Upload accepts JPEG/PNG/WebP up to the server-configured artwork maximum (default 50 MiB); URL fetch accepts public HTTPS image URLs (or configured allowlisted hosts). Prune is a separate bounded workflow.",
     "state": "ready",
     "light": "mockups/light/artwork.png",
     "dark": "mockups/dark/artwork.png",
@@ -980,7 +980,7 @@
     ],
     "route": "/access/accounts/:accountId/profile",
     "scope": "Core",
-    "note": "Visible to platform administrators holding admin_accounts and, through the self route, to the account owner. All-time counts plus a bounded 30-day statistics window; display-name and JPEG/PNG avatar (\u226410 MiB) editing with confirmation. No contact addresses, credential secrets or fabricated metrics.",
+    "note": "Visible to platform administrators holding admin_accounts and, through the self route, to the account owner. All-time counts plus a bounded 30-day statistics window; display-name and JPEG/PNG avatar (\u2264 the server-configured artwork maximum, default 50 MiB) editing with confirmation. No contact addresses, credential secrets or fabricated metrics.",
     "state": "ready"
   },
   {

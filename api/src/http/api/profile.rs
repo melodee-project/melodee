@@ -737,8 +737,6 @@ fn set_avatar_headers(response: &mut Response, etag: &str) {
     }
 }
 
-const MAX_AVATAR_BYTES: usize = 10 * 1024 * 1024;
-
 /// `POST /api/v1/profile/avatar` — upload or replace the account avatar.
 ///
 /// The account comes from the credential, never from a parameter. The bytes use
@@ -752,10 +750,11 @@ pub async fn upload_avatar(
 ) -> Result<(StatusCode, Json<AccountAvatarDto>), ApiError> {
     require_recent(&authenticated)?;
     let api = api(&state)?;
-    if bytes.is_empty() || bytes.len() > MAX_AVATAR_BYTES {
+    let max_avatar = api.max_artwork_bytes();
+    if bytes.is_empty() || bytes.len() > max_avatar {
         return Err(ApiError::bad_request(
             "invalid_avatar",
-            "avatar body must be between 1 byte and 10 MiB",
+            format!("avatar body must be between 1 byte and {max_avatar} bytes"),
         ));
     }
     let media_type = headers

@@ -98,6 +98,12 @@ pub const ENV_REMOTE_ARTIST_LOGO_MIN_HEIGHT: &str = "MELODEE_ARTWORK_REMOTE_ARTI
 /// Remote Artist logo maximum aspect ratio in percent.
 pub const ENV_REMOTE_ARTIST_LOGO_ASPECT_PERCENT: &str =
     "MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_ASPECT_PERCENT";
+/// Maximum source image size accepted for artwork uploads, avatars and fetches.
+pub const ENV_ARTWORK_MAX_BYTES: &str = "MELODEE_ARTWORK_MAX_BYTES";
+/// Default maximum source image size (50 MiB).
+pub const DEFAULT_ARTWORK_MAX_BYTES: usize = 50 * 1024 * 1024;
+/// Hard ceiling for the configured maximum source image size (512 MiB).
+pub const MAX_ARTWORK_MAX_BYTES: usize = 512 * 1024 * 1024;
 
 /// Provider behavior mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -238,6 +244,8 @@ pub struct ArtworkRemoteSettings {
     pub max_candidates: usize,
     /// Request timeout.
     pub timeout_secs: u64,
+    /// Maximum source image bytes accepted for upload and fetch paths.
+    pub max_artwork_bytes: usize,
     /// Maximum concurrent requests per provider in one worker process.
     pub provider_concurrency: usize,
     /// Nightly owner limit.
@@ -269,6 +277,7 @@ impl Default for ArtworkRemoteSettings {
             max_spend_micros: 0,
             max_candidates: 3,
             timeout_secs: 15,
+            max_artwork_bytes: DEFAULT_ARTWORK_MAX_BYTES,
             provider_concurrency: 1,
             nightly_owners: 1_000,
             nightly_minute: 180,
@@ -356,6 +365,14 @@ impl ArtworkRemoteSettings {
             usize::try_from(parse_i64(vars, ENV_MAX_CANDIDATES, 3, 1, 10)?).unwrap_or(3);
         settings.timeout_secs =
             u64::try_from(parse_i64(vars, ENV_TIMEOUT_SECS, 15, 1, 60)?).unwrap_or(15);
+        settings.max_artwork_bytes = usize::try_from(parse_i64(
+            vars,
+            ENV_ARTWORK_MAX_BYTES,
+            i64::try_from(DEFAULT_ARTWORK_MAX_BYTES).unwrap_or(i64::MAX),
+            1,
+            i64::try_from(MAX_ARTWORK_MAX_BYTES).unwrap_or(i64::MAX),
+        )?)
+        .unwrap_or(DEFAULT_ARTWORK_MAX_BYTES);
         settings.provider_concurrency =
             usize::try_from(parse_i64(vars, ENV_PROVIDER_CONCURRENCY, 1, 1, 32)?).unwrap_or(1);
         settings.nightly_owners =
@@ -536,7 +553,7 @@ impl ArtworkRemoteSettings {
             .collect::<Vec<_>>()
             .join(",");
         let material = format!(
-            "dr={};bdr={};bc={};ms={};mc={};to={};pc={};no={};nm={};nx={};ac={};\
+            "dr={};bdr={};bc={};ms={};mc={};to={};mb={};pc={};no={};nm={};nx={};ac={};\
              q={}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{}/{};h={hosts};b={bases};\
              keys={}{}{}",
             self.daily_requests,
@@ -545,6 +562,7 @@ impl ArtworkRemoteSettings {
             self.max_spend_micros,
             self.max_candidates,
             self.timeout_secs,
+            self.max_artwork_bytes,
             self.provider_concurrency,
             self.nightly_owners,
             self.nightly_minute,
@@ -3428,7 +3446,7 @@ pub async fn download_candidate(
         user_agent: "Melodee-Artwork/1.0",
         headers: Vec::new(),
         timeout_secs: settings.timeout_secs,
-        max_bytes: 10 * 1024 * 1024,
+        max_bytes: settings.max_artwork_bytes,
         content_type_prefix: "image/",
         allow_redirects: true,
         redirect_hosts: vec!["*.archive.org".to_owned(), "archive.org".to_owned()],
@@ -3531,6 +3549,34 @@ mod tests {
     }
 
     #[test]
+    fn artwork_max_bytes_defaults_to_50_mib_and_is_bounded() {
+        let default = ArtworkRemoteSettings::default();
+        assert_eq!(default.max_artwork_bytes, DEFAULT_ARTWORK_MAX_BYTES);
+        assert_eq!(default.max_artwork_bytes, 52_428_800);
+
+        let configured =
+            ArtworkRemoteSettings::from_variables(&vars(&[(ENV_ARTWORK_MAX_BYTES, "1048576")]))
+                .expect("configured maximum");
+        assert_eq!(configured.max_artwork_bytes, 1_048_576);
+        for (value, expected) in [("1", 1), ("536870912", 536_870_912)] {
+            assert_eq!(
+                ArtworkRemoteSettings::from_variables(&vars(&[(ENV_ARTWORK_MAX_BYTES, value)]))
+                    .expect("boundary value")
+                    .max_artwork_bytes,
+                expected
+            );
+        }
+
+        for value in ["0", "536870913", "-1", "", "50m"] {
+            assert!(
+                ArtworkRemoteSettings::from_variables(&vars(&[(ENV_ARTWORK_MAX_BYTES, value)]))
+                    .is_err(),
+                "{value:?} must be rejected"
+            );
+        }
+    }
+
+    #[test]
     fn provider_status_exposes_purposes_identifiers_and_effective_order() {
         let settings = ArtworkRemoteSettings {
             providers: vec![
@@ -3566,6 +3612,7 @@ mod tests {
         let base = ArtworkRemoteSettings::default();
         let mut changed = base.clone();
         changed.max_candidates = 4;
+        changed.max_artwork_bytes = base.max_artwork_bytes - 1;
         changed.quality.local_min_width = 301;
         changed.allowed_hosts.push("127.0.0.1".to_owned());
         assert_ne!(

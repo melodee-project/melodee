@@ -292,8 +292,8 @@ pub fn router_with_state(state: AppState) -> Router {
         .route("/healthz", get(health::liveness))
         .route("/readyz", get(health::readiness))
         .route("/api/v1/openapi.json", get(api::openapi::openapi));
-    if state.has_api() {
-        let api_routes = api::router()
+    if let Some(api) = state.api() {
+        let api_routes = api::router(api.max_artwork_bytes())
             .layer(middleware::from_fn_with_state(
                 state.clone(),
                 api::require_auth,

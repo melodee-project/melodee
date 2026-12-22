@@ -3943,7 +3943,7 @@ export interface paths {
         put?: never;
         /**
          * Upload a custom account avatar
-         * @description Accepts image/jpeg or image/png bytes up to 10 MiB and stores the new revision. Requires admin_accounts and recent authentication.
+         * @description Accepts image/jpeg or image/png bytes up to the configured artwork maximum (default 50 MiB) and stores the new revision. Requires admin_accounts and recent authentication.
          */
         post: operations["uploadAdminAccountAvatar"];
         /**
@@ -4295,7 +4295,7 @@ export interface paths {
         put?: never;
         /**
          * Upload or replace the account avatar
-         * @description Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to 10 MiB. Requires recent interactive authentication; the account comes from the credential, never from a parameter.
+         * @description Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to the configured artwork maximum (default 50 MiB). Requires recent interactive authentication; the account comes from the credential, never from a parameter.
          */
         post: operations["uploadProfileAvatar"];
         /**
@@ -4952,6 +4952,11 @@ export interface components {
             serverVersion: string;
             authentication: string[];
             maxPageSize: number;
+            /**
+             * Format: int64
+             * @description Maximum source image bytes accepted for artwork uploads, account avatars and artwork fetches. Default 52,428,800 (50 MiB).
+             */
+            maxArtworkBytes?: number;
             rangeStreaming: boolean;
             streamValidator: string;
             playPolicyRevision: number;
@@ -13089,7 +13094,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Raw JPEG, PNG or WebP body, 1 byte..10 MiB. Decoded dimensions must be <=12000 and <=80,000,000 pixels. */
+        /** @description Raw JPEG, PNG or WebP body, 1 byte..configured artwork maximum (default 50 MiB). Decoded dimensions must be <=12000 and <=80,000,000 pixels. */
         requestBody: {
             content: {
                 "image/jpeg": string;
@@ -13144,7 +13149,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Body exceeds the 10 MiB limit */
+            /** @description Body exceeds the configured artwork maximum */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -23539,7 +23544,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Avatar exceeds the upload bound */
+            /** @description Avatar exceeds the configured artwork maximum */
             413: {
                 headers: {
                     [name: string]: unknown;

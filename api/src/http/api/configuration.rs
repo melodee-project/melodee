@@ -107,6 +107,7 @@ fn report() -> ConfigurationReportDto {
                     value(env::ENV_PUBLIC_BASE_URL, false),
                     value(env::ENV_TRUSTED_PROXIES, false),
                     value(env::ENV_AUTH_BROWSER_RETURN_URL, false),
+                    value(crate::artwork_providers::ENV_ARTWORK_MAX_BYTES, false),
                 ],
             ),
             section(

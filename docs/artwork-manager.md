@@ -143,6 +143,7 @@ never wait on a provider.
 | `MELODEE_ARTWORK_BRAVE_COST_MICROS` | Configured per-request cost used by the spending counter and optional spend cap. |
 | `MELODEE_ARTWORK_PROVIDER_MAX_SPEND_MICROS` | Daily per-provider spending cap in micros (default 0 = unlimited). Once the next request would exceed it, further provider requests defer. |
 | `MELODEE_ARTWORK_ARTIST_COALESCE_SECONDS` | Delay before queued Artist portrait provider work becomes eligible, allowing the rest of an import to supply a local photo (0–3600, default 0). |
+| `MELODEE_ARTWORK_MAX_BYTES` | Maximum source image bytes for artwork uploads, account avatars and fetched provider images (1–536870912, default 52428800 = 50 MiB). Also forwarded to the bundled edge's API request bound. |
 | `MELODEE_ARTWORK_MAX_CANDIDATES` | Candidate downloads per provider per owner (1–10, default 3). |
 | `MELODEE_ARTWORK_PROVIDER_TIMEOUT_SECS` | Per-request timeout (1–60, default 15). |
 | `MELODEE_ARTWORK_PROVIDER_CONCURRENCY` | Maximum concurrent requests per provider in one worker process (1–32, default 1). |

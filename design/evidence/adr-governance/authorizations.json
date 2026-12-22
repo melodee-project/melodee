@@ -244,6 +244,24 @@
       "authorization": "Owner instruction in the 2026-12-16 session after reviewing Proposed ADR-0092: 'accepted'.",
       "date": "2026-12-16",
       "reason": "Owner acceptance of ADR-0092 on 2026-12-16 amends ADR-0075-C05/C06. The only change to ADR-0075 is the required reciprocal amended_by link to ADR-0092; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0049",
+      "baseline_sha256": "1b3dcd408849f86fec1b4d19696ad520a5e52493fb2559971360f820079cb5ff",
+      "current_sha256": "f03f6e12ca51633929204661a78aad4ec418c279b59beea8caa1ad515cf39486",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-22 session: 'Add a configuration to be able to configure the maximum artwork size. This value is currently hard coded to 10MB in several places and we want to be able to configure this per Melodee server. Default this value to 50MB.' The owner confirmed the exact reciprocal-link hash pairs for ADR-0049 and ADR-0096 in the ADR authorization review.",
+      "date": "2026-12-22",
+      "reason": "Owner-directed ADR-0101 amends the fixed 10 MiB avatar-size statements in ADR-0049 with the configurable maximum (default 50 MiB). The only change to ADR-0049 is the required reciprocal amended_by link to ADR-0101; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0096",
+      "baseline_sha256": "906f718e5f4c2b43f2721d53538fd18676364653e8cfe8ea83881cbcc506bb1c",
+      "current_sha256": "51f33db4d6692978d6509eae69aec1206149241cd2cf3ff4a0eddeeafb472a61",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-22 session: 'Add a configuration to be able to configure the maximum artwork size. This value is currently hard coded to 10MB in several places and we want to be able to configure this per Melodee server. Default this value to 50MB.' The owner confirmed the exact reciprocal-link hash pairs for ADR-0049 and ADR-0096 in the ADR authorization review.",
+      "date": "2026-12-22",
+      "reason": "Owner-directed ADR-0101 amends the fixed 10 MiB artwork-fetch response bound in ADR-0096 with the configurable maximum (default 50 MiB). The only change to ADR-0096 is the required reciprocal amended_by link to ADR-0101; decision prose is unchanged."
     }
   ]
 }

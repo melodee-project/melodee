@@ -40,9 +40,16 @@ vi.mock("../capabilities/CapabilitiesProvider", () => ({
   useCapabilities: () => ({ check: () => "granted" }),
 }));
 
+const artworkLimit = vi.hoisted(() => ({ bytes: 52_428_800 as number | null }));
+
+vi.mock("../../shared/artworkLimit", () => ({
+  useMaxArtworkBytes: () => artworkLimit.bytes,
+}));
+
 const ARTIST_ID = "11111111-1111-4111-8111-111111111111";
 
 beforeEach(() => {
+  artworkLimit.bytes = 52_428_800;
   listOwnerArtworks.mockResolvedValue({ items: [], nextCursor: null });
   getOwnerIdentity.mockResolvedValue({ resolution: null });
   listArtworkExclusions.mockResolvedValue({ items: [] });
@@ -98,6 +105,48 @@ describe("artwork upload", () => {
       expect.any(Blob),
       "image/webp",
     );
+  });
+
+  it("rejects a file above the server-reported artwork limit and names that limit", async () => {
+    artworkLimit.bytes = 4;
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/library/artwork/:ownerKind/:ownerId" element={<ArtworkPage />} />
+      </Routes>,
+      { route: `/library/artwork/artist/${ARTIST_ID}` },
+    );
+    await screen.findByRole("heading", { level: 1, name: "Artwork Management" });
+    const input = screen.getByLabelText("Image file");
+    await user.upload(
+      input,
+      new File([new Uint8Array([1, 2, 3, 4, 5])], "too-big.png", { type: "image/png" }),
+    );
+    expect(await screen.findByText(/1 byte and 4 B/i)).toBeInTheDocument();
+    expect(uploadArtwork).not.toHaveBeenCalled();
+  });
+
+  it("leaves the upper bound to the API when an older server omits the limit", async () => {
+    artworkLimit.bytes = null;
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/library/artwork/:ownerKind/:ownerId" element={<ArtworkPage />} />
+      </Routes>,
+      { route: `/library/artwork/artist/${ARTIST_ID}` },
+    );
+    await screen.findByRole("heading", { level: 1, name: "Artwork Management" });
+    const input = screen.getByLabelText("Image file");
+    await user.upload(
+      input,
+      new File([new Uint8Array([1, 2, 3, 4, 5])], "server-checked.png", {
+        type: "image/png",
+      }),
+    );
+    expect(screen.queryByText("File rejected")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Upload artwork" }));
+    expect(await screen.findByText("Artwork uploaded")).toBeInTheDocument();
+    expect(uploadArtwork).toHaveBeenCalled();
   });
 
   it("uses the authoritative current primary even when gallery rows fill the first page", async () => {

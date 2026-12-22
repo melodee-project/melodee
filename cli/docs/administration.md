@@ -163,7 +163,8 @@ melodee admin notifications test --yes   # operations.write + admin_jobs
 statistics window and devices; like every account route it requires an
 interactive session, not an automation scope. `admin accounts update` edits
 display-name metadata and the `avatar-upload|avatar-show|avatar-delete` commands
-manage the custom account avatar (JPEG/PNG up to 10 MiB).
+manage the custom account avatar (JPEG/PNG up to the server-configured artwork
+maximum, default 50 MiB).
 
 `admin jobs list` requires `operations.read` (plus the `admin_jobs` capability);
 `admin notifications list` and `admin notifications test` require
@@ -336,9 +337,10 @@ alternatives are transient and server-previewed; the CLI never fetches a
 provider image URL or receives provider credentials.
 
 `artwork upload` sends the file bytes unchanged as `image/jpeg`, `image/png` or
-`image/webp` (1 byte–10 MiB; a `.webp` file is sent as `image/webp`); the server
-rejects malformed images, dimensions above 12,000 px and images above
-80,000,000 pixels without creating artwork rows. `artwork fetch`
+`image/webp` (1 byte–the server-configured artwork maximum, default 50 MiB; a
+`.webp` file is sent as `image/webp`); the server rejects malformed images,
+dimensions above 12,000 px and images above 80,000,000 pixels without creating
+artwork rows. `artwork fetch`
 uses the typed image URL request and downloads a public HTTPS image for the
 owner. `artwork show` retrieves a published
 100/250/500 px immutable JPEG variant with a private `--out` file, reports bytes,
@@ -349,8 +351,8 @@ Artwork fetch accepts any public HTTPS image URL by default. Setting
 `MELODEE_ARTWORK_PROVIDER_HOSTS` restricts it to the listed hosts; loopback HTTP
 is accepted only for an explicitly allowlisted loopback host in controlled
 tests. Private, loopback and link-local destinations, credentials in URLs and
-redirects are rejected, and responses are bounded to 10 MiB and validated as
-JPEG/PNG. Repeated failures open the host circuit and `providers reset` clears
+redirects are rejected, and responses are bounded to the server-configured
+artwork maximum (default 50 MiB) and validated as JPEG/PNG. Repeated failures open the host circuit and `providers reset` clears
 it.
 
 ## Low-level operation access

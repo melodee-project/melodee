@@ -14,7 +14,8 @@ Any public HTTPS image URL is accepted by default. Public HTTP, credentials in
 URLs and redirects are refused. Resolution must produce public addresses;
 loopback, private, link-local, multicast and reserved destinations are rejected.
 The resolved address is pinned into the request client, the request has a
-15-second timeout, and the body is bounded to 10 MiB. Fetched bytes must be
+15-second timeout, and the body is bounded to `MELODEE_ARTWORK_MAX_BYTES`
+(default 50 MiB). Fetched bytes must be
 JPEG/PNG and still pass the normal `ffprobe` validation, square cropping and
 100/250/500 derivative publication; no downloaded bytes bypass the artwork
 pipeline.

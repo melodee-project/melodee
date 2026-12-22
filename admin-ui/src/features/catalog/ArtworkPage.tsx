@@ -19,6 +19,8 @@ import {
 import type { ArtworkResponse, OwnerArtworkDetail } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
+import { useMaxArtworkBytes } from "../../shared/artworkLimit";
+import { formatBinaryBytes } from "../../shared/format";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
 import { toInlineImage } from "../../shared/inlineImage";
@@ -33,7 +35,6 @@ import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
 
 const OWNER_KINDS = ["artist", "release", "track", "playlist"] as const;
 type OwnerKind = (typeof OWNER_KINDS)[number];
-const MAX_BYTES = 10 * 1024 * 1024;
 
 function isOwnerKind(value: string): value is OwnerKind {
   return (OWNER_KINDS as readonly string[]).includes(value);
@@ -279,6 +280,9 @@ export function ArtworkPage() {
   const ownerId = params.ownerId ?? "";
   usePageTitle("Artwork Management");
   const capabilities = useCapabilities();
+  const maxArtworkBytes = useMaxArtworkBytes();
+  const maxArtworkLabel =
+    maxArtworkBytes === null ? null : formatBinaryBytes(maxArtworkBytes);
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
   const { notify } = useToast();
   const [file, setFile] = useState<File | null>(null);
@@ -454,8 +458,15 @@ export function ArtworkPage() {
                     setFile(null);
                     return;
                   }
-                  if (selected.size === 0 || selected.size > MAX_BYTES) {
-                    setFileError("The file must be between 1 byte and 10 MiB.");
+                  if (selected.size === 0) {
+                    setFileError("The file must not be empty.");
+                    setFile(null);
+                    return;
+                  }
+                  if (maxArtworkBytes !== null && selected.size > maxArtworkBytes) {
+                    setFileError(
+                      `The file must be between 1 byte and ${maxArtworkLabel}.`,
+                    );
                     setFile(null);
                     return;
                   }
@@ -463,8 +474,11 @@ export function ArtworkPage() {
                 }}
               />
               <small>
-                JPEG, PNG or WebP, 1 byte–10 MiB. The browser uploads the selected bytes
-                directly to the API.
+                JPEG, PNG or WebP
+                {maxArtworkLabel
+                  ? `, 1 byte–${maxArtworkLabel}`
+                  : ", within the server's configured maximum"}
+                . The browser uploads the selected bytes directly to the API.
               </small>
             </div>
             {fileError ? (
@@ -532,8 +546,12 @@ export function ArtworkPage() {
               />
               <small>
                 The server fetches public HTTPS image URLs with private-address
-                protections, a 10 MiB limit and redirects disabled. A configured
-                provider allowlist restricts which hosts may be used.
+                protections, a
+                {maxArtworkLabel
+                  ? ` ${maxArtworkLabel} image-size limit`
+                  : " configured image-size limit"}{" "}
+                and redirects disabled. A configured provider allowlist restricts which
+                hosts may be used.
               </small>
             </div>
             {urlError ? (

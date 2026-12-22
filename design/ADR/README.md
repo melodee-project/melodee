@@ -309,6 +309,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0098](0098-release-aliases-are-discovery-metadata.md) | Release aliases are administrative discovery metadata | Accepted | cross-component; api, admin-ui; owner-approved 2026-12-19; scoped alternate names for native Release search, with no identity, ingestion or merge-resolution authority |
 | [ADR-0099](0099-administrative-sidecar-file-inspector.md) | Administrative File Inspector for bounded sidecar inspection | Accepted | cross-component; api, admin-ui; owner-approved 2026-12-19; transient server-side parsing with ingest parsers, bounded upload and no storage, logging or catalog effect |
 | [ADR-0100](0100-artwork-discovery-and-replacement.md) | Purpose-aware artwork discovery, durable requests and conditional publication | Accepted | cross-component; api, admin-ui, cli; owner-directed 2026-12-20; local recovery independent of audio acceptance, durable conditional artwork work, worker-only configured providers and nightly discovery |
+| [ADR-0101](0101-configurable-maximum-artwork-image-size.md) | Configurable maximum artwork image size | Accepted | cross-component; api, admin-ui, cli, distribution; owner-directed 2026-12-22; validated per-server `MELODEE_ARTWORK_MAX_BYTES` with 50 MiB default, capability discovery, API authority and matching bundled edge bound; amends ADR-0049 and ADR-0096 |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)

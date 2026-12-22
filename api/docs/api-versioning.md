@@ -57,12 +57,12 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.16.0` |
 | URL major | `1` |
-| SHA-256 | aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a |
-| Artifact bytes | 1,000,641 |
+| SHA-256 | cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379 |
+| Artifact bytes | 1,001,056 |
 | Paths / operations | 267 / 328 |
 | Administrative operations | 159 |
 | Schemas | 444 |
-| Source development revision | `43c84a3` (the revision embedded in the artifact; the release commit is created later by the repository server) |
+| Source development revision | `711a92a` (the revision embedded in the artifact; the release commit is created later by the repository server) |
 
 The published v1.16.0 release added six alias/sidecar operations and fourteen
 schemas over the published 1.15.0 contract. The current **unreleased** working

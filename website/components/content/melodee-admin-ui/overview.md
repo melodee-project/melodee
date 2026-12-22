@@ -16,8 +16,8 @@ device consent and recent-auth step-up belong to the separately served
 
 **Release status:** initial release `2026.12.10`; the published image baseline
 is the released **v1.16.0** contract (`a22bf649e500…`, 911,768 bytes). The current
-unreleased artwork candidate vendored for this branch is `aeecdab2650a…`
-(1,000,641 bytes; see Contract pin below). No independent application git
+unreleased artwork candidate vendored for this branch is `cc784d67120f…`
+(1,001,056 bytes; see Contract pin below). No independent application git
 tag is published; the `2026.12.10` image is published to GHCR and pinned by
 immutable digest in the distribution lock. Not
 production qualified or
@@ -146,7 +146,7 @@ suite; `--allow-missing-tools` records a missing browser as a gap instead.
 
 `contracts/openapi/v1/openapi.json` is vendored verbatim from the authoritative
 API artifact at contract `1.16.0` (SHA-256
-`aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a`, 1,000,641
+`cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379`, 1,001,056
 bytes; 267 paths, 328 operations, 444 schemas, 159 administrative operations).
 `contracts/openapi/PROVENANCE.json` records the digest, size, version and
 surface. Re-vendor with `cp ../api/openapi/v1/openapi.json

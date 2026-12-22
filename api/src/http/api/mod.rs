@@ -193,6 +193,7 @@ pub struct NativeApi {
     webauthn_origin: Option<String>,
     webauthn_allowed_aaguids: Vec<String>,
     provider_artwork_hosts: Vec<String>,
+    max_artwork_bytes: usize,
     device_client_ids: Vec<String>,
     public_base_url: String,
     browser_return_url: Option<String>,
@@ -212,6 +213,7 @@ impl core::fmt::Debug for NativeApi {
             .field("webauthn_origin", &self.webauthn_origin)
             .field("webauthn_allowed_aaguids", &self.webauthn_allowed_aaguids)
             .field("provider_artwork_hosts", &self.provider_artwork_hosts)
+            .field("max_artwork_bytes", &self.max_artwork_bytes)
             .field("device_client_ids", &self.device_client_ids)
             .field("public_base_url", &self.public_base_url)
             .field("browser_return_url", &self.browser_return_url)
@@ -235,6 +237,7 @@ impl NativeApi {
             webauthn_origin: None,
             webauthn_allowed_aaguids: Vec::new(),
             provider_artwork_hosts: Vec::new(),
+            max_artwork_bytes: crate::artwork_providers::DEFAULT_ARTWORK_MAX_BYTES,
             device_client_ids: crate::config::DEFAULT_DEVICE_CLIENT_IDS
                 .iter()
                 .map(|id| (*id).to_owned())
@@ -370,6 +373,19 @@ impl NativeApi {
     #[must_use]
     pub fn provider_artwork_hosts(&self) -> &[String] {
         &self.provider_artwork_hosts
+    }
+
+    /// Set the maximum source image bytes accepted for artwork upload and fetch.
+    #[must_use]
+    pub fn with_max_artwork_bytes(mut self, max_artwork_bytes: usize) -> Self {
+        self.max_artwork_bytes = max_artwork_bytes;
+        self
+    }
+
+    /// Maximum source image bytes accepted for artwork upload and fetch.
+    #[must_use]
+    pub fn max_artwork_bytes(&self) -> usize {
+        self.max_artwork_bytes
     }
 
     /// Attach the registered device-grant client ids, primary first.
@@ -645,7 +661,7 @@ pub struct RequestId(pub String);
 
 /// The versioned route table. The caller applies state and middleware.
 #[allow(clippy::too_many_lines)] // the route table is intentionally explicit
-pub fn router() -> Router<AppState> {
+pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
     Router::new()
         .route("/api/v1/capabilities", get(capabilities))
         .route("/api/v1/artists", get(catalog::list_artists))
@@ -1001,7 +1017,8 @@ pub fn router() -> Router<AppState> {
             "/api/v1/profile/avatar",
             get(profile::avatar)
                 .post(profile::upload_avatar)
-                .delete(profile::delete_avatar),
+                .delete(profile::delete_avatar)
+                .layer(axum::extract::DefaultBodyLimit::max(max_artwork_bytes)),
         )
         .route("/api/v1/plays", post(plays::record))
         .route("/api/v1/admin/metrics", get(metrics))
@@ -1024,7 +1041,8 @@ pub fn router() -> Router<AppState> {
             "/api/v1/admin/accounts/{account_id}/avatar",
             get(admin_accounts::avatar)
                 .post(admin_accounts::upload_avatar)
-                .delete(admin_accounts::delete_avatar),
+                .delete(admin_accounts::delete_avatar)
+                .layer(axum::extract::DefaultBodyLimit::max(max_artwork_bytes)),
         )
         .route(
             "/api/v1/admin/accounts/{account_id}/status",
@@ -1485,7 +1503,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/admin/artworks/{owner_kind}/{owner_id}",
-            post(artworks::upload).layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)),
+            post(artworks::upload).layer(axum::extract::DefaultBodyLimit::max(max_artwork_bytes)),
         )
         .route(
             "/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch",
@@ -2668,6 +2686,8 @@ pub struct Capabilities {
     pub authentication: Vec<&'static str>,
     /// Maximum page size.
     pub max_page_size: u32,
+    /// Maximum source image bytes accepted for artwork upload and fetch.
+    pub max_artwork_bytes: usize,
     /// Whether direct byte ranges are supported.
     pub range_streaming: bool,
     /// Strong streaming validator scheme.
@@ -2856,6 +2876,7 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
         server_version: state.build().version(),
         authentication: AUTHENTICATION_METHODS.to_vec(),
         max_page_size: MAX_PAGE_SIZE,
+        max_artwork_bytes: api.max_artwork_bytes(),
         range_streaming: true,
         stream_validator: "sha256",
         track_context: true,

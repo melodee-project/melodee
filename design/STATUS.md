@@ -7,7 +7,7 @@
   made. The working contract carries additive artwork-search, provider-status,
   identity-evidence, lock, restore and exclusion operations: 267 paths / 328
   operations / 159 administrative operations / 444 schemas (artifact SHA-256
-  `aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a`). This
+  `cc784d67120f2eefdbdb0a275005e82e099c2a57f395b50152042ff094c2f379`). This
   unreleased candidate extends the published v1.16.0 baseline; its additive diff
   is [candidate comparison](../api/design/evidence/implementation/openapi-diff-1.16.0-to-1.16.0-artwork.md).
 - Delivered in source: migrations `0110_artwork_manager.sql`,
@@ -853,9 +853,10 @@ references are repository-relative today.
   3.11 and 3.13 with a required Compose render.
 - Edge hardening: buffering is disabled only on streaming/SSE routes through a
   separate include; Auth UI security headers are vendored in this repository
-  instead of being loaded from an unverified image path; the API gets a
-  provisional 16 MiB request bound while other routes keep 1 MiB; gzip for
-  static assets; `init: true` on long-running services.
+  instead of being loaded from an unverified image path; the API's `/api/`
+  request bound is the configured artwork maximum (`MELODEE_ARTWORK_MAX_BYTES`,
+  default 50 MiB) while other routes keep 1 MiB; gzip for static assets;
+  `init: true` on long-running services.
 - `schema-check` no longer receives library/inbound media mounts or the front network; the API
   healthcheck accepts either `curl` or `wget` (still must be verified against
   the published image).
@@ -984,7 +985,7 @@ unit/build; CLI 17/17 checks; distribution unit and static checks.
 | D-03 | Auth UI adapter, browser origin and handoff | Real-browser local-installation handoff, magic link, passkey, non-admin denial, revoked session, logout/Back, API outage and continuation security verified 100/100. The vendored security-header include removes the image-path dependency; the published image's template/static behavior and external handoff remain unverified (D-01). |
 | D-04 | CLI container credential model, trust and file I/O | Bundled CLI on both architectures; secure interactive store or explicitly approved supported model; scoped automation, TLS, import/export. |
 | D-05 | Fresh Storage Volume registration and NAS identity | Documented supported initial registration/protected objects; wrong/missing mount fails closed; no raw SQL. |
-| D-06 | Routing, resource limits and security | Full API/client route inventory (including `/emby/` and other client top-level routes); trusted-proxy/client-IP contract; exact upload bounds (current edge caps: 1 MiB default, 16 MiB provisional on `/api/`); range/SSE, secrets/logs, browser headers, network isolation and independent security review. |
+| D-06 | Routing, resource limits and security | Full API/client route inventory (including `/emby/` and other client top-level routes); trusted-proxy/client-IP contract; exact upload bounds (edge caps: 1 MiB default, configured `MELODEE_ARTWORK_MAX_BYTES` default 50 MiB on `/api/`, with per-route API bounds authoritative); range/SSE, secrets/logs, browser headers, network isolation and independent security review. |
 | D-07 | Cross-component contract/version compatibility | Runtime contract hashes and supported API versions reconciled; actual API 1.0.1 remediation changes qualified with all clients. |
 | D-08 | Upgrade and recovery | Interrupted fresh install, previous-to-next migration and full isolated restore with coherent media/DB verified. `install --resume` exists but its interrupted-install semantics are unqualified. |
 | D-09 | Real media/client and platform qualification | Synthetic then owner-approved library/NAS, providers/DecentDB, actual Android/AA and desktop/compatibility clients, resource/soak checks on target platforms. |

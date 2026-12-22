@@ -12,6 +12,11 @@
 
 ### Changed
 
+- `admin artwork upload` and `admin accounts avatar-upload` now validate the
+  file against the server-reported `maxArtworkBytes` from capabilities instead
+  of a fixed 10 MiB constant; when an older server omits the field, the API
+  remains the upper-bound authority. Help and `admin coverage` text describe the
+  server-configured maximum (ADR-0101).
 - The vendored contract now has 328 operations (159 administrative). `melodee
   admin coverage` reflects the additive artwork-search, provider-status, lock,
   restore and exclusion operations; existing commands and flags are unchanged
