@@ -32,6 +32,10 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- `musicbrainz_json` now uses a MusicBrainz-compliant `User-Agent` with project
+  URL and retries short `503`/`429` rate-limit responses (`Retry-After` ≤ 5 s)
+  up to 3 times inline; `fetch_json` no longer trips the host circuit breaker
+  on `503` responses carrying an explicit `Retry-After` header (ADR-0100).
 - `provider_artwork::fetch` now follows up to five HTTP redirects while
   revalidating scheme, credentials, optional host allowlist, public-IP DNS
   resolution and pinned sockets on every hop so redirecting public artwork URLs

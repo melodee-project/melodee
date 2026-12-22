@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Added inline bounded retry (up to 3 retries for `Retry-After` ≤ 5 s) and
+  stopped tripping the host circuit breaker on MusicBrainz `503` rate-limit
+  responses with `Retry-After`, plus updated the MusicBrainz `User-Agent` to
+  include the project URL so **Find all missing covers** completes reliably
+  under MusicBrainz's global rate limiter (ADR-0100).
 - Manual artwork URL fetching (**Upload / URL → Fetch Artwork**) now follows
   up to five HTTP redirects while revalidating HTTPS, URL credentials, the
   optional host allowlist, public-IP DNS resolution and pinned sockets on every

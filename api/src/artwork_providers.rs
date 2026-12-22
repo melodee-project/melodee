@@ -1028,7 +1028,10 @@ async fn fetch_json(
                 &error,
                 provider_artwork::ProviderArtworkError::Fetch(_)
                     | provider_artwork::ProviderArtworkError::Status(500..=599)
-                    | provider_artwork::ProviderArtworkError::StatusWithRetry(500..=599, _)
+            ) || matches!(
+                &error,
+                provider_artwork::ProviderArtworkError::StatusWithRetry(status, _)
+                    if (500..=599).contains(status) && *status != 503
             ) {
                 let _ = provider_circuit::record_failure(pool, &host, now).await;
             }
@@ -1582,40 +1585,56 @@ async fn musicbrainz_json(
     settings: &ArtworkRemoteSettings,
     url: &str,
 ) -> Result<Value, ProviderOutcome> {
-    if !crate::store::artwork_search::consume_provider_budget(
-        pool,
-        "musicbrainz",
-        settings.daily_requests,
-        0,
-        settings.max_spend_micros,
-    )
-    .await
-    .unwrap_or(false)
-    {
-        return Err(ProviderOutcome::Deferred {
-            code: "provider.budget_exhausted",
-            retry_after_ms: 300_000,
-        });
-    }
-    let scheduled_ms = crate::store::artwork_search::reserve_provider_slot(pool, "musicbrainz")
+    const MAX_RATE_LIMIT_RETRIES: u8 = 3;
+    const MAX_INLINE_RETRY_MS: i64 = 5_000;
+    let user_agent = concat!(
+        "Melodee/",
+        env!("CARGO_PKG_VERSION"),
+        " ( https://github.com/melodee-project/melodee )"
+    );
+    let mut attempt = 0_u8;
+    loop {
+        if !crate::store::artwork_search::consume_provider_budget(
+            pool,
+            "musicbrainz",
+            settings.daily_requests,
+            0,
+            settings.max_spend_micros,
+        )
         .await
-        .map_err(|_| ProviderOutcome::Failed("provider.throttle_read"))?;
-    let now_ms = unix_now_ms();
-    if scheduled_ms > now_ms {
-        tokio::time::sleep(Duration::from_millis(
-            u64::try_from(scheduled_ms - now_ms).unwrap_or(0),
-        ))
-        .await;
+        .unwrap_or(false)
+        {
+            return Err(ProviderOutcome::Deferred {
+                code: "provider.budget_exhausted",
+                retry_after_ms: 300_000,
+            });
+        }
+        let scheduled_ms = crate::store::artwork_search::reserve_provider_slot(pool, "musicbrainz")
+            .await
+            .map_err(|_| ProviderOutcome::Failed("provider.throttle_read"))?;
+        let now_ms = unix_now_ms();
+        if scheduled_ms > now_ms {
+            tokio::time::sleep(Duration::from_millis(
+                u64::try_from(scheduled_ms - now_ms).unwrap_or(0),
+            ))
+            .await;
+        }
+        match fetch_json(pool, settings, url, user_agent, &[], false).await {
+            Ok(value) => return Ok(value),
+            Err(ProviderOutcome::Deferred {
+                code: "provider.unavailable" | "provider.rate_limited",
+                retry_after_ms,
+            }) if attempt < MAX_RATE_LIMIT_RETRIES && retry_after_ms <= MAX_INLINE_RETRY_MS => {
+                attempt += 1;
+                let backoff_ms = retry_after_ms.max(1_100 * i64::from(attempt));
+                tokio::time::sleep(Duration::from_millis(
+                    u64::try_from(backoff_ms).unwrap_or(1_100),
+                ))
+                .await;
+            }
+            Err(other) => return Err(other),
+        }
     }
-    fetch_json(
-        pool,
-        settings,
-        url,
-        "Melodee-Artwork/1.0 (artwork discovery; contact: operator)",
-        &[],
-        false,
-    )
-    .await
 }
 
 fn mb_release_candidates(json: &Value, local: &LocalReleaseMetadata) -> Vec<MbReleaseCandidate> {
