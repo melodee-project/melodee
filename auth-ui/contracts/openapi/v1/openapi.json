@@ -23621,7 +23621,8 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "maximum": 2000
             }
           }
         ],

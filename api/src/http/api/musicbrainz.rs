@@ -414,7 +414,7 @@ pub async fn list_artist_releases(
             "local MusicBrainz database is not configured or not reachable",
         ));
     };
-    let limit = query.limit.unwrap_or(100).clamp(1, 200);
+    let limit = query.limit.unwrap_or(500).clamp(1, 2000);
     let rows = musicbrainz_mirror::query::artist_releases(&pool, artist_mbid.trim(), limit)
         .await
         .map_err(|_| {

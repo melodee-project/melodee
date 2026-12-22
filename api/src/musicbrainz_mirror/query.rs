@@ -192,7 +192,7 @@ pub async fn artist_releases(
     artist_mbid: &str,
     limit: i64,
 ) -> Result<Vec<MirrorRelease>, sqlx::Error> {
-    let limit = limit.clamp(1, 200);
+    let limit = limit.clamp(1, 2000);
     #[allow(clippy::type_complexity)]
     let rows: Vec<(
         String,

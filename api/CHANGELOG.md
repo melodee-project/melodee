@@ -19,6 +19,9 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   `defaultPageSize` and dynamic `maxPageSize` on `GET /api/v1/capabilities`,
   projected in `GET /api/v1/admin/configuration`, and enforced across all
   paginated API endpoints (`ADR-0016`, `ADR-0073`).
+- Raised `GET /api/v1/admin/musicbrainz/artists/{artist_mbid}/releases` maximum
+  `limit` from `200` to `2000` (default `500`) so prolific artists' older
+  discographies are not truncated (`ADR-0104`, `ADR-0016`).
 - Added `POST /api/v1/admin/releases/{release_id}/musicbrainz` and additive
   `mainArtistMusicbrainzId` on `ReleaseDetail` (`ADR-0104`, `ADR-0016`): links
   a selected MusicBrainz Release/Release Group from the local mirror, creates a

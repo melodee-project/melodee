@@ -25,9 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   including Artist Detail releases (`ADR-0016`, `ADR-0073`).
 - Added a **Find MusicBrainz Release** button and dialog on Release detail pages
   (disabled until the main Artist has a MusicBrainz ID) that pre-filters by the
-  Release title, lists the Artist's releases from the local `melodee_musicbrainz`
-  mirror, saves the selected MusicBrainz Release and Release Group IDs, records
-  the MusicBrainz title as a `musicbrainz` Release alias when it differs from the
+  Release title (normalizing smart quotes/apostrophes and dashes), lists up to
+  2,000 of the Artist's releases from the local `melodee_musicbrainz` mirror,
+  saves the selected MusicBrainz Release and Release Group IDs, records the
+  MusicBrainz title as a `musicbrainz` Release alias when it differs from the
   Release title, fills missing Release/Track metadata, and automatically fetches
   the cover from Cover Art Archive (following `*.archive.org` CDN redirects) when
   the Release has no artwork (`ADR-0104`, `ADR-0016`).

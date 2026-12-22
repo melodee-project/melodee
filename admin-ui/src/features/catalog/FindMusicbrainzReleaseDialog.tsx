@@ -26,6 +26,15 @@ export type FindMusicbrainzReleaseDialogProps = {
   onSaved: (result: MusicbrainzLinkReleaseResult) => void;
 };
 
+function normalizeFilterText(value: string): string {
+  return value
+    .replace(/[\u2018\u2019\u201A\u201B\u2032`]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+    .replace(/[\u2010-\u2015]/g, "-")
+    .trim()
+    .toLowerCase();
+}
+
 export function FindMusicbrainzReleaseDialog({
   opened,
   release,
@@ -56,7 +65,7 @@ export function FindMusicbrainzReleaseDialog({
     if (!opened || !artistMbid) return undefined;
     const controller = new AbortController();
     let cancelled = false;
-    void listMusicbrainzArtistReleases(artistMbid, 200, controller.signal)
+    void listMusicbrainzArtistReleases(artistMbid, 2000, controller.signal)
       .then((response) => {
         if (cancelled) return;
         setReleases(response.items);
@@ -66,9 +75,9 @@ export function FindMusicbrainzReleaseDialog({
           if (current && response.items.some((item) => item.releaseMbid === current)) {
             return current;
           }
-          const lowerTitle = release.title.trim().toLowerCase();
+          const lowerTitle = normalizeFilterText(release.title);
           const titleMatch = response.items.find(
-            (item) => item.title.trim().toLowerCase() === lowerTitle,
+            (item) => normalizeFilterText(item.title) === lowerTitle,
           );
           return titleMatch ? titleMatch.releaseMbid : null;
         });
@@ -93,13 +102,13 @@ export function FindMusicbrainzReleaseDialog({
   }, [opened, artistMbid, release.title]);
 
   const filtered = useMemo(() => {
-    const q = filter.trim().toLowerCase();
+    const q = normalizeFilterText(filter);
     if (!q) return releases;
     return releases.filter((item) => {
       const yearStr = item.year ? String(item.year) : "";
       const typeStr = item.primaryType ?? "";
       return (
-        item.title.toLowerCase().includes(q) ||
+        normalizeFilterText(item.title).includes(q) ||
         yearStr.includes(q) ||
         typeStr.toLowerCase().includes(q) ||
         item.releaseMbid.toLowerCase().includes(q)
