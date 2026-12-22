@@ -325,6 +325,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         requires: ["admin_jobs"],
       },
       {
+        label: "View Logs",
+        to: "/system/logs",
+        match: ["/system/logs"],
+        requires: ["admin_jobs"],
+      },
+      {
         label: "Notifications",
         to: "/system/notifications",
         match: ["/system/notifications"],

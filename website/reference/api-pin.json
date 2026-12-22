@@ -4,8 +4,8 @@
   "repository": "melodee-project/melodee",
   "sourcePath": "api/openapi/v1/openapi.json",
   "artifactPath": "openapi/v1/openapi.json",
-  "sha256": "908fdb6dfbfa3e45803c964ee35cf0d707a87450177a7d11e895c040303b0ad6",
+  "sha256": "0bce11fb905ee44e5d1a49755bdcdcd42f75b74f0ac0887f5e73ce9a89328932",
   "contractVersion": "1.17.0",
-  "operationCount": 335,
-  "pathCount": 273
+  "operationCount": 336,
+  "pathCount": 274
 }

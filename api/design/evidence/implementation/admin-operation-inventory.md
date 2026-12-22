@@ -1,11 +1,11 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.17.0** by `scripts/admin_inventory.py`.
-Total: **164** administrative operations.
+Total: **165** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 37 |
+| `catalog.admin.read` | 38 |
 | `catalog.admin.write` | 61 |
 | `interactive-only` | 32 |
 | `operations.read` | 9 |
@@ -106,6 +106,7 @@ Total: **164** administrative operations.
 | `adminLegacyPreview` | POST | `/api/v1/admin/legacy/preview` | `catalog.admin.write` | `admin_catalog` |
 | `adminLegacyReconcile` | POST | `/api/v1/admin/legacy/reconcile` | `catalog.admin.write` | `admin_catalog` |
 | `adminLegacyTrackFields` | GET | `/api/v1/admin/legacy/track-fields` | `catalog.admin.read` | `admin_catalog` |
+| `adminListLogs` | GET | `/api/v1/admin/logs` | `catalog.admin.read` | `admin_catalog` |
 | `adminRecordMatchDecision` | POST | `/api/v1/admin/match-decisions` | `catalog.admin.write` | `admin_catalog` |
 | `adminListMerges` | GET | `/api/v1/admin/merges` | `catalog.admin.read` | `admin_catalog` |
 | `adminGetMerge` | GET | `/api/v1/admin/merges/{merge_id}` | `catalog.admin.read` | `admin_catalog` |

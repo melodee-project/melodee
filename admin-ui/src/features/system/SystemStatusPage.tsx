@@ -211,11 +211,12 @@ export function SystemStatusPage() {
       <Notice
         tone="warning"
         icon={<IconAlertTriangle size={16} />}
-        title="No restart, update or log tail"
+        title="No restart or update controls"
       >
-        The pinned contract publishes no server restart, update, log-tail, audit-feed,
-        backup or configuration-mutation operation. Those controls are intentionally
-        absent rather than stubbed.
+        The pinned contract publishes no server restart, update, backup or
+        configuration-mutation operation. Those controls are intentionally absent rather
+        than stubbed. For unified server logs, open{" "}
+        <LinkButton to="/system/logs">View Logs</LinkButton>.
       </Notice>
       <div className="grid2">
         <Panel title="Liveness" icon={<IconActivity size={17} />}>

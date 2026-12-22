@@ -21,6 +21,7 @@ import {
 } from "../../api/endpoints";
 import type { ArtistDetail, Lock } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
+import { usePaginationConfig } from "../../shared/pagination";
 import { useMutation } from "../../shared/useMutation";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
@@ -399,7 +400,10 @@ function ArtistEditForm({
 export function ArtistDetailPage() {
   const { artistId = "" } = useParams();
   const navigate = useNavigate();
+  const { defaultPageSize, maxPageSize } = usePaginationConfig();
   const [cursor, setCursor] = useState<string | null>(null);
+  const [limitOverride, setLimitOverride] = useState<number | null>(null);
+  const pageSize = Math.min(limitOverride ?? defaultPageSize, maxPageSize);
   const [artworkFilter, setArtworkFilter] = useState<"all" | "missing">("all");
   const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -410,8 +414,8 @@ export function ArtistDetailPage() {
   const capabilities = useCapabilities();
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
   const artist = useApiResource(
-    (signal) => getArtist(artistId, 25, cursor, artworkFilter, signal),
-    `artist:${artistId}:${cursor ?? ""}:${artworkFilter}`,
+    (signal) => getArtist(artistId, pageSize, cursor, artworkFilter, signal),
+    `artist:${artistId}:${pageSize}:${cursor ?? ""}:${artworkFilter}`,
   );
   const locks = useApiResource(
     (signal) => getArtistLocks(artistId, signal),
@@ -598,6 +602,11 @@ export function ArtistDetailPage() {
                     releaseCount={artist.data.releaseCount}
                     cursor={cursor}
                     nextCursor={artist.data.releases.nextCursor ?? null}
+                    pageSize={pageSize}
+                    onPageSizeChange={(nextLimit) => {
+                      setLimitOverride(nextLimit);
+                      setCursor(null);
+                    }}
                     filter={artworkFilter}
                     onFilterChange={(next) => {
                       setArtworkFilter(next);

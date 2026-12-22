@@ -124,7 +124,7 @@ describe("Jobs page", () => {
     });
     await screen.findByText("11111111");
     expect(listJobs).toHaveBeenLastCalledWith(
-      50,
+      25,
       null,
       expect.objectContaining({ active: true, kind: "ingest.release" }),
       expect.anything(),

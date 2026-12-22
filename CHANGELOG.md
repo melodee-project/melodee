@@ -13,6 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added **System → View Logs** in the Admin UI (`GET /api/v1/admin/logs`,
+  requires `admin_jobs`) providing a searchable, level/component-filterable,
+  paginated view of unified Melodee server logs from a bounded in-memory tracing
+  ring buffer (`MELODEE_LOG_BUFFER_CAPACITY`, default `10000`, secrets
+  redacted; never stored in PostgreSQL per D36, `ADR-0016`, `ADR-0073`).
+- Made API and Admin UI pagination sizes configurable via
+  `MELODEE_DEFAULT_PAGE_SIZE` (default `25`) and `MELODEE_MAX_PAGE_SIZE`
+  (default `100`, up to `1000`), advertised through `/api/v1/capabilities`
+  (`defaultPageSize`, `maxPageSize`) and applied across all Admin UI list views,
+  including Artist Detail releases (`ADR-0016`, `ADR-0073`).
 - Added a **Find MusicBrainz Release** button and dialog on Release detail pages
   (disabled until the main Artist has a MusicBrainz ID) that lists the Artist's
   releases from the local `melodee_musicbrainz` mirror, saves the selected

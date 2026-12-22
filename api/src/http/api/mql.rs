@@ -9,7 +9,7 @@ use axum::Json;
 use axum::extract::{Extension, State};
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, MAX_PAGE_SIZE, catalog::TrackDto};
+use super::{ApiError, Authenticated, catalog::TrackDto, default_page_size, max_page_size};
 use crate::http::AppState;
 use crate::mql::{self, MqlError};
 
@@ -59,7 +59,6 @@ pub struct ExecuteDto {
     pub next_cursor: Option<String>,
 }
 
-const DEFAULT_LIMIT: u32 = 25;
 
 /// `GET /api/v1/mql/fields`
 pub async fn fields() -> Json<mql::Registry> {
@@ -93,11 +92,12 @@ pub async fn execute(
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
-    let limit = body.limit.unwrap_or(DEFAULT_LIMIT);
-    if limit == 0 || limit > MAX_PAGE_SIZE {
+    let max_size = max_page_size();
+    let limit = body.limit.unwrap_or_else(default_page_size);
+    if limit == 0 || limit > max_size {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be 1-{MAX_PAGE_SIZE}"),
+            format!("limit must be 1-{max_size}"),
         ));
     }
     let program = mql::parse(&body.query).map_err(ApiError::mql)?;

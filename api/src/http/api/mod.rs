@@ -53,6 +53,7 @@ mod history;
 mod identities;
 mod listener;
 mod logout;
+mod logs;
 mod magic_links;
 mod mail_diagnostics;
 mod merges;
@@ -120,12 +121,37 @@ pub const API_VERSION: &str = "v1";
 /// published `OpenAPI` artifact and with [`super::require_auth`].
 pub const AUTHENTICATION_METHODS: [&str; 2] = ["bearer", "cookie"];
 
-/// Default page size.
+/// Default page size (fallback when unconfigured).
 pub const DEFAULT_PAGE_SIZE: u32 = 25;
-/// Maximum page size.
+/// Maximum page size (fallback when unconfigured).
 pub const MAX_PAGE_SIZE: u32 = 100;
 /// Maximum search query length in characters.
 pub const MAX_SEARCH_CHARS: usize = 200;
+
+static CONFIGURED_DEFAULT_PAGE_SIZE: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(DEFAULT_PAGE_SIZE);
+static CONFIGURED_MAX_PAGE_SIZE: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(MAX_PAGE_SIZE);
+
+/// Apply process-wide pagination limits validated at startup.
+pub fn configure_pagination(default_size: u32, max_size: u32) {
+    let clamped_max = max_size.clamp(1, crate::config::HARD_MAX_PAGE_SIZE);
+    let clamped_default = default_size.clamp(1, clamped_max);
+    CONFIGURED_MAX_PAGE_SIZE.store(clamped_max, std::sync::atomic::Ordering::Relaxed);
+    CONFIGURED_DEFAULT_PAGE_SIZE.store(clamped_default, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Effective default page size for API list endpoints.
+#[must_use]
+pub fn default_page_size() -> u32 {
+    CONFIGURED_DEFAULT_PAGE_SIZE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Effective maximum page size for API list endpoints.
+#[must_use]
+pub fn max_page_size() -> u32 {
+    CONFIGURED_MAX_PAGE_SIZE.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// Verified storage volume handles available to the API.
 ///
@@ -1033,6 +1059,7 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
             get(configuration::configuration),
         )
         .route("/api/v1/admin/doctor", get(doctor::doctor))
+        .route("/api/v1/admin/logs", get(logs::list))
         .route("/api/v1/admin/now-playing", get(now_playing::admin_list))
         .route("/api/v1/admin/accounts", get(admin_accounts::list))
         .route(
@@ -1927,7 +1954,10 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         // operations administration must not imply report-store authority.
         return (method == "GET").then_some("reporting.read");
     }
-    if path == "/api/v1/admin/configuration" || path == "/api/v1/admin/doctor" {
+    if path == "/api/v1/admin/configuration"
+        || path == "/api/v1/admin/doctor"
+        || path == "/api/v1/admin/logs"
+    {
         return (method == "GET").then_some("operations.read");
     }
     if path == "/api/v1/admin/musicbrainz/status" {
@@ -2187,6 +2217,7 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
         || path == "/api/v1/admin/metrics"
         || path == "/api/v1/admin/configuration"
         || path == "/api/v1/admin/doctor"
+        || path == "/api/v1/admin/logs"
     {
         return Some("admin_jobs");
     }
@@ -2622,11 +2653,12 @@ impl PageQuery {
     /// # Errors
     /// Returns a 400 error for a zero/excess limit or a malformed cursor.
     pub fn parse(&self) -> Result<Page, ApiError> {
-        let limit = self.limit.unwrap_or(DEFAULT_PAGE_SIZE);
-        if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+        let max_size = max_page_size();
+        let limit = self.limit.unwrap_or_else(default_page_size);
+        if !(1..=max_size).contains(&limit) {
             return Err(ApiError::bad_request(
                 "invalid_page",
-                format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+                format!("limit must be between 1 and {max_size}"),
             ));
         }
         let after = self
@@ -2687,6 +2719,8 @@ pub struct Capabilities {
     /// session cookie, whose mutations also require the CSRF header. Public
     /// routes are unauthenticated and are not listed here.
     pub authentication: Vec<&'static str>,
+    /// Default page size.
+    pub default_page_size: u32,
     /// Maximum page size.
     pub max_page_size: u32,
     /// Maximum source image bytes accepted for artwork upload and fetch.
@@ -2884,7 +2918,8 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
         api_version: API_VERSION,
         server_version: state.build().version(),
         authentication: AUTHENTICATION_METHODS.to_vec(),
-        max_page_size: MAX_PAGE_SIZE,
+        default_page_size: default_page_size(),
+        max_page_size: max_page_size(),
         max_artwork_bytes: api.max_artwork_bytes(),
         range_streaming: true,
         stream_validator: "sha256",
@@ -2911,7 +2946,7 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
                 "rating_desc",
             ],
             max_tracks: 1_000,
-            max_page_size: 100,
+            max_page_size: max_page_size(),
             evaluation_ttl_seconds: 900,
         }),
     }))

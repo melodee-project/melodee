@@ -74,7 +74,7 @@ const COLUMNS: ReadonlyArray<Column<AdminAccount>> = [
 export function AccountsPage() {
   usePageTitle("Users & Access · Accounts");
   const navigate = useNavigate();
-  const navigation = useListNavigation(50);
+  const navigation = useListNavigation();
   const [queryDraft, setQueryDraft] = useState(navigation.params.get("q") ?? "");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const q = navigation.params.get("q") ?? "";

@@ -32,6 +32,7 @@ import type {
   AdminInvitationCreated,
   AdminAccount,
   AdminAccountPage,
+  AdminLogsPage,
   ArtworkResponse,
   ArtworkSearchBatch,
   ArtworkSearchDetail,
@@ -1662,6 +1663,7 @@ export type {
   AccountSession,
   AdminAccount,
   AdminAccountPage,
+  AdminLogsPage,
   ArtworkResponse,
   Assessment,
   AuthCapabilities,
@@ -2428,4 +2430,26 @@ export const linkReleaseMusicbrainz = (
     "adminLinkReleaseMusicbrainz",
     `/api/v1/admin/releases/${enc(releaseId)}/musicbrainz`,
     body,
+  );
+
+export const listAdminLogs = (
+  params: {
+    q?: string;
+    level?: string;
+    target?: string;
+    cursor?: string;
+    limit?: number;
+  } = {},
+  signal?: AbortSignal,
+): Promise<AdminLogsPage> =>
+  getJson(
+    "adminListLogs",
+    `/api/v1/admin/logs${query({
+      q: params.q,
+      level: params.level,
+      target: params.target,
+      cursor: params.cursor,
+      limit: params.limit,
+    })}`,
+    signal,
   );

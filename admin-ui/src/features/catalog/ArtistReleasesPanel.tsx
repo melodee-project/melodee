@@ -29,6 +29,7 @@ import {
 } from "../../api/endpoints";
 import { ApiError } from "../../api/errors";
 import { humanizeToken } from "../../shared/format";
+import { usePaginationConfig } from "../../shared/pagination";
 import { useApiResource } from "../../shared/useApiResource";
 import { Button } from "../../design-system/Button";
 import { EmptyState, MutationError } from "../../design-system/AsyncBoundary";
@@ -157,6 +158,8 @@ export function ArtistReleasesPanel({
   releaseCount,
   cursor,
   nextCursor,
+  pageSize,
+  onPageSizeChange,
   onCursorChange,
   filter,
   onFilterChange,
@@ -170,6 +173,8 @@ export function ArtistReleasesPanel({
   releaseCount: number;
   cursor: string | null;
   nextCursor: string | null;
+  pageSize?: number;
+  onPageSizeChange?: (size: number) => void;
   onCursorChange: (cursor: string | null) => void;
   filter?: ArtworkFilter;
   onFilterChange?: (filter: ArtworkFilter) => void;
@@ -575,6 +580,12 @@ export function ArtistReleasesPanel({
     [selected, toggle],
   );
 
+  const { defaultPageSize, pageSizeOptions } = usePaginationConfig();
+  const activePageSize = pageSize ?? defaultPageSize;
+  const sizeOptions = pageSizeOptions.includes(activePageSize)
+    ? pageSizeOptions
+    : [...pageSizeOptions, activePageSize].sort((a, b) => a - b);
+
   return (
     <Panel
       className="release-panel"
@@ -966,6 +977,30 @@ export function ArtistReleasesPanel({
                 ? `Showing ${releases.length} of ${releaseCount} Releases`
                 : `${releases.length} Releases`}
           </span>
+          {onPageSizeChange ? (
+            <label className="row-between" style={{ gap: 6 }}>
+              <span>Rows</span>
+              <select
+                aria-label="Releases per page"
+                value={activePageSize}
+                onChange={(event) => onPageSizeChange(Number(event.target.value))}
+                style={{
+                  minHeight: 28,
+                  background: "var(--surface)",
+                  color: "var(--text)",
+                  border: "1px solid var(--border-control)",
+                  borderRadius: 6,
+                  padding: "2px 6px",
+                }}
+              >
+                {sizeOptions.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           {cursor !== null ? (
             <Button compact onClick={() => onCursorChange(null)}>
               First page

@@ -116,7 +116,7 @@ const COLUMNS: ReadonlyArray<Column<Release>> = [
 export function ReleasesPage() {
   usePageTitle("Library · Releases");
   const navigate = useNavigate();
-  const navigation = useListNavigation(50);
+  const navigation = useListNavigation();
   const [localFilter, setLocalFilter] = useState("");
   const [debouncedFilter] = useDebouncedValue(localFilter, 300);
   const [selectedId, setSelectedId] = useState<string | null>(null);

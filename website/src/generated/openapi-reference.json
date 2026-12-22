@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "908fdb6dfbfa3e45803c964ee35cf0d707a87450177a7d11e895c040303b0ad6"
+    "sha256": "0bce11fb905ee44e5d1a49755bdcdcd42f75b74f0ac0887f5e73ce9a89328932"
   },
   "servers": [
     {
@@ -73,10 +73,14 @@
     {
       "name": "public",
       "count": 2
+    },
+    {
+      "name": "operations",
+      "count": 1
     }
   ],
-  "pathCount": 273,
-  "operationCount": 335,
+  "pathCount": 274,
+  "operationCount": 336,
   "operations": [
     {
       "method": "GET",
@@ -19742,6 +19746,102 @@
           "status": "404",
           "description": "Unknown reference or Track",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/logs",
+      "operationId": "adminListLogs",
+      "anchor": "operation-adminlistlogs",
+      "tag": "operations",
+      "summary": "Query unified in-memory Melodee application logs",
+      "description": "Returns searchable, newest-first paginated log entries from the bounded in-memory tracing ring buffer. Requires admin_jobs.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "q",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Case-insensitive substring search across message, target, level, and structured fields."
+        },
+        {
+          "name": "level",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Optional severity level filter."
+        },
+        {
+          "name": "target",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Optional module/target substring filter."
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Sequence cursor from the previous page."
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Page size (1..=maxPageSize, defaults to server defaultPageSize)."
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Matching log entries ordered newest-first",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid query parameter",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Service unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },

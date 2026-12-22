@@ -16,8 +16,6 @@ use crate::http::AppState;
 use crate::store::artworks::{self, OWNER_KINDS};
 
 const CAPABILITY: &str = "admin_catalog";
-const DEFAULT_LIMIT: u32 = 25;
-const MAX_LIMIT: u32 = 100;
 
 /// One artwork revision.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -186,11 +184,12 @@ pub async fn list(
     Query(query): Query<ArtworkListQuery>,
 ) -> Result<Json<ListResponse<OwnerArtworkDto>>, ApiError> {
     let api = require_capability(&state, &authenticated, CAPABILITY).await?;
-    let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
-    if limit == 0 || limit > MAX_LIMIT {
+    let max_limit = super::max_page_size();
+    let limit = query.limit.unwrap_or_else(super::default_page_size);
+    if limit == 0 || limit > max_limit {
         return Err(ApiError::bad_request(
             "invalid_page",
-            format!("limit must be between 1 and {MAX_LIMIT}"),
+            format!("limit must be between 1 and {max_limit}"),
         ));
     }
     if let Some(kind) = query.owner_kind.as_deref()

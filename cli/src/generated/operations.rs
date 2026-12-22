@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.17.0";
 pub const CONTRACT_SHA256: &str =
-    "908fdb6dfbfa3e45803c964ee35cf0d707a87450177a7d11e895c040303b0ad6";
-pub const OPERATION_COUNT: usize = 335;
+    "0bce11fb905ee44e5d1a49755bdcdcd42f75b74f0ac0887f5e73ce9a89328932";
+pub const OPERATION_COUNT: usize = 336;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -1316,6 +1316,20 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: None,
         request_content: &[],
         response_schema: Some("LegacyInventory"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminListLogs",
+        method: "GET",
+        path: "/api/v1/admin/logs",
+        tag: "operations",
+        scope: None,
+        path_params: &[],
+        query_params: &["q", "level", "target", "cursor", "limit"],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("AdminLogsPage"),
         response_content: &["application/json"],
         success_status: Some(200),
     },

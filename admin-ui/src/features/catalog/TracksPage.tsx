@@ -190,7 +190,7 @@ function TrackInspector({
 export function TracksPage() {
   usePageTitle("Library · Tracks");
   const navigate = useNavigate();
-  const navigation = useListNavigation(50);
+  const navigation = useListNavigation();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [draft, setDraft] = useState({

@@ -108,6 +108,8 @@ fn report() -> ConfigurationReportDto {
                     value(env::ENV_TRUSTED_PROXIES, false),
                     value(env::ENV_AUTH_BROWSER_RETURN_URL, false),
                     value(crate::artwork_providers::ENV_ARTWORK_MAX_BYTES, false),
+                    value(env::ENV_DEFAULT_PAGE_SIZE, false),
+                    value(env::ENV_MAX_PAGE_SIZE, false),
                 ],
             ),
             section(
@@ -272,6 +274,7 @@ fn report() -> ConfigurationReportDto {
                 vec![
                     value(env::ENV_LOG_FILTER, false),
                     value(env::ENV_LOG_FORMAT, false),
+                    value(env::ENV_LOG_BUFFER_CAPACITY, false),
                 ],
             ),
         ],

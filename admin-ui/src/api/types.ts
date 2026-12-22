@@ -262,3 +262,5 @@ export type MusicbrainzRelease = Schemas["MusicbrainzRelease"];
 export type MusicbrainzReleaseList = Schemas["MusicbrainzReleaseList"];
 export type MusicbrainzLinkReleaseRequest = Schemas["MusicbrainzLinkReleaseRequest"];
 export type MusicbrainzLinkReleaseResult = Schemas["MusicbrainzLinkReleaseResult"];
+export type AdminLogEntry = Schemas["AdminLogEntry"];
+export type AdminLogsPage = Schemas["AdminLogsPage"];

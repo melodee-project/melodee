@@ -118,6 +118,12 @@
               "type": "string"
             }
           },
+          "defaultPageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Server-configured default page size for list endpoints (MELODEE_DEFAULT_PAGE_SIZE)."
+          },
           "maxPageSize": {
             "type": "integer"
           },
@@ -3289,47 +3295,130 @@
           "artistWikidata"
         ],
         "properties": {
-          "artists": { "type": "integer", "format": "int64" },
-          "releases": { "type": "integer", "format": "int64" },
-          "releaseGroups": { "type": "integer", "format": "int64" },
-          "tracks": { "type": "integer", "format": "int64" },
-          "releaseCovers": { "type": "integer", "format": "int64" },
-          "releaseGroupCovers": { "type": "integer", "format": "int64" },
-          "artistWikidata": { "type": "integer", "format": "int64" }
+          "artists": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releaseGroups": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releaseCovers": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releaseGroupCovers": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artistWikidata": {
+            "type": "integer",
+            "format": "int64"
+          }
         }
       },
       "MusicbrainzActiveSyncJob": {
         "type": "object",
-        "required": ["jobId", "state", "createdAt"],
+        "required": [
+          "jobId",
+          "state",
+          "createdAt"
+        ],
         "properties": {
-          "jobId": { "type": "string", "format": "uuid" },
-          "state": { "type": "string" },
-          "phase": { "type": ["string", "null"] },
-          "percent": { "type": ["integer", "null"] },
-          "itemsDone": { "type": ["integer", "null"], "format": "int64" },
-          "createdAt": { "type": "string", "format": "date-time" }
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "phase": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "itemsDone": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "MusicbrainzMirrorStatus": {
         "type": "object",
-        "required": ["configured", "ready", "keepArchives"],
+        "required": [
+          "configured",
+          "ready",
+          "keepArchives"
+        ],
         "properties": {
-          "configured": { "type": "boolean" },
-          "ready": { "type": "boolean" },
-          "snapshotId": { "type": ["string", "null"] },
-          "importedAt": { "type": ["string", "null"], "format": "date-time" },
-          "keepArchives": { "type": "boolean" },
-          "counts": {
-            "oneOf": [
-              { "$ref": "#/components/schemas/MusicbrainzMirrorCounts" },
-              { "type": "null" }
+          "configured": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "snapshotId": {
+            "type": [
+              "string",
+              "null"
             ]
           },
-          "message": { "type": ["string", "null"] },
+          "importedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "keepArchives": {
+            "type": "boolean"
+          },
+          "counts": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MusicbrainzMirrorCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "activeJob": {
             "oneOf": [
-              { "$ref": "#/components/schemas/MusicbrainzActiveSyncJob" },
-              { "type": "null" }
+              {
+                "$ref": "#/components/schemas/MusicbrainzActiveSyncJob"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }
@@ -3337,73 +3426,176 @@
       "MusicbrainzSyncRequest": {
         "type": "object",
         "properties": {
-          "snapshot": { "type": ["string", "null"] },
-          "force": { "type": "boolean" }
+          "snapshot": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "force": {
+            "type": "boolean"
+          }
         }
       },
       "MusicbrainzSyncStarted": {
         "type": "object",
-        "required": ["jobId", "state", "alreadyActive"],
+        "required": [
+          "jobId",
+          "state",
+          "alreadyActive"
+        ],
         "properties": {
-          "jobId": { "type": "string", "format": "uuid" },
-          "state": { "type": "string" },
-          "alreadyActive": { "type": "boolean" }
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "alreadyActive": {
+            "type": "boolean"
+          }
         }
       },
       "MusicbrainzArtist": {
         "type": "object",
-        "required": ["mbid", "name", "sortName", "disambiguation", "releaseGroupCount"],
+        "required": [
+          "mbid",
+          "name",
+          "sortName",
+          "disambiguation",
+          "releaseGroupCount"
+        ],
         "properties": {
-          "mbid": { "type": "string", "format": "uuid" },
-          "name": { "type": "string" },
-          "sortName": { "type": "string" },
-          "disambiguation": { "type": "string" },
-          "releaseGroupCount": { "type": "integer", "format": "int64" },
-          "wikidataId": { "type": ["string", "null"] }
+          "mbid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortName": {
+            "type": "string"
+          },
+          "disambiguation": {
+            "type": "string"
+          },
+          "releaseGroupCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "wikidataId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "MusicbrainzArtistList": {
         "type": "object",
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "properties": {
           "items": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/MusicbrainzArtist" }
+            "items": {
+              "$ref": "#/components/schemas/MusicbrainzArtist"
+            }
           }
         }
       },
       "MusicbrainzRelease": {
         "type": "object",
-        "required": ["releaseMbid", "releaseGroupMbid", "title", "trackCount", "hasCover"],
+        "required": [
+          "releaseMbid",
+          "releaseGroupMbid",
+          "title",
+          "trackCount",
+          "hasCover"
+        ],
         "properties": {
-          "releaseMbid": { "type": "string", "format": "uuid" },
-          "releaseGroupMbid": { "type": "string", "format": "uuid" },
-          "title": { "type": "string" },
-          "date": { "type": ["string", "null"] },
-          "year": { "type": ["integer", "null"] },
-          "primaryType": { "type": ["string", "null"] },
-          "trackCount": { "type": "integer", "format": "int64" },
-          "hasCover": { "type": "boolean" },
-          "coverUrl": { "type": ["string", "null"] }
+          "releaseMbid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseGroupMbid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "primaryType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hasCover": {
+            "type": "boolean"
+          },
+          "coverUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "MusicbrainzReleaseList": {
         "type": "object",
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "properties": {
           "items": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/MusicbrainzRelease" }
+            "items": {
+              "$ref": "#/components/schemas/MusicbrainzRelease"
+            }
           }
         }
       },
       "MusicbrainzLinkReleaseRequest": {
         "type": "object",
-        "required": ["revision", "releaseMbid"],
+        "required": [
+          "revision",
+          "releaseMbid"
+        ],
         "properties": {
-          "revision": { "type": "integer", "format": "int64" },
-          "releaseMbid": { "type": "string", "format": "uuid" },
-          "releaseGroupMbid": { "type": ["string", "null"], "format": "uuid" }
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releaseMbid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseGroupMbid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
         }
       },
       "MusicbrainzLinkReleaseResult": {
@@ -3416,16 +3608,40 @@
           "coverFetched"
         ],
         "properties": {
-          "revision": { "type": "integer", "format": "int64" },
-          "releaseMbid": { "type": "string", "format": "uuid" },
-          "releaseGroupMbid": { "type": ["string", "null"], "format": "uuid" },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releaseMbid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseGroupMbid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "updatedFields": {
             "type": "array",
-            "items": { "type": "string" }
+            "items": {
+              "type": "string"
+            }
           },
-          "updatedTracks": { "type": "integer", "format": "int32" },
-          "coverFetched": { "type": "boolean" },
-          "coverMessage": { "type": ["string", "null"] }
+          "updatedTracks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "coverFetched": {
+            "type": "boolean"
+          },
+          "coverMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "AutomationScope": {
@@ -15710,6 +15926,90 @@
             "type": "integer"
           }
         }
+      },
+      "AdminLogEntry": {
+        "type": "object",
+        "required": [
+          "seq",
+          "timestampMillis",
+          "level",
+          "target",
+          "message",
+          "fields"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timestampMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "ERROR",
+              "WARN",
+              "INFO",
+              "DEBUG",
+              "TRACE"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AdminLogsPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "totalMatched",
+          "bufferCount",
+          "bufferCapacity",
+          "logFilter",
+          "generatedAtMillis"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminLogEntry"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "totalMatched": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bufferCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bufferCapacity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "logFilter": {
+            "type": "string"
+          },
+          "generatedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       }
     }
   },
@@ -16155,7 +16455,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -16274,7 +16574,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 50
             },
             "description": "Maximum number of Tracks to return."
@@ -17001,7 +17301,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           }
@@ -18461,7 +18761,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -23150,19 +23450,34 @@
       "get": {
         "operationId": "adminMusicbrainzStatus",
         "summary": "Inspect local MusicBrainz PostgreSQL mirror status and statistics",
-        "tags": ["admin"],
-        "security": [{ "bearerAuth": [] }, { "cookieAuth": [] }],
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Mirror status",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/MusicbrainzMirrorStatus" }
+                "schema": {
+                  "$ref": "#/components/schemas/MusicbrainzMirrorStatus"
+                }
               }
             }
           },
-          "401": { "description": "Authentication required" },
-          "403": { "description": "Capability/scope required" }
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Capability/scope required"
+          }
         }
       }
     },
@@ -23170,13 +23485,24 @@
       "post": {
         "operationId": "adminTriggerMusicbrainzSync",
         "summary": "Enqueue an on-demand local MusicBrainz mirror import job",
-        "tags": ["admin"],
-        "security": [{ "bearerAuth": [] }, { "cookieAuth": [] }],
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": false,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/MusicbrainzSyncRequest" }
+              "schema": {
+                "$ref": "#/components/schemas/MusicbrainzSyncRequest"
+              }
             }
           }
         },
@@ -23185,14 +23511,24 @@
             "description": "Sync job queued or already active",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/MusicbrainzSyncStarted" }
+                "schema": {
+                  "$ref": "#/components/schemas/MusicbrainzSyncStarted"
+                }
               }
             }
           },
-          "400": { "description": "Invalid argument" },
-          "401": { "description": "Authentication required" },
-          "403": { "description": "Capability/scope required" },
-          "409": { "description": "MusicBrainz mirror is not configured" }
+          "400": {
+            "description": "Invalid argument"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Capability/scope required"
+          },
+          "409": {
+            "description": "MusicBrainz mirror is not configured"
+          }
         }
       }
     },
@@ -23200,25 +23536,58 @@
       "get": {
         "operationId": "adminSearchMusicbrainzArtists",
         "summary": "Search artists in the local MusicBrainz PostgreSQL mirror",
-        "tags": ["admin"],
-        "security": [{ "bearerAuth": [] }, { "cookieAuth": [] }],
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "q", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer" } }
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "Matching artists",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/MusicbrainzArtistList" }
+                "schema": {
+                  "$ref": "#/components/schemas/MusicbrainzArtistList"
+                }
               }
             }
           },
-          "400": { "description": "Invalid query" },
-          "401": { "description": "Authentication required" },
-          "403": { "description": "Capability/scope required" },
-          "503": { "description": "Local MusicBrainz mirror unavailable or not ready" }
+          "400": {
+            "description": "Invalid query"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Capability/scope required"
+          },
+          "503": {
+            "description": "Local MusicBrainz mirror unavailable or not ready"
+          }
         }
       }
     },
@@ -23226,25 +23595,59 @@
       "get": {
         "operationId": "adminListMusicbrainzArtistReleases",
         "summary": "List releases for an artist MBID from the local MusicBrainz PostgreSQL mirror",
-        "tags": ["admin"],
-        "security": [{ "bearerAuth": [] }, { "cookieAuth": [] }],
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "artist_mbid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer" } }
+          {
+            "name": "artist_mbid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "Artist releases",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/MusicbrainzReleaseList" }
+                "schema": {
+                  "$ref": "#/components/schemas/MusicbrainzReleaseList"
+                }
               }
             }
           },
-          "400": { "description": "Invalid artist MBID" },
-          "401": { "description": "Authentication required" },
-          "403": { "description": "Capability/scope required" },
-          "503": { "description": "Local MusicBrainz mirror unavailable or not ready" }
+          "400": {
+            "description": "Invalid artist MBID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Capability/scope required"
+          },
+          "503": {
+            "description": "Local MusicBrainz mirror unavailable or not ready"
+          }
         }
       }
     },
@@ -24208,7 +24611,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -25467,7 +25870,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -25982,7 +26385,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -26241,7 +26644,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 1000
             }
           },
           {
@@ -27044,7 +27447,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -27122,7 +27525,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           }
@@ -27214,7 +27617,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 10
             }
           }
@@ -27465,7 +27868,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           }
@@ -27538,7 +27941,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 100
             }
           },
@@ -27773,7 +28176,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -27915,7 +28318,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           }
@@ -28110,7 +28513,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 50
             }
           },
@@ -28359,7 +28762,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -29557,7 +29960,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 1000
             }
           },
           {
@@ -29639,7 +30042,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 1000
             }
           },
           {
@@ -29743,7 +30146,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 1000
             }
           },
           {
@@ -29847,7 +30250,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 1000
             }
           },
           {
@@ -30878,7 +31281,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -30984,7 +31387,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -31584,21 +31987,35 @@
       "post": {
         "operationId": "adminLinkReleaseMusicbrainz",
         "summary": "Link a MusicBrainz release, fill missing metadata, and fetch cover art if absent",
-        "tags": ["admin"],
-        "security": [{ "bearerAuth": [] }, { "cookieAuth": [] }],
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "release_id",
             "in": "path",
             "required": true,
-            "schema": { "type": "string", "format": "uuid" }
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/MusicbrainzLinkReleaseRequest" }
+              "schema": {
+                "$ref": "#/components/schemas/MusicbrainzLinkReleaseRequest"
+              }
             }
           }
         },
@@ -31607,15 +32024,27 @@
             "description": "Release linked and enriched",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/MusicbrainzLinkReleaseResult" }
+                "schema": {
+                  "$ref": "#/components/schemas/MusicbrainzLinkReleaseResult"
+                }
               }
             }
           },
-          "400": { "description": "Invalid argument" },
-          "401": { "description": "Authentication required" },
-          "403": { "description": "Capability/scope required" },
-          "404": { "description": "Release not found" },
-          "409": { "description": "Revision conflict" }
+          "400": {
+            "description": "Invalid argument"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Capability/scope required"
+          },
+          "404": {
+            "description": "Release not found"
+          },
+          "409": {
+            "description": "Revision conflict"
+          }
         }
       }
     },
@@ -32153,7 +32582,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -32359,7 +32788,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -32979,7 +33408,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 1000
             }
           },
           {
@@ -33980,7 +34409,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 1000
             }
           },
           {
@@ -34654,7 +35083,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 1000
             }
           },
           {
@@ -36750,7 +37179,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -36935,7 +37364,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 1000
             }
           },
           {
@@ -37507,7 +37936,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -38041,7 +38470,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
+              "maximum": 1000,
               "default": 25
             }
           },
@@ -40581,6 +41010,132 @@
           },
           "503": {
             "description": "Native API unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/logs": {
+      "get": {
+        "operationId": "adminListLogs",
+        "summary": "Query unified in-memory Melodee application logs",
+        "description": "Returns searchable, newest-first paginated log entries from the bounded in-memory tracing ring buffer. Requires admin_jobs.",
+        "tags": [
+          "operations"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Case-insensitive substring search across message, target, level, and structured fields."
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warn",
+                "info",
+                "debug",
+                "trace"
+              ]
+            },
+            "description": "Optional severity level filter."
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Optional module/target substring filter."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Sequence cursor from the previous page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "description": "Page size (1..=maxPageSize, defaults to server defaultPageSize)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching log entries ordered newest-first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminLogsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
             "content": {
               "application/json": {
                 "schema": {

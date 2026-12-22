@@ -10,6 +10,15 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Added `GET /api/v1/admin/logs` (`admin_jobs` / `operations.read`) backed by a
+  bounded in-memory tracing ring buffer (`MELODEE_LOG_BUFFER_CAPACITY`, default
+  `10000`, max `100000`, sensitive field redaction, newest-first sequence cursor
+  pagination and `q`/`level`/`target` filters; `ADR-0016`, `ADR-0073`).
+- Added `MELODEE_DEFAULT_PAGE_SIZE` (default `25`) and `MELODEE_MAX_PAGE_SIZE`
+  (default `100`, max `1000`) startup configuration, advertised via additive
+  `defaultPageSize` and dynamic `maxPageSize` on `GET /api/v1/capabilities`,
+  projected in `GET /api/v1/admin/configuration`, and enforced across all
+  paginated API endpoints (`ADR-0016`, `ADR-0073`).
 - Added `POST /api/v1/admin/releases/{release_id}/musicbrainz` and additive
   `mainArtistMusicbrainzId` on `ReleaseDetail` (`ADR-0104`, `ADR-0016`): links
   a selected MusicBrainz Release/Release Group from the local mirror, fills

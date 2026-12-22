@@ -12,7 +12,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::listener::ListenerStateDto;
-use super::{ApiError, Authenticated, ListResponse, MAX_PAGE_SIZE, MAX_SEARCH_CHARS, path_id};
+use super::{
+    ApiError, Authenticated, ListResponse, MAX_SEARCH_CHARS, default_page_size, max_page_size,
+    path_id,
+};
 use crate::http::AppState;
 use crate::store::query;
 use crate::store::query::{ArtistSort, ReleaseSort, TrackSort};
@@ -424,11 +427,12 @@ struct CatalogCursorPayload {
 }
 
 fn catalog_limit(limit: Option<u32>) -> Result<i64, ApiError> {
-    let limit = limit.unwrap_or(super::DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+    let max_size = max_page_size();
+    let limit = limit.unwrap_or_else(default_page_size);
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_page",
-            format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+            format!("limit must be between 1 and {max_size}"),
         ));
     }
     Ok(i64::from(limit))
@@ -854,11 +858,12 @@ pub async fn list_tracks(
     Query(query): Query<TrackListQuery>,
 ) -> Result<Json<ListResponse<TrackDto>>, ApiError> {
     let api = api(&state)?;
-    let limit = query.limit.unwrap_or(super::DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+    let max_size = max_page_size();
+    let limit = query.limit.unwrap_or_else(default_page_size);
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_page",
-            format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+            format!("limit must be between 1 and {max_size}"),
         ));
     }
     for (name, value) in [
@@ -1216,19 +1221,20 @@ pub async fn random_tracks(
     Query(query): Query<RandomTracksQuery>,
 ) -> Result<Response, ApiError> {
     let api = api(&state)?;
+    let max_size = max_page_size();
     let limit = match query.limit.as_deref() {
-        None => 50,
+        None => 50_u32.min(max_size),
         Some(raw) => raw.parse::<u32>().map_err(|_| {
             ApiError::bad_request(
                 "invalid_limit",
-                "limit must be an integer between 1 and 100",
+                format!("limit must be an integer between 1 and {max_size}"),
             )
         })?,
     };
-    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+            format!("limit must be between 1 and {max_size}"),
         ));
     }
     if let Some(genre) = query.genre.as_deref() {
@@ -1664,11 +1670,12 @@ pub async fn search(
             "q has no usable search key",
         ));
     };
-    let limit = query.limit.unwrap_or(super::DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+    let max_size = max_page_size();
+    let limit = query.limit.unwrap_or_else(default_page_size);
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_page",
-            format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+            format!("limit must be between 1 and {max_size}"),
         ));
     }
     let filter = query.kind.as_deref().unwrap_or("all");

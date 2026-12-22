@@ -157,11 +157,12 @@ fn parse_mode(mode: Option<&str>) -> Result<&'static str, SessionError> {
 }
 
 fn bounded_page_size(page_size: Option<u32>) -> Result<u32, SessionError> {
-    let page_size = page_size.unwrap_or(DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
+    let max_size = crate::http::api::max_page_size();
+    let page_size = page_size.unwrap_or_else(crate::http::api::default_page_size);
+    if !(1..=max_size).contains(&page_size) {
         return Err(SessionError::Invalid(
             "invalid_page_size",
-            format!("pageSize must be 1-{MAX_PAGE_SIZE}"),
+            format!("pageSize must be 1-{max_size}"),
         ));
     }
     Ok(page_size)

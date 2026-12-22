@@ -98,7 +98,7 @@ export function StorageAssetsPage() {
   const navigate = useNavigate();
   const capabilities = useCapabilities();
   const storageDenied = capabilities.check("admin_storage") === "denied";
-  const navigation = useListNavigation(50);
+  const navigation = useListNavigation();
   const [trackInput, setTrackInput] = useState(navigation.params.get("track") ?? "");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const volumes = useApiResource(

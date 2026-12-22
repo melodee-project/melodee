@@ -123,8 +123,6 @@ pub struct AcceptInvitationBody {
 }
 
 const CAPABILITY: &str = "admin_accounts";
-const DEFAULT_LIMIT: u32 = 25;
-const MAX_LIMIT: u32 = 100;
 const DEFAULT_TTL_HOURS: u32 = 168;
 const MAX_TTL_HOURS: u32 = 720;
 
@@ -227,11 +225,12 @@ pub async fn list_invitations(
     Query(query): Query<InvitationListQuery>,
 ) -> Result<Json<ListResponse<InvitationDto>>, ApiError> {
     let api = require_capability(&state, &authenticated, CAPABILITY).await?;
-    let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
-    if limit == 0 || limit > MAX_LIMIT {
+    let max_limit = super::max_page_size();
+    let limit = query.limit.unwrap_or_else(super::default_page_size);
+    if limit == 0 || limit > max_limit {
         return Err(ApiError::bad_request(
             "invalid_page",
-            format!("limit must be between 1 and {MAX_LIMIT}"),
+            format!("limit must be between 1 and {max_limit}"),
         ));
     }
     let after = query

@@ -200,7 +200,7 @@ const COLUMNS: ReadonlyArray<Column<JobInventoryItem>> = [
 export function JobsPage() {
   usePageTitle("Ingest Operations · Jobs");
   const navigate = useNavigate();
-  const navigation = useListNavigation(50);
+  const navigation = useListNavigation();
   const report = useApiResource(
     (signal) => getReportJobs(signal),
     "jobs-report-summary",

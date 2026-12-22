@@ -12,7 +12,10 @@ use melodee_domain::public_id::kind;
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, MAX_PAGE_SIZE, catalog::TrackDto, path_id, system_now_ms};
+use super::{
+    ApiError, Authenticated, catalog::TrackDto, default_page_size, max_page_size, path_id,
+    system_now_ms,
+};
 use crate::http::AppState;
 use crate::store::playlists::{
     self, ConcertInfo, ImportEntry, ImportMode, ImportRequest, NewPlaylist, PlaylistEntry,
@@ -587,11 +590,12 @@ pub async fn list(
     Query(query): Query<ListQuery>,
 ) -> Result<Json<PlaylistPage>, ApiError> {
     let api = api(&state)?;
-    let limit = query.limit.unwrap_or(25);
-    if limit == 0 || limit > MAX_PAGE_SIZE {
+    let max_size = max_page_size();
+    let limit = query.limit.unwrap_or_else(default_page_size);
+    if limit == 0 || limit > max_size {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be 1-{MAX_PAGE_SIZE}"),
+            format!("limit must be 1-{max_size}"),
         ));
     }
     let include_dynamic_counts = match query.include_dynamic_counts.as_deref() {
@@ -705,11 +709,12 @@ pub async fn detail(
     if detail.summary.kind == PlaylistKind::Dynamic {
         // Dynamic playlists are stored entries-free; evaluate the saved MQL.
         entries.clear();
-        let limit = query.limit.unwrap_or(25);
-        if limit == 0 || limit > MAX_PAGE_SIZE {
+        let max_size = max_page_size();
+        let limit = query.limit.unwrap_or_else(default_page_size);
+        if limit == 0 || limit > max_size {
             return Err(ApiError::bad_request(
                 "invalid_limit",
-                format!("limit must be 1-{MAX_PAGE_SIZE}"),
+                format!("limit must be 1-{max_size}"),
             ));
         }
         let cursor = match query.cursor.as_deref() {

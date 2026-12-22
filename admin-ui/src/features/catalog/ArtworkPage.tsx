@@ -18,6 +18,7 @@ import {
 } from "../../api/endpoints";
 import type { ArtworkResponse, OwnerArtworkDetail } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
+import { usePaginationConfig } from "../../shared/pagination";
 import { useMutation } from "../../shared/useMutation";
 import { useMaxArtworkBytes } from "../../shared/artworkLimit";
 import { formatBinaryBytes } from "../../shared/format";
@@ -161,15 +162,16 @@ function OwnerArtworkInventory({
   reloadToken: number;
   onCurrent: (artwork: ArtworkResponse) => void;
 }) {
+  const { defaultPageSize } = usePaginationConfig();
   const supported =
     ownerKind === "artist" || ownerKind === "release" || ownerKind === "track";
   const [selected, setSelected] = useState<string | null>(null);
   const inventory = useApiResource(
     (signal) =>
       supported
-        ? listOwnerArtworks({ ownerKind, ownerId }, 25, null, signal)
+        ? listOwnerArtworks({ ownerKind, ownerId }, defaultPageSize, null, signal)
         : Promise.resolve({ items: [], nextCursor: null }),
-    `owner-artwork:${ownerKind}:${ownerId}:${reloadToken}`,
+    `owner-artwork:${ownerKind}:${ownerId}:${defaultPageSize}:${reloadToken}`,
   );
   const primary = useApiResource(
     (signal) =>

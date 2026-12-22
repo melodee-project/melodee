@@ -5037,6 +5037,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Query unified in-memory Melodee application logs
+         * @description Returns searchable, newest-first paginated log entries from the bounded in-memory tracing ring buffer. Requires admin_jobs.
+         */
+        get: operations["adminListLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5063,6 +5083,8 @@ export interface components {
             apiVersion: string;
             serverVersion: string;
             authentication: string[];
+            /** @description Server-configured default page size for list endpoints (MELODEE_DEFAULT_PAGE_SIZE). */
+            defaultPageSize?: number;
             maxPageSize: number;
             /**
              * Format: int64
@@ -9359,6 +9381,32 @@ export interface components {
             alreadyPending: number;
             deferred: number;
             cached: number;
+        };
+        AdminLogEntry: {
+            /** Format: int64 */
+            seq: number;
+            /** Format: int64 */
+            timestampMillis: number;
+            /** @enum {string} */
+            level: "ERROR" | "WARN" | "INFO" | "DEBUG" | "TRACE";
+            target: string;
+            message: string;
+            fields: {
+                [key: string]: string;
+            };
+        };
+        AdminLogsPage: {
+            items: components["schemas"]["AdminLogEntry"][];
+            nextCursor?: string;
+            /** Format: int64 */
+            totalMatched: number;
+            /** Format: int64 */
+            bufferCount: number;
+            /** Format: int64 */
+            bufferCapacity: number;
+            logFilter: string;
+            /** Format: int64 */
+            generatedAtMillis: number;
         };
     };
     responses: never;
@@ -27922,6 +27970,73 @@ export interface operations {
                 };
             };
             /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminListLogs: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring search across message, target, level, and structured fields. */
+                q?: string;
+                /** @description Optional severity level filter. */
+                level?: "error" | "warn" | "info" | "debug" | "trace";
+                /** @description Optional module/target substring filter. */
+                target?: string;
+                /** @description Sequence cursor from the previous page. */
+                cursor?: string;
+                /** @description Page size (1..=maxPageSize, defaults to server defaultPageSize). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching log entries ordered newest-first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLogsPage"];
+                };
+            };
+            /** @description Invalid query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

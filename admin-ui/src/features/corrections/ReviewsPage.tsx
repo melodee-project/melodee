@@ -92,7 +92,7 @@ const COLUMNS: ReadonlyArray<Column<ReviewRow>> = [
 export function ReviewsPage() {
   usePageTitle("Catalog Corrections · Reviews");
   const navigate = useNavigate();
-  const navigation = useListNavigation(50);
+  const navigation = useListNavigation();
   const [filter, setFilter] = useState("");
   const [debounced] = useDebouncedValue(filter, 300);
   const [selectedId, setSelectedId] = useState<string | null>(null);

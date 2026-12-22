@@ -1,9 +1,9 @@
 {
   "contractVersion": "1.17.0",
-  "artifactSha256": "908fdb6dfbfa3e45803c964ee35cf0d707a87450177a7d11e895c040303b0ad6",
-  "totalAdminOperations": 164,
+  "artifactSha256": "0bce11fb905ee44e5d1a49755bdcdcd42f75b74f0ac0887f5e73ce9a89328932",
+  "totalAdminOperations": 165,
   "byScope": {
-    "catalog.admin.read": 37,
+    "catalog.admin.read": 38,
     "catalog.admin.write": 61,
     "interactive-only": 32,
     "operations.read": 9,
@@ -911,6 +911,16 @@
       "capability": "admin_catalog",
       "tags": [
         "admin"
+      ]
+    },
+    {
+      "operationId": "adminListLogs",
+      "method": "GET",
+      "path": "/api/v1/admin/logs",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "operations"
       ]
     },
     {
