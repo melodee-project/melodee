@@ -172,6 +172,13 @@ impl JobHandler for CleanupHandler {
                     return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
                 }
             };
+        let presence_tombstones =
+            match crate::store::now_playing::cleanup_tombstones(context.pool(), now_ms).await {
+                Ok(count) => count,
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            };
         // ADR-0083: an open review whose source path no longer exists can never be
         // resolved by an operator, so it is closed with an audit trail instead of
         // accumulating in the queue forever.
@@ -194,6 +201,7 @@ impl JobHandler for CleanupHandler {
             .saturating_add(evaluations)
             .saturating_add(definition_plans)
             .saturating_add(ceremonies)
+            .saturating_add(presence_tombstones)
             .saturating_add(retention);
         let _ = context
             .progress("retention_cleanup", Some(100), Some(removed))
@@ -3967,6 +3975,27 @@ impl ArtworkSearchHandler {
                 Some(&fence),
             )
             .await;
+            match &outcome {
+                Ok(report) => {
+                    tracing::info!(
+                        batch = %batch.public_id.hyphenated(),
+                        owner_kind = %target.owner_kind,
+                        owner_id = %target.owner_public_id.hyphenated(),
+                        purpose = %target.purpose,
+                        outcome = ?report,
+                        "artwork search target completed"
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        batch = %batch.public_id.hyphenated(),
+                        owner_kind = %target.owner_kind,
+                        owner_id = %target.owner_public_id.hyphenated(),
+                        error = %error,
+                        "artwork search target failed to record"
+                    );
+                }
+            }
             if outcome.is_err() {
                 return HandlerOutcome::TransientFailure("artwork.target.record".to_owned());
             }
@@ -4695,6 +4724,19 @@ impl JobHandler for MusicbrainzSyncHandler {
                 )
                 .await;
             crate::musicbrainz_mirror::download::cleanup_snapshot_archives(&archives);
+        }
+
+        let cleared_ambiguous =
+            sqlx::query("DELETE FROM artwork_identity_resolution WHERE status = 'ambiguous'")
+                .execute(context.pool())
+                .await
+                .map_or(0, |result| result.rows_affected());
+        if cleared_ambiguous > 0 {
+            tracing::info!(
+                snapshot = %snapshot_id,
+                cleared_ambiguous = cleared_ambiguous,
+                "invalidated stale ambiguous artwork identity cache rows after MusicBrainz mirror import"
+            );
         }
 
         let _ = context

@@ -10,6 +10,38 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Native playlist list dynamic counts (`ADR-0105`, refining ADR-0038):
+  `GET /api/v1/playlists` accepts `includeDynamicCounts=true` and returns
+  optional `resultCount`/`hasMoreMatches` for policy-backed dynamic definitions.
+  The bounded summary query now keeps the first `max_tracks` rows by ordinal,
+  proves more matches with the extra row in the same parameterized UNION ALL
+  query, and still allocates no evaluation session. Static and policy-less rows
+  omit both fields; a summary timeout or actor failure also omits counts rather
+  than making the playlist page unavailable. Capability `playlistListCounts`
+  advertises the contract.
+- Seeded random Track pagination (`ADR-0105`, refining ADR-0082):
+  `GET /api/v1/tracks/random` accepts optional `seed` and `cursor`. Seeded mode
+  orders the eligible set by `md5(seed || public_id), public_id`, returns an
+  opaque `nextCursor` when more rows remain, and binds continuation to the
+  account, seed and normalized filters. The no-seed mode remains the existing
+  one-shot random selection; capability `seededRandomPaging` advertises the
+  additive mode.
+- Explicit native playback presence (`ADR-0105`, refining ADR-0071):
+  - Migration `0120_playback_presence_occurrence.sql` adds optional
+    `playback_id`/`played_ms` to `playback_presence` and a ten-minute
+    `playback_presence_tombstone` table.
+  - New `PUT /api/v1/playback/presence` (trackId, playbackId, positionMs,
+    playedMs, state) and `DELETE /api/v1/playback/presence?trackId=...&playbackId=...`
+    operations return `204` for applied and ignored stale operations. A new
+    playbackId replaces the current occurrence; current progress keeps the
+    greatest cumulative played time; stale occurrences are ignored via
+    tombstones; completion/skip/stop clears and tombstones the occurrence.
+  - Native streams accept `X-Melodee-Presence: explicit` to opt out of
+    stream-derived presence. `GET /api/v1/admin/now-playing` optionally exposes
+    `playedMs` and policy/duration-based `scrobbleThresholdReached`; capability
+    `nativePlaybackPresence` advertises the feature. Presence never creates a
+    `listening_event`; `POST /api/v1/plays` remains the terminal play fact.
+  - The retention cleanup job prunes expired presence tombstones.
 - Optional local MusicBrainz PostgreSQL mirror (`ADR-0104`, refining
   `ADR-0100`):
   - Migration `0119_musicbrainz_sync_job.sql` registering the
@@ -35,6 +67,9 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Changed
 
+- `PageTrack.nextCursor` is now documented as an opaque endpoint-specific string
+  instead of a UUID. Seeded random continuations are account/seed/filter-bound
+  composite tokens; existing page cursors remain accepted unchanged.
 - `GET /api/v1/artists/{artist_id}` now orders `releases` by `original_year DESC,
   title_key ASC, id ASC` (most recent release first, oldest last) with matching
   keyset cursor pagination.
@@ -47,6 +82,15 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- Hardened local MusicBrainz mirror artwork resolution and observability
+  (ADR-0104): `match_dump_entry` now strips `cover_art_archive.` prefixes in
+  CAA archives; `resolve_release_for_artist_mbid` falls back to title-only
+  matching when all candidates share a single Release Group;
+  `resolve_release_identities` bypasses stale non-local `ambiguous` cache rows
+  when `mb_live` is ready; `MusicbrainzSyncHandler` clears stale `ambiguous`
+  rows from `artwork_identity_resolution` after import; and `artwork_providers`
+  / `ArtworkSearchHandler` log structured per-target resolution and outcome
+  details.
 - Hardened Now Playing presence inference across Native API, OpenSubsonic and
   Jellyfin stream paths (ADR-0071): `304 Not Modified` stream responses and
   OpenSubsonic `/rest/stream` / Jellyfin `/Audio/{item_id}/stream` now refresh

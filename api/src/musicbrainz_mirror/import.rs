@@ -247,7 +247,10 @@ fn match_dump_entry(kind: ArchiveKind, raw_path: &str) -> Option<&'static str> {
             "l_artist_url" => Some("l_artist_url"),
             _ => None,
         },
-        ArchiveKind::Caa => match trimmed {
+        ArchiveKind::Caa => match trimmed
+            .strip_prefix("cover_art_archive.")
+            .unwrap_or(trimmed)
+        {
             "cover_art" => Some("cover_art"),
             "cover_art_type" => Some("cover_art_type"),
             "art_type" => Some("art_type"),

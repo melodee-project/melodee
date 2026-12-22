@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.17.0";
 pub const CONTRACT_SHA256: &str =
-    "1a89fb9ac8dac3c62ed191d24a091c2442a6212b5794811c5ae66e3b437fbaf1";
-pub const OPERATION_COUNT: usize = 332;
+    "0ec7f49d92f2f52a4ce72ee0995c5d1d0668ce1f3fbd6003fb642387dec58d04";
+pub const OPERATION_COUNT: usize = 334;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -3601,6 +3601,34 @@ pub const OPERATIONS: &[Operation] = &[
         success_status: Some(200),
     },
     Operation {
+        id: "clearPlaybackPresence",
+        method: "DELETE",
+        path: "/api/v1/playback/presence",
+        tag: "playback",
+        scope: None,
+        path_params: &[],
+        query_params: &["trackId", "playbackId"],
+        request_schema: None,
+        request_content: &[],
+        response_schema: None,
+        response_content: &[],
+        success_status: Some(204),
+    },
+    Operation {
+        id: "setPlaybackPresence",
+        method: "PUT",
+        path: "/api/v1/playback/presence",
+        tag: "playback",
+        scope: None,
+        path_params: &[],
+        query_params: &[],
+        request_schema: Some("PlaybackPresenceUpdate"),
+        request_content: &["application/json"],
+        response_schema: None,
+        response_content: &[],
+        success_status: Some(204),
+    },
+    Operation {
         id: "deletePlaylistEvaluation",
         method: "DELETE",
         path: "/api/v1/playlist-evaluations/{evaluation_id}",
@@ -3649,7 +3677,7 @@ pub const OPERATIONS: &[Operation] = &[
         tag: "favorites",
         scope: Some("listener.read"),
         path_params: &[],
-        query_params: &["limit", "cursor"],
+        query_params: &["limit", "cursor", "includeDynamicCounts"],
         request_schema: None,
         request_content: &[],
         response_schema: Some("PlaylistPage"),
@@ -4426,6 +4454,8 @@ pub const OPERATIONS: &[Operation] = &[
         path_params: &[],
         query_params: &[
             "limit",
+            "seed",
+            "cursor",
             "genre",
             "fromYear",
             "toYear",

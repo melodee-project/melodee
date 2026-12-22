@@ -2,7 +2,7 @@
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
     "contractVersion": "1.17.0",
-    "artifactSha256": "1a89fb9ac8dac3c62ed191d24a091c2442a6212b5794811c5ae66e3b437fbaf1",
+    "artifactSha256": "0ec7f49d92f2f52a4ce72ee0995c5d1d0668ce1f3fbd6003fb642387dec58d04",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -163,6 +163,15 @@
                       "type": "boolean"
                     },
                     "accountAvatar": {
+                      "type": "boolean"
+                    },
+                    "playlistListCounts": {
+                      "type": "boolean"
+                    },
+                    "seededRandomPaging": {
+                      "type": "boolean"
+                    },
+                    "nativePlaybackPresence": {
                       "type": "boolean"
                     }
                   },
@@ -1579,8 +1588,7 @@
                       }
                     },
                     "nextCursor": {
-                      "type": "string",
-                      "format": "uuid"
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -26324,6 +26332,15 @@
                     },
                     "accountAvatar": {
                       "type": "boolean"
+                    },
+                    "playlistListCounts": {
+                      "type": "boolean"
+                    },
+                    "seededRandomPaging": {
+                      "type": "boolean"
+                    },
+                    "nativePlaybackPresence": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -30384,6 +30401,13 @@
                     "entryCount": {
                       "type": "integer",
                       "format": "int64"
+                    },
+                    "resultCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "hasMoreMatches": {
+                      "type": "boolean"
                     },
                     "updatedAtMillis": {
                       "type": "integer",

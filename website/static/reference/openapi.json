@@ -170,6 +170,18 @@
           "accountAvatar": {
             "type": "boolean",
             "description": "GET /api/v1/profile/avatar is available for the authenticated account."
+          },
+          "playlistListCounts": {
+            "type": "boolean",
+            "description": "A playlist list may request bounded dynamic resultCount/hasMoreMatches without creating an evaluation session."
+          },
+          "seededRandomPaging": {
+            "type": "boolean",
+            "description": "The random Track mix accepts seed and cursor for deterministic paged ordering."
+          },
+          "nativePlaybackPresence": {
+            "type": "boolean",
+            "description": "Explicit native PUT/DELETE playback presence and the stream X-Melodee-Presence opt-out are available."
           }
         }
       },
@@ -1237,7 +1249,7 @@
           },
           "nextCursor": {
             "type": "string",
-            "format": "uuid"
+            "description": "Opaque continuation cursor; pass it back unchanged. The encoding is endpoint-specific."
           }
         }
       },
@@ -5610,6 +5622,15 @@
           "entryCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "resultCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Only present when includeDynamicCounts is true and this is a policy-backed dynamic playlist; omitted otherwise. The count is bounded by the result policy."
+          },
+          "hasMoreMatches": {
+            "type": "boolean",
+            "description": "Only present with resultCount; true when at least one eligible match lies beyond the result policy cap."
           },
           "updatedAtMillis": {
             "type": "integer",
@@ -10761,6 +10782,47 @@
           }
         }
       },
+      "PlaybackPresenceUpdate": {
+        "type": "object",
+        "required": [
+          "trackId",
+          "playbackId",
+          "positionMs",
+          "playedMs",
+          "state"
+        ],
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "playbackId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Client-generated occurrence identity for this Track. Replaying a replaced or cleared occurrence is ignored."
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 86400000
+          },
+          "playedMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 86400000,
+            "description": "Cumulative listened milliseconds for this occurrence. Repeating a playbackId keeps the greatest reported value."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "playing",
+              "paused"
+            ]
+          }
+        }
+      },
       "NowPlayingItem": {
         "type": "object",
         "required": [
@@ -10844,6 +10906,15 @@
           "expectedEndAtMillis": {
             "type": "integer",
             "format": "int64"
+          },
+          "playedMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cumulative listened milliseconds reported by an explicit native occurrence. Omitted for stream-inferred presence."
+          },
+          "scrobbleThresholdReached": {
+            "type": "boolean",
+            "description": "Whether the server's current playback policy scrobble thresholds are met. Omitted when playedMs is unavailable or the Track has no verified duration."
           },
           "state": {
             "type": "string",
@@ -16145,7 +16216,7 @@
       "get": {
         "operationId": "randomTracks",
         "summary": "Random eligible Tracks",
-        "description": "Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.",
+        "description": "Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. Without seed this mode is not paged and nextCursor is absent. With seed, ordering is deterministic and each response carries an opaque nextCursor when more matches exist; repeat the seed and all filters with that cursor to continue.",
         "tags": [
           "catalog"
         ],
@@ -16169,6 +16240,26 @@
               "default": 50
             },
             "description": "Maximum number of Tracks to return."
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Opt in to deterministic seeded ordering. Supplying seed together with cursor continues the same sequence."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque nextCursor from a prior seeded response. It must be sent with the same seed, account and filters; it is not valid in the unseeded mode."
           },
           {
             "name": "genre",
@@ -16584,6 +16675,7 @@
       "get": {
         "operationId": "streamTrack",
         "summary": "Stream immutable preferred asset",
+        "description": "An authenticated native stream refreshes bounded Now Playing presence unless the client sends X-Melodee-Presence: explicit. Serving bytes never creates a play.",
         "tags": [
           "playback"
         ],
@@ -16687,6 +16779,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Melodee-Presence",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "explicit"
+              ]
+            },
+            "description": "Set to explicit when the client manages playback presence itself; native stream presence inference is skipped."
           }
         ]
       }
@@ -25376,6 +25480,172 @@
         }
       }
     },
+    "/api/v1/playback/presence": {
+      "put": {
+        "operationId": "setPlaybackPresence",
+        "summary": "Set explicit native playback presence",
+        "description": "Records or advances the current occurrence for the authenticated account/device. A new playbackId replaces the current row and tombstones the previous one; a delayed PUT for a tombstoned occurrence is ignored. Applied and ignored writes both return 204. This never creates a listening play; POST /api/v1/plays remains the terminal play fact.",
+        "tags": [
+          "playback"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackPresenceUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Presence applied or ignored as a stale occurrence"
+          },
+          "400": {
+            "description": "Stable error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Track not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid presence fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearPlaybackPresence",
+        "summary": "Clear explicit native playback presence",
+        "description": "Clears the current occurrence only when both trackId and playbackId match. A delayed or mismatched DELETE is ignored and still returns 204. This never creates a listening play.",
+        "tags": [
+          "playback"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trackId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Canonical Track public id of the occurrence."
+          },
+          {
+            "name": "playbackId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Current occurrence identity."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Presence cleared or ignored as stale/mismatched"
+          },
+          "400": {
+            "description": "Stable error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid presence fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/tracks/{track_id}/genres": {
       "put": {
         "operationId": "setTrackGenres",
@@ -25685,6 +25955,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "includeDynamicCounts",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Opt in to bounded resultCount and hasMoreMatches for policy-backed dynamic playlists. No evaluation session is created."
           }
         ],
         "responses": {

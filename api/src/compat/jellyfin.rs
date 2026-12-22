@@ -1304,6 +1304,8 @@ async fn playback_progress(
                 client_name: client_name.as_deref(),
                 protocol: "jellyfin",
                 track: PublicId::<kind::Track>::from_uuid(item_id),
+                playback_id: None,
+                played_ms: None,
                 position_ms,
                 started_at: Timestamp::from_millis(started_at),
                 last_seen_at: Timestamp::from_millis(now_ms),

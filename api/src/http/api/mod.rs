@@ -65,6 +65,7 @@ mod operations;
 mod owner_artworks;
 mod passkeys;
 mod pins;
+mod playback_presence;
 mod playlist_definitions;
 mod playlist_evaluations;
 mod playlist_import;
@@ -762,6 +763,10 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
             put(listener::set_dislike).delete(listener::clear_dislike),
         )
         .route("/api/v1/playback/autoplay", get(listener::autoplay))
+        .route(
+            "/api/v1/playback/presence",
+            put(playback_presence::set).delete(playback_presence::clear),
+        )
         .route(
             "/api/v1/auth/compatibility-credentials",
             get(compat_credentials::list).post(compat_credentials::create),
@@ -2099,6 +2104,9 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
     {
         return (method == "GET").then_some("listener.read");
     }
+    if path == "/api/v1/playback/presence" {
+        return matches!(method, "PUT" | "DELETE").then_some("listener.write");
+    }
     if path == "/api/v1/mql/fields"
         || path == "/api/v1/mql/validate"
         || path == "/api/v1/mql/execute"
@@ -2694,6 +2702,12 @@ pub struct Capabilities {
     pub favorites_releases: bool,
     /// `GET /api/v1/profile/avatar` is available for the authenticated account.
     pub account_avatar: bool,
+    /// A playlist list may opt in to bounded dynamic count fields.
+    pub playlist_list_counts: bool,
+    /// Seeded random Track requests accept stable seed/cursor pagination.
+    pub seeded_random_paging: bool,
+    /// Explicit native PUT/DELETE playback presence and stream opt-out exist.
+    pub native_playback_presence: bool,
     /// Playback policy revision.
     pub play_policy_revision: u16,
     /// Minimum reported playback duration under the current policy.
@@ -2875,6 +2889,9 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
         community_ratings: true,
         favorites_releases: true,
         account_avatar: true,
+        playlist_list_counts: true,
+        seeded_random_paging: true,
+        native_playback_presence: true,
         play_policy_revision: policy.revision,
         play_minimum_played_ms: policy.minimum_played_ms,
         play_minimum_fraction_basis_points: policy.minimum_fraction_basis_points,

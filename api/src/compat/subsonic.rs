@@ -1198,6 +1198,8 @@ async fn dispatch(
                         client_name: params.get("c").map(String::as_str),
                         protocol: "opensubsonic",
                         track,
+                        playback_id: None,
+                        played_ms: None,
                         position_ms: 0,
                         started_at: Timestamp::from_millis(started_at),
                         last_seen_at: now(),

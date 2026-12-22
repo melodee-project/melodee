@@ -13,6 +13,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Native playlist lists can opt in to bounded dynamic count summaries with
+  `includeDynamicCounts`, adding optional `resultCount` and `hasMoreMatches`
+  fields that reuse the per-request bounded summary path without creating
+  evaluation sessions; static and policy-less rows omit both fields, and a
+  summary failure omits counts instead of failing the list. The new
+  `playlistListCounts` capability advertises the opt-in contract.
+- `GET /api/v1/tracks/random` now accepts `seed` and `cursor` for deterministic
+  seeded pagination with a filter/account-bound `nextCursor`; the existing
+  no-seed selection remains one-shot with no cursor. The new
+  `seededRandomPaging` capability advertises seeded paging.
+- Explicit native playback presence is available through `PUT` and `DELETE
+  /api/v1/playback/presence`. Clients supply a per-occurrence `playbackId` and
+  cumulative `playedMs`; new occurrences replace the device's row, delayed
+  operations for replaced or cleared occurrences are ignored through bounded
+  tombstones, and completion/skip/stop clears the live row. Presence
+  never creates a `listening_event` and `POST /api/v1/plays` remains the terminal
+  play fact. Admin Now Playing shows optional listened time and scrobble-threshold
+  status, the `nativePlaybackPresence` capability advertises the contract, and
+  native streams can opt out of inference with `X-Melodee-Presence: explicit`
+  (`ADR-0105`, refining ADR-0071, ADR-0038 and ADR-0082).
 - Optional local MusicBrainz PostgreSQL mirror (`ADR-0104`, refining
   `ADR-0100`): operators can configure `MELODEE_MUSICBRAINZ_DATABASE_URL` to
   point at a separate logical PostgreSQL database (such as
@@ -51,6 +71,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Improved local MusicBrainz mirror artwork resolution and diagnostics
+  (ADR-0104): stripped the `cover_art_archive.` prefix when importing Cover Art
+  Archive dump tables, added single-Release-Group title fallback when exact
+  track counts differ, bypassed stale non-local `ambiguous` identity cache rows
+  when `mb_live` is ready, cleared stale `ambiguous` rows after each sync, and
+  added structured per-target `INFO` logging to `artwork_search`.
 - Fixed flaky **Now Playing** presence inference across Native API, OpenSubsonic
   and Jellyfin clients (ADR-0071): cached `304 Not Modified` stream validations
   and OpenSubsonic/Jellyfin stream requests now refresh presence; tiny 1–2 byte

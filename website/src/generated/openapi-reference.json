@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "1a89fb9ac8dac3c62ed191d24a091c2442a6212b5794811c5ae66e3b437fbaf1"
+    "sha256": "0ec7f49d92f2f52a4ce72ee0995c5d1d0668ce1f3fbd6003fb642387dec58d04"
   },
   "servers": [
     {
@@ -56,7 +56,7 @@
     },
     {
       "name": "playback",
-      "count": 8
+      "count": 10
     },
     {
       "name": "search",
@@ -75,8 +75,8 @@
       "count": 2
     }
   ],
-  "pathCount": 271,
-  "operationCount": 332,
+  "pathCount": 272,
+  "operationCount": 334,
   "operations": [
     {
       "method": "GET",
@@ -14611,7 +14611,7 @@
       "anchor": "operation-randomtracks",
       "tag": "catalog",
       "summary": "Random eligible Tracks",
-      "description": "Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.",
+      "description": "Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. Without seed this mode is not paged and nextCursor is absent. With seed, ordering is deterministic and each response carries an o…",
       "deprecated": false,
       "security": "bearerAuth, cookieAuth",
       "parameters": [
@@ -14623,6 +14623,24 @@
           "type": "integer",
           "format": null,
           "description": "Maximum number of Tracks to return."
+        },
+        {
+          "name": "seed",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Opt in to deterministic seeded ordering. Supplying seed together with cursor continues the same sequence."
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Opaque nextCursor from a prior seeded response. It must be sent with the same seed, account and filters; it is not valid in the unseeded mode."
         },
         {
           "name": "genre",
@@ -16091,6 +16109,15 @@
           "type": "string",
           "format": "uuid",
           "description": null
+        },
+        {
+          "name": "includeDynamicCounts",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Opt in to bounded resultCount and hasMoreMatches for policy-backed dynamic playlists. No evaluation session is created."
         }
       ],
       "requestBody": null,
@@ -19841,6 +19868,140 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/playback/presence",
+      "operationId": "clearPlaybackPresence",
+      "anchor": "operation-clearplaybackpresence",
+      "tag": "playback",
+      "summary": "Clear explicit native playback presence",
+      "description": "Clears the current occurrence only when both trackId and playbackId match. A delayed or mismatched DELETE is ignored and still returns 204. This never creates a listening play.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "trackId",
+          "in": "query",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": "Canonical Track public id of the occurrence."
+        },
+        {
+          "name": "playbackId",
+          "in": "query",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": "Current occurrence identity."
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "204",
+          "description": "Presence cleared or ignored as stale/mismatched",
+          "contentTypes": []
+        },
+        {
+          "status": "400",
+          "description": "Stable error envelope",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Invalid presence fields",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/playback/presence",
+      "operationId": "setPlaybackPresence",
+      "anchor": "operation-setplaybackpresence",
+      "tag": "playback",
+      "summary": "Set explicit native playback presence",
+      "description": "Records or advances the current occurrence for the authenticated account/device. A new playbackId replaces the current row and tombstones the previous one; a delayed PUT for a tombstoned occurrence is ignored. Applied and ignored writes both return 204. This never creates a listening play; POST /api/v1/plays remains the terminal play fact.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "PlaybackPresenceUpdate"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "204",
+          "description": "Presence applied or ignored as a stale occurrence",
+          "contentTypes": []
+        },
+        {
+          "status": "400",
+          "description": "Stable error envelope",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Track not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Invalid presence fields",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/plays",
       "operationId": "recordPlay",
@@ -20121,7 +20282,7 @@
       "anchor": "operation-streamtrack",
       "tag": "playback",
       "summary": "Stream immutable preferred asset",
-      "description": null,
+      "description": "An authenticated native stream refreshes bounded Now Playing presence unless the client sends X-Melodee-Presence: explicit. Serving bytes never creates a play.",
       "deprecated": false,
       "security": "bearerAuth, cookieAuth",
       "parameters": [
@@ -20151,6 +20312,15 @@
           "type": "string",
           "format": null,
           "description": null
+        },
+        {
+          "name": "X-Melodee-Presence",
+          "in": "header",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Set to explicit when the client manages playback presence itself; native stream presence inference is skipped."
         }
       ],
       "requestBody": null,

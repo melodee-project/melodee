@@ -302,6 +302,7 @@ pub async fn artist_wikidata_qid(
 /// Matches normalized title (or release-group title) and total track count,
 /// preferring editions that have a Cover Art Archive front cover and belong to
 /// the same Release Group.
+#[allow(clippy::too_many_lines)]
 pub async fn resolve_release_for_artist_mbid(
     pool: &PgPool,
     artist_mbid: &str,
@@ -313,9 +314,10 @@ pub async fn resolve_release_for_artist_mbid(
     if title_norm.is_empty() || expected_track_count == 0 {
         return Ok(None);
     }
+    let artist_mbid_norm = artist_mbid.trim().to_ascii_lowercase();
     let track_count_i64 = i64::try_from(expected_track_count).unwrap_or(i64::MAX);
     #[allow(clippy::type_complexity)]
-    let candidates: Vec<(
+    let mut candidates: Vec<(
         i64,
         String,
         String,
@@ -344,12 +346,43 @@ pub async fn resolve_release_for_artist_mbid(
                   r.id ASC \
          LIMIT 20",
     )
-    .bind(artist_mbid.trim().to_ascii_lowercase())
+    .bind(&artist_mbid_norm)
     .bind(&title_norm)
     .bind(track_count_i64)
     .bind(expected_year)
     .fetch_all(pool)
     .await?;
+
+    // If no edition matches the exact track count (e.g. bonus/regional editions
+    // or incomplete rips), fall back to title-only matching so long as every
+    // matching edition belongs to a single unambiguous Release Group.
+    if candidates.is_empty() {
+        candidates = sqlx::query_as(
+            "SELECT r.id, r.mbid, rg.mbid, r.name, \
+                    COALESCE(rg.first_date_year, rd.date_year), \
+                    rg.primary_type, rg.secondary_types, \
+                    EXISTS (SELECT 1 FROM mb_live.release_cover rc WHERE rc.release = r.id) AS has_rel_cover, \
+                    EXISTS (SELECT 1 FROM mb_live.release_group_cover rgc WHERE rgc.release_group = rg.id) AS has_grp_cover \
+             FROM mb_live.artist a \
+             JOIN mb_live.artist_release ar ON ar.artist = a.id \
+             JOIN mb_live.release r ON r.id = ar.release \
+             JOIN mb_live.release_group rg ON rg.id = r.release_group \
+             LEFT JOIN mb_live.release_date rd ON rd.release = r.id \
+             WHERE a.mbid = $1 \
+               AND (r.name_norm = $2 OR rg.name_norm = $2) \
+             ORDER BY has_rel_cover DESC, has_grp_cover DESC, \
+                      ABS((SELECT COALESCE(SUM(m.track_count)::bigint, 0) FROM mb_live.medium m WHERE m.release = r.id) - $3) ASC, \
+                      (COALESCE(rg.first_date_year, rd.date_year) = $4) DESC NULLS LAST, \
+                      r.id ASC \
+             LIMIT 20",
+        )
+        .bind(&artist_mbid_norm)
+        .bind(&title_norm)
+        .bind(track_count_i64)
+        .bind(expected_year)
+        .fetch_all(pool)
+        .await?;
+    }
 
     let Some(first) = candidates.first() else {
         return Ok(None);

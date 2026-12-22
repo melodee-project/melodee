@@ -98,6 +98,24 @@ pub struct RandomTrackFilter<'a> {
     pub exclude_disliked_artists: bool,
 }
 
+/// One row from deterministic seeded random pagination.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeededRandomTrack {
+    /// Canonical Track public id.
+    pub public_id: Uuid,
+    /// Stable hash sort key within the seed.
+    pub sort_key: String,
+}
+
+/// The last returned position for a seeded random continuation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RandomTrackAfter<'a> {
+    /// Canonical Track public id of the last row.
+    pub public_id: Uuid,
+    /// That row's hash sort key.
+    pub sort_key: &'a str,
+}
+
 /// Resolve an account public id to its database key.
 async fn account_key(pool: &PgPool, account: Uuid) -> Result<i64, StoreError> {
     let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM account WHERE public_id = $1")
@@ -752,6 +770,81 @@ pub async fn random_tracks(
     .fetch_all(pool)
     .await?;
     Ok(ordered.into_iter().map(|(id,)| id).collect())
+}
+
+/// Deterministic, finite-window eligible Tracks for seeded random pagination.
+///
+/// The ordering is `md5(seed || public_id), public_id`, so the same seed and
+/// filter set produce the same sequence. The cursor is a keyset `(hash, id)`
+/// position rather than an offset, and the query fetches one extra row to prove
+/// whether a next page exists. Unlike the no-seed mix this intentionally sorts
+/// all eligible Tracks; callers must treat it as an explicit opt-in mode and keep
+/// the seed/filter binding in the continuation token.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an unknown canonical genre and
+/// [`StoreError`] for database failure.
+pub async fn seeded_random_tracks(
+    pool: &PgPool,
+    account: Uuid,
+    filter: &RandomTrackFilter<'_>,
+    seed: &str,
+    after: Option<RandomTrackAfter<'_>>,
+) -> Result<Vec<SeededRandomTrack>, StoreError> {
+    if filter.limit == 0 {
+        return Ok(Vec::new());
+    }
+    let account_key = account_key(pool, account).await?;
+    let genre_id = match filter.genre {
+        None => None,
+        Some(name) => {
+            let key = crate::genres::normalize_key(name);
+            let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM genre WHERE name_key = $1")
+                .bind(&key)
+                .fetch_optional(pool)
+                .await?;
+            Some(
+                row.ok_or_else(|| {
+                    StoreError::InvalidInput(format!("unknown canonical genre {name:?}"))
+                })?
+                .0,
+            )
+        }
+    };
+    let sql = format!(
+        "SELECT t.public_id, md5($12 || t.public_id::text) AS sort_key \
+         FROM track t \
+         WHERE {RANDOM_TRACK_ELIGIBLE} \
+           AND ($13::text IS NULL OR \
+                (md5($12 || t.public_id::text), t.public_id) > ($13::text, $14::uuid)) \
+         ORDER BY md5($12 || t.public_id::text) ASC, t.public_id ASC \
+         LIMIT $15::bigint"
+    );
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(account_key)
+        .bind(genre_id)
+        .bind(filter.from_year)
+        .bind(filter.to_year)
+        .bind(filter.exclude_disliked)
+        .bind(filter.favorite_only)
+        .bind(filter.min_rating)
+        .bind(filter.rating_source == RandomRatingSource::Community)
+        .bind(filter.min_community_rating_count)
+        .bind(filter.exclude_disliked_releases)
+        .bind(filter.exclude_disliked_artists)
+        .bind(seed)
+        .bind(after.map(|position| position.sort_key))
+        .bind(after.map(|position| position.public_id))
+        .bind(i64::from(filter.limit) + 1)
+        .fetch_all(pool)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(public_id, sort_key)| SeededRandomTrack {
+            public_id,
+            sort_key,
+        })
+        .collect())
 }
 
 /// Set or replace an Artist rating (1–5), idempotent per account/Artist.

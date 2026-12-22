@@ -132,7 +132,7 @@ export interface paths {
         };
         /**
          * Random eligible Tracks
-         * @description Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.
+         * @description Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. Without seed this mode is not paged and nextCursor is absent. With seed, ordering is deterministic and each response carries an opaque nextCursor when more matches exist; repeat the seed and all filters with that cursor to continue.
          */
         get: operations["randomTracks"];
         put?: never;
@@ -186,7 +186,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Stream immutable preferred asset */
+        /**
+         * Stream immutable preferred asset
+         * @description An authenticated native stream refreshes bounded Now Playing presence unless the client sends X-Melodee-Presence: explicit. Serving bytes never creates a play.
+         */
         get: operations["streamTrack"];
         put?: never;
         post?: never;
@@ -2367,6 +2370,30 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set explicit native playback presence
+         * @description Records or advances the current occurrence for the authenticated account/device. A new playbackId replaces the current row and tombstones the previous one; a delayed PUT for a tombstoned occurrence is ignored. Applied and ignored writes both return 204. This never creates a listening play; POST /api/v1/plays remains the terminal play fact.
+         */
+        put: operations["setPlaybackPresence"];
+        post?: never;
+        /**
+         * Clear explicit native playback presence
+         * @description Clears the current occurrence only when both trackId and playbackId match. A delayed or mismatched DELETE is ignored and still returns 204. This never creates a listening play.
+         */
+        delete: operations["clearPlaybackPresence"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5041,6 +5068,12 @@ export interface components {
             favoritesReleases?: boolean;
             /** @description GET /api/v1/profile/avatar is available for the authenticated account. */
             accountAvatar?: boolean;
+            /** @description A playlist list may request bounded dynamic resultCount/hasMoreMatches without creating an evaluation session. */
+            playlistListCounts?: boolean;
+            /** @description The random Track mix accepts seed and cursor for deterministic paged ordering. */
+            seededRandomPaging?: boolean;
+            /** @description Explicit native PUT/DELETE playback presence and the stream X-Melodee-Presence opt-out are available. */
+            nativePlaybackPresence?: boolean;
         };
         ArtistFavorite: {
             /** Format: uuid */
@@ -5342,7 +5375,7 @@ export interface components {
         };
         PageTrack: {
             items: components["schemas"]["Track"][];
-            /** Format: uuid */
+            /** @description Opaque continuation cursor; pass it back unchanged. The encoding is endpoint-specific. */
             nextCursor?: string;
         };
         Session: {
@@ -6555,6 +6588,13 @@ export interface components {
             revision: number;
             /** Format: int64 */
             entryCount: number;
+            /**
+             * Format: int64
+             * @description Only present when includeDynamicCounts is true and this is a policy-backed dynamic playlist; omitted otherwise. The count is bounded by the result policy.
+             */
+            resultCount?: number;
+            /** @description Only present with resultCount; true when at least one eligible match lies beyond the result policy cap. */
+            hasMoreMatches?: boolean;
             /** Format: int64 */
             updatedAtMillis: number;
             owned: boolean;
@@ -7918,6 +7958,24 @@ export interface components {
             /** Format: int64 */
             count: number;
         };
+        PlaybackPresenceUpdate: {
+            /** Format: uuid */
+            trackId: string;
+            /**
+             * Format: uuid
+             * @description Client-generated occurrence identity for this Track. Replaying a replaced or cleared occurrence is ignored.
+             */
+            playbackId: string;
+            /** Format: int64 */
+            positionMs: number;
+            /**
+             * Format: int64
+             * @description Cumulative listened milliseconds for this occurrence. Repeating a playbackId keeps the greatest reported value.
+             */
+            playedMs: number;
+            /** @enum {string} */
+            state: "playing" | "paused";
+        };
         NowPlayingItem: {
             accountId: string;
             accountDisplayName: string;
@@ -7940,6 +7998,13 @@ export interface components {
             durationMillis: number;
             /** Format: int64 */
             expectedEndAtMillis: number;
+            /**
+             * Format: int64
+             * @description Cumulative listened milliseconds reported by an explicit native occurrence. Omitted for stream-inferred presence.
+             */
+            playedMs?: number;
+            /** @description Whether the server's current playback policy scrobble thresholds are met. Omitted when playedMs is unavailable or the Track has no verified duration. */
+            scrobbleThresholdReached?: boolean;
             /** @enum {string} */
             state: "playing" | "paused";
         };
@@ -9561,6 +9626,10 @@ export interface operations {
             query?: {
                 /** @description Maximum number of Tracks to return. */
                 limit?: number;
+                /** @description Opt in to deterministic seeded ordering. Supplying seed together with cursor continues the same sequence. */
+                seed?: string;
+                /** @description Opaque nextCursor from a prior seeded response. It must be sent with the same seed, account and filters; it is not valid in the unseeded mode. */
+                cursor?: string;
                 /** @description Canonical genre name; exact match. */
                 genre?: string;
                 /** @description Earliest Release original year (inclusive). */
@@ -9810,6 +9879,8 @@ export interface operations {
             header?: {
                 Range?: string;
                 "If-None-Match"?: string;
+                /** @description Set to explicit when the client manages playback presence itself; native stream presence inference is skipped. */
+                "X-Melodee-Presence"?: "explicit";
             };
             path: {
                 track_id: string;
@@ -17155,6 +17226,132 @@ export interface operations {
             };
         };
     };
+    setPlaybackPresence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackPresenceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Presence applied or ignored as a stale occurrence */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stable error envelope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Track not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid presence fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    clearPlaybackPresence: {
+        parameters: {
+            query: {
+                /** @description Canonical Track public id of the occurrence. */
+                trackId: string;
+                /** @description Current occurrence identity. */
+                playbackId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Presence cleared or ignored as stale/mismatched */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stable error envelope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid presence fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     setTrackGenres: {
         parameters: {
             query?: never;
@@ -17360,6 +17557,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string;
+                /** @description Opt in to bounded resultCount and hasMoreMatches for policy-backed dynamic playlists. No evaluation session is created. */
+                includeDynamicCounts?: boolean;
             };
             header?: never;
             path?: never;

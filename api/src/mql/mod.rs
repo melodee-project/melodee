@@ -35,7 +35,7 @@ pub mod parser;
 
 pub use compile::{
     BindValue, CompiledQuery, Cursor, MqlPage, decode_cursor, encode_cursor, execute, plan_bounded,
-    plan_sql,
+    plan_bounded_with_ordinal, plan_sql,
 };
 pub use parser::{
     CompareOp, Expr, FIELDS, Field, FieldSpec, MQL_VERSION, MqlError, Program, Registry, Value,

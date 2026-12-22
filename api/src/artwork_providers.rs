@@ -2012,59 +2012,118 @@ async fn resolve_release_identities(
     let fingerprint = release_identity_fingerprint(&local);
     let source_identity =
         cached_source_identity(pool, OwnerKind::Release, owner_public, &fingerprint).await;
+    let mb_pool = crate::musicbrainz_mirror::shared_pool().await;
     if let Some(cached) =
         cached_resolution(pool, OwnerKind::Release, owner_public, &fingerprint).await
     {
-        return (cached, None);
+        let stale_non_local_ambiguous = mb_pool.is_some()
+            && local.artist_mbid.is_some()
+            && cached.as_ref().is_none_or(|identity| {
+                identity.release_mbid.is_none()
+                    && identity.release_group_mbid.is_none()
+                    && !identity
+                        .evidence
+                        .as_deref()
+                        .is_some_and(|ev| ev.starts_with("musicbrainz-local-release:"))
+            });
+        if stale_non_local_ambiguous {
+            tracing::info!(
+                release_id = %owner_public.hyphenated(),
+                title = %local.title,
+                artist = %local.artist,
+                "bypassing stale non-local ambiguous identity cache to query local MusicBrainz mirror"
+            );
+        } else {
+            tracing::info!(
+                release_id = %owner_public.hyphenated(),
+                title = %local.title,
+                artist = %local.artist,
+                release_mbid = cached.as_ref().and_then(|id| id.release_mbid.as_deref()).unwrap_or("none"),
+                group_mbid = cached.as_ref().and_then(|id| id.release_group_mbid.as_deref()).unwrap_or("none"),
+                evidence = cached.as_ref().and_then(|id| id.evidence.as_deref()).unwrap_or("none"),
+                "artwork release identity resolved from cache"
+            );
+            return (cached, None);
+        }
     }
     if let Some(artist_mbid) = local.artist_mbid.as_deref()
-        && let Some(mb_pool) = crate::musicbrainz_mirror::shared_pool().await
-        && let Ok(Some(local_match)) =
-            crate::musicbrainz_mirror::query::resolve_release_for_artist_mbid(
-                &mb_pool,
-                artist_mbid,
-                &local.title,
-                local.tracks.len(),
-                Some(local.year),
-            )
-            .await
-        && !identity_rejected(
-            pool,
-            "musicbrainz",
-            &local_match.release_mbid,
-            "release",
-            owner_public,
+        && let Some(mb_pool) = mb_pool.as_ref()
+    {
+        match crate::musicbrainz_mirror::query::resolve_release_for_artist_mbid(
+            mb_pool,
+            artist_mbid,
+            &local.title,
+            local.tracks.len(),
+            Some(local.year),
         )
         .await
-        .unwrap_or(false)
-    {
-        let evidence = format!(
-            "musicbrainz-local-release:corroborated title={:?} artist={:?} year={} tracks={} mbid={} group={}",
-            local_match.title,
-            local.artist,
-            local.year,
-            local.tracks.len(),
-            local_match.release_mbid,
-            local_match.release_group_mbid
-        );
-        let identity = IdentityOverrides {
-            artist_mbid: Some(artist_mbid.to_owned()),
-            release_mbid: Some(local_match.release_mbid),
-            release_group_mbid: Some(local_match.release_group_mbid),
-            wikidata_qid: None,
-            evidence: Some(evidence.clone()),
-        };
-        save_resolution(
-            pool,
-            OwnerKind::Release,
-            owner_public,
-            &fingerprint,
-            &identity,
-            "proposed",
-            &evidence,
-        )
-        .await;
-        return (Some(identity), None);
+        {
+            Ok(Some(local_match))
+                if !identity_rejected(
+                    pool,
+                    "musicbrainz",
+                    &local_match.release_mbid,
+                    "release",
+                    owner_public,
+                )
+                .await
+                .unwrap_or(false) =>
+            {
+                let evidence = format!(
+                    "musicbrainz-local-release:corroborated title={:?} artist={:?} year={} tracks={} mbid={} group={}",
+                    local_match.title,
+                    local.artist,
+                    local.year,
+                    local.tracks.len(),
+                    local_match.release_mbid,
+                    local_match.release_group_mbid
+                );
+                tracing::info!(
+                    release_id = %owner_public.hyphenated(),
+                    title = %local.title,
+                    artist_mbid = artist_mbid,
+                    release_mbid = %local_match.release_mbid,
+                    group_mbid = %local_match.release_group_mbid,
+                    "artwork release identity matched in local MusicBrainz mirror"
+                );
+                let identity = IdentityOverrides {
+                    artist_mbid: Some(artist_mbid.to_owned()),
+                    release_mbid: Some(local_match.release_mbid),
+                    release_group_mbid: Some(local_match.release_group_mbid),
+                    wikidata_qid: None,
+                    evidence: Some(evidence.clone()),
+                };
+                save_resolution(
+                    pool,
+                    OwnerKind::Release,
+                    owner_public,
+                    &fingerprint,
+                    &identity,
+                    "proposed",
+                    &evidence,
+                )
+                .await;
+                return (Some(identity), None);
+            }
+            Ok(_) => {
+                tracing::info!(
+                    release_id = %owner_public.hyphenated(),
+                    title = %local.title,
+                    artist_mbid = artist_mbid,
+                    tracks = local.tracks.len(),
+                    year = local.year,
+                    "local MusicBrainz mirror had no unambiguous match; falling back to remote resolver"
+                );
+            }
+            Err(error) => {
+                tracing::warn!(
+                    release_id = %owner_public.hyphenated(),
+                    title = %local.title,
+                    error = %error,
+                    "local MusicBrainz mirror query failed; falling back to remote resolver"
+                );
+            }
+        }
     }
     let match_row = match resolve_release_match(pool, settings, &local, true).await {
         Ok(Some(value)) => value,

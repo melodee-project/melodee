@@ -58,6 +58,12 @@ pub struct PlaylistDto {
     pub revision: i64,
     /// Stored entry count.
     pub entry_count: i64,
+    /// Opt-in bounded dynamic result count, when requested and available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result_count: Option<i64>,
+    /// Opt-in bounded dynamic has-more signal, when requested and available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_more_matches: Option<bool>,
     /// Last update epoch milliseconds.
     pub updated_at_millis: i64,
     /// Whether the caller owns it.
@@ -93,6 +99,8 @@ impl From<PlaylistSummary> for PlaylistDto {
             concert,
             revision: summary.revision,
             entry_count: summary.entry_count,
+            result_count: None,
+            has_more_matches: None,
             updated_at_millis: summary.updated_at_ms,
             owned: summary.owned,
             artwork_url: summary.artwork.map(|(id, revision)| {
@@ -224,6 +232,8 @@ pub struct ListQuery {
     pub limit: Option<u32>,
     /// Cursor.
     pub cursor: Option<String>,
+    /// Opt in to bounded counts for policy-backed dynamic definitions.
+    pub include_dynamic_counts: Option<String>,
 }
 
 /// Detail query (dynamic evaluation controls).
@@ -584,6 +594,16 @@ pub async fn list(
             format!("limit must be 1-{MAX_PAGE_SIZE}"),
         ));
     }
+    let include_dynamic_counts = match query.include_dynamic_counts.as_deref() {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(_) => {
+            return Err(ApiError::bad_request(
+                "invalid_include_dynamic_counts",
+                "includeDynamicCounts must be true or false",
+            ));
+        }
+    };
     let after = match query.cursor.as_deref() {
         None => None,
         Some(value) => Some(path_id::<kind::Playlist>(value, "cursor")?),
@@ -602,8 +622,62 @@ pub async fn list(
     } else {
         None
     };
+    let summaries = if include_dynamic_counts {
+        let targets: Vec<_> = items
+            .iter()
+            .filter(|summary| {
+                summary.kind == PlaylistKind::Dynamic
+                    && summary.result_policy.is_some()
+                    && summary.mql_query.is_some()
+            })
+            .filter_map(|summary| {
+                let program = summary
+                    .mql_query
+                    .as_deref()
+                    .and_then(|query| crate::mql::parse(query).ok())?;
+                Some((summary.public_id, program, summary.result_policy?))
+            })
+            .collect();
+        if targets.is_empty() {
+            std::collections::HashMap::new()
+        } else if let Ok(actor) =
+            super::dynamic_playlists::personal_actor(&state, &authenticated).await
+        {
+            if let Ok(summaries) =
+                crate::playlist::evaluation::bounded_summaries(api.pool(), &actor, &targets).await
+            {
+                summaries
+            } else {
+                // Counts are optional list decoration. A bounded-summary timeout or
+                // failure must not make the playlist page itself unavailable.
+                tracing::warn!("playlist list summary unavailable; omitting counts");
+                std::collections::HashMap::new()
+            }
+        } else {
+            tracing::warn!("playlist list summary actor unavailable; omitting counts");
+            std::collections::HashMap::new()
+        }
+    } else {
+        std::collections::HashMap::new()
+    };
+    let dtos = items
+        .into_iter()
+        .map(|summary| {
+            let id = summary.public_id;
+            let dynamic = summary.kind == PlaylistKind::Dynamic;
+            let mut dto = PlaylistDto::from(summary);
+            if include_dynamic_counts
+                && dynamic
+                && let Some(row) = summaries.get(&id)
+            {
+                dto.result_count = Some(row.result_count);
+                dto.has_more_matches = Some(row.has_more_matches);
+            }
+            dto
+        })
+        .collect();
     Ok(Json(PlaylistPage {
-        items: items.into_iter().map(PlaylistDto::from).collect(),
+        items: dtos,
         next_cursor,
     }))
 }

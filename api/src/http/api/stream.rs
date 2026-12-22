@@ -11,7 +11,9 @@
 //! native stream request does refresh the account/device's operational Now
 //! Playing presence, because native clients have no separate now-playing
 //! notification: the presence row is bounded operational state and is never a
-//! listening fact.
+//! listening fact. A client that manages its own occurrences sends
+//! `X-Melodee-Presence: explicit` on native streams and the server leaves
+//! presence alone.
 
 use axum::body::Body;
 use axum::extract::{Extension, Path, Query, State};
@@ -27,6 +29,10 @@ use super::{ApiError, Authenticated, ErrorDetail, ErrorResponse, path_id};
 use crate::http::AppState;
 use crate::store::now_playing::{self, NewPresence};
 use crate::store::query;
+
+/// Header value by which a client that tracks occurrences itself opts out of
+/// stream-derived native presence.
+const PRESENCE_HEADER: &str = "x-melodee-presence";
 
 /// Inclusive byte range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,6 +202,8 @@ pub(crate) async fn record_stream_presence(
             client_name,
             protocol,
             track: PublicId::<kind::Track>::from_uuid(track),
+            playback_id: None,
+            played_ms: None,
             position_ms,
             started_at: Timestamp::from_millis(started_ms),
             last_seen_at: Timestamp::from_millis(now_ms),
@@ -218,6 +226,13 @@ async fn record_native_presence(
     headers: &HeaderMap,
     range: Option<ByteRangeInfo>,
 ) {
+    if headers
+        .get(PRESENCE_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("explicit"))
+    {
+        return;
+    }
     let Some(api) = state.api() else {
         return;
     };

@@ -3028,12 +3028,521 @@ async fn native_stream_records_now_playing_presence_without_a_play_fact() {
         .expect("native presence row");
     assert_eq!(item["protocol"].as_str(), Some("native_api"), "{item}");
     assert_eq!(item["state"].as_str(), Some("playing"), "{item}");
-    // Streaming never creates a listening play fact.
+    // Streaming never creates a listening play fact. Inferred presence carries
+    // no played time or threshold projection.
+    assert!(item.get("playedMs").is_none(), "{item}");
+    assert!(item.get("scrobbleThresholdReached").is_none(), "{item}");
     let plays: i64 = sqlx::query_scalar("SELECT count(*) FROM listening_event")
         .fetch_one(&harness.db.pool)
         .await
         .expect("listening events");
     assert_eq!(plays, 0);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn native_stream_presence_opt_out_skips_inference() {
+    let harness = Harness::create("native-presence-opt-out", 60, 1).await;
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, _, bytes) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/tracks/{track}/stream"),
+            Some(&harness.token_a),
+            None,
+            &[
+                ("range", "bytes=0-1023"),
+                ("x-melodee-presence", "explicit"),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_ne!(bytes.len(), 0);
+    assert_eq!(harness.count("playback_presence").await, 0);
+    assert_eq!(harness.count("listening_event").await, 0);
+    harness.cleanup().await;
+}
+
+async fn put_presence(
+    harness: &Harness,
+    track: &str,
+    playback: &str,
+    position_ms: u64,
+    played_ms: u64,
+    state: &str,
+) -> StatusCode {
+    harness
+        .json(
+            "PUT",
+            "/api/v1/playback/presence",
+            Some(&harness.token_a),
+            Some(json!({
+                "trackId": track,
+                "playbackId": playback,
+                "positionMs": position_ms,
+                "playedMs": played_ms,
+                "state": state,
+            })),
+        )
+        .await
+        .0
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one explicit occurrence/stale/threshold lifecycle
+async fn explicit_native_presence_enforces_threshold_and_stale_occurrences() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("explicit-presence", 60, 2).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_reports",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let track_one = harness.track_ids[0].to_hyphenated();
+    let track_two = harness.track_ids[1].to_hyphenated();
+    let occurrence_a = PublicId::<kind::StorageVolume>::generate().to_hyphenated();
+    let occurrence_b = PublicId::<kind::StorageVolume>::generate().to_hyphenated();
+    let occurrence_unknown = PublicId::<kind::StorageVolume>::generate().to_hyphenated();
+
+    // Below the 30s/50% thresholds for a 60s Track.
+    assert_eq!(
+        put_presence(
+            &harness,
+            &track_one,
+            &occurrence_a,
+            10_000,
+            10_000,
+            "playing"
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    let item = admin["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["trackId"] == track_one.as_str())
+        .expect("explicit item");
+    assert_eq!(item["protocol"].as_str(), Some("native_api"), "{item}");
+    assert_eq!(item["playedMs"].as_i64(), Some(10_000), "{item}");
+    assert_eq!(item["scrobbleThresholdReached"], false, "{item}");
+
+    // Repeating the occurrence raises cumulative played time but a later lower
+    // value cannot roll it back.
+    assert_eq!(
+        put_presence(
+            &harness,
+            &track_one,
+            &occurrence_a,
+            30_000,
+            30_000,
+            "playing"
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        put_presence(
+            &harness,
+            &track_one,
+            &occurrence_a,
+            31_000,
+            20_000,
+            "playing"
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    let item = admin["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["trackId"] == track_one.as_str())
+        .expect("explicit item");
+    assert_eq!(item["playedMs"].as_i64(), Some(30_000), "{item}");
+    assert_eq!(item["scrobbleThresholdReached"], true, "{item}");
+
+    // A new occurrence replaces the row and tombstones the previous one. A
+    // delayed PUT/DELETE for the old occurrence is ignored.
+    assert_eq!(
+        put_presence(&harness, &track_one, &occurrence_b, 0, 5_000, "playing").await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        put_presence(
+            &harness,
+            &track_one,
+            &occurrence_a,
+            59_000,
+            59_000,
+            "playing"
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/playback/presence?trackId={track_one}&playbackId={occurrence_a}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    let item = admin["items"][0].as_object().expect("item");
+    assert_eq!(
+        item.get("trackId").and_then(Value::as_str),
+        Some(track_one.as_str())
+    );
+    assert_eq!(item.get("playedMs").and_then(Value::as_i64), Some(5_000));
+
+    // The current occurrence can be cleared, after which a delayed PUT for that
+    // occurrence also remains ignored.
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/playback/presence?trackId={track_one}&playbackId={occurrence_b}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        put_presence(&harness, &track_one, &occurrence_b, 0, 59_000, "playing").await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    assert!(
+        admin["items"].as_array().expect("items").is_empty(),
+        "{admin}"
+    );
+
+    // Paused is accepted as presence state but is not returned as likely playing.
+    let occurrence_paused = PublicId::<kind::StorageVolume>::generate().to_hyphenated();
+    assert_eq!(
+        put_presence(&harness, &track_one, &occurrence_paused, 0, 1_000, "paused").await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    assert!(
+        admin["items"].as_array().expect("items").is_empty(),
+        "{admin}"
+    );
+    let (status, error) = harness
+        .json(
+            "PUT",
+            "/api/v1/playback/presence",
+            Some(&harness.token_a),
+            Some(json!({
+                "trackId": track_one,
+                "playbackId": PublicId::<kind::StorageVolume>::generate().to_hyphenated(),
+                "positionMs": 0,
+                "playedMs": 1_000,
+                "state": "stopped",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error["error"]["code"], "invalid_presence");
+
+    // An explicit occurrence with no verified duration keeps playedMs but has no
+    // threshold projection.
+    assert_eq!(
+        put_presence(
+            &harness,
+            &track_two,
+            &occurrence_unknown,
+            0,
+            5_000,
+            "playing"
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    sqlx::query(
+        "UPDATE media_asset SET duration_ms = NULL WHERE id = ( \
+            SELECT preferred_asset_id FROM track WHERE public_id = $1)",
+    )
+    .bind(harness.track_ids[1].as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("unknown duration");
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    let item = &admin["items"][0];
+    assert_eq!(item["playedMs"].as_i64(), Some(5_000), "{item}");
+    assert!(item.get("scrobbleThresholdReached").is_none(), "{item}");
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    validate_against_published(&document, "/api/v1/admin/now-playing", "get", 200, &admin)
+        .expect("published schema");
+
+    // Presence operations are not listening facts.
+    assert_eq!(harness.count("listening_event").await, 0);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn play_completion_clears_explicit_presence_and_remains_the_terminal_fact() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("presence-completion", 60, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_reports",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let track = harness.track_ids[0].to_hyphenated();
+    let occurrence = PublicId::<kind::StorageVolume>::generate().to_hyphenated();
+    assert_eq!(
+        put_presence(&harness, &track, &occurrence, 30_000, 30_000, "playing").await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, play) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": "presence-completion-1",
+                "trackId": track,
+                "playedMs": 30_000,
+                "completion": "completed",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{play}");
+    assert_eq!(play["qualification"], "qualified", "{play}");
+
+    // Completion clears the live occurrence but preserves the terminal play.
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    assert!(
+        admin["items"].as_array().expect("items").is_empty(),
+        "{admin}"
+    );
+    assert_eq!(harness.count("listening_event").await, 1);
+    let completion: String = sqlx::query_scalar("SELECT completion_status FROM listening_event")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("terminal completion");
+    assert_eq!(completion, "completed");
+
+    // The cleared occurrence is tombstoned; a delayed PUT cannot resurrect it.
+    assert_eq!(
+        put_presence(&harness, &track, &occurrence, 0, 59_000, "playing").await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    assert!(
+        admin["items"].as_array().expect("items").is_empty(),
+        "{admin}"
+    );
+    assert_eq!(harness.count("listening_event").await, 1);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one explicit opt-in/count/omission lifecycle
+async fn playlist_list_dynamic_counts_are_opt_in_bounded_and_sessionless() {
+    let harness = Harness::create("playlist-counts", 1, 3).await;
+
+    // Two policy-backed definitions differ only in their cap; a third dynamic
+    // definition deliberately has no policy and a static list is not dynamic.
+    for (title, max_tracks) in [("Dynamic more", 2), ("Dynamic all", 5)] {
+        let (status, created) = harness
+            .json(
+                "POST",
+                "/api/v1/playlists",
+                Some(&harness.token_a),
+                Some(json!({
+                    "title": title,
+                    "kind": "dynamic",
+                    "mqlQuery": "artist.name = 'Api Artist'",
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        let id = created["id"].as_str().expect("id").to_owned();
+        let (status, updated) = harness
+            .json(
+                "PUT",
+                &format!("/api/v1/playlists/{id}"),
+                Some(&harness.token_a),
+                Some(json!({
+                    "revision": 1,
+                    "resultPolicy": {"order": "title_asc", "maxTracks": max_tracks},
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{updated}");
+    }
+    let (status, legacy) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({
+                "title": "Dynamic legacy",
+                "kind": "dynamic",
+                "mqlQuery": "artist.name = 'Api Artist'",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{legacy}");
+    let (status, static_playlist) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({"title": "Static list", "kind": "static"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{static_playlist}");
+
+    // Without the opt-in the new fields are omitted even for dynamic rows.
+    let (status, plain) = harness
+        .json("GET", "/api/v1/playlists", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{plain}");
+    let item = plain["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["title"] == "Dynamic more")
+        .expect("dynamic list");
+    assert!(item.get("resultCount").is_none(), "{item}");
+    assert!(item.get("hasMoreMatches").is_none(), "{item}");
+
+    // With the opt-in, policy-backed dynamic rows carry bounded counts and the
+    // has-more signal; static and policy-less rows omit both fields.
+    let (status, counted) = harness
+        .json(
+            "GET",
+            "/api/v1/playlists?includeDynamicCounts=true",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{counted}");
+    let items = counted["items"].as_array().expect("items");
+    let more = items
+        .iter()
+        .find(|item| item["title"] == "Dynamic more")
+        .expect("capped dynamic");
+    assert_eq!(more["resultCount"], 2, "{more}");
+    assert_eq!(more["hasMoreMatches"], true, "{more}");
+    let all = items
+        .iter()
+        .find(|item| item["title"] == "Dynamic all")
+        .expect("uncapped dynamic");
+    assert_eq!(all["resultCount"], 3, "{all}");
+    assert_eq!(all["hasMoreMatches"], false, "{all}");
+    for title in ["Dynamic legacy", "Static list"] {
+        let row = items
+            .iter()
+            .find(|item| item["title"] == title)
+            .unwrap_or_else(|| panic!("missing {title}"));
+        assert!(row.get("resultCount").is_none(), "{row}");
+        assert!(row.get("hasMoreMatches").is_none(), "{row}");
+    }
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    validate_against_published(&document, "/api/v1/playlists", "get", 200, &counted)
+        .expect("published schema");
+    assert_eq!(
+        harness.count("playlist_evaluation").await,
+        0,
+        "list counts must not allocate an evaluation session"
+    );
+
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/playlists?includeDynamicCounts=maybe",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_include_dynamic_counts");
 
     harness.cleanup().await;
 }
@@ -22189,6 +22698,9 @@ async fn track_context_capabilities_and_portable_references_are_additive() {
         "communityRatings",
         "favoritesReleases",
         "accountAvatar",
+        "playlistListCounts",
+        "seededRandomPaging",
+        "nativePlaybackPresence",
     ] {
         assert_eq!(capabilities[flag], true, "{flag}: {capabilities}");
     }
@@ -23280,5 +23792,169 @@ async fn review_alternative_rejects_owner_purpose_mismatch() {
         text.contains("do not match"),
         "unexpected validation response: {text}"
     );
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one explicit seeded-order/cursor binding matrix
+async fn seeded_random_tracks_are_deterministic_filter_bound_and_pageable() {
+    let harness = Harness::create("seeded-random", 1, 5).await;
+    let item_ids = |page: &Value| -> Vec<String> {
+        page["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["id"].as_str().expect("track id").to_owned())
+            .collect()
+    };
+
+    // The default mode stays one-shot and returns no cursor.
+    let (status, unseeded) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=2",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{unseeded}");
+    assert_eq!(item_ids(&unseeded).len(), 2);
+    assert!(unseeded.get("nextCursor").is_none(), "{unseeded}");
+
+    // The same seed repeats the same first page.
+    let seed = "alpha-seed-1";
+    let (status, first) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=2&seed={seed}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let (status, repeated) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=2&seed={seed}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{repeated}");
+    assert_eq!(item_ids(&first), item_ids(&repeated));
+    let cursor_one = first["nextCursor"]
+        .as_str()
+        .expect("first seeded cursor")
+        .to_owned();
+
+    // Keyset continuations cover the remaining sequence without duplicates.
+    let (status, second) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=2&seed={seed}&cursor={cursor_one}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(item_ids(&second).len(), 2, "{second}");
+    let cursor_two = second["nextCursor"]
+        .as_str()
+        .expect("second seeded cursor")
+        .to_owned();
+    let (status, third) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=2&seed={seed}&cursor={cursor_two}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{third}");
+    assert_eq!(item_ids(&third).len(), 1, "{third}");
+    assert!(third.get("nextCursor").is_none(), "{third}");
+    let mut combined = item_ids(&first);
+    combined.extend(item_ids(&second));
+    combined.extend(item_ids(&third));
+    assert_eq!(combined.len(), 5);
+    let unique: std::collections::HashSet<&str> = combined.iter().map(String::as_str).collect();
+    assert_eq!(unique.len(), 5);
+
+    // A single full-page request yields the same deterministic seed order.
+    let (status, full) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=5&seed={seed}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{full}");
+    assert_eq!(item_ids(&full), combined);
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    validate_against_published(&document, "/api/v1/tracks/random", "get", 200, &full)
+        .expect("published seeded schema");
+
+    // Seeded mode applies the same listener-state filters.
+    let first_track = harness.track_ids[0].to_hyphenated();
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{first_track}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, filtered) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=5&seed={seed}&favoriteOnly=true"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{filtered}");
+    assert_eq!(item_ids(&filtered), vec![first_track]);
+
+    // A cursor is bound to the requesting account, seed and normalized filters.
+    for (token, uri) in [
+        (
+            harness.token_a.as_str(),
+            format!(
+                "/api/v1/tracks/random?limit=2&seed={seed}&excludeDisliked=false&cursor={cursor_one}"
+            ),
+        ),
+        (
+            harness.token_a.as_str(),
+            format!("/api/v1/tracks/random?limit=2&seed=beta-seed&cursor={cursor_one}"),
+        ),
+        (
+            harness.token_b.as_str(),
+            format!("/api/v1/tracks/random?limit=2&seed={seed}&cursor={cursor_one}"),
+        ),
+        (
+            harness.token_a.as_str(),
+            format!("/api/v1/tracks/random?limit=2&cursor={cursor_one}"),
+        ),
+    ] {
+        let (status, error) = harness.json("GET", &uri, Some(token), None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {error}");
+        assert_eq!(error["error"]["code"], "invalid_cursor", "{uri}: {error}");
+    }
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?seed=",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_seed");
+    assert_eq!(harness.count("listening_event").await, 0);
     harness.cleanup().await;
 }
