@@ -11,6 +11,460 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-22
+
+### Added
+
+- The maximum accepted artwork source-image size is now a per-server
+  configuration, `MELODEE_ARTWORK_MAX_BYTES` (1–536870912 bytes, default
+  52428800 = 50 MiB). It applies to catalog artwork uploads, account avatars and
+  fetched artwork; the bundled edge receives the same value, and the API
+  advertises the effective bound as `maxArtworkBytes` in its capabilities
+  response so Admin UI and CLI validation follow the server (ADR-0101, amending
+  ADR-0049 and ADR-0096).
+- Artwork providers can now rank candidates by configurable preferred sizes
+  and limit per-provider concurrency per worker process
+  (`MELODEE_ARTWORK_REMOTE_*_PREFERRED_*`, `MELODEE_ARTWORK_PROVIDER_CONCURRENCY`).
+- Artwork targets retain a durable per-provider attempt history with the
+  provider outcome, reason code and retry delay, including credential, budget
+  and cached no-match blocks.
+- Artwork discovery and replacement management (ADR-0100). Artists and Releases
+  can be filled or replaced through durable worker batches; results survive
+  navigation and reload, manual uploads always win, and a removable owner lock
+  can prevent automated changes. Imported imagery carries a purpose (front,
+  back, booklet, packaging, disc, label, matrix, artist portrait/logo or
+  unknown), provenance and optional visual identity. The Admin UI adds
+  Find cover / Find Artist image, Find replacement, revision restore, rejected
+  image exclusions, cross-page Release selection, all-missing discography work,
+  independent multi-select of additional Artist gallery images, configurable
+  local/remote per-purpose quality floors, worker-queued review-only
+  alternatives with polling, server previews and explicit selection, and a
+  bounded “Find missing artwork” schedule with preview, run-now, pause/resume,
+  cancellation and last-run totals. Review candidates are held only in API
+  process memory for 30 minutes and are never written to PostgreSQL or managed
+  storage; no candidate is published without an explicit operator choice.
+- Owner artwork inventory/detail now expose recorded provider provenance
+  (provider, attribution, decision evidence and confidence), and the Admin UI
+  shows it for the current image and previous revisions alongside dimensions and
+  source kind.
+- Local recovery now keeps losing Artist portrait candidates as gallery
+  additional images while not storing losing Release front candidates as
+  additional art; front thumbnails retain front purpose for last-resort use.
+- The Admin UI Operations/Schedules page now shows artwork provider mode,
+  credential configuration, readiness, sanitized reason and configured request/
+  nightly limits from the artwork provider-status endpoint.
+- Interactive alternative search now queries enabled providers in either
+  automatic or review-required mode within budget; every returned candidate
+  still requires explicit selection.
+- Local artwork recovery now captures each file's discovery identity at scan
+  time and verifies it at read time, so a file replaced between listing and
+  reading is rejected instead of published.
+- Source-provided MusicBrainz ids from `melodee-metadata.json` or embedded
+  MBID tags are preserved as expiring proposed evidence, never accepted
+  canonical ids. Their provider use requires MusicBrainz corroboration;
+  malformed or unsupported ids are ignored.
+- ART-09 recovery now also runs when source description rejects a malformed,
+  oversized, over-bound or incomplete source: existing owners recover valid
+  local artwork from directory metadata and a bounded audio scan while the
+  source rejection and audio outcome remain unchanged.
+- Nightly artwork worker runs now stop admitting work after the configured
+  runtime cap (default 120 minutes) and defer the remaining pending targets for
+  the next available run, in addition to the nightly owner cap.
+- Active owner/purpose provider lookups are serialized through target claiming
+  while pending targets from multiple batches remain visible; a second target
+  waits without being dropped, and explicit replacement targets are claimed
+  first.
+- Nightly admission no longer suppresses owners solely because an unexpired
+  lookup-cache row exists; the manager rechecks provider/evidence keys so changed
+  identity, local evidence or provider configuration can be reconsidered.
+- Identity-evidence publication checks now match cached proposed evidence and do
+  not require a proposed row for accepted canonical identities. Artist logo fills
+  work alongside an existing portrait, and purpose locks now block automatic
+  additional artwork as well as automatic primaries.
+- Classifier directory ownership now uses whole-word `band`/`artist`/`portrait`
+  markers, matching local recovery's directory boundary.
+- Review-alternative selection now rechecks the identity evidence used by the
+  review search and records an `incorrect` exclusion for the replaced image when
+  the operator supplies that reason.
+- Provider failures, not-ready providers and transport-level candidate failures no
+  longer collapse into a complete no-suitable-image result: they defer or need
+  review, and deferred/needs-review decisions are cached for the nightly preview.
+- Repeated conclusive provider no-match cache entries now expire after 30 days
+  instead of remaining at the initial seven-day window.
+- Newly committed Releases now run classifier-backed local recovery after
+  commit, so named Release covers and thumbnail fallbacks can fill a missing
+  primary instead of being stored only as additional art.
+- Manual replacement searches now bypass negative provider cache entries, Artist
+  logos are always additional artwork rather than primary images, the owner
+  panel no longer treats an additional image as the current primary, and
+  artwork-directory boundaries no longer match ambiguous markers inside words.
+- ART-09 recovery now tries a readable embedded front before promoting a local
+  thumbnail as a last-resort Release primary.
+- Local classification now normalizes typographic apostrophes/quotes for named
+  cover matching, recognizes `mini-` thumbnails, preserves thumbnail fallback
+  status, and never promotes a generic front name inside an Artist-scoped
+  directory to a Release cover. The supplied 140 inbound cases now run as an
+  executable acceptance harness.
+- Candidate image download failures now preserve provider `Retry-After` delays;
+  the manager records the delay and retries at that time instead of immediately
+  falling through to the next candidate.
+- Nightly discovery now skips owners with active locks, pending/running fill
+  targets, deferred evidence or conclusive no-match cache entries, and the
+  nightly preview reports the cached count.
+- Legacy-purpose migration backfill now relabels only primary rows; existing
+  additional gallery rows keep the unknown purpose. Artwork search jobs allow a
+  second concurrent worker so interactive work is not queued behind a nightly
+  batch.
+- Review-only alternatives now reject an owner/purpose pair that the durable
+  search path does not allow, such as a Release `artist_logo`.
+- ART-09 missing-primary checks now consider the required purpose, not any
+  primary role, and embedded fronts must meet the configured local floor.
+- Restoring a retained WebP original now uses the catalog-upload decoder instead
+  of the JPEG/PNG-only generic path.
+- Artwork publication now rechecks the worker attempt lease and the current
+  proposed identity evidence under the owner lock; stale attempts or changed
+  evidence return a stale publication and reclaim staged files.
+- Provider rate-limit and unavailable responses now honor a valid numeric
+  `Retry-After` header, persisting the bounded delay instead of always waiting a
+  fixed five minutes.
+- ART-09 local recovery now also extracts a safely readable embedded front image
+  from the source audio files when no local file cover exists, before the audio
+  pipeline can reject the Tracks and exit without a normal report.
+- Every provider search and candidate image download now counts against the
+  shared per-provider request budget.
+- Artwork search submission accepts an optional `Idempotency-Key` header. A
+  replay with the same key and request returns the existing batch and does not
+  enqueue a second worker job. The Admin UI reuses a key for failed retries and
+  the CLI accepts `--idempotency-key`.
+- The nightly missing-artwork preview now separates eligible, locked, already
+  pending and deferred owners instead of reporting only the raw backlog.
+- Local artwork recovery now prefers conventional front names in established
+  order (`cover`, `front`, `albumart`, `album`, `art`, `folder`) and uses natural
+  numeric ordering within each set before selecting a primary.
+- Missing-artwork reports now require a current primary of the owner's required
+  purpose (Release front, Artist portrait), matching scheduled/summary counts.
+  Failed artwork targets that are waiting for their retry time now schedule a
+  durable follow-up worker job, so manual and nightly retries actually execute.
+- Ingest now queues bounded missing-artwork search batches for existing and
+  newly committed owners after local artwork recovery when an automatic image
+  provider is ready. Active fill targets coalesce repeated ingests; queueing
+  itself never waits on a provider. The durable job resource-requirement insert
+  was corrected so `artwork_search` jobs can actually be enqueued (ADR-0100).
+- The CLI `admin artwork` surface adds durable search submission/status/cancel,
+  nightly preview/run, provider status, Artist totals, identity evidence,
+  purpose lock/unlock, revision restore, exclusion revocation and queued
+  review-only alternatives with status/preview/select (ADR-0100).
+- Optional local-first artwork providers for Cover Art Archive (Release and
+  verified Release Group), fanart.tv, TheAudioDB and verified
+  Wikidata/Wikimedia Commons. Providers are disabled by default, configured
+  through typed environment variables, use shared daily request budgets and
+  never run on ingestion, page-read or playback paths. Brave is always
+  review-only, requires a provider key and explicit request/spending allowance,
+  and cannot be configured for automatic publication. No credentials are
+  required for a fully local deployment (ADR-0100).
+- Optional bounded MusicBrainz identity resolution for Releases and Artists
+  that lack an accepted identifier. A Release requires exact title/Artist,
+  compatible classification and the complete local Track sequence; an Artist
+  requires at least two independently matching Releases or a verified accepted
+  Artist identifier. Proposed evidence is fingerprint-scoped, expires after 24
+  hours, is never written as an accepted canonical identifier and is recorded in
+  publication provenance. The owner artwork panel shows the proposed evidence
+  and expiry read-only. Ambiguity remains under review (ADR-0100).
+
+- Nightly previews now include a per-owner-type missing/eligible/locked/pending/
+  deferred/cached breakdown in the API and Schedules panel.
+- Artwork search batches now report per-owner-type scanned/admitted/filled/
+  replaced/unchanged/skipped/failed/needs-review/remaining totals, per-provider
+  totals, and separate enumeration-complete and lookups-complete flags.
+
+### Fixed
+
+- Batch provider totals attribute failed, skipped, pending and review targets to
+  their latest durable provider attempt instead of always reporting them as
+  local; unchanged totals now count the actual unchanged outcome codes.
+- An unresolved owner image request now remains visible across navigation
+  through a per-owner local record and offers Retry and Dismiss controls until
+  the operator clears it.
+- A nightly-slot tick now yields when a queued or running batch job already owns
+  the active batch, preventing overlapping sweeps from resetting live targets;
+  restore-after-pruning now has executable API proof.
+- The artwork provider status now exposes each provider's supported purposes,
+  required identifiers and the effective per-purpose provider order, and the
+  Schedules provider panel shows them.
+- Owner artwork inventory now supports a role filter, and the Admin UI loads
+  primary history separately so newer gallery rows cannot hide retired primary
+  revisions from History and Restore.
+- Artwork owner locks now serialize with publication under the same advisory
+  lock, batch cancellation shares the publication's batch-row lock, nightly
+  cursors advance past starved owners and reset on exhaustion, and exact
+  additional bytes deduplicate across purposes.
+- Text-only MusicBrainz Release resolution now requires the Artist to be
+  verified by an accepted Artist MBID; a name or alias alone no longer resolves
+  the Release.
+- Transient artwork retries now add bounded deterministic jitter, and a
+  MusicBrainz `broadcast` release group no longer satisfies a studio match.
+- The artwork-search submission contract now declares the `202 Accepted`
+  receipt the API returns; Admin UI validation, CLI operation metadata and
+  generated consumers were refreshed.
+- Nightly admission is now checked against the current clock, so the configured
+  runtime cap stops work mid-run; explicit refresh priority applies only to
+  replacement intent, not manual fills; MusicBrainz resolvers honor rejected
+  candidate decisions and source release-group conflicts.
+- Artist identity resolution now compares the resolved artist MBID with
+  source-proposed artist evidence on the artist's releases; a differing result
+  becomes a recorded conflict rather than identity.
+- Ingested Release classification now derives from the source release-type hint
+  (Live, Compilation, Soundtrack and cast markers are preserved), and ART-09
+  text resolution requires a compatible local Release classification.
+- MusicBrainz text resolution now searches approved Release and Artist aliases
+  and accepts candidates matching those aliases; alias changes invalidate the
+  identity-resolution cache fingerprint.
+- MusicBrainz release resolution now vetoes a candidate whose release or artist
+  MBID conflicts with the source-proposed evidence, recording the conflict
+  instead of promoting the differing identity.
+- A running automatic fill now yields when an explicit refresh for the same
+  owner/purpose arrives, and checks again before local or provider publication.
+- Legacy gallery ownership uses bounded filename tokens, so names such as
+  `confront.jpg` or `frontier.jpg` no longer become Release gallery images.
+- ART-09 accepted-ID lookup honors rejected match decisions, and an explicit
+  replacement claim now yields only after higher-priority refresh work for the
+  same owner/purpose.
+- Decoded artwork dimensions now apply EXIF/display orientation before
+  validation, matching the autorotated derivatives.
+- Legacy cover discovery respects the Release-root approved-directory boundary;
+  nightly admission backfills unused Artist/Release capacity up to the combined
+  limit; and negative-cache evidence keys include provider policy configuration
+  so quality, host, credential-presence and limit changes reconsider misses.
+- Nightly sweeps resume with a fresh two-hour window on the next local date after
+  a cutoff. The configuration audit view exposes the full artwork-provider
+  setting set, and the ADR review-retention decision, API implementation status
+  and CLI coverage matrix are current.
+- The Artist coalescing delay is read from configuration; revoking an
+  exclusion invalidates the negative lookup cache; review searches honor the
+  shared credential block; and the nightly two-hour window is anchored to the
+  durable batch start.
+- Gallery replacements now deduplicate against every active additional image,
+  so one candidate cannot replace two selected gallery rows.
+- MusicBrainz resolver retry delays are preserved; nightly slots catch up a
+  missed previous local date; owner loss during publication skips the target;
+  and search detail paging correctly reports `hasMore` at the 200 limit.
+- Rejected-source fallback reads trusted sidecar names only from bounded regular
+  files without following symlinks; the Release Group edition guard is shared
+  by every group-based provider.
+- Preferred-size ranking now prioritizes candidates that meet the preferred
+  dimensions before undersized ones; review searches share the provider
+  concurrency limit; queued provider work uses track corroboration; explicit
+  wikidata modes are honored; group-based providers share the edition guard;
+  rejected-source fallback uses trusted sidecar names.
+- Primary replacements consider eligible local additional artwork before remote
+  providers. Release Group representative art is skipped for edition-distinguished
+  Releases, and text-only Release matching requires ordered track-sequence
+  corroboration with reissue-year tolerance.
+- Artwork search previews now apply the same target, owner and Artist
+  discography validation as submission. The Wikidata provider is configurable
+  through `MELODEE_ARTWORK_PROVIDERS`, review-mode candidates stay on provider
+  destinations, and rejected-source recovery queues missing remote work.
+- Fallback source resolution now prefers readable audio tags over directory
+  clues, and text-only Release matches require track-sequence corroboration
+  when both sides have tracks.
+- Automatic provider candidate downloads are limited to each provider's
+  destination hosts unless an explicit allowlist is configured. An explicit
+  `wikidata` mode controls Wikidata QID lookup, and replacement targets that mix
+  primary and additional expectations are rejected. Source-rejected ingestion
+  retries when local artwork recovery reports a transient change.
+- Artwork provider-attempt history now has a 90-day retention lifecycle and a
+  failed attempt write is logged instead of silently dropped.
+- Cached Release Group and Wikidata evidence is used when the MusicBrainz
+  resolver is disabled or unavailable. Candidates rejected during provider
+  processing now record a reason and leave a 7-day negative cache; not-ready
+  providers also record a durable attempt.
+- A poor-quality replacement now requires measured high-frequency detail
+  improvement in addition to the existing dimension and pixel-area thresholds;
+  an enlarged low-detail copy is sent to review.
+- A transient local artwork file change now audits the recovery and retries
+  the ingest job so the stabilized file can be recovered. When the MusicBrainz
+  resolver defers, accepted-ID providers still run before the target is
+  deferred.
+- A transient MusicBrainz identity-resolver outage now defers the artwork
+  target with a retry delay instead of turning it into review or ambiguity;
+  conclusive no-match and permanent provider outcomes keep their previous
+  behavior.
+- The nightly preview now uses the same evidence-key/provider-prefix cache
+  filtering as admission and reports deferred owners as eligible for retry.
+- Exhausted nightly passes now reset their keyset cursors so the next pass
+  revisits earlier owners. Terminal target failures no longer advertise a retry
+  delay. Artwork panels refresh after restore and after an upload from the
+  shared page, and bulk searches display per-Release target states and
+  outcome reasons. Provider status now respects the request allowance and
+  labels review-only readiness.
+- A source MusicBrainz id accepted on another Owner no longer falls back to an
+  unrelated un-ID'd name match. Post-commit artwork extras exclude the reserved
+  system Artist and local thumbnails. The nightly preview's eligible count now
+  excludes conclusive cached misses and shows the cached total; the provider
+  list follows configured order and labels review-only readiness. Manual,
+  replacement, review and run-now artwork jobs carry interactive priority.
+- Retrying an artwork search after a transient enqueue failure now resumes the
+  durable batch and re-enqueues the missing worker job instead of permanently
+  returning a cancelled batch.
+- Local thumbnails are not retained as additional artwork beside a real front,
+  and an unreadable current primary is reported as a storage-integrity failure
+  before replacement rather than being silently replaced. A cached Release Group
+  must reference the accepted Release id before reuse.
+- Local artwork files that change or vanish between discovery and read are
+  recorded as transient local outcomes and left to the normal stabilization/
+  provider retry; local classifier marker matching is token-bounded, packaging
+  keeps descriptive suffixes, and Release titles colliding with sticker or
+  technical names become ambiguous instead of excluded.
+- A new artwork worker attempt immediately recovers running targets abandoned
+  by a crashed attempt, so a quick restart no longer wedges a batch. The
+  Find missing artwork schedule surface can cancel an active sweep, and manual
+  uploads check the authoritative current primary on click before warning.
+- Source sidecar/tag MusicBrainz ids are corroborated through MusicBrainz before
+  they can drive Cover Art Archive, fanart.tv, TheAudioDB or Wikimedia; an
+  uncorroborated source MBID is ignored. Accepted Release ids without a Release
+  Group id resolve the group and can fall back through CAA group. Nightly
+  admission now skips conclusive misses even with the MusicBrainz resolver
+  enabled and reconsiders an owner when a newer identity resolution appears.
+- New `MELODEE_ARTWORK_ARTIST_COALESCE_SECONDS` delays queued Artist portrait
+  provider work (default 0). The shared ArtworkPage now includes the full
+  Find/review/restore/provenance panel.
+- MusicBrainz release candidates whose Artist MBID conflicts with the local
+  Artist's accepted MBID are rejected. The local recovery scan budget now
+  classifies named Release fronts with the Release and Artist names, so a named
+  front cannot be crowded out by preceding scans.
+- The shared artwork page now resolves the authoritative current primary
+  instead of the first non-retired gallery row, so newer additional images no
+  longer replace the primary preview. MusicBrainz title/artist queries escape
+  quotes and backslashes instead of deleting them; packaging evidence (Back,
+  Disc, Booklet and similar) now precedes generic release-title front matching;
+  and release-root candidate precedence is preserved over approved cover roots.
+- Local recovery uses the actual sniffed format (including WebP), rejects
+  corrupt bytes, built-in placeholders and blank images, and an active-nightly
+  unique index serializes concurrent Run-now/scheduler sweeps.
+- Bulk artwork submissions now keep stale expected selections as skipped batch
+  targets and continue with the remaining targets, showing exactly which ones
+  changed instead of failing the whole request.
+- Added `MELODEE_ARTWORK_PROVIDER_MAX_SPEND_MICROS`, a configurable daily
+  per-provider spending cap; requests that would exceed the cap defer instead
+  of being sent.
+- System/Various Artists releases no longer receive guessed local Artist
+  artwork from artist.jpg/band.jpg; the Release cover still recovers.
+- Provider retry delays are measured from the target attempt's failure time
+  rather than the start of a long batch.
+- Manual Run-now uses the nightly sweep trigger, refuses to overlap an active
+  nightly batch and respects the conclusive negative cache.
+- Artwork validation now rejects image bytes whose actual JPEG/PNG/WebP format
+  disagrees with the declared media type.
+- Replacing a manually supplied image through Find replacement now shows a
+  confirmation warning.
+- Legacy current artwork without a visual fingerprint now lazily computes and
+  persists one from its stored original before exclusion or quality checks, so
+  re-encoded equivalents are still recognised.
+- Provider identity now respects scoped reject match decisions for proposed and
+  accepted MusicBrainz/Wikidata identifiers; a rejected identifier cannot drive
+  Cover Art Archive, fanart.tv, TheAudioDB or Wikimedia lookups.
+- Poor-quality replacements now require a same-composition candidate with at
+  least a fourfold pixel improvement; weaker improvements are sent to review
+  instead of replacing the current image.
+- The nightly scheduler resumes an already-active nightly batch instead of
+  starting a second sweep for the next date.
+- Provider retry delays (rate limits, 5xx, storage retries) are now stored as
+  absolute retry times, so deferred targets honor the delay instead of retrying
+  immediately.
+- Graceful worker shutdown or job cancellation now schedules a follow-up for
+  pending manual, selected, replacement and ingest batches as well as nightly
+  ones.
+- Bulk Find images and Find all missing cover submissions now use idempotency
+  keys; manual uploads warn before replacing current artwork; Artist Overview
+  explains that a credited/shared Release cover updates everywhere.
+- Wikimedia Commons candidates now require a recognized free license and record
+  the per-file license and attribution.
+- Accepted external ids now take precedence over cached proposed identity
+  evidence. ART-09 owner resolution withholds publication when the matched owner
+  carries a conflicting accepted MusicBrainz id, and primary artwork candidates
+  have a separate bounded scan budget from other images.
+- A running-target uniqueness rule and short claim-time advisory lock replace
+  the long-lived lookup transaction; provider work no longer holds a database
+  transaction open across network calls.
+- Nightly admission skips conclusive no-match cache rows whose evidence key
+  matches the current provider configuration (when the MusicBrainz resolver is
+  disabled); changed evidence keys remain eligible for reconsideration.
+- Artwork provider JSON and candidate fetches now consult and update the shared
+  host circuit, and invalid provider credentials create a global one-hour block
+  so other owners do not retry the same rejected credentials. The provider
+  status endpoint reports the blocked credential state.
+- MusicBrainz request spacing is now coordinated across workers through a
+  shared database reservation, and release-group cover fallback is skipped when
+  a Release edition identifier is already known.
+- ART-09 owner resolution and missing-artwork queueing now consider accepted
+  MusicBrainz IDs and Artist/Release aliases in addition to names.
+- Artwork exclusion read/write failures now fail the target instead of silently
+  losing an incorrect-image decision or bypassing existing exclusions.
+- A worker timeout or shutdown no longer cancels a durable nightly batch; its
+  pending targets remain resumable, and `MELODEE_ARTWORK_NIGHTLY_MAX_MINUTES` is
+  bounded by the two-hour job timeout.
+- Replacement reasons now default to no reason. Only an explicit Incorrect-image
+  choice records a durable exclusion; other or omitted reasons leave the image
+  eligible.
+- Cached proposed identity evidence is honored for Artists and review searches,
+  not only Release searches.
+- Valid local artwork is now recovered during manual and automatic ingestion
+  even when every Track is rejected, corrupt or otherwise produces no audio
+  report (ART-09, ADR-0100). Existing Artist and Release owners are resolved
+  read-only; a recovered cover or portrait never fabricates catalog entities,
+  changes audio disposition, clears a review, creates a success receipt or
+  authorizes source cleanup. Recovery stays inside the Release root, ignores
+  unrelated nested Release directories, and includes direct children of approved
+  cover roots. Replays do not duplicate artwork revisions.
+
+- Local artwork classification no longer treats every `Spectrum`, `Frequency`
+  or `Tracks` filename as technical analysis, and no longer guesses Artist
+  ownership from substrings such as `Bandicoot` or bare numbered files in an
+  Artist directory. Technically named files inside explicit analysis directories
+  are still excluded. Automatic cover imports now use the conditional publication
+  path, so an intervening manual upload always wins. Provider downloads reject
+  mislabeled non-JPEG/PNG bodies. Failed search targets retry up to three times
+  with their durable next-attempt time, and explicit manual searches bypass the
+  negative lookup cache. Confirmed compilations recover their Release cover even
+  when the system Artist owns the Release, without attaching guessed Artist
+  imagery; the Admin UI reads the authoritative current primary.
+- NFO sidecar ingestion is more robust for common scene and numbered-tracklist
+  quirks: trailing durations in `[mm:ss]`, `(mm:ss)`, `[hh:mm:ss]` and separated
+  forms no longer become part of track titles; numbered lines accept bracketed
+  positions such as `[01]`/`(01)` and `|` separators; XML NFO `<track>` elements
+  and XML headers followed by a plain tracklist are parsed as tracks; and per-track
+  `Artist - Title` NFO lines are matched
+  against known track Artists so they no longer create false `track_title`
+  conflicts with embedded tags (ADR-0090, ADR-0094, ADR-0097).
+- Replaced cover artwork is now visible immediately across the Admin UI. The API
+  owner artwork route (`/api/v1/artworks/{owner_kind}/{owner_id}`) revalidates
+  against its content ETag instead of holding a five-minute freshness window, so
+  a page that loaded a cover moments before an edit can no longer be served the
+  stale cached image after navigating back to it (ADR-0016).
+- The Artist and Release detail artwork panels now always show the owner's
+  primary artwork; an additional legacy image (ADR-0054) can no longer be
+  selected as the current cover in place of the primary.
+- Legacy single-byte sidecars whose bytes decode identically under CP1251 and
+  CP1252 (for example a `0x96` en dash in a CUE `REM COMMENT`) are now decoded
+  and ingested instead of being rejected as encoding-ambiguous; the shared
+  decoder labels them `CP1251/CP1252 shared`. Genuinely ambiguous legacy files
+  still fail safely (ADR-0094, ADR-0097).
+- File Inspector diagnostics for an undecodable legacy sidecar now name the
+  competing CP1251 and CP1252 code pages and the byte offset and source line of
+  the first differing byte instead of showing only a generic
+  `encoding.ambiguous` explanation.
+
+### Changed
+
+- The Artist detail page shows the Artist's primary artwork in its Overview,
+  matching the Release detail page. The artwork panel moved from the Curation
+  tab; the dedicated artwork management page is unchanged.
+- The Artist Overview Release filter is now server-side and cover discovery
+  targets the full discography. Additive artwork-search, provider-status, lock,
+  restore and exclusion administration operations were added to the API
+  contract without removing or redefining published `/api/v1` operations
+  (ADR-0016, ADR-0100).
+
 ## [1.16.0] - 2026-12-19
 
 ### Added

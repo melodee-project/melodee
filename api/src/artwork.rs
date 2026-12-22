@@ -59,6 +59,167 @@ impl ArtworkRole {
         }
     }
 }
+
+/// Image purpose, independent of the storage role (primary or additional).
+///
+/// A purpose never authorizes replacement or deletion by itself. It narrows
+/// discovery, exclusions and provider selection so a logo, back cover or disc
+/// label cannot satisfy a front-cover or portrait requirement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtworkPurpose {
+    /// Release front cover.
+    Front,
+    /// Release back cover.
+    Back,
+    /// Booklet or inlay page.
+    Booklet,
+    /// Digipack/package panel.
+    Packaging,
+    /// Disc face.
+    Disc,
+    /// Vinyl/CD label.
+    Label,
+    /// Matrix or runout scan.
+    Matrix,
+    /// Artist portrait or group photograph.
+    ArtistPortrait,
+    /// Artist logo or wordmark.
+    ArtistLogo,
+    /// Another visual type.
+    Other,
+    /// Not yet classified; retained for review.
+    Unknown,
+}
+
+/// Parse a purpose accepted for managed artwork requests.
+#[must_use]
+pub fn approved_purpose(value: &str) -> Option<ArtworkPurpose> {
+    ArtworkPurpose::parse(value).filter(|purpose| {
+        matches!(
+            purpose,
+            ArtworkPurpose::Front | ArtworkPurpose::ArtistPortrait | ArtworkPurpose::ArtistLogo
+        )
+    })
+}
+
+impl ArtworkPurpose {
+    /// Every accepted purpose in stable storage order.
+    pub const ALL: [Self; 11] = [
+        Self::Front,
+        Self::Back,
+        Self::Booklet,
+        Self::Packaging,
+        Self::Disc,
+        Self::Label,
+        Self::Matrix,
+        Self::ArtistPortrait,
+        Self::ArtistLogo,
+        Self::Other,
+        Self::Unknown,
+    ];
+
+    /// Stable storage value.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Front => "front",
+            Self::Back => "back",
+            Self::Booklet => "booklet",
+            Self::Packaging => "packaging",
+            Self::Disc => "disc",
+            Self::Label => "label",
+            Self::Matrix => "matrix",
+            Self::ArtistPortrait => "artist_portrait",
+            Self::ArtistLogo => "artist_logo",
+            Self::Other => "other",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// Parse a stable storage value.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|purpose| purpose.as_str() == value)
+    }
+
+    /// The default purpose for an owner's primary artwork.
+    #[must_use]
+    pub fn primary_for(owner: OwnerKind) -> Self {
+        match owner {
+            OwnerKind::Artist => Self::ArtistPortrait,
+            OwnerKind::Release => Self::Front,
+            OwnerKind::Track | OwnerKind::Playlist | OwnerKind::Account => Self::Other,
+        }
+    }
+}
+
+/// Conditional publication expectation.
+///
+/// The check and the primary/additional swap happen under the same owner lock
+/// and transaction. Preparation of original bytes and derivatives happens
+/// before the lock so no database transaction spans file/network work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublicationExpectation {
+    /// Existing catalog behavior: replace the current primary (or append an
+    /// additional image), used by explicit operator upload/fetch.
+    Unconditional,
+    /// Publish only when the owner has no current primary of the purpose.
+    Missing,
+    /// Replace exactly this current primary revision, or do nothing.
+    ReplacePrimary {
+        /// Expected current primary public id.
+        public_id: PublicId<kind::Artwork>,
+        /// Expected current primary revision.
+        revision: i32,
+    },
+    /// Replace exactly this current additional revision, preserving the primary
+    /// and every other additional image.
+    ReplaceAdditional {
+        /// Expected additional artwork public id.
+        public_id: PublicId<kind::Artwork>,
+        /// Expected additional revision.
+        revision: i32,
+    },
+}
+
+/// Outcome of a conditional publication.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PublicationOutcome {
+    /// A new artwork revision was committed.
+    Published(ArtworkRecord),
+    /// A missing-only request found a current primary already present.
+    AlreadySatisfied,
+    /// The expected owner, lock, primary or additional revision changed.
+    Stale {
+        /// Stable safe reason code.
+        reason: &'static str,
+    },
+}
+
+/// Compact provenance persisted atomically with an artwork revision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PublicationProvenance<'a> {
+    /// Provider or origin label (`cover_art_archive`, `fanart.tv`, `local`, ...).
+    pub provider: &'a str,
+    /// Typed external entity kind, when one was used.
+    pub entity_kind: Option<&'a str>,
+    /// External entity id, when one was used.
+    pub external_id: Option<&'a str>,
+    /// Provider-side image id.
+    pub provider_image_id: Option<&'a str>,
+    /// Safe source reference; credentials and query strings must be removed.
+    pub source_reference: Option<&'a str>,
+    /// Attribution text required by the provider or license.
+    pub attribution: Option<&'a str>,
+    /// Compact decision evidence (identity checks, rejected candidates).
+    pub decision_evidence: Option<&'a str>,
+    /// Policy version applied to the decision.
+    pub policy_version: &'a str,
+    /// Match confidence (`verified`, `corroborated`, `local`, ...).
+    pub match_confidence: Option<&'a str>,
+}
 /// Built-in Playlist placeholder, derived from the legacy Melodee playlist image.
 const DEFAULT_PLAYLIST_ARTWORK: &[u8] = include_bytes!("../assets/artwork/playlist.jpg");
 
@@ -217,6 +378,9 @@ pub struct PreparedImage {
     pub original: Vec<u8>,
     /// Generated variants.
     pub variants: Vec<VariantBytes>,
+    /// Compact visual fingerprint (dHash + average RGB) for conservative
+    /// duplicate/re-encode comparisons, when computable.
+    pub visual_fingerprint: Option<String>,
 }
 
 /// Stored artwork identity.
@@ -232,6 +396,10 @@ pub struct ArtworkRecord {
     pub height: u32,
     /// Available sizes.
     pub sizes: Vec<u32>,
+    /// Purpose of this image.
+    pub purpose: ArtworkPurpose,
+    /// Storage role.
+    pub role: ArtworkRole,
 }
 
 /// Stored derivative reference.
@@ -285,37 +453,35 @@ fn run_tool(command: Command, step: &str) -> Result<std::process::Output, Artwor
 }
 
 fn probe_dimensions(path: &Path) -> Result<(u32, u32), ArtworkError> {
-    let mut command = Command::new("ffprobe");
+    // ffprobe reports the coded dimensions and does not apply EXIF/display
+    // orientation. Decode the first frame through the same autorotating
+    // pipeline used for derivatives and take the post-filter dimensions.
+    let mut command = Command::new("ffmpeg");
     command
-        .args([
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_entries",
-            "stream=width,height",
-            "-of",
-            "csv=s=x:p=0",
-        ])
-        .arg(path);
-    let output = run_tool(command, "ffprobe")?;
+        .args(["-v", "info", "-hide_banner", "-i"])
+        .arg(path)
+        .args(["-frames:v", "1", "-vf", "showinfo", "-f", "null", "-"]);
+    let output = run_tool(command, "ffmpeg-probe")?;
     if !output.status.success() {
         return Err(ArtworkError::Invalid(
             "image could not be decoded".to_owned(),
         ));
     }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let Some((width, height)) = text.trim().split_once('x') else {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let dimensions = stderr.lines().find_map(|line| {
+        if !line.contains("Parsed_showinfo") {
+            return None;
+        }
+        let start = line.find(" s:")?;
+        let token = line[start + 3..].split_whitespace().next()?;
+        let (width, height) = token.split_once('x')?;
+        Some((width.parse::<u32>().ok()?, height.parse::<u32>().ok()?))
+    });
+    let Some((width, height)) = dimensions else {
         return Err(ArtworkError::Invalid(
             "image dimensions are missing".to_owned(),
         ));
     };
-    let width: u32 = width
-        .parse()
-        .map_err(|_| ArtworkError::Invalid("image width is invalid".to_owned()))?;
-    let height: u32 = height
-        .parse()
-        .map_err(|_| ArtworkError::Invalid("image height is invalid".to_owned()))?;
     if width == 0
         || height == 0
         || width > MAX_DIMENSION
@@ -356,7 +522,18 @@ fn generate_variant(input: &Path, output: &Path, size: u32) -> Result<(), Artwor
 /// [`ArtworkError::Process`] when the media tool fails. Temporary files are
 /// removed on both paths.
 pub fn prepare(bytes: &[u8], declared_type: &str) -> Result<PreparedImage, ArtworkError> {
-    prepare_with(bytes, declared_type, false)
+    prepare_with(bytes, declared_type, false, true)
+}
+
+/// Validate an account avatar.
+///
+/// Avatars are not catalog artwork: a small logo or flat-colour image is valid,
+/// so the artwork placeholder/blank rejection does not apply.
+///
+/// # Errors
+/// Returns [`ArtworkError`] for unsupported, corrupt or unsafe image bytes.
+pub fn prepare_avatar(bytes: &[u8], declared_type: &str) -> Result<PreparedImage, ArtworkError> {
+    prepare_with(bytes, declared_type, false, false)
 }
 
 /// Validate a catalog artwork upload and generate every configured derivative.
@@ -373,13 +550,28 @@ pub fn prepare_catalog_upload(
     bytes: &[u8],
     declared_type: &str,
 ) -> Result<PreparedImage, ArtworkError> {
-    prepare_with(bytes, declared_type, true)
+    prepare_with(bytes, declared_type, true, true)
+}
+
+/// Detect the actual JPEG, PNG or WebP format from image bytes.
+#[must_use]
+pub fn sniff_image_media_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
 }
 
 fn prepare_with(
     bytes: &[u8],
     declared_type: &str,
     allow_webp: bool,
+    reject_placeholder: bool,
 ) -> Result<PreparedImage, ArtworkError> {
     if bytes.len() < 64 {
         return Err(ArtworkError::Invalid(
@@ -407,6 +599,28 @@ fn prepare_with(
             )));
         }
     };
+    let Some(sniffed) = sniff_image_media_type(bytes) else {
+        return Err(ArtworkError::Invalid(
+            "image bytes are not a recognized JPEG, PNG or WebP payload".to_owned(),
+        ));
+    };
+    if sniffed != media_type {
+        return Err(ArtworkError::Invalid(
+            "image bytes do not match the declared media type".to_owned(),
+        ));
+    }
+    if reject_placeholder
+        && [
+            DEFAULT_RELEASE_ARTWORK,
+            DEFAULT_ARTIST_ARTWORK,
+            DEFAULT_PLAYLIST_ARTWORK,
+        ]
+        .contains(&bytes)
+    {
+        return Err(ArtworkError::Invalid(
+            "image is one of the built-in placeholders".to_owned(),
+        ));
+    }
     let extension = image_extension(media_type);
     let nonce = PublicId::<kind::Artwork>::generate();
     let directory = std::env::temp_dir().join(format!("melodee-artwork-{nonce}"));
@@ -429,6 +643,13 @@ fn prepare_with(
                 bytes: generated,
             });
         }
+        let visual = visual_fingerprint_file(&input);
+        if reject_placeholder && visual.as_ref().is_some_and(|(_, uniform)| *uniform) {
+            return Err(ArtworkError::Invalid(
+                "image is blank or has no visible content".to_owned(),
+            ));
+        }
+        let visual_fingerprint = visual.map(|(fingerprint, _)| fingerprint);
         Ok(PreparedImage {
             width,
             height,
@@ -436,10 +657,178 @@ fn prepare_with(
             media_type: media_type.to_owned(),
             original: bytes.to_vec(),
             variants,
+            visual_fingerprint,
         })
     })();
     let _ = fs::remove_dir_all(&directory);
     result
+}
+
+/// Compute the same visual fingerprint from in-memory source bytes.
+#[must_use]
+pub fn visual_fingerprint_bytes(bytes: &[u8], media_type: &str) -> Option<String> {
+    let extension = image_extension(media_type);
+    let directory = std::env::temp_dir().join(format!(
+        "melodee-artwork-fp-{}",
+        PublicId::<kind::Artwork>::generate()
+    ));
+    fs::create_dir_all(&directory).ok()?;
+    let input = directory.join(format!("source.{extension}"));
+    let fingerprint = fs::write(&input, bytes)
+        .ok()
+        .and_then(|()| visual_fingerprint_file(&input))
+        .map(|(fingerprint, _)| fingerprint);
+    let _ = fs::remove_dir_all(&directory);
+    fingerprint
+}
+
+/// Compute a compact visual fingerprint: a 64-bit difference hash over a
+/// 9x8 luminance grid plus the average RGB values. The RGB component keeps
+/// solid-colour images distinct, which a purely structural dHash would not.
+#[allow(clippy::chunks_exact_to_as_chunks)] // explicit branch order and input breadth
+fn visual_fingerprint_file(path: &Path) -> Option<(String, bool)> {
+    let mut command = Command::new("ffmpeg");
+    command.args(["-v", "error", "-i"]).arg(path).args([
+        "-vf",
+        "scale=9:8,format=rgb24",
+        "-frames:v",
+        "1",
+        "-f",
+        "rawvideo",
+        "-",
+    ]);
+    let output = run_tool(command, "ffmpeg-fingerprint").ok()?;
+    if !output.status.success() || output.stdout.len() != 9 * 8 * 3 {
+        return None;
+    }
+    let pixels = &output.stdout;
+    let mut bits = 0_u64;
+    let mut bit_index = 0_u8;
+    for row in 0..8 {
+        for column in 0..8 {
+            let left = (row * 9 + column) * 3;
+            let right = left + 3;
+            let left_luma = (u32::from(pixels[left]) * 299
+                + u32::from(pixels[left + 1]) * 587
+                + u32::from(pixels[left + 2]) * 114)
+                / 1000;
+            let right_luma = (u32::from(pixels[right]) * 299
+                + u32::from(pixels[right + 1]) * 587
+                + u32::from(pixels[right + 2]) * 114)
+                / 1000;
+            if left_luma > right_luma {
+                bits |= 1_u64 << bit_index;
+            }
+            bit_index = bit_index.saturating_add(1);
+        }
+    }
+    let mut red = 0_u64;
+    let mut green = 0_u64;
+    let mut blue = 0_u64;
+    let first = [pixels[0], pixels[1], pixels[2]];
+    let mut uniform = true;
+    for pixel in pixels.chunks_exact(3) {
+        if pixel != first.as_slice() {
+            uniform = false;
+        }
+        red += u64::from(pixel[0]);
+        green += u64::from(pixel[1]);
+        blue += u64::from(pixel[2]);
+    }
+    let count = 72_u64;
+    let red = u8::try_from(red / count).unwrap_or(0);
+    let green = u8::try_from(green / count).unwrap_or(0);
+    let blue = u8::try_from(blue / count).unwrap_or(0);
+    Some((
+        format!("{bits:016x}:{red:02x}{green:02x}{blue:02x}"),
+        uniform,
+    ))
+}
+
+/// Measure high-frequency image detail on a fixed grayscale grid.
+///
+/// Comparing images on the same grid keeps resolution alone from looking like
+/// detail: an upscaled low-detail copy scores no better than its source. The
+/// score is the mean absolute Laplacian over interior pixels.
+#[must_use]
+#[allow(clippy::cast_precision_loss)] // explicit branch order and input breadth
+pub fn detail_score_bytes(bytes: &[u8], media_type: &str) -> Option<f64> {
+    let extension = image_extension(media_type);
+    let directory = std::env::temp_dir().join(format!(
+        "melodee-artwork-detail-{}",
+        PublicId::<kind::Artwork>::generate()
+    ));
+    fs::create_dir_all(&directory).ok()?;
+    let input = directory.join(format!("source.{extension}"));
+    let score = fs::write(&input, bytes)
+        .ok()
+        .and_then(|()| detail_score_file(&input));
+    let _ = fs::remove_dir_all(&directory);
+    score
+}
+
+#[allow(clippy::cast_precision_loss)] // explicit branch order and input breadth
+fn detail_score_file(path: &Path) -> Option<f64> {
+    let mut command = Command::new("ffmpeg");
+    command.args(["-v", "error", "-i"]).arg(path).args([
+        "-vf",
+        "scale=128:128:flags=area,format=gray",
+        "-frames:v",
+        "1",
+        "-f",
+        "rawvideo",
+        "-",
+    ]);
+    let output = run_tool(command, "ffmpeg-detail").ok()?;
+    if !output.status.success() || output.stdout.len() != 128 * 128 {
+        return None;
+    }
+    let pixels = &output.stdout;
+    let mut total = 0_u64;
+    let mut count = 0_u64;
+    for y in 1..127 {
+        for x in 1..127 {
+            let index = y * 128 + x;
+            let center = i32::from(pixels[index]);
+            let laplacian = (4 * center
+                - i32::from(pixels[index - 1])
+                - i32::from(pixels[index + 1])
+                - i32::from(pixels[index - 128])
+                - i32::from(pixels[index + 128]))
+            .unsigned_abs();
+            total += u64::from(laplacian);
+            count += 1;
+        }
+    }
+    Some(total as f64 / count as f64)
+}
+
+/// Conservative visual equality: close dHash and close average colour. It is
+/// deliberately stricter than a single hash threshold so different covers with
+/// similar geometry are not silently considered copies.
+#[must_use]
+pub fn visual_fingerprints_similar(left: &str, right: &str) -> bool {
+    let parse = |value: &str| -> Option<(u64, [u8; 3])> {
+        let (hash, rgb) = value.split_once(':')?;
+        let hash = u64::from_str_radix(hash, 16).ok()?;
+        if rgb.len() != 6 {
+            return None;
+        }
+        let red = u8::from_str_radix(&rgb[0..2], 16).ok()?;
+        let green = u8::from_str_radix(&rgb[2..4], 16).ok()?;
+        let blue = u8::from_str_radix(&rgb[4..6], 16).ok()?;
+        Some((hash, [red, green, blue]))
+    };
+    let (Some((left_hash, left_rgb)), Some((right_hash, right_rgb))) = (parse(left), parse(right))
+    else {
+        return false;
+    };
+    let distance = (left_hash ^ right_hash).count_ones();
+    let color_close = left_rgb
+        .iter()
+        .zip(right_rgb.iter())
+        .all(|(left, right)| left.abs_diff(*right) <= 24);
+    distance <= 6 && color_close
 }
 
 fn image_extension(media_type: &str) -> &'static str {
@@ -452,14 +841,13 @@ fn image_extension(media_type: &str) -> &'static str {
 
 /// Publish a prepared image and its variants, replacing the current selection.
 ///
-/// Publication happens before the database transaction; an interrupted import may
-/// leave an unreferenced object for bounded cleanup, never a committed reference
-/// without bytes.
+/// This keeps the historical explicit-upload semantics: a primary import
+/// retires the current primary. Automatic discovery and provider work use
+/// [`import_classified`] with an explicit expectation instead.
 ///
 /// # Errors
 /// Returns [`ArtworkError`] for an unknown owner, storage or database failure.
 #[allow(clippy::too_many_arguments)] // explicit storage/catalog inputs
-#[allow(clippy::too_many_lines)] // publish/transaction boundary kept visible
 pub async fn import(
     pool: &PgPool,
     volume: &Volume,
@@ -471,36 +859,104 @@ pub async fn import(
     role: ArtworkRole,
     now: Timestamp,
 ) -> Result<ArtworkRecord, ArtworkError> {
-    let owner_table = owner_kind.table();
-    let query = format!("SELECT 1 FROM {owner_table} WHERE public_id = $1");
-    let exists: Option<(i32,)> = sqlx::query_as(sqlx::AssertSqlSafe(query))
-        .bind(owner_public_id)
-        .fetch_optional(pool)
-        .await?;
-    if exists.is_none() {
-        return Err(ArtworkError::NotFound);
+    let purpose = match role {
+        ArtworkRole::Primary => ArtworkPurpose::primary_for(owner_kind),
+        ArtworkRole::Additional => ArtworkPurpose::Other,
+    };
+    match import_classified(
+        pool,
+        volume,
+        volume_id,
+        owner_kind,
+        owner_public_id,
+        prepared,
+        source_kind,
+        role,
+        purpose,
+        PublicationExpectation::Unconditional,
+        None,
+        None,
+        now,
+    )
+    .await?
+    {
+        PublicationOutcome::Published(record) => Ok(record),
+        PublicationOutcome::AlreadySatisfied | PublicationOutcome::Stale { .. } => Err(
+            ArtworkError::Invalid("unconditional publication did not publish".to_owned()),
+        ),
     }
-    if matches!(role, ArtworkRole::Additional) {
-        let existing: Option<(Uuid, i32, i32, i32)> = sqlx::query_as(
-            "SELECT public_id, revision, width, height FROM artwork \
-             WHERE owner_kind = $1 AND owner_public_id = $2 AND role = 'additional' \
-               AND retired_at IS NULL AND content_digest = $3",
-        )
-        .bind(owner_kind.as_str())
-        .bind(owner_public_id)
-        .bind(&prepared.digest)
-        .fetch_optional(pool)
-        .await?;
-        if let Some((public_id, revision, width, height)) = existing {
-            return Ok(ArtworkRecord {
-                public_id: PublicId::from_uuid(public_id),
-                revision,
-                width: u32::try_from(width).unwrap_or(0),
-                height: u32::try_from(height).unwrap_or(0),
-                sizes: SIZES.to_vec(),
-            });
-        }
-    }
+}
+
+/// Publish a prepared image under an explicit purpose and conditional
+/// expectation.
+///
+/// The owner lock, active-owner check, lock check, expected primary/additional
+/// revision, retirement and insert are one database transaction. Original and
+/// derivative bytes are prepared before the transaction and are reclaimed only
+/// when no row references them.
+///
+/// # Errors
+/// Returns [`ArtworkError`] for an unknown owner, storage or database failure.
+#[allow(clippy::too_many_arguments)] // explicit storage/catalog inputs
+#[allow(clippy::too_many_lines)] // publish/transaction boundary kept visible
+pub async fn import_classified(
+    pool: &PgPool,
+    volume: &Volume,
+    volume_id: i64,
+    owner_kind: OwnerKind,
+    owner_public_id: Uuid,
+    prepared: &PreparedImage,
+    source_kind: &str,
+    role: ArtworkRole,
+    purpose: ArtworkPurpose,
+    expectation: PublicationExpectation,
+    provenance: Option<PublicationProvenance<'_>>,
+    batch_public_id: Option<Uuid>,
+    now: Timestamp,
+) -> Result<PublicationOutcome, ArtworkError> {
+    import_classified_with_fence(
+        pool,
+        volume,
+        volume_id,
+        owner_kind,
+        owner_public_id,
+        prepared,
+        source_kind,
+        role,
+        purpose,
+        expectation,
+        provenance,
+        batch_public_id,
+        now,
+        None,
+        None,
+    )
+    .await
+}
+
+/// Conditional publication with an optional worker-attempt lease fence.
+///
+/// # Errors
+/// Returns [`ArtworkError`] for invalid images, storage or database failure.
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
+pub async fn import_classified_with_fence(
+    pool: &PgPool,
+    volume: &Volume,
+    volume_id: i64,
+    owner_kind: OwnerKind,
+    owner_public_id: Uuid,
+    prepared: &PreparedImage,
+    source_kind: &str,
+    role: ArtworkRole,
+    purpose: ArtworkPurpose,
+    expectation: PublicationExpectation,
+    provenance: Option<PublicationProvenance<'_>>,
+    batch_public_id: Option<Uuid>,
+    now: Timestamp,
+    fence: Option<&crate::store::jobs::AttemptFence>,
+    expected_identity_evidence: Option<&str>,
+) -> Result<PublicationOutcome, ArtworkError> {
     let extension = image_extension(&prepared.media_type);
     let original = volume.publish_auxiliary(
         volume.owner_epoch(),
@@ -522,11 +978,162 @@ pub async fn import(
     }
 
     let mut tx = pool.begin().await?;
+    let owner_table = owner_kind.table();
     let owner_lock = format!("artwork:{owner_table}:{owner_public_id}");
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
         .bind(owner_lock)
         .execute(&mut *tx)
         .await?;
+
+    // Recheck owner liveness under the same lock that serializes artwork writes.
+    if let Some(batch) = batch_public_id {
+        let cancelled: Option<(bool,)> = sqlx::query_as(
+            "SELECT cancelled_at IS NOT NULL FROM artwork_search_batch \
+             WHERE public_id = $1 FOR SHARE",
+        )
+        .bind(batch)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if cancelled.is_none_or(|(cancelled,)| cancelled) {
+            tx.rollback().await?;
+            reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
+                .await;
+            return Ok(PublicationOutcome::Stale {
+                reason: "artwork.batch.cancelled",
+            });
+        }
+    }
+    let owner_query =
+        format!("SELECT 1 FROM {owner_table} WHERE public_id = $1 AND retired_at IS NULL");
+    if owner_kind == OwnerKind::Account {
+        // Accounts have no retirement column; the row is the owner.
+        let live: Option<(i32,)> = sqlx::query_as("SELECT 1 FROM account WHERE public_id = $1")
+            .bind(owner_public_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if live.is_none() {
+            tx.rollback().await?;
+            reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
+                .await;
+            return Err(ArtworkError::NotFound);
+        }
+    } else {
+        let live: Option<(i32,)> = sqlx::query_as(sqlx::AssertSqlSafe(owner_query))
+            .bind(owner_public_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if live.is_none() {
+            tx.rollback().await?;
+            reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
+                .await;
+            return Err(ArtworkError::NotFound);
+        }
+    }
+
+    let locked: Option<(i32,)> = if matches!(owner_kind, OwnerKind::Artist | OwnerKind::Release) {
+        sqlx::query_as(
+            "SELECT 1 FROM artwork_lock WHERE owner_kind = $1 AND owner_public_id = $2 \
+               AND purpose = $3 AND released_at IS NULL LIMIT 1",
+        )
+        .bind(owner_kind.as_str())
+        .bind(owner_public_id)
+        .bind(purpose.as_str())
+        .fetch_optional(&mut *tx)
+        .await?
+    } else {
+        None
+    };
+    let automatic_additional = matches!(source_kind, "auto_ingest" | "provider");
+    if locked.is_some()
+        && (automatic_additional || !matches!(expectation, PublicationExpectation::Unconditional))
+    {
+        tx.rollback().await?;
+        reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published).await;
+        return Ok(PublicationOutcome::Stale {
+            reason: "artwork.target.locked",
+        });
+    }
+
+    let current: Option<(Uuid, i32)> = sqlx::query_as(
+        "SELECT public_id, revision FROM artwork \
+         WHERE owner_kind = $1 AND owner_public_id = $2 AND role = 'primary' \
+           AND retired_at IS NULL",
+    )
+    .bind(owner_kind.as_str())
+    .bind(owner_public_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    match expectation {
+        PublicationExpectation::Unconditional => {}
+        PublicationExpectation::Missing => {
+            if current.is_some() {
+                tx.rollback().await?;
+                reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
+                    .await;
+                return Ok(PublicationOutcome::AlreadySatisfied);
+            }
+        }
+        PublicationExpectation::ReplacePrimary {
+            public_id,
+            revision,
+        } => {
+            if current != Some((public_id.as_uuid(), revision)) {
+                tx.rollback().await?;
+                reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
+                    .await;
+                return Ok(PublicationOutcome::Stale {
+                    reason: "artwork.target.changed",
+                });
+            }
+        }
+        PublicationExpectation::ReplaceAdditional {
+            public_id,
+            revision,
+        } => {
+            let target: Option<(i32,)> = sqlx::query_as(
+                "SELECT 1 FROM artwork WHERE public_id = $1 AND revision = $2 \
+                   AND owner_kind = $3 AND owner_public_id = $4 AND role = 'additional' \
+                   AND retired_at IS NULL",
+            )
+            .bind(public_id.as_uuid())
+            .bind(revision)
+            .bind(owner_kind.as_str())
+            .bind(owner_public_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if target.is_none() {
+                tx.rollback().await?;
+                reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
+                    .await;
+                return Ok(PublicationOutcome::Stale {
+                    reason: "artwork.target.changed",
+                });
+            }
+        }
+    }
+
+    if matches!(role, ArtworkRole::Additional) {
+        let existing: Option<(Uuid, i32, i32, i32)> = sqlx::query_as(
+            "SELECT public_id, revision, width, height FROM artwork \
+             WHERE owner_kind = $1 AND owner_public_id = $2 \
+               AND role = 'additional' AND retired_at IS NULL \
+               AND content_digest = $3",
+        )
+        .bind(owner_kind.as_str())
+        .bind(owner_public_id)
+        .bind(&prepared.digest)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some((_public_id, _revision, _width, _height)) = existing {
+            tx.rollback().await?;
+            reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
+                .await;
+            return Ok(PublicationOutcome::AlreadySatisfied);
+        }
+    }
+
+    let now_ms = i64::try_from(now.as_millis()).unwrap_or(i64::MAX);
     if matches!(role, ArtworkRole::Primary) {
         sqlx::query(
             "UPDATE artwork SET retired_at = to_timestamp($3::bigint / 1000.0) \
@@ -535,7 +1142,23 @@ pub async fn import(
         )
         .bind(owner_kind.as_str())
         .bind(owner_public_id)
-        .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
+        .bind(now_ms)
+        .execute(&mut *tx)
+        .await?;
+    } else if let PublicationExpectation::ReplaceAdditional {
+        public_id,
+        revision,
+    } = expectation
+    {
+        sqlx::query(
+            "UPDATE artwork SET retired_at = to_timestamp($4::bigint / 1000.0) \
+             WHERE public_id = $1 AND revision = $2 AND owner_kind = $3 \
+               AND role = 'additional' AND retired_at IS NULL",
+        )
+        .bind(public_id.as_uuid())
+        .bind(revision)
+        .bind(owner_kind.as_str())
+        .bind(now_ms)
         .execute(&mut *tx)
         .await?;
     }
@@ -551,8 +1174,8 @@ pub async fn import(
     let (artwork_id,): (i64,) = sqlx::query_as(
         "INSERT INTO artwork (public_id, owner_kind, owner_public_id, revision, source_kind, \
             content_digest, width, height, media_type, storage_volume_id, relative_path, \
-            byte_size, role) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
+            byte_size, role, purpose, visual_fingerprint) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id",
     )
     .bind(public_id.as_uuid())
     .bind(owner_kind.as_str())
@@ -567,8 +1190,30 @@ pub async fn import(
     .bind(&original.relative_path)
     .bind(i64::try_from(prepared.original.len()).unwrap_or(i64::MAX))
     .bind(role.as_str())
+    .bind(purpose.as_str())
+    .bind(prepared.visual_fingerprint.as_deref())
     .fetch_one(&mut *tx)
     .await?;
+    if let Some(provenance) = provenance {
+        sqlx::query(
+            "INSERT INTO artwork_provenance (artwork_id, provider, entity_kind, external_id, \
+                provider_image_id, source_reference, attribution, decision_evidence, \
+                policy_version, match_confidence) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(artwork_id)
+        .bind(provenance.provider)
+        .bind(provenance.entity_kind)
+        .bind(provenance.external_id)
+        .bind(provenance.provider_image_id)
+        .bind(provenance.source_reference)
+        .bind(provenance.attribution)
+        .bind(provenance.decision_evidence)
+        .bind(provenance.policy_version)
+        .bind(provenance.match_confidence)
+        .execute(&mut *tx)
+        .await?;
+    }
     for (variant, object) in &published {
         sqlx::query(
             "INSERT INTO artwork_variant (artwork_id, recipe, width, height, format, \
@@ -585,14 +1230,77 @@ pub async fn import(
         .execute(&mut *tx)
         .await?;
     }
+    if let Some(expected) = expected_identity_evidence {
+        let current: Option<(String,)> = sqlx::query_as(
+            "SELECT evidence FROM artwork_identity_resolution \
+             WHERE owner_kind = $1 AND owner_public_id = $2 \
+               AND expires_at > to_timestamp($3::bigint / 1000.0)",
+        )
+        .bind(owner_kind.as_str())
+        .bind(owner_public_id)
+        .bind(now_ms)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if current.as_ref().map(|(evidence,)| evidence.as_str()) != Some(expected) {
+            tx.rollback().await?;
+            reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
+                .await;
+            return Ok(PublicationOutcome::Stale {
+                reason: "artwork.identity.changed",
+            });
+        }
+    }
+    if let Some(fence) = fence {
+        match fence.verify_running(&mut tx).await {
+            Ok(()) => {}
+            Err(crate::store::StoreError::StaleAttempt) => {
+                tx.rollback().await?;
+                reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
+                    .await;
+                return Ok(PublicationOutcome::Stale {
+                    reason: "artwork.attempt.lost",
+                });
+            }
+            Err(error) => {
+                tx.rollback().await?;
+                reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
+                    .await;
+                return Err(ArtworkError::Store(error));
+            }
+        }
+    }
     tx.commit().await?;
-    Ok(ArtworkRecord {
+    Ok(PublicationOutcome::Published(ArtworkRecord {
         public_id,
         revision,
         width: prepared.width,
         height: prepared.height,
         sizes: SIZES.to_vec(),
-    })
+        purpose,
+        role,
+    }))
+}
+
+/// Remove newly prepared objects when a conditional publish did not commit.
+/// Content-addressed objects are removed only when no row references them.
+async fn reclaim_unreferenced(
+    pool: &PgPool,
+    volume: &Volume,
+    volume_id: i64,
+    original: &str,
+    published: &[(&VariantBytes, crate::storage::PublishedObject)],
+) {
+    let mut paths = vec![original.to_owned()];
+    paths.extend(
+        published
+            .iter()
+            .map(|(_, object)| object.relative_path.clone()),
+    );
+    for path in paths {
+        if let Ok(false) = path_referenced_any(pool, volume_id, &path).await {
+            let _ = remove_file(volume, &path);
+        }
+    }
 }
 
 /// Load one immutable derivative.
@@ -679,7 +1387,8 @@ pub async fn current_source(
 ) -> Result<Option<CurrentSource>, ArtworkError> {
     let row: Option<(i64, String, String)> = sqlx::query_as(
         "SELECT storage_volume_id, relative_path, media_type FROM artwork \
-         WHERE owner_kind = $1 AND owner_public_id = $2 AND retired_at IS NULL",
+         WHERE owner_kind = $1 AND owner_public_id = $2 AND role = 'primary' \
+           AND retired_at IS NULL",
     )
     .bind(owner_kind.as_str())
     .bind(owner_public_id)
@@ -813,8 +1522,8 @@ pub async fn current(
     owner_kind: OwnerKind,
     owner_public_id: Uuid,
 ) -> Result<Option<ArtworkRecord>, ArtworkError> {
-    let row: Option<(Uuid, i32, i32, i32)> = sqlx::query_as(
-        "SELECT public_id, revision, width, height FROM artwork \
+    let row: Option<(Uuid, i32, i32, i32, String)> = sqlx::query_as(
+        "SELECT public_id, revision, width, height, purpose FROM artwork \
          WHERE owner_kind = $1 AND owner_public_id = $2 AND role = 'primary' \
            AND retired_at IS NULL",
     )
@@ -822,15 +1531,17 @@ pub async fn current(
     .bind(owner_public_id)
     .fetch_optional(pool)
     .await?;
-    Ok(
-        row.map(|(public_id, revision, width, height)| ArtworkRecord {
+    Ok(row.map(
+        |(public_id, revision, width, height, purpose)| ArtworkRecord {
             public_id: PublicId::from_uuid(public_id),
             revision,
             width: u32::try_from(width).unwrap_or(0),
             height: u32::try_from(height).unwrap_or(0),
             sizes: SIZES.to_vec(),
-        }),
-    )
+            purpose: ArtworkPurpose::parse(&purpose).unwrap_or(ArtworkPurpose::Unknown),
+            role: ArtworkRole::Primary,
+        },
+    ))
 }
 
 /// Read a derivative's bytes from its volume handle.
@@ -1005,6 +1716,16 @@ mod tests {
                 .to_string()
                 .contains("expected image/jpeg or image/png"),
             "{error}"
+        );
+    }
+
+    #[test]
+    fn prepare_rejects_bytes_that_disagree_with_declared_media_type() {
+        let error = prepare(super::DEFAULT_RELEASE_ARTWORK, "image/png")
+            .expect_err("JPEG bytes declared as PNG must be rejected");
+        assert!(
+            error.to_string().contains("do not match"),
+            "unexpected error: {error}"
         );
     }
 

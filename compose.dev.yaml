@@ -26,6 +26,7 @@ x-dev-api-environment: &dev-api-environment
   MELODEE_DEVICE_CLIENT_IDS: melodee-cli,meloamp,melodee-android,melodee-player
   MELODEE_LOG_FORMAT: text
   MELODEE_LOG_FILTER: ${MELODEE_DEV_LOG_FILTER:-info}
+  MELODEE_ARTWORK_MAX_BYTES: ${MELODEE_ARTWORK_MAX_BYTES:-52428800}
   MELODEE_DROP_JANITOR_ENFORCE: ${MELODEE_DROP_JANITOR_ENFORCE:-false}
   MELODEE_DROP_JANITOR_SETTLE_SECS: ${MELODEE_DROP_JANITOR_SETTLE_SECS:-300}
   MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS: ${MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS:-nfo,sfv,m3u,m3u8,cue,log,url,ffp,md5,sha1,sha256,accurip,toc}
@@ -86,7 +87,7 @@ services:
       additional_contexts:
         melodee-metadata: ${MELODEE_METADATA_SRC:-./shared/melodee-metadata}
       args:
-        VERSION: "1.16.0"
+        VERSION: "1.17.0"
         SOURCE_REVISION: ${MELODEE_SOURCE_REVISION:-unrecorded}
         SOURCE_DIRTY: ${MELODEE_SOURCE_DIRTY:-unrecorded}
         SOURCE_SHA256: ${MELODEE_SOURCE_SHA256:-unrecorded}
@@ -228,7 +229,8 @@ services:
       # Listener and published host port are the same value so
       # X-Forwarded-Port ($server_port) reports the real external port.
       MELODEE_EDGE_PORT: "${MELODEE_DEV_EDGE_PORT:-8443}"
-      NGINX_ENVSUBST_FILTER: '^MELODEE_(HOSTNAME|EDGE_PORT)$'
+      MELODEE_ARTWORK_MAX_BYTES: ${MELODEE_ARTWORK_MAX_BYTES:-52428800}
+      NGINX_ENVSUBST_FILTER: '^MELODEE_(HOSTNAME|EDGE_PORT|ARTWORK_MAX_BYTES)$'
     ports:
       - '127.0.0.1:${MELODEE_DEV_EDGE_PORT:-8443}:${MELODEE_DEV_EDGE_PORT:-8443}'
     volumes:

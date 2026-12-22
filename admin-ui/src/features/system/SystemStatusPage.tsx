@@ -28,6 +28,7 @@ import { MetricGrid } from "../../design-system/MetricGrid";
 import { AsyncBoundary } from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
 import {
+  formatBinaryBytes,
   formatDateTime,
   formatTime,
   formatUptime,
@@ -274,6 +275,13 @@ export function SystemStatusPage() {
                   value: session.capabilities.authentication.join(", "),
                 },
                 { term: "Max page size", value: session.capabilities.maxPageSize },
+                {
+                  term: "Max artwork image",
+                  value:
+                    session.capabilities.maxArtworkBytes === undefined
+                      ? "Not reported"
+                      : formatBinaryBytes(session.capabilities.maxArtworkBytes),
+                },
                 {
                   term: "Range streaming",
                   value: session.capabilities.rangeStreaming ? "Yes" : "No",

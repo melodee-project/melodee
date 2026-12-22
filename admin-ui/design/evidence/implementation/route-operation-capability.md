@@ -1,6 +1,6 @@
 # Route → operation → capability matrix
 
-Generated from the pinned OpenAPI 1.16.0 artifact (`a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360`, consolidated content origin).
+Generated from the pinned OpenAPI 1.17.0 artifact (`62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362`, consolidated content origin).
 
 Capability and automation-scope columns are derived from the committed
 `melodee-api` `src/http/api` routing prefixes and `required_automation_scope`.
@@ -60,6 +60,20 @@ the server still enforces every request and a 403 is the enforcement result.
 | artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminCreateArtistRelationship` | POST | `/api/v1/admin/artists/{artist_id}/relationships` | yes |
 | artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminUpdateArtistRelationship` | PATCH | `/api/v1/admin/artist-relationships/{relationship_id}` | yes |
 | artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminDeleteArtistRelationship` | DELETE | `/api/v1/admin/artist-relationships/{relationship_id}` | **no** |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminArtistArtworkSummary` | GET | `/api/v1/admin/artists/{artist_id}/artwork-summary` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminPreviewArtworkSearch` | POST | `/api/v1/admin/artwork-searches/preview` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminSubmitArtworkSearch` | POST | `/api/v1/admin/artwork-searches` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminGetArtworkSearch` | GET | `/api/v1/admin/artwork-searches/{search_id}` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminListOwnerArtworks` | GET | `/api/v1/admin/artworks` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminGetOwnerArtwork` | GET | `/api/v1/admin/artworks/{artwork_id}` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminRestoreArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminListArtworkExclusions` | GET | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminRevokeArtworkExclusion` | DELETE | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions/{exclusion_id}` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminSearchArtworkAlternatives` | POST | `/api/v1/admin/artwork-alternatives` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminPreviewArtworkAlternative` | GET | `/api/v1/admin/artwork-alternatives/{candidate_id}/preview` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminSelectArtworkAlternative` | POST | `/api/v1/admin/artwork-alternatives/{candidate_id}/select` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminGetArtworkIdentity` | GET | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/identity` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminGetArtworkAlternativeRequest` | GET | `/api/v1/admin/artwork-alternatives/{request_id}` | yes |
 | artist-merge | `/library/artists/:artistId` | Core | session | `getArtist` | GET | `/api/v1/artists/{artist_id}` | yes |
 | artist-merge | `/library/artists/:artistId` | Core | session | `search` | GET | `/api/v1/search` | yes |
 | artist-merge | `/library/artists/:artistId` | Core | admin_catalog | `adminPreviewArtistMerge` | POST | `/api/v1/admin/artists/{artist_id}/merge/preview` | yes |
@@ -76,6 +90,19 @@ the server still enforces every request and a 403 is the enforcement result.
 | release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | **no** |
 | release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminReleaseReleaseLock` | DELETE | `/api/v1/admin/releases/{release_id}/locks/{field}` | **no** |
 | release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminUploadArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminPreviewArtworkSearch` | POST | `/api/v1/admin/artwork-searches/preview` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminSubmitArtworkSearch` | POST | `/api/v1/admin/artwork-searches` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminGetArtworkSearch` | GET | `/api/v1/admin/artwork-searches/{search_id}` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminListOwnerArtworks` | GET | `/api/v1/admin/artworks` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminGetOwnerArtwork` | GET | `/api/v1/admin/artworks/{artwork_id}` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminRestoreArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminListArtworkExclusions` | GET | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminRevokeArtworkExclusion` | DELETE | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions/{exclusion_id}` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminSearchArtworkAlternatives` | POST | `/api/v1/admin/artwork-alternatives` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminPreviewArtworkAlternative` | GET | `/api/v1/admin/artwork-alternatives/{candidate_id}/preview` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminSelectArtworkAlternative` | POST | `/api/v1/admin/artwork-alternatives/{candidate_id}/select` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminGetArtworkIdentity` | GET | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/identity` | yes |
+| release-detail | `/library/releases/:releaseId` | Core | admin_catalog | `adminGetArtworkAlternativeRequest` | GET | `/api/v1/admin/artwork-alternatives/{request_id}` | yes |
 | virtual-releases | `/library/releases/virtual` | Core / limited | session | `listReleases` | GET | `/api/v1/releases` | yes |
 | virtual-releases | `/library/releases/virtual` | Core / limited | session | `getRelease` | GET | `/api/v1/releases/{release_id}` | yes |
 | virtual-releases | `/library/releases/virtual` | Core / limited | session | `search` | GET | `/api/v1/search` | yes |
@@ -145,6 +172,9 @@ the server still enforces every request and a 403 is the enforcement result.
 | schedules | `/operations/schedules` | Core | admin_jobs | `adminUpdateJobSchedule` | PUT | `/api/v1/admin/job-schedules/{schedule_id}` | yes |
 | schedules | `/operations/schedules` | Core | admin_jobs | `adminDeleteJobSchedule` | DELETE | `/api/v1/admin/job-schedules/{schedule_id}` | **no** |
 | schedules | `/operations/schedules` | Core | admin_jobs | `adminRunDueJobSchedules` | POST | `/api/v1/admin/job-schedules/run-due` | **no** |
+| schedules | `/operations/schedules` | Core | admin_catalog | `adminPreviewNightlyArtwork` | GET | `/api/v1/admin/artwork-searches/nightly-preview` | yes |
+| schedules | `/operations/schedules` | Core | admin_catalog | `adminRunNightlyArtwork` | POST | `/api/v1/admin/artwork-searches/nightly-run` | yes |
+| schedules | `/operations/schedules` | Core | admin_catalog | `adminListArtworkSearches` | GET | `/api/v1/admin/artwork-searches` | yes |
 | schedule-editor | `/operations/schedules/new` | Core | admin_jobs | `adminCreateJobSchedule` | POST | `/api/v1/admin/job-schedules` | yes |
 | schedule-editor | `/operations/schedules/new` | Core | admin_jobs | `adminUpdateJobSchedule` | PUT | `/api/v1/admin/job-schedules/{schedule_id}` | yes |
 | schedule-editor | `/operations/schedules/new` | Core | admin_jobs | `adminListJobSchedules` | GET | `/api/v1/admin/job-schedules` | yes |
@@ -309,7 +339,7 @@ the server still enforces every request and a 403 is the enforcement result.
 
 ## Operations without documented success bodies
 
-30 of 168 referenced operations publish no 2xx response content.
+30 of 183 referenced operations publish no 2xx response content.
 The UI must not guess these shapes. Each is either a documented empty (204)
 operation or is implemented against the committed Rust response type and
 verified by disposable real-stack integration; see `contract-gaps.md`.

@@ -3943,7 +3943,7 @@ export interface paths {
         put?: never;
         /**
          * Upload a custom account avatar
-         * @description Accepts image/jpeg or image/png bytes up to 10 MiB and stores the new revision. Requires admin_accounts and recent authentication.
+         * @description Accepts image/jpeg or image/png bytes up to the configured artwork maximum (default 50 MiB) and stores the new revision. Requires admin_accounts and recent authentication.
          */
         post: operations["uploadAdminAccountAvatar"];
         /**
@@ -4295,7 +4295,7 @@ export interface paths {
         put?: never;
         /**
          * Upload or replace the account avatar
-         * @description Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to 10 MiB. Requires recent interactive authentication; the account comes from the credential, never from a parameter.
+         * @description Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to the configured artwork maximum (default 50 MiB). Requires recent interactive authentication; the account comes from the credential, never from a parameter.
          */
         post: operations["uploadProfileAvatar"];
         /**
@@ -4577,6 +4577,354 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/artwork-searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recent artwork search batches
+         * @description Returns durable batch receipts ordered by newest first.
+         */
+        get: operations["adminListArtworkSearches"];
+        put?: never;
+        /**
+         * Submit a durable artwork search batch
+         * @description Creates explicit owner targets or a server-resolved Artist missing-cover set and returns 202. Provider calls happen only in the worker.
+         */
+        post: operations["adminSubmitArtworkSearch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artwork-searches/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview artwork search confirmation counts
+         * @description Counts missing, existing, manual and locked targets without provider calls, work rows or artwork changes.
+         */
+        post: operations["adminPreviewArtworkSearch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artwork-searches/{search_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read artwork search progress and targets
+         * @description Cursor-paged target outcomes and committed counts for one durable batch.
+         */
+        get: operations["adminGetArtworkSearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artwork-searches/{search_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an artwork search batch
+         * @description Cancels pending and running targets while retaining completed artwork changes.
+         */
+        post: operations["adminCancelArtworkSearch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artwork-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List effective artwork provider status
+         * @description Sanitized provider modes, credential readiness, limits and night schedule settings.
+         */
+        get: operations["adminListArtworkProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artists/{artist_id}/artwork-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read full-discography artwork counts
+         * @description Server-side counts over the main Artist or explicit Release-credit membership, independent of Release pagination.
+         */
+        get: operations["adminArtistArtworkSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artworks/{owner_kind}/{owner_id}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lock an owner artwork purpose from automated replacement
+         * @description Prevents automatic fills and replacements for this owner and purpose. A manual upload remains an explicit operator action.
+         */
+        post: operations["adminLockArtworkPurpose"];
+        /**
+         * Release an owner artwork purpose lock
+         * @description Releases the active operator lock for one owner and purpose.
+         */
+        delete: operations["adminUnlockArtworkPurpose"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a retained artwork revision
+         * @description Regenerates derivatives if needed and conditionally publishes the retained original as a new primary revision.
+         */
+        post: operations["adminRestoreArtwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artwork-searches/nightly-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview the nightly missing-artwork backlog
+         * @description Counts eligible Artists and Releases using indexed catalog reads only. No provider call, work insertion, schedule change or artwork mutation occurs.
+         */
+        get: operations["adminPreviewNightlyArtwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artwork-searches/nightly-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a bounded missing-artwork sweep now
+         * @description Server-resolves up to the configured nightly owner limit currently missing artwork and enqueues one durable batch. Existing primaries are never replaced.
+         */
+        post: operations["adminRunNightlyArtwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List owner/purpose artwork exclusions
+         * @description Returns durable incorrect-image exclusions and their revocation state. Exclusions are scoped to the owner and purpose and never delete artwork.
+         */
+        get: operations["adminListArtworkExclusions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions/{exclusion_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an artwork exclusion
+         * @description Reverses an owner/purpose exclusion so a previously rejected image may be considered again.
+         */
+        delete: operations["adminRevokeArtworkExclusion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artwork-alternatives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search transient review-only artwork alternatives
+         * @description Explicitly queries providers configured in review_required mode, validates candidates, and holds original/preview bytes only in process memory for a short expiry. No provider URL, response or image is stored in PostgreSQL or managed storage.
+         */
+        post: operations["adminSearchArtworkAlternatives"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artwork-alternatives/{candidate_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview one transient review candidate
+         * @description Returns the server-generated JPEG preview for a non-expired candidate held in process memory. Requires admin_catalog.
+         */
+        get: operations["adminPreviewArtworkAlternative"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artwork-alternatives/{candidate_id}/select": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Explicitly select a review-only artwork alternative
+         * @description Revalidates the candidate owner, purpose, exclusion/current identity, provider review mode, expected revision and owner lock before conditional publication. The original provider URL is never accepted from the client.
+         */
+        post: operations["adminSelectArtworkAlternative"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artworks/{owner_kind}/{owner_id}/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read proposed identity evidence for one owner
+         * @description Returns the latest proposed MusicBrainz/Wikidata resolution evidence, including expired evidence, for one Artist or Release. This endpoint never writes accepted canonical identifiers and always returns a state object with a nullable resolution.
+         */
+        get: operations["adminGetArtworkIdentity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artwork-alternatives/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an asynchronous review search request
+         * @description Returns the worker status and transient review candidates for a review-search job. Provider calls occur only in the worker. Candidate bytes remain in process memory until expiry.
+         */
+        get: operations["adminGetArtworkAlternativeRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4604,6 +4952,11 @@ export interface components {
             serverVersion: string;
             authentication: string[];
             maxPageSize: number;
+            /**
+             * Format: int64
+             * @description Maximum source image bytes accepted for artwork uploads, account avatars and artwork fetches. Default 52,428,800 (50 MiB).
+             */
+            maxArtworkBytes?: number;
             rangeStreaming: boolean;
             streamValidator: string;
             playPolicyRevision: number;
@@ -6908,6 +7261,8 @@ export interface components {
             /** @enum {string} */
             role: "primary" | "additional";
             /** @enum {string} */
+            purpose: "front" | "back" | "booklet" | "packaging" | "disc" | "label" | "matrix" | "artist_portrait" | "artist_logo" | "other" | "unknown";
+            /** @enum {string} */
             sourceKind: "upload" | "provider" | "auto_ingest";
             contentDigest: string;
             width: number;
@@ -6926,6 +7281,7 @@ export interface components {
             original: boolean;
             /** Format: int64 */
             derivativeCount: number;
+            provenance?: components["schemas"]["OwnerArtworkProvenance"] | null;
         };
         OwnerArtworkPage: {
             items: components["schemas"]["OwnerArtwork"][];
@@ -8378,6 +8734,369 @@ export interface components {
             maxTableRows: number;
             maxDiagnostics: number;
             formats: components["schemas"]["SidecarFormat"][];
+        };
+        /** @enum {string} */
+        ArtworkPurpose: "front" | "back" | "booklet" | "packaging" | "disc" | "label" | "matrix" | "artist_portrait" | "artist_logo" | "other" | "unknown";
+        ArtworkSearchBatch: {
+            /** Format: uuid */
+            id: string;
+            requestedBy: string;
+            /** @enum {string} */
+            trigger: "manual" | "nightly" | "ingest" | "replacement";
+            /** @enum {string} */
+            scopeKind: "targets" | "artist_missing" | "nightly_missing";
+            /** Format: uuid */
+            artistId?: string | null;
+            /** @enum {string} */
+            purpose: "front" | "artist_portrait" | "artist_logo";
+            preview: boolean;
+            /** @enum {string} */
+            status: "pending" | "running" | "completed" | "cancelled" | "failed";
+            totalTargets: number;
+            processed: number;
+            filled: number;
+            replaced: number;
+            unchanged: number;
+            skipped: number;
+            failed: number;
+            needsReview: number;
+            nightDate?: string | null;
+            errorCode?: string | null;
+            /** Format: int64 */
+            createdAtMillis: number;
+            /** Format: int64 */
+            startedAtMillis?: number | null;
+            /** Format: int64 */
+            finishedAtMillis?: number | null;
+            /** Format: int64 */
+            cancelledAtMillis?: number | null;
+            enumerationComplete: boolean;
+            lookupsComplete: boolean;
+            ownerCounts: components["schemas"]["ArtworkOwnerCount"][];
+            providerCounts: components["schemas"]["ArtworkProviderCount"][];
+        };
+        ArtworkSearchTarget: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            ownerKind: "artist" | "release";
+            /** Format: uuid */
+            ownerId: string;
+            /** @enum {string} */
+            purpose: "front" | "artist_portrait" | "artist_logo";
+            /** @enum {string} */
+            intent: "fill" | "replace";
+            /** Format: uuid */
+            expectedArtworkId?: string | null;
+            expectedRevision?: number | null;
+            /** Format: uuid */
+            expectedAdditionalArtworkId?: string | null;
+            expectedAdditionalRevision?: number | null;
+            reason?: string | null;
+            /** @enum {string} */
+            state: "pending" | "running" | "succeeded" | "skipped" | "failed" | "needs_review" | "cancelled";
+            attempts: number;
+            outcomeCode?: string | null;
+            provider?: string | null;
+            /** Format: uuid */
+            resultArtworkId?: string | null;
+            resultRevision?: number | null;
+            /** Format: int64 */
+            nextAttemptAtMillis?: number | null;
+        };
+        ArtworkSearchDetail: {
+            /** Format: uuid */
+            id: string;
+            requestedBy: string;
+            /** @enum {string} */
+            trigger: "manual" | "nightly" | "ingest" | "replacement";
+            /** @enum {string} */
+            scopeKind: "targets" | "artist_missing" | "nightly_missing";
+            /** Format: uuid */
+            artistId?: string | null;
+            /** @enum {string} */
+            purpose: "front" | "artist_portrait" | "artist_logo";
+            preview: boolean;
+            /** @enum {string} */
+            status: "pending" | "running" | "completed" | "cancelled" | "failed";
+            totalTargets: number;
+            processed: number;
+            filled: number;
+            replaced: number;
+            unchanged: number;
+            skipped: number;
+            failed: number;
+            needsReview: number;
+            nightDate?: string | null;
+            errorCode?: string | null;
+            /** Format: int64 */
+            createdAtMillis: number;
+            /** Format: int64 */
+            startedAtMillis?: number | null;
+            /** Format: int64 */
+            finishedAtMillis?: number | null;
+            /** Format: int64 */
+            cancelledAtMillis?: number | null;
+            targets: components["schemas"]["ArtworkSearchTarget"][];
+            hasMore: boolean;
+            enumerationComplete: boolean;
+            lookupsComplete: boolean;
+            ownerCounts: components["schemas"]["ArtworkOwnerCount"][];
+            providerCounts: components["schemas"]["ArtworkProviderCount"][];
+        };
+        ArtworkSearchList: {
+            items: components["schemas"]["ArtworkSearchBatch"][];
+        };
+        ArtworkSearchPreview: {
+            total: number;
+            missing: number;
+            existing: number;
+            manual: number;
+            locked: number;
+            artistPortraitMissing: boolean;
+            artistPortraitLocked: boolean;
+        };
+        ArtworkSearchTargetInput: {
+            /** @enum {string} */
+            ownerKind: "artist" | "release";
+            /** Format: uuid */
+            ownerId: string;
+            /** @enum {string} */
+            intent: "fill" | "replace";
+            /** Format: uuid */
+            expectedArtworkId?: string;
+            expectedRevision?: number;
+            /** Format: uuid */
+            expectedAdditionalArtworkId?: string;
+            expectedAdditionalRevision?: number;
+            /** @enum {string} */
+            reason?: "incorrect" | "poor_quality" | "different_image";
+            /**
+             * @description Optional per-target purpose override for mixed additional Artist gallery replacement.
+             * @enum {string}
+             */
+            purpose?: "front" | "artist_portrait" | "artist_logo";
+        };
+        ArtworkSearchRequest: {
+            /** @enum {string} */
+            scope: "targets" | "artist_missing";
+            /** Format: uuid */
+            artistId?: string;
+            /** @enum {string} */
+            purpose: "front" | "artist_portrait" | "artist_logo";
+            targets?: components["schemas"]["ArtworkSearchTargetInput"][];
+        };
+        ArtworkSearchPreviewRequest: {
+            /** @enum {string} */
+            scope: "targets" | "artist_missing";
+            /** Format: uuid */
+            artistId?: string;
+            /** @enum {string} */
+            purpose: "front" | "artist_portrait" | "artist_logo";
+            targets?: components["schemas"]["ArtworkSearchTargetInput"][];
+        };
+        ProviderStatus: {
+            id: string;
+            /** @enum {string} */
+            mode: "disabled" | "automatic" | "review_required";
+            credentialConfigured: boolean;
+            ready: boolean;
+            reason: string;
+            purposes: string[];
+            requiredIdentifiers: string[];
+        };
+        ArtworkProviders: {
+            providers: components["schemas"]["ProviderStatus"][];
+            dailyRequests: number;
+            braveDailyRequests: number;
+            nightlyOwners: number;
+            nightlyMinute: number;
+            maxCandidates: number;
+            nightlyMaxMinutes: number;
+            purposeOrders: components["schemas"]["ProviderPurposeOrder"][];
+        };
+        ArtistArtworkSummary: {
+            releaseCount: number;
+            missingCount: number;
+            manualCount: number;
+            lockedCount: number;
+            artistPortraitMissing: boolean;
+            artistPortraitLocked: boolean;
+        };
+        ArtworkLockRequest: {
+            /** @enum {string} */
+            purpose: "front" | "artist_portrait" | "artist_logo";
+            reason: string;
+        };
+        ArtworkLockResult: {
+            locked: boolean;
+            purpose: string;
+        };
+        ArtworkRestoreRequest: {
+            /** Format: uuid */
+            artworkId: string;
+            /** Format: uuid */
+            expectedArtworkId: string;
+            expectedRevision: number;
+        };
+        ArtworkRestoreResult: {
+            /** Format: uuid */
+            id: string;
+            revision: number;
+        };
+        ArtworkNightlyPreview: {
+            artists: number;
+            releases: number;
+            limit: number;
+            minute: number;
+            eligible: number;
+            locked: number;
+            alreadyPending: number;
+            deferred: number;
+            cached: number;
+            maxMinutes: number;
+            owners: components["schemas"]["NightlyOwnerPreview"][];
+        };
+        ArtworkNightlyRun: {
+            batch: components["schemas"]["ArtworkSearchBatch"];
+            admitted: number;
+        };
+        ArtworkExclusion: {
+            /** Format: uuid */
+            id: string;
+            purpose: string;
+            contentDigest?: string | null;
+            visualFingerprint?: string | null;
+            /** @enum {string} */
+            reason: "incorrect" | "poor_quality" | "different_image";
+            /** Format: int64 */
+            createdAtMillis: number;
+            /** Format: int64 */
+            revokedAtMillis?: number | null;
+        };
+        ArtworkExclusionList: {
+            items: components["schemas"]["ArtworkExclusion"][];
+        };
+        ArtworkExclusionRevoked: {
+            revoked: boolean;
+        };
+        ArtworkAlternativesRequest: {
+            /** @enum {string} */
+            ownerKind: "artist" | "release";
+            /** Format: uuid */
+            ownerId: string;
+            /** @enum {string} */
+            purpose: "front" | "artist_portrait" | "artist_logo";
+        };
+        ArtworkAlternative: {
+            /** Format: uuid */
+            id: string;
+            provider: string;
+            attribution?: string | null;
+            evidence: string;
+            confidence: string;
+            width: number;
+            height: number;
+            /** Format: int64 */
+            expiresAtMillis: number;
+            previewUrl: string;
+        };
+        ArtworkAlternativesResponse: {
+            items: components["schemas"]["ArtworkAlternative"][];
+            diagnostics: string[];
+            /** @enum {string} */
+            status: "pending" | "completed" | "expired" | "failed";
+        };
+        ArtworkAlternativeSelectRequest: {
+            /** @enum {string} */
+            intent: "fill" | "replace";
+            /** Format: uuid */
+            expectedArtworkId?: string;
+            expectedRevision?: number;
+            /** Format: uuid */
+            expectedAdditionalArtworkId?: string;
+            expectedAdditionalRevision?: number;
+            /** @enum {string} */
+            reason?: "incorrect" | "poor_quality" | "different_image";
+        };
+        ArtworkAlternativeSelected: {
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            outcome: string;
+        };
+        ArtworkIdentityResolution: {
+            provider: string;
+            metadataFingerprint: string;
+            /** @enum {string} */
+            status: "proposed" | "ambiguous" | "no_match";
+            artistMbid?: string | null;
+            releaseMbid?: string | null;
+            releaseGroupMbid?: string | null;
+            wikidataQid?: string | null;
+            evidence: string;
+            /** Format: int64 */
+            expiresAtMillis: number;
+        };
+        ArtworkIdentityState: {
+            resolution: components["schemas"]["ArtworkIdentityResolution"] | null;
+        };
+        ArtworkAlternativeRequest: {
+            /** Format: uuid */
+            requestId: string;
+            status: string;
+        };
+        OwnerArtworkProvenance: {
+            provider: string;
+            entityKind?: string | null;
+            externalId?: string | null;
+            providerImageId?: string | null;
+            sourceReference?: string | null;
+            attribution?: string | null;
+            decisionEvidence?: string | null;
+            policyVersion: string;
+            matchConfidence?: string | null;
+        };
+        ProviderPurposeOrder: {
+            purpose: string;
+            providers: components["schemas"]["ProviderOrderEntry"][];
+        };
+        ProviderOrderEntry: {
+            id: string;
+            /** @enum {string} */
+            mode: "disabled" | "automatic" | "review_required";
+        };
+        ArtworkOwnerCount: {
+            ownerKind: string;
+            scanned: number;
+            admitted: number;
+            filled: number;
+            replaced: number;
+            unchanged: number;
+            skipped: number;
+            failed: number;
+            needsReview: number;
+            remaining: number;
+        };
+        ArtworkProviderCount: {
+            provider: string;
+            filled: number;
+            replaced: number;
+            unchanged: number;
+            skipped: number;
+            failed: number;
+            needsReview: number;
+            remaining: number;
+            total: number;
+        };
+        NightlyOwnerPreview: {
+            ownerKind: string;
+            missing: number;
+            eligible: number;
+            locked: number;
+            alreadyPending: number;
+            deferred: number;
+            cached: number;
         };
     };
     responses: never;
@@ -12375,7 +13094,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Raw JPEG, PNG or WebP body, 1 byte..10 MiB. Decoded dimensions must be <=12000 and <=80,000,000 pixels. */
+        /** @description Raw JPEG, PNG or WebP body, 1 byte..configured artwork maximum (default 50 MiB). Decoded dimensions must be <=12000 and <=80,000,000 pixels. */
         requestBody: {
             content: {
                 "image/jpeg": string;
@@ -12430,7 +13149,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Body exceeds the 10 MiB limit */
+            /** @description Body exceeds the configured artwork maximum */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -19727,6 +20446,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string;
+                /** @description Filter the Release page by current front artwork. The cursor applies to the filtered subset. */
+                artwork?: "all" | "missing";
             };
             header?: never;
             path: {
@@ -20723,8 +21444,11 @@ export interface operations {
             query?: {
                 ownerKind?: "artist" | "release" | "track";
                 ownerId?: string;
+                role?: "primary" | "additional";
                 limit?: number;
                 cursor?: string;
+                /** @description Return only the authoritative current primary artwork for ownerKind and ownerId; cannot be combined with cursor. */
+                current?: "primary";
             };
             header?: never;
             path?: never;
@@ -22820,7 +23544,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Avatar exceeds the upload bound */
+            /** @description Avatar exceeds the configured artwork maximum */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -25091,6 +25815,1468 @@ export interface operations {
             };
             /** @description Unsupported sidecar format */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminListArtworkSearches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent batches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkSearchList"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminSubmitArtworkSearch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional replay-protection key. Reusing the same key with the same request returns the existing batch without new work. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtworkSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted search receipt */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkSearchBatch"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Stale selected artwork */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminPreviewArtworkSearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtworkSearchPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Preview counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkSearchPreview"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetArtworkSearch: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                search_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Batch detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkSearchDetail"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminCancelArtworkSearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled batch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkSearchBatch"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminListArtworkProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Provider status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkProviders"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminArtistArtworkSummary: {
+        parameters: {
+            query?: {
+                purpose?: "front" | "artist_portrait" | "artist_logo";
+            };
+            header?: never;
+            path: {
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Artwork summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistArtworkSummary"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminLockArtworkPurpose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner_kind: "artist" | "release";
+                owner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtworkLockRequest"];
+            };
+        };
+        responses: {
+            /** @description Lock state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkLockResult"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminUnlockArtworkPurpose: {
+        parameters: {
+            query?: {
+                purpose?: "front" | "artist_portrait" | "artist_logo";
+            };
+            header?: never;
+            path: {
+                owner_kind: "artist" | "release";
+                owner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lock state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkLockResult"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminRestoreArtwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner_kind: "artist" | "release";
+                owner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtworkRestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Restored revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkRestoreResult"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Current primary changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminPreviewNightlyArtwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkNightlyPreview"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminRunNightlyArtwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted batch */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkNightlyRun"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminListArtworkExclusions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner_kind: "artist" | "release";
+                owner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkExclusionList"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminRevokeArtworkExclusion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner_kind: "artist" | "release";
+                owner_id: string;
+                exclusion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkExclusionRevoked"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminSearchArtworkAlternatives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtworkAlternativesRequest"];
+            };
+        };
+        responses: {
+            /** @description Review search queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkAlternativeRequest"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminPreviewArtworkAlternative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JPEG preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminSelectArtworkAlternative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtworkAlternativeSelectRequest"];
+            };
+        };
+        responses: {
+            /** @description Published revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkAlternativeSelected"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Stale or excluded candidate */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetArtworkIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner_kind: "artist" | "release";
+                owner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current proposed identity evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkIdentityState"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetArtworkAlternativeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Review request state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtworkAlternativesResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Semantically invalid request */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

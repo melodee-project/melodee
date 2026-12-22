@@ -20,10 +20,10 @@ before serving it to anyone else.
 |---|---|
 | Node.js | `22.23.1` (declared engine range `>=22.23.1 <23`) |
 | npm | `10.9.8` (lockfile v3) |
-| API | `melodee-api` contract `1.7.0`, PostgreSQL, SMTP, WebAuthn and writable protected storage |
+| API | `melodee-api` contract `1.17.0`, PostgreSQL, SMTP, WebAuthn and writable protected storage |
 | Browser qualification | Chromium 159 through Playwright 1.65.1, HTTPS with a trusted test CA |
 | Integration host | Linux with Docker, `psql`, OpenSSL, NSS `certutil`, Rust 1.100.1 |
-| CLI | Vendors contract `1.7.0`; joint CLI/device-grant qualification is pending, so the harness still uses a deterministic native device client |
+| CLI | Vendors contract `1.17.0`; joint CLI/device-grant qualification is pending, so the harness still uses a deterministic native device client |
 
 The ordinary unit/build gate does not need an API, database, SMTP account,
 browser or network. Only the integration harness does.
@@ -227,7 +227,7 @@ Environment overrides: `MELODEE_API_SRC`, `MELODEE_IT_PG_PORT`,
 * Google is qualified against a controlled OpenID Connect fixture, not live
   Google. Real Google consent, client configuration and provider outage behavior
   remain external.
-* The CLI now vendors contract `1.7.0`. The unchanged device wire flow is proven
+* The CLI now vendors contract `1.17.0`. The unchanged device wire flow is proven
   with `tests/integration/device-client.mjs`; joint CLI qualification is pending
   a run against the current pin.
 * Linux with user `systemd-creds` 256+ is the only store qualified by the older

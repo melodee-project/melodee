@@ -23,6 +23,7 @@ one IPv4 bind address and one host.
 | `MELODEE_INBOUND_PATH` | Host path mounted at `/media/inbound`, the sibling of the library mount (ADR-0047). |
 | `MELODEE_TLS_PATH` | Host directory with `fullchain.pem` and `privkey.pem`; read-only in the edge. |
 | `MELODEE_CLI_PATH` | Private host workspace mounted at `/workspace` only for the CLI. |
+| `MELODEE_ARTWORK_MAX_BYTES` | Maximum source image bytes for artwork uploads, account avatars and fetched artwork; 1–536870912, default `52428800` (50 MiB). Forwarded to the API and bundled edge; keep any external proxy at least this large. |
 | `MELODEE_CA_FILE` / `MELODEE_CA_BUNDLE` | Optional host-only launcher input: absolute path to a read-only PEM certificate bundle for a private CA. Not stored in `.env`; see [CLI](cli.md). |
 | `MELODEE_AUTO_INGEST_DELETE_VIDEOS` | Automatic ingestion: delete video files from a watched drop folder that also contains music files. A folder with videos and no music anywhere beneath it is ignored. Default `true`; set `false` to leave videos in place. |
 | `MELODEE_DROP_JANITOR_ENFORCE` | Drop janitor (ADR-0067): enable the destructive enforce phase. Default `false` (report-only). Enforce is an owner decision after reviewing the dry-run report; the first enforce run is never automatic. A queued run can only narrow this setting, never widen it. |
@@ -38,8 +39,10 @@ Admin UI → System → Configuration is a read-only projection of the effective
 process environment: non-secret values are shown, every secret is reported only
 as configured or absent, and the response sets `restartRequired: true`.
 Configuration remains environment-only, so edit `.env` or `config/api.env` and
-restart the API to apply a change. Admin UI → System → Doctor is the companion
-read-only health report; it runs bounded checks and never mutates configuration.
+restart the API to apply a change. The effective artwork source-image bound is
+also advertised to clients as `maxArtworkBytes` by `GET /api/v1/capabilities`.
+Admin UI → System → Doctor is the companion read-only health report; it runs
+bounded checks and never mutates configuration.
 
 `install` verifies the mounts before migrating: library and inbound must be
 group-writable with the setgid bit (mode 2770) and owned by
@@ -229,7 +232,15 @@ closed and error messages name the variable, never the secret value.
 | `MELODEE_GOOGLE_CLIENT_ID`, `MELODEE_GOOGLE_CLIENT_SECRET` | non-empty literal |
 | `MELODEE_GOOGLE_REDIRECT_URI` | exact `http(s)` redirect URI |
 | `MELODEE_AUTH_BROWSER_RETURN_URL` | must stay on `https://<MELODEE_HOSTNAME>` |
-| `MELODEE_ARTWORK_PROVIDER_HOSTS` | optional 1–32 comma-separated bare hostnames; when set, restricts artwork URL fetching to those hosts (empty allows any public HTTPS image URL) |
+| `MELODEE_ARTWORK_PROVIDER_HOSTS` | optional 1–32 comma-separated bare hostnames; when set, restricts artwork URL fetching and provider adapters to those hosts (empty allows public HTTPS) |
+| `MELODEE_ARTWORK_PROVIDERS` | ordered comma-separated `provider:mode` entries (including the optional `musicbrainz` identity resolver); providers are disabled unless configured |
+| `MELODEE_ARTWORK_FANART_API_KEY`, `MELODEE_ARTWORK_THEAUDIODB_API_KEY`, `MELODEE_ARTWORK_BRAVE_API_KEY` | optional provider credentials; redacted in configuration output |
+| `MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS`, `MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS`, `MELODEE_ARTWORK_BRAVE_COST_MICROS`, `MELODEE_ARTWORK_PROVIDER_MAX_SPEND_MICROS` | bounded provider request/spend counters and optional daily per-provider spend cap; zero Brave allowance makes no paid calls |
+| `MELODEE_ARTWORK_MAX_CANDIDATES`, `MELODEE_ARTWORK_PROVIDER_TIMEOUT_SECS`, `MELODEE_ARTWORK_PROVIDER_CONCURRENCY` | bounded candidate downloads, request timeout and per-worker-process per-provider concurrency (1–32, default 1) |
+| `MELODEE_ARTWORK_REMOTE_RELEASE_PREFERRED_WIDTH`, `MELODEE_ARTWORK_REMOTE_RELEASE_PREFERRED_HEIGHT`, `MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_PREFERRED_WIDTH`, `MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_PREFERRED_HEIGHT` | preferred dimensions used to rank provider candidates (defaults 1200×1200 Release, 1000×1000 Artist portrait) |
+| `MELODEE_ARTWORK_LOCAL_MIN_WIDTH`, `MELODEE_ARTWORK_LOCAL_MIN_HEIGHT`, `MELODEE_ARTWORK_REMOTE_RELEASE_MIN_WIDTH`, `MELODEE_ARTWORK_REMOTE_RELEASE_MIN_HEIGHT`, `MELODEE_ARTWORK_REMOTE_RELEASE_ASPECT_PERCENT`, `MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_MIN_WIDTH`, `MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_MIN_HEIGHT`, `MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_ASPECT_PERCENT`, `MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_MIN_WIDTH`, `MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_MIN_HEIGHT`, `MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_ASPECT_PERCENT` | per-origin/per-purpose minimum dimensions and maximum aspect percentages (defaults: local 300×300; Release/portrait 600×600 at 118/160%; logo 300×300 at 300%) |
+| `MELODEE_ARTWORK_NIGHTLY_OWNERS`, `MELODEE_ARTWORK_NIGHTLY_MINUTE`, `MELODEE_ARTWORK_NIGHTLY_MAX_MINUTES` | bounded nightly admissions, server-local minute-of-day and per-run runtime cap |
+| `MELODEE_ARTWORK_ARTIST_COALESCE_SECONDS` | delay before queued Artist portrait provider work becomes eligible (0–3600, default 0) |
 | `MELODEE_WEBAUTHN_ALLOWED_AAGUIDS` | comma-separated 32-hex AAGUIDs (empty allows any authenticator) |
 | `MELODEE_TELEGRAM_BOT_TOKEN` | Telegram bot-token shape |
 | `MELODEE_TELEGRAM_CHAT_ID` | numeric chat id |
@@ -237,6 +248,9 @@ closed and error messages name the variable, never the secret value.
 | `MELODEE_TELEGRAM_EVENTS` | lowercase comma-separated event names |
 | `MELODEE_TELEGRAM_MAX_PER_MINUTE` | 1–60 |
 | `MELODEE_TELEGRAM_API_BASE` | `https` URL (default `https://api.telegram.org`) |
+
+See [Artwork discovery and replacement](artwork-manager.md) for provider
+configuration, limits, troubleshooting and rollback.
 
 Artwork URL fetching accepts any public HTTPS image URL by default. Setting
 `MELODEE_ARTWORK_PROVIDER_HOSTS` restricts it to the listed hosts; loopback HTTP

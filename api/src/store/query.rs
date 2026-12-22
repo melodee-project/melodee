@@ -1503,24 +1503,46 @@ pub async fn artist_releases(
     after: Option<Uuid>,
     limit: i64,
 ) -> Result<Vec<ReleaseRow>, StoreError> {
+    artist_releases_filtered(pool, artist_public, after, limit, false).await
+}
+
+/// Releases where an Artist is the main Artist or an explicit credit, with an
+/// optional server-side missing-front filter. The missing predicate is applied
+/// before the page bound so pagination covers the whole subset rather than the
+/// visible page.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn artist_releases_filtered(
+    pool: &PgPool,
+    artist_public: Uuid,
+    after: Option<Uuid>,
+    limit: i64,
+    missing_only: bool,
+) -> Result<Vec<ReleaseRow>, StoreError> {
     let rows: Vec<RawRelease> = sqlx::query_as(
         "SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
                 a.public_id, a.display_name, r.revision, \
                 EXISTS (SELECT 1 FROM artwork w \
                         WHERE w.owner_kind = 'release' \
                           AND w.owner_public_id = r.public_id \
-                          AND w.role = 'primary' AND w.retired_at IS NULL) \
+                          AND w.role = 'primary' AND w.purpose = 'front' \
+                          AND w.retired_at IS NULL) \
          FROM release r JOIN artist a ON a.id = r.main_artist_id \
          WHERE r.retired_at IS NULL AND (r.main_artist_id = (SELECT id FROM artist \
                 WHERE public_id = $1) \
            OR EXISTS (SELECT 1 FROM release_credit c WHERE c.release_id = r.id \
                         AND c.artist_id = (SELECT id FROM artist WHERE public_id = $1))) \
            AND ($2::uuid IS NULL OR r.id > (SELECT id FROM release WHERE public_id = $2)) \
+           AND (NOT $4::bool OR NOT EXISTS (SELECT 1 FROM artwork w \
+                WHERE w.owner_kind = 'release' AND w.owner_public_id = r.public_id \
+                  AND w.role = 'primary' AND w.purpose = 'front' AND w.retired_at IS NULL)) \
          ORDER BY r.id LIMIT $3",
     )
     .bind(artist_public)
     .bind(after)
     .bind(limit)
+    .bind(missing_only)
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(release_row_from).collect())

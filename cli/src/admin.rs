@@ -6,7 +6,7 @@ use crate::{
     generated::operations,
     output::{self, Output},
 };
-use clap::{Subcommand, ValueEnum};
+use clap::{Args, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -1080,9 +1080,112 @@ pub enum QualityCommand {
     },
 }
 
+#[derive(Args, Debug, Clone)]
+pub struct ArtworkSearchArgs {
+    /// Explicit target owner kind. Omit with --all-missing.
+    #[arg(long, value_parser = ["artist", "release"])]
+    owner_kind: Option<String>,
+    /// Explicit target owner public id.
+    #[arg(long)]
+    owner_id: Option<String>,
+    /// Image purpose.
+    #[arg(long, default_value = "front", value_parser = ["front", "artist_portrait", "artist_logo"])]
+    purpose: String,
+    /// Target a complete Artist discography instead of one explicit owner.
+    #[arg(long)]
+    all_missing: bool,
+    /// Artist membership anchor (required with --all-missing).
+    #[arg(long)]
+    artist_id: Option<String>,
+    /// Fill or replace.
+    #[arg(long, default_value = "fill", value_parser = ["fill", "replace"])]
+    intent: String,
+    /// Expected current primary artwork public id.
+    #[arg(long)]
+    expected_artwork_id: Option<String>,
+    /// Expected current primary revision.
+    #[arg(long)]
+    expected_revision: Option<i32>,
+    /// Expected current additional artwork public id.
+    #[arg(long)]
+    expected_additional_artwork_id: Option<String>,
+    /// Expected current additional revision.
+    #[arg(long)]
+    expected_additional_revision: Option<i32>,
+    /// Replacement reason.
+    #[arg(long, value_parser = ["incorrect", "poor_quality", "different_image"])]
+    reason: Option<String>,
+}
+
+fn artwork_search_body(args: &ArtworkSearchArgs) -> Result<Value> {
+    if args.all_missing {
+        if args.owner_kind.is_some()
+            || args.owner_id.is_some()
+            || args.intent != "fill"
+            || args.expected_artwork_id.is_some()
+            || args.expected_additional_artwork_id.is_some()
+        {
+            return Err(CliError::input(
+                "all-missing search cannot include an explicit target or replacement",
+            ));
+        }
+        let artist = args
+            .artist_id
+            .as_deref()
+            .ok_or_else(|| CliError::input("all-missing search requires --artist-id"))?;
+        if args.purpose != "front" {
+            return Err(CliError::input(
+                "all-missing search targets Release covers only",
+            ));
+        }
+        return Ok(json!({
+            "scope": "artist_missing",
+            "artistId": public_id(artist)?,
+            "purpose": args.purpose,
+        }));
+    }
+    let kind = args
+        .owner_kind
+        .as_deref()
+        .ok_or_else(|| CliError::input("artwork search requires --owner-kind and --owner-id"))?;
+    let owner = args
+        .owner_id
+        .as_deref()
+        .ok_or_else(|| CliError::input("artwork search requires --owner-kind and --owner-id"))?;
+    let mut target = json!({
+        "ownerKind": kind,
+        "ownerId": public_id(owner)?,
+        "intent": args.intent,
+    });
+    if let Some(id) = args.expected_artwork_id.as_deref() {
+        target["expectedArtworkId"] = json!(public_id(id)?);
+    }
+    if let Some(revision) = args.expected_revision {
+        target["expectedRevision"] = json!(revision);
+    }
+    if let Some(id) = args.expected_additional_artwork_id.as_deref() {
+        target["expectedAdditionalArtworkId"] = json!(public_id(id)?);
+    }
+    if let Some(revision) = args.expected_additional_revision {
+        target["expectedAdditionalRevision"] = json!(revision);
+    }
+    if let Some(reason) = args.reason.as_deref() {
+        target["reason"] = json!(reason);
+    }
+    let mut body = json!({
+        "scope": "targets",
+        "purpose": args.purpose,
+        "targets": [target],
+    });
+    if let Some(artist) = args.artist_id.as_deref() {
+        body["artistId"] = json!(public_id(artist)?);
+    }
+    Ok(body)
+}
+
 #[derive(Subcommand, Debug)]
 pub enum ArtworkCommand {
-    /// Upload raw JPEG/PNG/WebP artwork (1 byte..10 MiB) for an artist, release or track.
+    /// Upload raw JPEG/PNG/WebP artwork within the server-configured maximum for an artist, release or track.
     Upload {
         #[arg(value_parser = ["artist", "release", "track"])]
         owner_kind: String,
@@ -1131,6 +1234,145 @@ pub enum ArtworkCommand {
     },
     /// Show one owner artwork record and its derivatives.
     OwnerShow { id: String },
+    /// Queue a worker search for review-only alternatives (paid providers may be called).
+    Alternatives {
+        #[arg(value_parser = ["artist", "release"])]
+        owner_kind: String,
+        owner_id: String,
+        #[arg(long, value_parser = ["front", "artist_portrait", "artist_logo"])]
+        purpose: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Read the status and candidates of a queued review search.
+    AlternativeStatus { id: String },
+    /// Save a transient review-only preview to a private file.
+    AlternativePreview {
+        id: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Explicitly publish one reviewed alternative.
+    AlternativeSelect {
+        id: String,
+        #[arg(long, default_value = "fill", value_parser = ["fill", "replace"])]
+        intent: String,
+        #[arg(long)]
+        expected_artwork_id: Option<String>,
+        #[arg(long)]
+        expected_revision: Option<i32>,
+        #[arg(long)]
+        expected_additional_artwork_id: Option<String>,
+        #[arg(long)]
+        expected_additional_revision: Option<i32>,
+        #[arg(long, value_parser = ["incorrect", "poor_quality", "different_image"])]
+        reason: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List recent durable artwork search batches.
+    Searches,
+    /// Show one durable artwork search and its target progress.
+    SearchShow {
+        id: String,
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=200))]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Cancel pending and running targets in an artwork search batch.
+    SearchCancel {
+        id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Submit an artwork search batch for a missing or replacement target.
+    Find {
+        #[command(flatten)]
+        request: ArtworkSearchArgs,
+        /// Optional replay-protection key for the submission.
+        #[arg(long)]
+        idempotency_key: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Preview artwork search confirmation counts without creating work.
+    Preview {
+        #[command(flatten)]
+        request: ArtworkSearchArgs,
+    },
+    /// Read server-side artwork totals for one Artist discography.
+    ArtistSummary {
+        artist_id: String,
+        #[arg(long, default_value = "front", value_parser = ["front", "artist_portrait", "artist_logo"])]
+        purpose: String,
+    },
+    /// List effective artwork provider readiness and limits.
+    Providers,
+    /// Lock an owner artwork purpose against automated replacement.
+    Lock {
+        #[arg(value_parser = ["artist", "release"])]
+        owner_kind: String,
+        owner_id: String,
+        #[arg(long, value_parser = ["front", "artist_portrait", "artist_logo"])]
+        purpose: String,
+        #[arg(long)]
+        reason: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Release an owner artwork purpose lock.
+    Unlock {
+        #[arg(value_parser = ["artist", "release"])]
+        owner_kind: String,
+        owner_id: String,
+        #[arg(long, value_parser = ["front", "artist_portrait", "artist_logo"])]
+        purpose: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Restore a retained artwork revision as a new current primary.
+    Restore {
+        #[arg(value_parser = ["artist", "release"])]
+        owner_kind: String,
+        owner_id: String,
+        #[arg(long)]
+        artwork_id: String,
+        #[arg(long)]
+        expected_artwork_id: String,
+        #[arg(long)]
+        expected_revision: i32,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Read proposed identity evidence for one owner.
+    Identity {
+        #[arg(value_parser = ["artist", "release"])]
+        owner_kind: String,
+        owner_id: String,
+    },
+    /// List owner/purpose rejected-image exclusions.
+    Exclusions {
+        #[arg(value_parser = ["artist", "release"])]
+        owner_kind: String,
+        owner_id: String,
+    },
+    /// Revoke a rejected-image exclusion.
+    RevokeExclusion {
+        #[arg(value_parser = ["artist", "release"])]
+        owner_kind: String,
+        owner_id: String,
+        exclusion_id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Preview the nightly missing-artwork backlog without provider calls.
+    NightlyPreview,
+    /// Run one bounded missing-artwork sweep immediately.
+    NightlyRun {
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -3220,6 +3462,36 @@ fn inspect_sidecar(client: &ApiClient, file: &Path) -> Result<Outcome> {
     Ok(Outcome::Report(value))
 }
 
+fn read_upload_image(file: &Path, what: &str, max_bytes: Option<u64>) -> Result<Vec<u8>> {
+    let metadata =
+        fs::metadata(file).map_err(|_| CliError::io(format!("cannot read {what} file")))?;
+    if !metadata.is_file() {
+        return Err(CliError::io(format!("cannot read {what} file")));
+    }
+    if metadata.len() == 0 {
+        return Err(CliError::input(format!("{what} must not be empty")));
+    }
+    if let Some(max_bytes) = max_bytes
+        && metadata.len() > max_bytes
+    {
+        return Err(CliError::input(format!(
+            "{what} must be between 1 byte and {max_bytes} bytes"
+        )));
+    }
+    let bytes = fs::read(file).map_err(|_| CliError::io(format!("cannot read {what} file")))?;
+    if bytes.is_empty() {
+        return Err(CliError::input(format!("{what} must not be empty")));
+    }
+    if let Some(max_bytes) = max_bytes
+        && u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max_bytes
+    {
+        return Err(CliError::input(format!(
+            "{what} must be between 1 byte and {max_bytes} bytes"
+        )));
+    }
+    Ok(bytes)
+}
+
 fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> {
     match command {
         ArtworkCommand::Upload {
@@ -3230,10 +3502,6 @@ fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> 
             yes,
         } => {
             confirm("upload artwork", &format!("{owner_kind} {owner_id}"), *yes)?;
-            let bytes = fs::read(file).map_err(|_| CliError::io("cannot read artwork file"))?;
-            if bytes.is_empty() || bytes.len() > 10 * 1024 * 1024 {
-                return Err(CliError::input("artwork must be between 1 byte and 10 MiB"));
-            }
             let content_type = content_type.clone().unwrap_or_else(|| {
                 match file
                     .extension()
@@ -3254,6 +3522,8 @@ fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> 
                     "artwork content type must be image/jpeg, image/png or image/webp",
                 ));
             }
+            let max_artwork_bytes = client.capabilities()?.max_artwork_bytes;
+            let bytes = read_upload_image(file, "artwork", max_artwork_bytes)?;
             let value = client
                 .admin_upload(
                     &format!(
@@ -3341,6 +3611,311 @@ fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> 
             &[],
             None,
         )?)),
+        ArtworkCommand::Alternatives {
+            owner_kind,
+            owner_id,
+            purpose,
+            yes,
+        } => {
+            confirm(
+                "search review-only alternatives",
+                &format!("{owner_kind} {owner_id} {purpose}"),
+                *yes,
+            )?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/artwork-alternatives",
+                &[],
+                Some(&json!({
+                    "ownerKind": owner_kind,
+                    "ownerId": public_id(owner_id)?,
+                    "purpose": purpose,
+                })),
+            )?))
+        }
+        ArtworkCommand::AlternativeStatus { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/artwork-alternatives/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
+        ArtworkCommand::AlternativePreview { id, out } => {
+            let bytes = client.admin_binary(
+                &format!(
+                    "api/v1/admin/artwork-alternatives/{}/preview",
+                    public_id(id)?
+                ),
+                "image/jpeg",
+            )?;
+            fs::write(out, &bytes).map_err(|_| CliError::io("cannot write preview file"))?;
+            Ok(Outcome::Done)
+        }
+        ArtworkCommand::AlternativeSelect {
+            id,
+            intent,
+            expected_artwork_id,
+            expected_revision,
+            expected_additional_artwork_id,
+            expected_additional_revision,
+            reason,
+            yes,
+        } => {
+            confirm("publish reviewed artwork alternative", id, *yes)?;
+            let mut body = json!({"intent": intent});
+            if let Some(value) = expected_artwork_id.as_deref() {
+                body["expectedArtworkId"] = json!(public_id(value)?);
+            }
+            if let Some(value) = expected_revision {
+                body["expectedRevision"] = json!(value);
+            }
+            if let Some(value) = expected_additional_artwork_id.as_deref() {
+                body["expectedAdditionalArtworkId"] = json!(public_id(value)?);
+            }
+            if let Some(value) = expected_additional_revision {
+                body["expectedAdditionalRevision"] = json!(value);
+            }
+            if let Some(value) = reason.as_deref() {
+                body["reason"] = json!(value);
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!(
+                    "api/v1/admin/artwork-alternatives/{}/select",
+                    public_id(id)?
+                ),
+                &[],
+                Some(&body),
+            )?))
+        }
+        ArtworkCommand::Searches => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/artwork-searches",
+            &[],
+            None,
+        )?)),
+        ArtworkCommand::SearchShow { id, limit, cursor } => {
+            let query = page_query(limit.map(|value| value.min(100)), cursor.as_deref())?;
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                &format!("api/v1/admin/artwork-searches/{}", public_id(id)?),
+                &query,
+                None,
+            )?))
+        }
+        ArtworkCommand::SearchCancel { id, yes } => {
+            confirm("cancel artwork search", id, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/artwork-searches/{}/cancel", public_id(id)?),
+                &[],
+                Some(&json!({})),
+            )?))
+        }
+        ArtworkCommand::Find {
+            request,
+            idempotency_key,
+            yes,
+        } => {
+            confirm("submit artwork search", &request.purpose, *yes)?;
+            let body = artwork_search_body(request)?;
+            let response = match idempotency_key.as_deref() {
+                Some(key) if !key.is_empty() => client
+                    .admin_request_headers(
+                        "POST",
+                        "api/v1/admin/artwork-searches",
+                        &[],
+                        Some(&body),
+                        &[("Idempotency-Key", key)],
+                    )
+                    .map_err(forbidden_context)?,
+                _ => call(
+                    client,
+                    "POST",
+                    "api/v1/admin/artwork-searches",
+                    &[],
+                    Some(&body),
+                )?,
+            };
+            Ok(Outcome::Report(response))
+        }
+        ArtworkCommand::Preview { request } => {
+            let body = artwork_search_body(request)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/artwork-searches/preview",
+                &[],
+                Some(&body),
+            )?))
+        }
+        ArtworkCommand::ArtistSummary { artist_id, purpose } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!(
+                "api/v1/admin/artists/{}/artwork-summary",
+                public_id(artist_id)?
+            ),
+            &[("purpose".to_owned(), purpose.clone())],
+            None,
+        )?)),
+        ArtworkCommand::Providers => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/artwork-providers",
+            &[],
+            None,
+        )?)),
+        ArtworkCommand::Lock {
+            owner_kind,
+            owner_id,
+            purpose,
+            reason,
+            yes,
+        } => {
+            confirm(
+                "lock artwork purpose",
+                &format!("{owner_kind} {owner_id} {purpose}"),
+                *yes,
+            )?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!(
+                    "api/v1/admin/artworks/{}/{}/lock",
+                    segment(owner_kind)?,
+                    public_id(owner_id)?
+                ),
+                &[],
+                Some(&json!({"purpose": purpose, "reason": reason})),
+            )?))
+        }
+        ArtworkCommand::Unlock {
+            owner_kind,
+            owner_id,
+            purpose,
+            yes,
+        } => {
+            confirm(
+                "unlock artwork purpose",
+                &format!("{owner_kind} {owner_id} {purpose}"),
+                *yes,
+            )?;
+            Ok(Outcome::Report(call(
+                client,
+                "DELETE",
+                &format!(
+                    "api/v1/admin/artworks/{}/{}/lock",
+                    segment(owner_kind)?,
+                    public_id(owner_id)?
+                ),
+                &[("purpose".to_owned(), purpose.clone())],
+                None,
+            )?))
+        }
+        ArtworkCommand::Restore {
+            owner_kind,
+            owner_id,
+            artwork_id,
+            expected_artwork_id,
+            expected_revision,
+            yes,
+        } => {
+            confirm(
+                "restore artwork revision",
+                &format!("{owner_kind} {owner_id}"),
+                *yes,
+            )?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!(
+                    "api/v1/admin/artworks/{}/{}/restore",
+                    segment(owner_kind)?,
+                    public_id(owner_id)?
+                ),
+                &[],
+                Some(&json!({
+                    "artworkId": public_id(artwork_id)?,
+                    "expectedArtworkId": public_id(expected_artwork_id)?,
+                    "expectedRevision": expected_revision,
+                })),
+            )?))
+        }
+        ArtworkCommand::Identity {
+            owner_kind,
+            owner_id,
+        } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!(
+                "api/v1/admin/artworks/{}/{}/identity",
+                segment(owner_kind)?,
+                public_id(owner_id)?
+            ),
+            &[],
+            None,
+        )?)),
+        ArtworkCommand::Exclusions {
+            owner_kind,
+            owner_id,
+        } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!(
+                "api/v1/admin/artworks/{}/{}/exclusions",
+                segment(owner_kind)?,
+                public_id(owner_id)?
+            ),
+            &[],
+            None,
+        )?)),
+        ArtworkCommand::RevokeExclusion {
+            owner_kind,
+            owner_id,
+            exclusion_id,
+            yes,
+        } => {
+            confirm(
+                "revoke artwork exclusion",
+                &format!("{owner_kind} {owner_id} {exclusion_id}"),
+                *yes,
+            )?;
+            Ok(Outcome::Report(call(
+                client,
+                "DELETE",
+                &format!(
+                    "api/v1/admin/artworks/{}/{}/exclusions/{}",
+                    segment(owner_kind)?,
+                    public_id(owner_id)?,
+                    public_id(exclusion_id)?
+                ),
+                &[],
+                None,
+            )?))
+        }
+        ArtworkCommand::NightlyPreview => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/artwork-searches/nightly-preview",
+            &[],
+            None,
+        )?)),
+        ArtworkCommand::NightlyRun { yes } => {
+            confirm("run missing-artwork sweep", "bounded manual sweep", *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/artwork-searches/nightly-run",
+                &[],
+                Some(&json!({})),
+            )?))
+        }
     }
 }
 
@@ -3502,10 +4077,6 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
             yes,
         } => {
             confirm("upload account avatar", id, *yes)?;
-            let bytes = fs::read(file).map_err(|_| CliError::io("cannot read avatar file"))?;
-            if bytes.is_empty() || bytes.len() > 10 * 1024 * 1024 {
-                return Err(CliError::input("avatar must be between 1 byte and 10 MiB"));
-            }
             let content_type = content_type.clone().unwrap_or_else(|| {
                 match file
                     .extension()
@@ -3522,6 +4093,8 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
                     "avatar content type must be image/jpeg or image/png",
                 ));
             }
+            let max_artwork_bytes = client.capabilities()?.max_artwork_bytes;
+            let bytes = read_upload_image(file, "avatar", max_artwork_bytes)?;
             let value = client
                 .admin_upload(
                     &format!("api/v1/admin/accounts/{}/avatar", public_id(id)?),
@@ -4226,6 +4799,27 @@ fn coverage_command(id: &str) -> &'static str {
         "adminGetMerge" => "admin catalog merge-show ID",
         "adminListOwnerArtworks" => "admin artwork owners ...",
         "adminGetOwnerArtwork" => "admin artwork owner-show ID",
+        "adminListArtworkSearches" => "admin artwork searches",
+        "adminSearchArtworkAlternatives" => {
+            "admin artwork alternatives KIND ID --purpose ... --yes"
+        }
+        "adminGetArtworkAlternativeRequest" => "admin artwork alternative-status ID",
+        "adminPreviewArtworkAlternative" => "admin artwork alternative-preview ID --out FILE",
+        "adminSelectArtworkAlternative" => "admin artwork alternative-select ID ... --yes",
+        "adminGetArtworkSearch" => "admin artwork search-show ID ...",
+        "adminCancelArtworkSearch" => "admin artwork search-cancel ID --yes",
+        "adminSubmitArtworkSearch" => "admin artwork find ... --yes",
+        "adminPreviewArtworkSearch" => "admin artwork preview ...",
+        "adminArtistArtworkSummary" => "admin artwork artist-summary ID ...",
+        "adminListArtworkProviders" => "admin artwork providers",
+        "adminLockArtworkPurpose" => "admin artwork lock KIND ID ... --yes",
+        "adminUnlockArtworkPurpose" => "admin artwork unlock KIND ID ... --yes",
+        "adminRestoreArtwork" => "admin artwork restore KIND ID ... --yes",
+        "adminGetArtworkIdentity" => "admin artwork identity KIND ID",
+        "adminListArtworkExclusions" => "admin artwork exclusions KIND ID",
+        "adminRevokeArtworkExclusion" => "admin artwork revoke-exclusion KIND ID ... --yes",
+        "adminPreviewNightlyArtwork" => "admin artwork nightly-preview",
+        "adminRunNightlyArtwork" => "admin artwork nightly-run --yes",
         "adminGetStorageAsset" => "admin storage asset ID",
         "deleteAdminArtist" => "admin catalog artist delete ID [--delete-releases] --yes",
         "adminListArtistRelationships" => "admin catalog artist relationships ID ...",
@@ -4382,7 +4976,7 @@ fn coverage_limitation(id: &str) -> &'static str {
             "retirement is idempotent, hides the schedule from active listings and retains occurrence/job history"
         }
         "adminUploadArtwork" => {
-            "raw JPEG/PNG/WebP body of 1 byte..10 MiB; decoded dimensions are server-bounded to 12,000 px and 80,000,000 pixels"
+            "raw JPEG/PNG/WebP body of 1 byte..server-configured maximum; decoded dimensions are server-bounded to 12,000 px and 80,000,000 pixels"
         }
         "adminReportIngestion" => {
             "inclusive epoch-ms range defaults to 30 days, maximum 366 days; IANA timezone defaults to UTC and invalid zones are 422"
@@ -4416,7 +5010,7 @@ fn coverage_limitation(id: &str) -> &'static str {
         | "uploadAdminAccountAvatar"
         | "getAdminAccountAvatar"
         | "deleteAdminAccountAvatar" => {
-            "requires admin_accounts and recent interactive authentication; avatar bytes are bounded to 10 MiB"
+            "requires admin_accounts and recent interactive authentication; avatar bytes are bounded to the server-configured maximum"
         }
         _ => "",
     }

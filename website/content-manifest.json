@@ -12,7 +12,8 @@
     "legacy-migration.md",
     "supply-chain.md",
     "metadata-discovery.md",
-    "metadata-development.md"
+    "metadata-development.md",
+    "artwork-manager.md"
   ],
   "siteDocs": [
     "site/intro.md",

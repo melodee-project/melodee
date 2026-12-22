@@ -394,6 +394,31 @@ test.describe("data states and permissions", () => {
     await expect(releasePanel.getByText("Tidal Forms")).toHaveCount(0);
   });
 
+  test("61-Release Artist overview paginates and filters missing artwork", async ({
+    page,
+    context,
+  }) => {
+    await setScenario(context, "scale");
+    await go(page, `/library/artists/${A}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Blue District" }),
+    ).toBeVisible();
+    const releasePanel = page.locator(".release-panel");
+    await expect(releasePanel.getByText("60 of 61 without artwork")).toBeVisible();
+    await expect(releasePanel.getByText("Scale Release 01")).toBeVisible();
+    await expect(releasePanel.getByText("Scale Release 26")).toHaveCount(0);
+
+    await releasePanel.getByRole("button", { name: "Next Releases page" }).click();
+    await expect(releasePanel.getByText("Scale Release 26")).toBeVisible();
+    await releasePanel.getByRole("button", { name: "Next Releases page" }).click();
+    await expect(releasePanel.getByText("Scale Release 61")).toBeVisible();
+
+    await releasePanel.getByRole("button", { name: /Missing artwork/ }).click();
+    await expect(releasePanel.getByText("Scale Release 02")).toBeVisible();
+    await expect(releasePanel.getByText("Scale Release 01")).toHaveCount(0);
+    await resetScenario(context);
+  });
+
   test("Track detail tabs support arrow-key navigation", async ({ page }) => {
     await go(page, `/library/tracks/${T}`);
     const overview = page.getByRole("tab", { name: "Overview" });

@@ -1,8 +1,8 @@
 # Administrative API additions
 
-> The current candidate native contract is **1.16.0** (250 paths / 309 operations
-> / 140 administrative operations / 409 schemas; SHA-256
-> `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360`). The
+> The current native contract is **1.17.0** (267 paths / 328 operations
+> / 159 administrative operations / 444 schemas; SHA-256
+> `62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362`). The
 > authoritative surface and provenance are
 > [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and
 > [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json); release
@@ -243,7 +243,7 @@ owner-authorized delivery check. See [telegram-notifications.md](telegram-notifi
 
 Inventory benchmark: [adm-inventory.md](../design/evidence/implementation/adm-inventory.md).
 
-## Account administration (historical 1.8.0 heading; current in 1.7.0)
+## Account administration (historical 1.8.0 heading; current in 1.17.0)
 
 Capability `admin_accounts` and an interactive session are required for every
 account operation, including reads. Mutations additionally require **recent
@@ -271,11 +271,13 @@ session, refresh, magic link, passkey, Google or automation credential.
 
 `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}` requires `admin_catalog`
 and a writable Storage Volume. Artist, Release, Track and Playlist owners accept
-`image/jpeg`, `image/png` or `image/webp` bytes (1 byte–10 MiB); decoded
-dimensions are bounded to 12,000 px and 80,000,000 pixels. The original is
-stored through the Storage Volume boundary with its declared media type and
-extension, while 100/250/500 px delivery derivatives remain JPEG. Account avatar
-uploads and provider artwork fetches remain JPEG/PNG only (ADR-0049-C04).
+`image/jpeg`, `image/png` or `image/webp` bytes (1 byte–the configured artwork
+maximum; default 50 MiB); decoded dimensions are bounded to 12,000 px and
+80,000,000 pixels. The original is stored through the Storage Volume boundary
+with its declared media type and extension, while 100/250/500 px delivery
+derivatives remain JPEG. Account avatar uploads and provider artwork fetches
+remain JPEG/PNG only (ADR-0049-C04) and use the same configured source-image
+maximum (ADR-0101).
 `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` accepts a public
 HTTPS image URL by default; a non-empty `MELODEE_ARTWORK_PROVIDER_HOSTS` list
 restricts it to those hosts (ADR-0096).

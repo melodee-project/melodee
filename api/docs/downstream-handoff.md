@@ -1,27 +1,30 @@
-# Downstream contract handoff — native API 1.16.0
+# Downstream contract handoff — native API 1.17.0
 
-## Current contract (1.16.0 release baseline)
+## Current contract (1.17.0 release baseline)
 
-- **Contract:** OpenAPI 3.1.0, version `1.16.0`, URL major `1`
+- **Contract:** OpenAPI 3.1.0, version `1.17.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360
-- **Artifact bytes:** 911,768
-- **Surface:** 250 paths / 309 operations / 140 administrative operations /
-  409 schemas
-- **Source development revision:** `03489e5` (the revision embedded in the
+- **SHA-256:** 62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362
+- **Artifact bytes:** 1,001,077
+- **Surface:** 267 paths / 328 operations / 159 administrative operations /
+  444 schemas
+- **Source development revision:** `59a5cf7` (the revision embedded in the
   artifact's provenance; the release commit is created later by the repository
   server)
-- **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.16.0`,
-  `ETag: "openapi-1.16.0"`
-- **Status:** the **1.16.0 release baseline**, a MINOR additive contract over the
-  published 1.15.0 contract (tag `v1.15.0`): a shared bounded sidecar metadata
-  engine and offline diagnostics (ADR-0097), administrable Release aliases and
-  complete native-search counts (ADR-0098), and the read-only administrative
-  sidecar File Inspector (ADR-0099); nothing removed or redefined. Component
-  images are published and pinned by registry-confirmed multi-arch index digest;
-  production qualification remains a separate gate.
-- **ADRs:** governed by ADR-0097, ADR-0098 and ADR-0099; the contract is
-  additive under `/api/v1` per ADR-0016.
+- **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.17.0`,
+  `ETag: "openapi-1.17.0"`
+- **Status:** the **1.17.0 release baseline** is a MINOR additive contract over
+  the published 1.16.0 baseline: purpose-aware artwork discovery and replacement
+  with durable searches, provider adapters, conditional publication, review-only
+  alternatives and local ART-09 recovery (ADR-0100), plus a configurable
+  per-server maximum artwork source-image size (ADR-0101). The diff over v1.16.0
+  records 19 added operations, 35 added schemas and additive fields; nothing was
+  removed or redefined. The previous 1.16.0 release carried the sidecar metadata
+  engine/offline diagnostics (ADR-0097), Release aliases and native-search counts
+  (ADR-0098), and the read-only File Inspector (ADR-0099). Production
+  qualification remains separate.
+- **ADRs:** governed by ADR-0100 and ADR-0101, refining ADR-0016, ADR-0049 and
+  ADR-0096; the contract is additive under `/api/v1` per ADR-0016.
 
 The preceding 1.11.1 PATCH release carried ingest review-recording and
 stale-review fixes plus release-metadata tooling. The preceding 1.11.0 MINOR
@@ -44,6 +47,9 @@ aggregate decisions. All additions are additive under `/api/v1`;
 optional field. The machine-readable comparisons are
 [openapi-diff-1.15.0-to-1.16.0.json](../design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.json)
 (1.16.0: additive, 6 new operations, 14 new schemas, additive fields),
+and the 1.17.0 release over v1.16.0 is
+[openapi-diff-1.16.0-to-1.17.0.json](../design/evidence/implementation/openapi-diff-1.16.0-to-1.17.0.json)
+(19 added operations, 35 added schemas, additive fields),
 [openapi-diff-1.14.0-to-1.15.0.json](../design/evidence/implementation/openapi-diff-1.14.0-to-1.15.0.json)
 (1.15.0: additive, 6 new operations, 10 new schemas, additive fields/parameters),
 [openapi-diff-1.13.0-to-1.14.0.json](../design/evidence/implementation/openapi-diff-1.13.0-to-1.14.0.json)
@@ -57,7 +63,7 @@ optional field. The machine-readable comparisons are
 [openapi-diff-1.10.0-to-1.11.0.json](../design/evidence/implementation/openapi-diff-1.10.0-to-1.11.0.json)
 (1.11.0: additive).
 
-The 1.16.0 release is a MINOR additive contract over 1.15.0; a future contract
+The 1.17.0 release is a MINOR additive contract over 1.16.0; a future contract
 change that adds surface must be a MINOR (or a new URL major only if it is
 incompatible).
 
@@ -91,9 +97,9 @@ Both baselines remain unpublished history, not the current pin.
 
 ## 1. Read this before changing a version pin
 
-Clients must adopt the current `1.16.0` release contract explicitly:
+Clients must adopt the current `1.17.0` release contract explicitly:
 
-1. Adopt the current artifact explicitly by digest/version (the 1.16.0 release
+1. Adopt the current artifact explicitly by digest/version (the 1.17.0 release
    contract; adopt a preserved historical baseline only when reproducing that
    review).
 2. Not choose the numerically highest OpenAPI version when several are visible.
@@ -104,7 +110,7 @@ Clients must adopt the current `1.16.0` release contract explicitly:
    artifact is correct; an open-ended bypass is not.
 
 The served contract reports the same value in `info.version`, the
-`X-Melodee-API-Version` response header and the `"openapi-1.16.0"` ETag. The URL
+`X-Melodee-API-Version` response header and the `"openapi-1.17.0"` ETag. The URL
 major remains `/api/v1`, so the URL alone cannot distinguish a development-era
 pin from the current baseline.
 
@@ -114,29 +120,29 @@ pin from the current baseline.
 |---|---|
 | Repository | `melodee-project/melodee` |
 | Path | `api/openapi/v1/openapi.json` |
-| Source development revision | `03489e5` (the revision embedded in the artifact) |
+| Source development revision | `59a5cf7` (the revision embedded in the artifact) |
 | Baseline provenance | Working tree based on that revision; the release commit is created by the repository server |
-| Contract version | `1.16.0` |
+| Contract version | `1.17.0` |
 | URL major | `1` |
-| SHA-256 | a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360 |
-| Artifact bytes | 911,768 |
-| Surface | 250 paths / 309 operations / 140 administrative / 409 schemas |
-| Previous published contract | `1.15.0`, SHA-256 `8845ba3baac4e8615f55b4a8cf24433c73d53b21eb9eaf2246f0d38ea1c949b9` (tag `v1.15.0`) |
+| SHA-256 | 62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362 |
+| Artifact bytes | 1,001,077 |
+| Surface | 267 paths / 328 operations / 159 administrative / 444 schemas |
+| Previous published contract | `1.16.0`, SHA-256 `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360` (tag `v1.16.0`) |
+| Release tag | `v1.17.0` |
 
-Acquire the artifact byte-for-byte from the recorded revision (or the
-repository-server commit that contains it):
+The release artifact is the authoritative file at tag `v1.17.0`; it is not the
+previous published `v1.16.0` artifact. Acquire it byte-for-byte from that tagged
+commit (or from the commit that contains this handoff):
 
 ```bash
-git show 03489e5e709734521a469bc107dcd94b750b6ec6:api/openapi/v1/openapi.json \
-  > contracts/openapi/v1/openapi.json
+git show v1.17.0:api/openapi/v1/openapi.json > contracts/openapi/v1/openapi.json
 sha256sum contracts/openapi/v1/openapi.json
-# a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360
+# 62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362
 ```
 
-The source development revision is the baseline embedded in the artifact. The
+The source development revision is the baseline embedded in the artifact; the
 release commit that contains the final artifact is created by the repository
-server; use that commit once it exists and record both the commit and the digest.
-Never hand-edit the vendored artifact.
+server and recorded by the release tag. Never hand-edit the vendored artifact.
 
 ## 3. Compatibility requirements
 
@@ -155,7 +161,7 @@ Each application must:
   implementation work.
 
 A client pinned to a development-era revision (for example `1.6.2`) or to a prior
-release must adopt the current `1.16.0` release contract explicitly. The previous pin
+release must adopt the current `1.17.0` release contract explicitly. The previous pin
 remains in that client's Git history as engineering evidence.
 
 ## 4. Authentication and functional integration requirements
@@ -309,8 +315,8 @@ they are repeated because all five clients must re-verify them against the curre
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360 and its
-   `info.version` is `1.16.0`.
+   62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362 and its
+   `info.version` is `1.17.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.
 3. Response schemas are validated (or typed bindings generated) from the artifact.
@@ -318,10 +324,10 @@ Before declaring the integration complete:
 5. A disposable live API (not production) is used for authentication, refresh,
    streaming, playlist/history and negative authorization checks.
 6. The served `GET /api/v1/openapi.json` bytes equal the vendored artifact; the
-   `X-Melodee-API-Version: 1.16.0` header and `"openapi-1.16.0"` ETag are asserted.
+   `X-Melodee-API-Version: 1.17.0` header and `"openapi-1.17.0"` ETag are asserted.
 7. Browser clients never read a session bearer from a response; native clients
    never rely on cookies.
-8. The `1.16.0` release contract is adopted explicitly, with no permanent downgrade bypass,
+8. The `1.17.0` release contract is adopted explicitly, with no permanent downgrade bypass,
    and recorded as the published release baseline.
 9. A client that consumes Artist merge accepts that the source Artist/Release IDs
    are hard-deleted with no redirect (ADR-0074) and refreshes stored references
@@ -343,7 +349,7 @@ Before declaring the integration complete:
 
 ## 8. Release and qualification status
 
-* The 1.16.0 release publishes container images, a GitHub release, the API tag
+* The 1.17.0 release publishes container images, a GitHub release, the API tag
   and the lock digest update; production deployment is a separate, owner-authorized
   step.
 * Real library/NAS/provider/Google/SMTP/Telegram/hardware-passkey and named
@@ -364,6 +370,10 @@ Before declaring the integration complete:
   deletion, missing-artwork reports, System Doctor, configuration projection,
   invitation re-issue, drop janitor (ADR-0067), DSF ingest (ADR-0068) and
   embedded-tag year recognition — a MINOR additive release.
+* `1.16.0` → `1.17.0`: purpose-aware artwork discovery and replacement, provider
+  configuration, durable searches, conditional publication, review-only
+  alternatives and local ART-09 recovery (ADR-0100), plus configurable maximum
+  artwork source-image size (ADR-0101) — a MINOR additive release.
 
 ## 10. Dynamic playlist consumer handoff (contract `1.3.0` candidate)
 

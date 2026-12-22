@@ -6,11 +6,11 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.10</code>. License MIT. Status: source candidate 2026.12.10; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.11</code>. License MIT. Status: source candidate 2026.12.11; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
-Implemented against the pinned native API contract **1.16.0** (250 paths
-/ 309 operations / 140 administrative operations). The recorded live verification
+Implemented against the pinned native API contract **1.17.0** (267 paths
+/ 328 operations / 159 administrative operations). The recorded live verification
 used the `v1.0.0` baseline; current-pin live re-qualification is pending. Run
 `melodee --help` for the exact current surface. There are no placeholder commands
 for unavailable contracts.
@@ -29,7 +29,7 @@ at the end apply to every command.
 |---|---|
 | `profile add NAME --url URL` | Add profile; no duplicate overwrite |
 | `profile list` / `use NAME` / `show [NAME]` | Manage/select a non-secret profile |
-| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned 1.16.0 artifact publishes no readiness operation, and the CLI does not call unpublished routes |
+| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned 1.17.0 artifact publishes no readiness operation, and the CLI does not call unpublished routes |
 | `server status` | Liveness + pinned-contract negotiation; authenticated capabilities when a token is present |
 | `server capabilities` | Authenticated server capability discovery |
 | `doctor` | Config/liveness; with a token or stored login, contract + capability + auth negotiation |
@@ -173,7 +173,7 @@ applies the owner's real archive.
 | `notification list [--limit] [--unread-only]` / `read ID` / `read-all` | Personal in-app inbox (`listener.read`, or an interactive session) |
 | `notification subscriptions` / `set-subscriptions FILE` / `subscribe --channel CHANNEL [--event-kind KIND ...] [--minimum-severity LEVEL] [--disabled]` / `unsubscribe --channel` | Complete or targeted subscription management (`listener.read|write`, or an interactive session) |
 
-## Administration (all 140 published admin operations)
+## Administration (all 159 published admin operations)
 
 | Command | Behavior |
 |---|---|
@@ -195,10 +195,10 @@ applies the owner's real archive.
 | `admin catalog artist merge-preview ID --target-artist-id ID` | Read-only Artist merge preview: source/target, Releases and mapping suggestions; no write occurs |
 | `admin catalog artist merge ID --target-artist-id ID --reason TEXT --mappings-file FILE --yes` | Reviewed one-way Artist merge; one explicit Release mapping per live source Release, `targetReleaseId: null` moves it under the target Artist; no split or undo |
 | `admin catalog reviews\|review-show\|review-resolve\|reviews-delete\|corrections\|legacy\|quality\|match-decision\|split` | Review/correction/legacy/quality/identity workflows; `reviews-delete` removes queue items and linked Tracks (interactive session only) |
-| `admin artwork upload\|fetch\|prune\|prune-cache\|owners\|owner-show` | Artwork administration and owner artwork inventory/detail; upload is raw JPEG/PNG/WebP (1 byte–10 MiB); fetch accepts public HTTPS image URLs (or a configured provider allowlist) |
+| `admin artwork upload\|fetch\|prune\|prune-cache\|owners\|owner-show\|searches\|search-show\|search-cancel\|find [--idempotency-key KEY]\|preview\|artist-summary\|providers\|lock\|unlock\|restore\|exclusions\|identity\|revoke-exclusion\|alternatives\|alternative-status\|alternative-preview\|alternative-select\|nightly-preview\|nightly-run` | Artwork administration, owner inventory/detail, proposed identity evidence, durable search batches, provider readiness, purpose locks, revision restore, rejected-image exclusions, queued review-only alternatives with status/preview/selection and nightly backlog controls; upload is raw JPEG/PNG/WebP (1 byte–the server-configured artwork maximum, default 50 MiB); fetch accepts public HTTPS image URLs (or a configured provider allowlist) |
 | `admin providers circuits\|reset` | Provider circuit inspection/reset |
 | `admin accounts list\|show\|profile\|update\|status\|grant\|revoke\|revoke-sessions` | Account lifecycle, profile/activity detail, display-name editing, capabilities and session revocation; disabling revokes sessions and automation credentials (interactive session only) |
-| `admin accounts avatar-upload ID --file ... --yes\|avatar-show ID --out FILE\|avatar-delete ID --yes` | Custom account avatar upload, download and removal; JPEG/PNG up to 10 MiB (interactive session only) |
+| `admin accounts avatar-upload ID --file ... --yes\|avatar-show ID --out FILE\|avatar-delete ID --yes` | Custom account avatar upload, download and removal; JPEG/PNG up to the server-configured artwork maximum (default 50 MiB; interactive session only) |
 | `admin accounts invitations\|invite ... --out FILE --yes\|cancel-invitation ID --yes\|reinvite ID --out FILE --yes` | Account invitation lifecycle, including a replacement invitation for an existing never-enrolled account; the one-time enrollment token is written only to a private `--out` file (interactive session only) |
 | `admin storage inbound-action --volume V --path P --action retry\|ignore\|unignore\|metadata [--reason R] [--metadata-file FILE] [--yes]` | Retry, ignore/unignore or apply a bounded `melodee-metadata.json` override to a stuck inbound directory through `POST /api/v1/admin/storage/inbound/actions`; requires `admin_storage` and `admin_catalog` |
 | `admin notifications list\|test --yes` | Sanitized delivery rows and a controlled test (`operations.read`/`operations.write` plus `admin_jobs`) |
@@ -213,7 +213,7 @@ applies the owner's real archive.
 
 Administrative commands require the credential scope **and** the matching account
 capability. A 403 is surfaced as `SCOPE_REQUIRED`, `CAPABILITY_REQUIRED`,
-`INTERACTIVE_SESSION_REQUIRED` or `AUTHORIZATION_DENIED`. The 1.7.0 transport
+`INTERACTIVE_SESSION_REQUIRED` or `AUTHORIZATION_DENIED`. The 1.17.0 transport
 permits automation credentials on catalog/favorite/playback, reporting, operations,
 provider and listener routes:
 

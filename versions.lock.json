@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "distribution_version": "1.16.0",
+  "distribution_version": "1.17.0",
   "status": "candidate",
-  "status_note": "Minor 1.16.0 adds the shared bounded sidecar metadata engine and offline diagnostics (ADR-0097), administrable Release aliases and complete native-search counts (ADR-0016, ADR-0063, ADR-0098), and the read-only administrative sidecar File Inspector (ADR-0099). Admin UI and CLI advance to 2026.12.10; Auth UI is unchanged. Component images are published to GHCR and pinned by registry-confirmed multi-arch index digest for this release. Qualification status is unchanged (candidate).",
+  "status_note": "Minor 1.17.0 adds purpose-aware artwork discovery, durable artwork searches and conditional publication (ADR-0100), a configurable per-server maximum artwork source-image size (ADR-0101), and artwork cache/legacy-sidecar corrections. Admin UI and CLI advance to 2026.12.11; Auth UI is unchanged. Component images are pending republication for this release; the digests pinned below still reference the last published 1.16.0 images and will be replaced by registry-confirmed digests in the lock-update commit. Qualification status is unchanged (candidate).",
   "platforms": [
     "linux/amd64",
     "linux/arm64"
@@ -10,13 +10,13 @@
   "components": {
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
-      "source_version": "1.16.0",
+      "source_version": "1.17.0",
       "image": "ghcr.io/melodee-project/melodee-api:1.16.0@sha256:2cab62c06d68cb659dcf84bfef690829c1932e33ab3f1c5c69304262667540a6",
       "env": "MELODEE_API_IMAGE"
     },
     "admin-ui": {
       "repository": "ghcr.io/melodee-project/melodee-admin-ui",
-      "source_version": "2026.12.10",
+      "source_version": "2026.12.11",
       "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.10@sha256:4b84cce225a3f0e61a34b03337edc00d6d681c56403c007f0b455ffec3abd2a1",
       "env": "MELODEE_ADMIN_UI_IMAGE"
     },
@@ -28,7 +28,7 @@
     },
     "cli": {
       "repository": "ghcr.io/melodee-project/melodee-cli",
-      "source_version": "2026.12.10",
+      "source_version": "2026.12.11",
       "image": "ghcr.io/melodee-project/melodee-cli:2026.12.10@sha256:be63bde967392db0862ed7dbb8f1eb36c762f6732d7d8fa1083d3c38548d7a67",
       "env": "MELODEE_CLI_IMAGE"
     },

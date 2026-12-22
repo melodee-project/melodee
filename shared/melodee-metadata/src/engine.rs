@@ -97,11 +97,17 @@ pub fn parse_bytes(
                     Severity::Error,
                     format!("declared text encoding is invalid: {reason}"),
                 ),
-                DecodeError::AmbiguousLegacy => Diagnostic::new(
+                DecodeError::AmbiguousLegacy(ambiguity) => Diagnostic::new(
                     "DECODE_AMBIGUOUS",
                     Severity::Error,
-                    "legacy bytes cannot be assigned one defensible encoding without risking corrupt values",
-                ),
+                    format!(
+                        "CP1251 and CP1252 disagree at offset {} (byte 0x{:02x}) on line {} and neither reading is clearly more plausible, so the legacy bytes were not decoded",
+                        ambiguity.offset, ambiguity.byte, ambiguity.line
+                    ),
+                )
+                .at(Location::Line {
+                    line: u32::try_from(ambiguity.line).unwrap_or(u32::MAX),
+                }),
             }];
             diagnostics.push(Diagnostic::new(
                 "RECOMMEND_VERIFY_ENCODING",

@@ -21,6 +21,7 @@ const SERVER_CAPABILITIES = {
   serverVersion: "1.0.1",
   authentication: ["cookie"],
   maxPageSize: 100,
+  maxArtworkBytes: 52_428_800,
   rangeStreaming: true,
   streamValidator: "strong",
   playPolicyRevision: 1,

@@ -57,6 +57,8 @@ pub struct Capabilities {
     #[serde(default)]
     pub authentication: Vec<String>,
     pub max_page_size: u32,
+    #[serde(default)]
+    pub max_artwork_bytes: Option<u64>,
     pub range_streaming: bool,
     pub stream_validator: String,
     pub play_policy_revision: u64,
@@ -78,6 +80,11 @@ impl Capabilities {
         if self.max_page_size == 0 || self.max_page_size > 10_000 {
             return Err(CliError::contract(
                 "server capabilities returned an invalid maxPageSize",
+            ));
+        }
+        if self.max_artwork_bytes.is_some_and(|value| value == 0) {
+            return Err(CliError::contract(
+                "server capabilities returned an invalid maxArtworkBytes",
             ));
         }
         if self.server_version.chars().any(char::is_control) {
@@ -498,6 +505,18 @@ impl ApiClient {
             let _ = (status, request_id);
             CliError::contract("administrative response does not match the published contract")
         })
+    }
+
+    /// Fetch a bounded binary administrative response (for example a transient
+    /// review-only artwork preview).
+    pub(crate) fn admin_binary(&self, path: &str, accept: &str) -> Result<Vec<u8>> {
+        let response = self.admin_response_headers("GET", path, &[], None, accept, &[])?;
+        let frames = read_limit(response, 10 * 1024 * 1024)
+            .map_err(|_| CliError::contract("binary response exceeds the client limit"))?;
+        if frames.is_empty() {
+            return Err(CliError::contract("binary response was empty"));
+        }
+        Ok(frames)
     }
 
     /// Execute a request with explicit headers whose success body is empty
@@ -1281,6 +1300,7 @@ mod tests {
             server_version: "1".to_owned(),
             authentication: vec!["bearer".to_owned()],
             max_page_size: 100,
+            max_artwork_bytes: Some(52_428_800),
             range_streaming: true,
             stream_validator: "sha256".to_owned(),
             play_policy_revision: 1,

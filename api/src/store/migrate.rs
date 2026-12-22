@@ -538,6 +538,51 @@ const MIGRATIONS: &[Migration] = &[
         description: "release_alias",
         sql: include_str!("../../migrations/0109_release_alias.sql"),
     },
+    Migration {
+        version: 110,
+        description: "artwork_manager",
+        sql: include_str!("../../migrations/0110_artwork_manager.sql"),
+    },
+    Migration {
+        version: 111,
+        description: "artwork_identity_resolution",
+        sql: include_str!("../../migrations/0111_artwork_identity_resolution.sql"),
+    },
+    Migration {
+        version: 112,
+        description: "artwork_active_lookup",
+        sql: include_str!("../../migrations/0112_artwork_active_lookup.sql"),
+    },
+    Migration {
+        version: 113,
+        description: "artwork_lookup_waiters",
+        sql: include_str!("../../migrations/0113_artwork_lookup_waiters.sql"),
+    },
+    Migration {
+        version: 114,
+        description: "artwork_provider_throttle",
+        sql: include_str!("../../migrations/0114_artwork_provider_throttle.sql"),
+    },
+    Migration {
+        version: 115,
+        description: "artwork_provider_credentials",
+        sql: include_str!("../../migrations/0115_artwork_provider_credentials.sql"),
+    },
+    Migration {
+        version: 116,
+        description: "artwork_running_lookup",
+        sql: include_str!("../../migrations/0116_artwork_running_lookup.sql"),
+    },
+    Migration {
+        version: 117,
+        description: "artwork_active_nightly",
+        sql: include_str!("../../migrations/0117_artwork_active_nightly.sql"),
+    },
+    Migration {
+        version: 118,
+        description: "artwork_provider_attempts",
+        sql: include_str!("../../migrations/0118_artwork_provider_attempts.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

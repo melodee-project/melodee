@@ -120,7 +120,7 @@ impl CoverOutcome {
 #[must_use]
 pub fn find_cover_files(root: &Path) -> Vec<PathBuf> {
     let mut found: Vec<(usize, usize, PathBuf)> = Vec::new();
-    collect_candidates(root, 0, &mut found);
+    collect_candidates(root, root, 0, &mut found);
     found.sort_by(|left, right| {
         left.0
             .cmp(&right.0)
@@ -184,7 +184,12 @@ pub fn find_release_root_cover_files(root: &Path) -> Vec<PathBuf> {
     found.into_iter().map(|(_, _, path)| path).collect()
 }
 
-fn collect_candidates(directory: &Path, depth: usize, found: &mut Vec<(usize, usize, PathBuf)>) {
+fn collect_candidates(
+    root: &Path,
+    directory: &Path,
+    depth: usize,
+    found: &mut Vec<(usize, usize, PathBuf)>,
+) {
     if depth > MAX_DEPTH || found.len() >= MAX_CANDIDATES {
         return;
     }
@@ -207,7 +212,13 @@ fn collect_candidates(directory: &Path, depth: usize, found: &mut Vec<(usize, us
         }
         let path = entry.path();
         if file_type.is_dir() {
-            collect_candidates(&path, depth + 1, found);
+            let Ok(relative) = path.strip_prefix(root) else {
+                continue;
+            };
+            if !crate::ingest::artwork_recovery::is_approved_artwork_directory(relative) {
+                continue;
+            }
+            collect_candidates(root, &path, depth + 1, found);
             continue;
         }
         if !file_type.is_file() {
@@ -446,6 +457,14 @@ pub fn detect(
             }
         }
     }
+    detect_embedded(root, audio_files)
+}
+
+/// Extract the first safely readable embedded front image from the bounded
+/// audio-file set. Returns `None` when no file carries a decodable attached
+/// picture meeting the cover floor.
+#[must_use]
+pub fn detect_embedded(root: &Path, audio_files: &[PathBuf]) -> Option<DetectedCover> {
     for audio in audio_files.iter().take(MAX_EMBEDDED_PROBES) {
         if !has_embedded_picture(audio) {
             continue;
@@ -516,10 +535,18 @@ pub fn legacy_gallery_owner(name: &str) -> Option<OwnerKind> {
     if lower == "artist.jpg" {
         return None;
     }
-    if lower.contains("artist") || lower.ends_with("band.jpg") || is_band_photo_name(&lower) {
+    let stem = Path::new(&lower)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or(&lower);
+    let has_token = |markers: &[&str]| {
+        stem.split(|character: char| !character.is_ascii_alphanumeric())
+            .any(|token| markers.contains(&token))
+    };
+    if has_token(&["artist"]) || lower.ends_with("band.jpg") || is_band_photo_name(&lower) {
         return Some(OwnerKind::Artist);
     }
-    if lower.contains("front") {
+    if has_token(&["front", "secondaryfront", "frontcover", "coverfront"]) {
         return Some(OwnerKind::Release);
     }
     None
@@ -620,7 +647,8 @@ pub async fn attach_legacy_artwork_gallery(
 ) -> usize {
     let Ok(artist) = sqlx::query_scalar(
         "SELECT a.public_id FROM release r JOIN artist a ON a.id = r.main_artist_id \
-         WHERE r.public_id = $1 AND r.retired_at IS NULL",
+         WHERE r.public_id = $1 AND r.retired_at IS NULL AND a.retired_at IS NULL \
+           AND a.kind <> 'system'",
     )
     .bind(release_public_id)
     .fetch_optional(pool)
@@ -723,7 +751,8 @@ pub async fn attach_artist_artwork(
 ) -> CoverOutcome {
     let Ok(artist) = sqlx::query_scalar(
         "SELECT a.public_id FROM release r JOIN artist a ON a.id = r.main_artist_id \
-         WHERE r.public_id = $1 AND r.retired_at IS NULL",
+         WHERE r.public_id = $1 AND r.retired_at IS NULL AND a.retired_at IS NULL \
+           AND a.kind <> 'system'",
     )
     .bind(release_public_id)
     .fetch_optional(pool)
@@ -784,7 +813,7 @@ pub async fn attach_artist_artwork(
         .unwrap_or(candidate.as_path())
         .to_string_lossy()
         .into_owned();
-    match artwork::import(
+    match artwork::import_classified(
         pool,
         volume,
         volume_id,
@@ -793,15 +822,23 @@ pub async fn attach_artist_artwork(
         &prepared,
         "auto_ingest",
         crate::artwork::ArtworkRole::Primary,
+        crate::artwork::ArtworkPurpose::ArtistPortrait,
+        crate::artwork::PublicationExpectation::Missing,
+        None,
+        None,
         now,
     )
     .await
     {
-        Ok(record) => CoverOutcome::Attached {
+        Ok(crate::artwork::PublicationOutcome::Published(record)) => CoverOutcome::Attached {
             artwork_id: record.public_id.as_uuid().to_string(),
             revision: record.revision,
             origin: format!("file:{relative}"),
         },
+        Ok(
+            crate::artwork::PublicationOutcome::AlreadySatisfied
+            | crate::artwork::PublicationOutcome::Stale { .. },
+        ) => CoverOutcome::AlreadyPresent,
         Err(artwork::ArtworkError::NotFound) => CoverOutcome::Failed {
             reason: "artwork.owner_missing",
         },
@@ -877,7 +914,7 @@ pub async fn attach_release_cover(
             audio_relative_path,
         } => format!("embedded:{audio_relative_path}"),
     };
-    match artwork::import(
+    match artwork::import_classified(
         pool,
         volume,
         volume_id,
@@ -886,15 +923,23 @@ pub async fn attach_release_cover(
         &prepared,
         "auto_ingest",
         crate::artwork::ArtworkRole::Primary,
+        crate::artwork::ArtworkPurpose::Front,
+        crate::artwork::PublicationExpectation::Missing,
+        None,
+        None,
         now,
     )
     .await
     {
-        Ok(record) => CoverOutcome::Attached {
+        Ok(crate::artwork::PublicationOutcome::Published(record)) => CoverOutcome::Attached {
             artwork_id: record.public_id.as_uuid().to_string(),
             revision: record.revision,
             origin,
         },
+        Ok(
+            crate::artwork::PublicationOutcome::AlreadySatisfied
+            | crate::artwork::PublicationOutcome::Stale { .. },
+        ) => CoverOutcome::AlreadyPresent,
         Err(artwork::ArtworkError::NotFound) => CoverOutcome::Failed {
             reason: "artwork.owner_missing",
         },
@@ -931,6 +976,8 @@ mod tests {
         assert_eq!(legacy_gallery_owner("band02.jpeg"), Some(OwnerKind::Artist));
         assert_eq!(legacy_gallery_owner("bandicoot.jpg"), None);
         assert_eq!(legacy_gallery_owner("band live.jpg"), None);
+        assert_eq!(legacy_gallery_owner("confront.jpg"), None);
+        assert_eq!(legacy_gallery_owner("frontier.jpg"), None);
     }
 
     #[test]
@@ -1004,6 +1051,21 @@ mod tests {
             .status()
             .expect("ffmpeg available in test environment");
         assert!(status.success(), "synthetic image generation failed");
+    }
+
+    #[test]
+    fn nested_other_release_cover_is_not_discovered() {
+        let root = scratch_tree("other-release");
+        std::fs::create_dir_all(root.join("Other Release")).unwrap();
+        std::fs::write(root.join("Cover.jpg"), b"x").unwrap();
+        std::fs::write(root.join("Other Release/cover.jpg"), b"x").unwrap();
+        let found = find_cover_files(&root);
+        assert_eq!(
+            found,
+            vec![root.join("Cover.jpg")],
+            "a sibling Release folder must not contribute this owner's cover"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

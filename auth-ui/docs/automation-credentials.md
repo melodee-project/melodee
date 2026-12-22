@@ -59,5 +59,5 @@ prefix**. `/Users/Public` intentionally returns an empty user list, so choose
 password is the one-time secret. Jellyfin clients may authenticate with
 `X-Emby-Token: <secret>` (MediaBrowser-style), `Authorization: Bearer <secret>` or
 `api_key=<secret>`. Interactive Melodee session bearers are rejected. The current
-compatibility surface is pinned to API `1.7.0` and deliberately omits video,
+compatibility surface is pinned to API `1.17.0` and deliberately omits video,
 transcoding, live TV, plugins and user administration.

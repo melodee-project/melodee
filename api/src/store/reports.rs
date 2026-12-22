@@ -1204,14 +1204,16 @@ const MISSING_RELEASE_ARTWORK_PREDICATE: &str = "r.retired_at IS NULL \
      AND NOT EXISTS (SELECT 1 FROM artwork w \
                      WHERE w.owner_kind = 'release' \
                        AND w.owner_public_id = r.public_id \
-                       AND w.role = 'primary' AND w.retired_at IS NULL)";
+                       AND w.role = 'primary' AND w.purpose = 'front'
+                       AND w.retired_at IS NULL)";
 
 const MISSING_ARTIST_ARTWORK_PREDICATE: &str = "a.retired_at IS NULL \
      AND a.kind <> 'system' \
      AND NOT EXISTS (SELECT 1 FROM artwork w \
                      WHERE w.owner_kind = 'artist' \
                        AND w.owner_public_id = a.public_id \
-                       AND w.role = 'primary' AND w.retired_at IS NULL)";
+                       AND w.role = 'primary' AND w.purpose = 'artist_portrait'
+                       AND w.retired_at IS NULL)";
 
 /// Releases with no current primary artwork, ordered by `(title_key, id)`.
 ///

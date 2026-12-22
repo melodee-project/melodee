@@ -397,6 +397,7 @@ export function ArtistDetailPage() {
   const { artistId = "" } = useParams();
   const navigate = useNavigate();
   const [cursor, setCursor] = useState<string | null>(null);
+  const [artworkFilter, setArtworkFilter] = useState<"all" | "missing">("all");
   const [deleting, setDeleting] = useState(false);
   const [merging, setMerging] = useState(false);
   const [tab, setTab] = useState<"overview" | "curation">("overview");
@@ -404,8 +405,8 @@ export function ArtistDetailPage() {
   const capabilities = useCapabilities();
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
   const artist = useApiResource(
-    (signal) => getArtist(artistId, 25, cursor, signal),
-    `artist:${artistId}:${cursor ?? ""}`,
+    (signal) => getArtist(artistId, 25, cursor, artworkFilter, signal),
+    `artist:${artistId}:${cursor ?? ""}:${artworkFilter}`,
   );
   const locks = useApiResource(
     (signal) => getArtistLocks(artistId, signal),
@@ -515,15 +516,39 @@ export function ArtistDetailPage() {
                   </Panel>
 
                   <ArtistReleasesPanel
+                    key={artistId}
+                    artistId={artistId}
                     releases={artist.data.releases.items}
                     releaseCount={artist.data.releaseCount}
                     cursor={cursor}
                     nextCursor={artist.data.releases.nextCursor ?? null}
+                    filter={artworkFilter}
+                    onFilterChange={(next) => {
+                      setArtworkFilter(next);
+                      setCursor(null);
+                    }}
                     onCursorChange={setCursor}
+                    onReload={artist.reload}
                   />
                 </div>
 
                 <aside className="stack" aria-label="Artist context">
+                  <Panel
+                    title="Artwork"
+                    icon={<IconPhoto size={17} />}
+                    actions={
+                      <LinkButton to={`/library/artwork/artist/${artistId}`}>
+                        Manage
+                      </LinkButton>
+                    }
+                  >
+                    <OwnerArtworkPanel
+                      key={`artist:${artistId}`}
+                      ownerKind="artist"
+                      ownerId={artistId}
+                    />
+                  </Panel>
+
                   <EntityListenerPanel kind="artist" id={artistId} compact />
 
                   <Panel
@@ -653,18 +678,6 @@ export function ArtistDetailPage() {
                   </Panel>
                 </div>
                 <div className="stack">
-                  <Panel
-                    title="Artwork"
-                    icon={<IconPhoto size={17} />}
-                    actions={
-                      <LinkButton to={`/library/artwork/artist/${artistId}`}>
-                        Manage
-                      </LinkButton>
-                    }
-                  >
-                    <OwnerArtworkPanel ownerKind="artist" ownerId={artistId} />
-                  </Panel>
-
                   <ArtistRelationshipsPanel
                     artistId={artistId}
                     catalogDenied={catalogDenied}

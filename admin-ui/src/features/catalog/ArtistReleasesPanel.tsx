@@ -1,16 +1,58 @@
-import { useState } from "react";
-import { Link } from "react-router";
-import { IconDisc, IconLayoutGrid, IconPhotoOff, IconTable } from "@tabler/icons-react";
-import type { Release } from "../../api/types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import {
+  IconDisc,
+  IconLayoutGrid,
+  IconPhotoOff,
+  IconSearch,
+  IconTable,
+} from "@tabler/icons-react";
+import type {
+  ArtistArtworkSummary,
+  ArtworkSearchDetail,
+  ArtworkSearchRequest,
+  Release,
+} from "../../api/types";
+import {
+  cancelArtworkSearch,
+  getArtistArtworkSummary,
+  getArtworkSearch,
+  listOwnerArtworks,
+  previewArtworkSearch,
+  submitArtworkSearch,
+} from "../../api/endpoints";
+import { ApiError } from "../../api/errors";
 import { humanizeToken } from "../../shared/format";
+import { useApiResource } from "../../shared/useApiResource";
 import { Button } from "../../design-system/Button";
-import { EmptyState } from "../../design-system/AsyncBoundary";
+import { EmptyState, MutationError } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { Panel } from "../../design-system/layout";
 import { ArtworkThumbnail } from "./ArtworkThumbnail";
 
 type ReleaseView = "grid" | "table";
-type ArtworkFilter = "all" | "missing";
+export type ArtworkFilter = "all" | "missing";
+type ReplacementReason = "incorrect" | "poor_quality" | "different_image" | "";
+type Selection = {
+  release: Release;
+  expectedArtworkId: string | null;
+  expectedRevision: number | null;
+};
+type Confirmation = {
+  request: ArtworkSearchRequest;
+  total: number;
+  missing: number;
+  existing: number;
+  manual: number;
+  locked: number;
+};
+
+const REASON_OPTIONS: ReadonlyArray<{ value: ReplacementReason; label: string }> = [
+  { value: "", label: "No reason (keep image eligible)" },
+  { value: "incorrect", label: "Incorrect image" },
+  { value: "poor_quality", label: "Poor quality" },
+  { value: "different_image", label: "Different image" },
+];
 
 /** A Release is missing artwork only when the API explicitly reports that no
  * current primary artwork exists. An older response without the field is not
@@ -23,15 +65,16 @@ function missingArtworkLabel(release: Release): string {
   return `${release.title} has no artwork`;
 }
 
-function ReleaseCover({ release }: { release: Release }) {
-  if (!isMissingArtwork(release)) {
-    return (
-      <div className="release-cover">
-        <ArtworkThumbnail ownerKind="release" ownerId={release.id} />
-      </div>
-    );
-  }
-  return (
+function ReleaseCover({
+  release,
+  selected,
+  onToggle,
+}: {
+  release: Release;
+  selected: boolean;
+  onToggle: () => void;
+}) {
+  const cover = isMissingArtwork(release) ? (
     <div
       className="release-cover missing-cover"
       role="img"
@@ -41,122 +84,420 @@ function ReleaseCover({ release }: { release: Release }) {
       <span>No artwork</span>
       <span className="missing-flag">Missing</span>
     </div>
+  ) : (
+    <div className="release-cover">
+      <ArtworkThumbnail ownerKind="release" ownerId={release.id} />
+    </div>
   );
-}
-
-function ReleaseCard({ release }: { release: Release }) {
   return (
-    <Link
-      className={`release-card${isMissingArtwork(release) ? " missing" : ""}`}
-      to={`/library/releases/${release.id}`}
-    >
-      <ReleaseCover release={release} />
-      <span className="release-body">
-        <span className="release-title">{release.title}</span>
-        <span className="release-meta">
-          {release.originalYear} · {humanizeToken(release.classification)}
+    <div className="release-card-shell">
+      <input
+        type="checkbox"
+        className="release-select"
+        checked={selected}
+        onChange={onToggle}
+        aria-label={`Select ${release.title} for artwork work`}
+      />
+      <Link
+        className={`release-card${isMissingArtwork(release) ? " missing" : ""}`}
+        to={`/library/releases/${release.id}`}
+      >
+        {cover}
+        <span className="release-body">
+          <span className="release-title">{release.title}</span>
+          <span className="release-meta">
+            {release.originalYear} · {humanizeToken(release.classification)}
+          </span>
         </span>
-      </span>
-    </Link>
+      </Link>
+    </div>
   );
 }
-
-const TABLE_COLUMNS: ReadonlyArray<Column<Release>> = [
-  {
-    key: "artwork",
-    header: "Artwork",
-    srOnlyHeader: true,
-    width: "48px",
-    render: (release) =>
-      isMissingArtwork(release) ? (
-        <span className="cover-missing" title="No artwork">
-          <IconPhotoOff size={16} aria-hidden="true" />
-          <span className="visually-hidden">No artwork</span>
-        </span>
-      ) : (
-        <ArtworkThumbnail ownerKind="release" ownerId={release.id} />
-      ),
-  },
-  {
-    key: "title",
-    header: "Release",
-    render: (release) => (
-      <span className="release-title-cell">
-        <Link to={`/library/releases/${release.id}`} className="row-strong">
-          {release.title}
-        </Link>
-        {isMissingArtwork(release) ? (
-          <span className="art-missing-label">
-            <IconPhotoOff size={12} aria-hidden="true" />
-            Missing artwork
-          </span>
-        ) : null}
-      </span>
-    ),
-  },
-  {
-    key: "year",
-    header: "Year",
-    numeric: true,
-    render: (release) => release.originalYear,
-  },
-  {
-    key: "classification",
-    header: "Classification",
-    render: (release) => humanizeToken(release.classification),
-  },
-];
 
 function emptyMessage(filter: ArtworkFilter, pageHasReleases: boolean) {
   if (filter === "missing") {
-    return "No Releases on this page are missing artwork.";
+    return pageHasReleases
+      ? "No Releases on this page are missing artwork."
+      : "No Releases in this Artist's discography are missing artwork.";
   }
   return pageHasReleases
     ? "No Releases match the current filter."
     : "No Releases were returned for this Artist page.";
 }
 
+function isTerminal(status: string | undefined): boolean {
+  return status === "completed" || status === "cancelled" || status === "failed";
+}
+
+function currentPrimaryArtwork(
+  items: Awaited<ReturnType<typeof listOwnerArtworks>>["items"],
+): { id: string; revision: number; sourceKind: string } | null {
+  const current =
+    items.find(
+      (item) => item.current && item.role === "primary" && item.purpose === "front",
+    ) ?? items.find((item) => item.current && item.role === "primary");
+  return current
+    ? { id: current.id, revision: current.revision, sourceKind: current.sourceKind }
+    : null;
+}
+
 export function ArtistReleasesPanel({
+  artistId = "",
   releases,
   releaseCount,
   cursor,
   nextCursor,
   onCursorChange,
+  filter,
+  onFilterChange,
+  onReload = () => undefined,
 }: {
+  artistId?: string;
   releases: Release[];
   releaseCount: number;
   cursor: string | null;
   nextCursor: string | null;
   onCursorChange: (cursor: string | null) => void;
+  filter?: ArtworkFilter;
+  onFilterChange?: (filter: ArtworkFilter) => void;
+  onReload?: () => void;
 }) {
   const [view, setView] = useState<ReleaseView>("grid");
-  const [filter, setFilter] = useState<ArtworkFilter>("all");
-  const missing = releases.filter(isMissingArtwork);
-  const visible = filter === "missing" ? missing : releases;
-  const completeDiscography =
-    cursor === null && nextCursor === null && releases.length === releaseCount;
-  const artworkStatusKnown =
+  const [localFilter, setLocalFilter] = useState<ArtworkFilter>("all");
+  const [selected, setSelected] = useState<Record<string, Selection>>({});
+  const [reason, setReason] = useState<ReplacementReason>("");
+  const selectedIdempotencyKey = useRef<string | null>(null);
+  const missingIdempotencyKey = useRef<string | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeId = artistId ? searchParams.get("artworkBatch") : null;
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<ApiError | null>(null);
+
+  const summary = useApiResource(
+    (signal) => getArtistArtworkSummary(artistId, "front", signal),
+    `artist-artwork-summary:${artistId}`,
+    { enabled: Boolean(artistId) },
+  );
+  const active = useApiResource(
+    (signal) => getArtworkSearch(activeId ?? "", 100, null, signal),
+    `artist-artwork-search:${activeId ?? "none"}`,
+    { enabled: Boolean(activeId) },
+  );
+  const activeBatch = active.data as ArtworkSearchDetail | null;
+  const status = activeBatch?.status;
+
+  const reloadActive = active.reload;
+  useEffect(() => {
+    if (!activeId || isTerminal(status)) return;
+    const handle = window.setInterval(() => reloadActive(), 2_000);
+    return () => window.clearInterval(handle);
+  }, [activeId, status, reloadActive]);
+
+  useEffect(() => {
+    if (!activeId || !isTerminal(status)) return;
+    summary.reload();
+    onReload();
+    // The status transition is the completion boundary. Reloading the parent
+    // brings server-side pagination and cover state back in sync.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId, status]);
+
+  const effectiveFilter = filter ?? localFilter;
+  const pageMissingKnown =
     releases.length > 0 &&
     releases.every((release) => typeof release.hasPrimaryArtwork === "boolean");
-  const missingSummary =
-    releases.length === 0
+  const pageMissing = releases.filter(isMissingArtwork).length;
+  const visible =
+    effectiveFilter === "missing" ? releases.filter(isMissingArtwork) : releases;
+  const visibleSelected = visible.filter((release) => selected[release.id]);
+  const hiddenCount = Object.keys(selected).length - visibleSelected.length;
+  const selectedCount = Object.keys(selected).length;
+  const summaryData: ArtistArtworkSummary | null = summary.data;
+  const completeDiscography =
+    cursor === null && nextCursor === null && releases.length === releaseCount;
+  const missingCount = artistId ? summaryData?.missingCount : pageMissing;
+  const missingKnown = artistId ? missingCount !== undefined : pageMissingKnown;
+  const missingSummary = !artistId
+    ? releases.length === 0
       ? "No Releases"
-      : !artworkStatusKnown
+      : !pageMissingKnown
         ? "Artwork status unavailable"
-        : missing.length === 0
+        : pageMissing === 0
           ? completeDiscography
             ? "All Releases have artwork"
             : "No missing artwork on this page"
           : completeDiscography
-            ? `${missing.length} of ${releaseCount} without artwork`
-            : `${missing.length} without artwork on this page`;
+            ? `${pageMissing} of ${releaseCount} without artwork`
+            : `${pageMissing} without artwork on this page`
+    : summary.status === "error"
+      ? "Artwork status unavailable"
+      : summaryData === null
+        ? "Artwork status loading"
+        : missingCount === 0
+          ? "All Releases have artwork"
+          : `${missingCount} of ${releaseCount} without artwork`;
 
-  const emptyActions =
-    filter === "missing" ? (
-      <Button compact onClick={() => setFilter("all")}>
-        Show all Releases
-      </Button>
-    ) : undefined;
+  function updateFilter(next: ArtworkFilter) {
+    if (onFilterChange) onFilterChange(next);
+    else setLocalFilter(next);
+  }
+
+  async function inspectRelease(release: Release): Promise<Selection> {
+    if (!isMissingArtwork(release)) {
+      const page = await listOwnerArtworks(
+        { ownerKind: "release", ownerId: release.id, current: "primary" },
+        1,
+        null,
+      );
+      const current = currentPrimaryArtwork(page.items);
+      if (!current) {
+        throw new ApiError({
+          kind: "contract",
+          status: 409,
+          code: "stale_artwork",
+        });
+      }
+      return {
+        release,
+        expectedArtworkId: current.id,
+        expectedRevision: current.revision,
+      };
+    }
+    return { release, expectedArtworkId: null, expectedRevision: null };
+  }
+
+  async function toggle(release: Release) {
+    selectedIdempotencyKey.current = null;
+    setActionError(null);
+    if (selected[release.id]) {
+      setSelected((current) => {
+        const next = { ...current };
+        delete next[release.id];
+        return next;
+      });
+      return;
+    }
+    try {
+      const inspected = await inspectRelease(release);
+      setSelected((current) => ({ ...current, [release.id]: inspected }));
+    } catch (caught) {
+      setActionError(
+        caught instanceof ApiError
+          ? caught
+          : new ApiError({
+              kind: "contract",
+              status: 0,
+              code: "unexpected_error",
+              cause: caught,
+            }),
+      );
+    }
+  }
+
+  async function selectThisPage() {
+    selectedIdempotencyKey.current = null;
+    setActionError(null);
+    try {
+      const inspected = await Promise.all(releases.map(inspectRelease));
+      setSelected((current) => {
+        const next = { ...current };
+        for (const item of inspected) next[item.release.id] = item;
+        return next;
+      });
+    } catch (caught) {
+      setActionError(
+        caught instanceof ApiError
+          ? caught
+          : new ApiError({
+              kind: "contract",
+              status: 0,
+              code: "unexpected_error",
+              cause: caught,
+            }),
+      );
+    }
+  }
+
+  function clearSelection() {
+    selectedIdempotencyKey.current = null;
+    setSelected({});
+    setConfirmation(null);
+  }
+
+  function requestForSelection(): ArtworkSearchRequest {
+    return {
+      scope: "targets",
+      artistId,
+      purpose: "front",
+      targets: Object.values(selected).map((item) => ({
+        ownerKind: "release" as const,
+        ownerId: item.release.id,
+        intent: item.expectedArtworkId ? ("replace" as const) : ("fill" as const),
+        ...(item.expectedArtworkId
+          ? {
+              expectedArtworkId: item.expectedArtworkId,
+              expectedRevision: item.expectedRevision ?? 1,
+              ...(reason ? { reason } : {}),
+            }
+          : {}),
+      })),
+    };
+  }
+
+  async function prepareConfirmation() {
+    if (selectedCount === 0) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const request = requestForSelection();
+      const preview = await previewArtworkSearch(request);
+      setConfirmation({
+        request,
+        total: preview.total,
+        missing: preview.missing,
+        existing: preview.existing,
+        manual: preview.manual,
+        locked: preview.locked,
+      });
+    } catch (caught) {
+      setActionError(
+        caught instanceof ApiError
+          ? caught
+          : new ApiError({
+              kind: "contract",
+              status: 0,
+              code: "unexpected_error",
+              cause: caught,
+            }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(request: ArtworkSearchRequest, action: "selected" | "missing") {
+    const idempotencyKey =
+      action === "selected" ? selectedIdempotencyKey : missingIdempotencyKey;
+    idempotencyKey.current ??= crypto.randomUUID();
+    setBusy(true);
+    setActionError(null);
+    try {
+      const batch = await submitArtworkSearch(
+        request,
+        idempotencyKey.current ?? undefined,
+      );
+      idempotencyKey.current = null;
+      const next = new URLSearchParams(searchParams);
+      next.set("artworkBatch", batch.id);
+      setSearchParams(next, { replace: true });
+      setConfirmation(null);
+      setSelected({});
+      active.reload();
+    } catch (caught) {
+      setActionError(
+        caught instanceof ApiError
+          ? caught
+          : new ApiError({
+              kind: "contract",
+              status: 0,
+              code: "unexpected_error",
+              cause: caught,
+            }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function findAllMissing() {
+    await submit({ scope: "artist_missing", artistId, purpose: "front" }, "missing");
+  }
+
+  async function cancelActive() {
+    if (!activeId) return;
+    setBusy(true);
+    try {
+      await cancelArtworkSearch(activeId);
+      active.reload();
+    } catch (caught) {
+      setActionError(
+        caught instanceof ApiError
+          ? caught
+          : new ApiError({
+              kind: "contract",
+              status: 0,
+              code: "unexpected_error",
+              cause: caught,
+            }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const columns: ReadonlyArray<Column<Release>> = useMemo(
+    () => [
+      {
+        key: "select",
+        header: "Select",
+        srOnlyHeader: true,
+        width: "44px",
+        render: (release) => (
+          <input
+            type="checkbox"
+            checked={Boolean(selected[release.id])}
+            onChange={() => void toggle(release)}
+            aria-label={`Select ${release.title} for artwork work`}
+          />
+        ),
+      },
+      {
+        key: "artwork",
+        header: "Artwork",
+        srOnlyHeader: true,
+        width: "48px",
+        render: (release) =>
+          isMissingArtwork(release) ? (
+            <span className="cover-missing" title="No artwork">
+              <IconPhotoOff size={16} aria-hidden="true" />
+              <span className="visually-hidden">No artwork</span>
+            </span>
+          ) : (
+            <ArtworkThumbnail ownerKind="release" ownerId={release.id} />
+          ),
+      },
+      {
+        key: "title",
+        header: "Release",
+        render: (release) => (
+          <span className="release-title-cell">
+            <Link to={`/library/releases/${release.id}`} className="row-strong">
+              {release.title}
+            </Link>
+            {isMissingArtwork(release) ? (
+              <span className="art-missing-label">
+                <IconPhotoOff size={12} aria-hidden="true" />
+                Missing artwork
+              </span>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        key: "year",
+        header: "Year",
+        numeric: true,
+        render: (release) => release.originalYear,
+      },
+      {
+        key: "classification",
+        header: "Classification",
+        render: (release) => humanizeToken(release.classification),
+      },
+    ],
+    [selected, toggle],
+  );
 
   return (
     <Panel
@@ -173,21 +514,26 @@ export function ArtistReleasesPanel({
           >
             <button
               type="button"
-              className={filter === "all" ? "active" : undefined}
-              aria-pressed={filter === "all"}
-              onClick={() => setFilter("all")}
+              className={effectiveFilter === "all" ? "active" : undefined}
+              aria-pressed={effectiveFilter === "all"}
+              onClick={() => {
+                if (effectiveFilter !== "all") updateFilter("all");
+              }}
             >
-              All <span className="count">{releases.length}</span>
+              All <span className="count">{releaseCount}</span>
             </button>
             <button
               type="button"
-              className={filter === "missing" ? "active" : undefined}
-              aria-pressed={filter === "missing"}
-              disabled={!artworkStatusKnown}
-              onClick={() => setFilter("missing")}
+              className={effectiveFilter === "missing" ? "active" : undefined}
+              aria-pressed={effectiveFilter === "missing"}
+              disabled={!missingKnown}
+              onClick={() => {
+                if (effectiveFilter !== "missing") updateFilter("missing");
+              }}
             >
               <span className="warn-dot" aria-hidden="true" />
-              Missing artwork <span className="count">{missing.length}</span>
+              Missing artwork{" "}
+              <span className="count">{missingKnown ? missingCount : "unknown"}</span>
             </button>
           </div>
           <div className="segmented" role="group" aria-label="Release view">
@@ -214,42 +560,220 @@ export function ArtistReleasesPanel({
       }
       flush
     >
+      <div className="stack-sm" style={{ padding: "0 16px 12px" }}>
+        <div className="button-row" aria-label="Cover discovery actions">
+          <Button
+            compact
+            icon={<IconSearch size={15} aria-hidden />}
+            disabled={
+              selectedCount === 0 || busy || (Boolean(activeId) && !isTerminal(status))
+            }
+            onClick={() => void prepareConfirmation()}
+          >
+            Find images for selected ({selectedCount})
+          </Button>
+          <Button
+            compact
+            variant="primary"
+            icon={<IconSearch size={15} aria-hidden />}
+            disabled={
+              !artistId ||
+              !missingKnown ||
+              missingCount === 0 ||
+              busy ||
+              (Boolean(activeId) && !isTerminal(status))
+            }
+            onClick={() => void findAllMissing()}
+          >
+            Find all missing covers ({missingKnown ? missingCount : "unknown"})
+          </Button>
+          {selectedCount > 0 ? (
+            <>
+              <Button compact onClick={() => void selectThisPage()}>
+                Select this page
+              </Button>
+              <Button compact variant="ghost" onClick={clearSelection}>
+                Clear selection
+              </Button>
+            </>
+          ) : null}
+        </div>
+        {selectedCount > 0 ? (
+          <p className="small">
+            Selected {selectedCount} · hidden on other pages {Math.max(0, hiddenCount)}{" "}
+            · {releases.length} on this page
+            {hiddenCount > 0
+              ? ` · ${hiddenCount} hidden selection${hiddenCount === 1 ? "" : "s"}`
+              : ""}
+          </p>
+        ) : null}
+        <p className="form-note">
+          “Find all missing covers” evaluates the complete Artist discography
+          server-side and never replaces an existing cover. Selection is kept by stable
+          Release id across pages and views; changing Artist clears it. A credited or
+          shared Release has one cover, so replacing it here updates the cover seen
+          elsewhere.
+        </p>
+        {confirmation ? (
+          <div className="stack-sm" role="dialog" aria-label="Confirm artwork search">
+            <p>
+              Find <strong>{confirmation.missing} missing covers</strong> and replace{" "}
+              <strong>{confirmation.existing} existing covers</strong>? Current images
+              stay visible until a replacement is ready.
+            </p>
+            <p className="small">
+              {confirmation.total} selected · {confirmation.manual} manually supplied ·{" "}
+              {confirmation.locked} locked · stale selections are skipped.
+            </p>
+            <label className="field" htmlFor="bulk-replacement-reason">
+              <span className="small">Replacement reason (optional)</span>
+              <select
+                id="bulk-replacement-reason"
+                value={reason}
+                onChange={(event) => setReason(event.target.value as ReplacementReason)}
+                disabled={confirmation.existing === 0}
+              >
+                {REASON_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="button-row">
+              <Button
+                variant="primary"
+                pending={busy}
+                onClick={() =>
+                  void submit(
+                    {
+                      ...confirmation.request,
+                      targets: confirmation.request.targets?.map((target) => ({
+                        ...target,
+                        ...(target.expectedArtworkId && reason ? { reason } : {}),
+                      })),
+                    },
+                    "selected",
+                  )
+                }
+              >
+                Confirm and find
+              </Button>
+              <Button variant="ghost" onClick={() => setConfirmation(null)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        {actionError ? <MutationError error={actionError} /> : null}
+        {activeBatch ? (
+          <div className="stack-sm" role="status" aria-live="polite">
+            <p className="small">
+              <strong>Artwork search:</strong> {activeBatch.status} · processed{" "}
+              {activeBatch.processed}/{activeBatch.totalTargets} · filled{" "}
+              {activeBatch.filled} · replaced {activeBatch.replaced} · unchanged{" "}
+              {activeBatch.unchanged} · skipped {activeBatch.skipped} · needs review{" "}
+              {activeBatch.needsReview} · failed {activeBatch.failed}
+            </p>
+            {activeBatch.targets.length > 0 ? (
+              <details>
+                <summary className="small">
+                  Per-Release results ({activeBatch.targets.length})
+                </summary>
+                <ul className="stack-sm" style={{ listStyle: "none", padding: 0 }}>
+                  {activeBatch.targets.map((target) => {
+                    const release = releases.find((item) => item.id === target.ownerId);
+                    return (
+                      <li key={target.id} className="small">
+                        {release?.title ?? target.ownerId} · {target.state}
+                        {target.outcomeCode ? ` · ${target.outcomeCode}` : ""}
+                        {target.provider ? ` · ${target.provider}` : ""}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            ) : null}
+            {activeBatch.status === "pending" || activeBatch.status === "running" ? (
+              <Button compact pending={busy} onClick={() => void cancelActive()}>
+                Cancel outstanding work
+              </Button>
+            ) : (
+              <Button
+                compact
+                variant="ghost"
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  next.delete("artworkBatch");
+                  setSearchParams(next, { replace: true });
+                }}
+              >
+                Dismiss result
+              </Button>
+            )}
+          </div>
+        ) : null}
+      </div>
       {view === "grid" ? (
         visible.length === 0 ? (
           <div className="release-empty">
-            <EmptyState title="No Releases to show" actions={emptyActions}>
-              {emptyMessage(filter, releases.length > 0)}
+            <EmptyState
+              title="No Releases to show"
+              actions={
+                effectiveFilter === "missing" ? (
+                  <Button compact onClick={() => updateFilter("all")}>
+                    Show all Releases
+                  </Button>
+                ) : undefined
+              }
+            >
+              {emptyMessage(effectiveFilter, releaseCount > 0)}
             </EmptyState>
           </div>
         ) : (
           <div className="release-grid">
             {visible.map((release) => (
-              <ReleaseCard key={release.id} release={release} />
+              <ReleaseCover
+                key={release.id}
+                release={release}
+                selected={Boolean(selected[release.id])}
+                onToggle={() => void toggle(release)}
+              />
             ))}
           </div>
         )
       ) : (
         <DataTable
           rows={visible}
-          columns={TABLE_COLUMNS}
+          columns={columns}
           rowKey={(release) => release.id}
           caption="Releases where this Artist is main or credited"
-          minWidth={680}
+          minWidth={720}
           empty={
-            <EmptyState title="No Releases to show" actions={emptyActions}>
-              {emptyMessage(filter, releases.length > 0)}
+            <EmptyState
+              title="No Releases to show"
+              actions={
+                effectiveFilter === "missing" ? (
+                  <Button compact onClick={() => updateFilter("all")}>
+                    Show all Releases
+                  </Button>
+                ) : undefined
+              }
+            >
+              {emptyMessage(effectiveFilter, releaseCount > 0)}
             </EmptyState>
           }
         />
       )}
-
       <div className="release-foot">
         <span>Releases where this Artist is main or credited</span>
         <span className="release-foot-actions">
           <span>
-            {completeDiscography
-              ? `${releases.length} Releases · all on this page`
-              : `Showing ${releases.length} of ${releaseCount} Releases`}
+            {effectiveFilter === "missing"
+              ? `Showing ${visible.length} missing on this page · ${missingSummary}`
+              : cursor !== null || nextCursor !== null
+                ? `Showing ${releases.length} of ${releaseCount} Releases`
+                : `${releases.length} Releases`}
           </span>
           {cursor !== null ? (
             <Button compact onClick={() => onCursorChange(null)}>

@@ -754,20 +754,32 @@ fn kind_notes(kind: Kind) -> Vec<&'static str> {
     }
 }
 
-fn decode_error_message(error: &melodee_metadata::DecodeError) -> (&'static str, String) {
+fn decode_error_diagnostic(error: &melodee_metadata::DecodeError) -> InspectedDiagnostic {
     match error {
-        melodee_metadata::DecodeError::Binary => (
-            "encoding.binary",
-            "The file does not look like bounded text.".to_owned(),
-        ),
-        melodee_metadata::DecodeError::InvalidEncoding(reason) => (
-            "encoding.invalid",
-            format!("The declared text encoding is not valid: {reason}"),
-        ),
-        melodee_metadata::DecodeError::AmbiguousLegacy => (
-            "encoding.ambiguous",
-            "The bytes cannot be assigned one defensible legacy text encoding.".to_owned(),
-        ),
+        melodee_metadata::DecodeError::Binary => InspectedDiagnostic {
+            severity: "error".to_owned(),
+            code: "encoding.binary".to_owned(),
+            message: "The file does not look like bounded text.".to_owned(),
+            line: None,
+            location: None,
+        },
+        melodee_metadata::DecodeError::InvalidEncoding(reason) => InspectedDiagnostic {
+            severity: "error".to_owned(),
+            code: "encoding.invalid".to_owned(),
+            message: format!("The declared text encoding is not valid: {reason}"),
+            line: None,
+            location: None,
+        },
+        melodee_metadata::DecodeError::AmbiguousLegacy(ambiguity) => InspectedDiagnostic {
+            severity: "error".to_owned(),
+            code: "encoding.ambiguous".to_owned(),
+            message: format!(
+                "CP1251 and CP1252 disagree at offset {} (byte 0x{:02x}) on line {} and neither reading is clearly more plausible, so the file was not decoded. Convert the file to UTF-8 and retry.",
+                ambiguity.offset, ambiguity.byte, ambiguity.line
+            ),
+            line: u32::try_from(ambiguity.line).ok(),
+            location: None,
+        },
     }
 }
 
@@ -897,17 +909,7 @@ pub fn inspect(name: &str, bytes: &[u8]) -> Result<SidecarInspectionReport, Insp
             (file, outcome, rejected)
         }
         Err(error) => {
-            let (code, message) = decode_error_message(&error);
-            add_diagnostic(
-                &mut diagnostics,
-                InspectedDiagnostic {
-                    severity: "error".to_owned(),
-                    code: code.to_owned(),
-                    message,
-                    line: None,
-                    location: None,
-                },
-            );
+            add_diagnostic(&mut diagnostics, decode_error_diagnostic(&error));
             (
                 InspectedFile {
                     name: name.to_owned(),
@@ -1038,6 +1040,51 @@ mod tests {
             .expect("tracks table");
         assert_eq!(tracks.total_rows, Some(1));
         assert_eq!(tracks.rows.as_ref().expect("rows")[0][4], "00:00:00");
+    }
+
+    #[test]
+    fn decodes_shared_cp1251_cp1252_bytes_and_inspects_the_cue() {
+        let cue = b"REM GENRE Euro-Disco\r\nREM DATE 1988\r\nREM COMMENT Coconut \x96 611 811 (Germany)\r\nPERFORMER \"Bad Boys Blue\"\r\nTITLE \"A World Without You\"\r\nFILE \"album.wv\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"One\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Two\"\r\n    INDEX 01 06:20:68\r\n";
+        let report = inspect("album.cue", cue).expect("inspect cue");
+        assert_eq!(report.outcome, InspectionOutcome::Parsed);
+        assert_eq!(
+            report.file.encoding.as_deref(),
+            Some("CP1251/CP1252 shared")
+        );
+        assert_eq!(report.file.encoding_inferred, Some(true));
+        assert_eq!(report.diagnostics.error, 0);
+        let tracks = report
+            .sections
+            .iter()
+            .find(|section| section.key == "tracks")
+            .expect("tracks table");
+        assert_eq!(tracks.total_rows, Some(2));
+    }
+
+    #[test]
+    fn reports_ambiguous_legacy_bytes_with_offset_line_and_code_pages() {
+        let cue = b"TITLE \"Song\"\r\nPERFORMER \"\xC0\"\r\n";
+        let offset = cue
+            .iter()
+            .position(|&byte| byte == 0xC0)
+            .expect("ambiguous byte position");
+        let report = inspect("album.cue", cue).expect("inspect ambiguous cue");
+        assert_eq!(report.outcome, InspectionOutcome::Unparsed);
+        let diagnostic = report
+            .diagnostics
+            .items
+            .iter()
+            .find(|diagnostic| diagnostic.code == "encoding.ambiguous")
+            .expect("encoding diagnostic");
+        assert_eq!(diagnostic.line, Some(2));
+        assert!(diagnostic.message.contains("CP1251 and CP1252"));
+        assert!(
+            diagnostic
+                .message
+                .contains(&format!("offset {offset} (byte 0xc0)")),
+            "{}",
+            diagnostic.message
+        );
     }
 
     #[test]

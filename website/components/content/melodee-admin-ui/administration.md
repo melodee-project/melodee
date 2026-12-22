@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-admin-ui" data-source-path="admin-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.10</code>. License MIT. Status: release candidate 2026.12.10; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.11</code>. License MIT. Status: release candidate 2026.12.11; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 This guide describes the implemented administration surfaces and their safe
@@ -178,7 +178,8 @@ cascade.
 - `/library/artwork/:ownerKind/:ownerId` lists the owner's current, retired and
   additional artwork revisions with cursor pagination, and opens a selected
   revision's detail and derivatives. It accepts JPEG, PNG or WebP uploads up to
-  10 MiB or downloads a public HTTPS image URL. `/library/artwork/maintenance` prunes retired
+  the server-configured artwork maximum (default 50 MiB) or downloads a public
+  HTTPS image URL. `/library/artwork/maintenance` prunes retired
   derivative revisions (keep 0–100 per owner, default 2) and enforces a derivative
   cache byte budget; the server reports removed/files-removed counts and the UI
   never claims success before that response.
@@ -309,7 +310,8 @@ editor exists.
   listening counts and a bounded 30-day statistics panel. A platform
   administrator holding `admin_accounts` can edit the display name (1–200
   characters, unique among active accounts) and upload or remove a JPEG/PNG
-  avatar up to 10 MiB. The account owner can read its own profile through the
+  avatar up to the server-configured artwork maximum (default 50 MiB). The
+  account owner can read its own profile through the
   self route; the panel never shows contact addresses, credential secrets or
   fabricated metrics.
 - `/access/devices` manages only the caller’s sessions. The current session signs

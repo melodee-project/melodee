@@ -1,6 +1,6 @@
 # Melodee • Audio sidecar test collection
 
-114 curated sidecar files, including 16 public rip-log examples and 17 sidecars in seven
+117 curated sidecar files, including 16 public rip-log examples and 17 sidecars in seven
 self-contained release scenarios, plus 13 FLAC generated test audio files and **13 supplemental
 local synthetic sidecar examples** kept in matching category subdirectories. File counts include
 deliberate repetitions across isolated cases.
@@ -36,7 +36,7 @@ melodee metadata inspect "07-release-tests/05-operator-fix"
 |---|---:|---|
 | `01-original` | 1 | Exact original |
 | `02-public-logs` | 16 | 10 EAC, 4 XLD and 2 whipper logs spanning multiple versions and languages; also holds 3 supplemental EAC logs |
-| `03-examples` | 41 | JSON, CUE, NFO, M3U, M3U8, PLS, XSPF, log, DR and integrity examples; also holds 10 supplemental examples and the new `03-examples/integrity/` folder |
+| `03-examples` | 44 | JSON, CUE, NFO, M3U, M3U8, PLS, XSPF, log, DR and integrity examples; also holds 10 supplemental examples and the new `03-examples/integrity/` folder |
 | `04-encodings` | 12 | UTF-8, UTF-16 in both byte orders, BOM variants, CP1251, CP1252, Latin-1, Shift JIS and combining characters |
 | `05-edge-cases` | 24 | Conflicting and malformed data, unsafe references, detector failures, exact and over-limit sizes |
 | `06-version-dispatch` | 3 | Fictional format variants for testing a registry without claiming real vendor support |

@@ -184,7 +184,10 @@ class SystemTests(unittest.TestCase):
         for key, bad in [('MELODEE_HOSTNAME', 'https://bad.test'), ('MELODEE_HOSTNAME', 'a.test;{}'),
                          ('MELODEE_BIND_IP', '::'), ('MELODEE_DB_PASSWORD', 'pass@word'),
                          ('MELODEE_LIBRARY_PATH', '/'), ('MELODEE_LIBRARY_PATH', '../music'),
-                         ('COMPOSE_PROJECT_NAME', '-a')]:
+                         ('COMPOSE_PROJECT_NAME', '-a'),
+                         ('MELODEE_ARTWORK_MAX_BYTES', '0'),
+                         ('MELODEE_ARTWORK_MAX_BYTES', '536870913'),
+                         ('MELODEE_ARTWORK_MAX_BYTES', '50m')]:
             with self.subTest(key=key, bad=bad):
                 with self.assertRaises(system.Failure):
                     system.validate_settings(self.values | {key: bad})
@@ -369,7 +372,8 @@ class SystemTests(unittest.TestCase):
         self.assertIn('proxy_pass $api;', locations['= /healthz'])
         self.assertIn('proxy_pass $api;', locations['= /readyz'])
         self.assertIn('return 404;', locations['/'])
-        self.assertIn('client_max_body_size 16m;', locations['^~ /api/'])
+        self.assertIn('client_max_body_size ${MELODEE_ARTWORK_MAX_BYTES};',
+                      locations['^~ /api/'])
         self.assertIn('limit_req zone=melodee_shares', locations['^~ /api/v1/public/shares/'])
         self.assertIn(
             'limit_req zone=melodee_profiles',

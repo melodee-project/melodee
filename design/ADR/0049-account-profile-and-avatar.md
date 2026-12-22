@@ -25,7 +25,8 @@ status_reference: "Owner instruction in the 2026-12-06 session."
 supersedes: []
 superseded_by: []
 amends: []
-amended_by: []
+amended_by:
+  - ADR-0101
 refines: []
 related_adrs:
   - ADR-0008

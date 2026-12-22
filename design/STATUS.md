@@ -1,5 +1,33 @@
 # Status
 
+## 1.17.0 — Artwork manager and configurable artwork size (2026-12-22)
+
+- Source identity: product and API `1.17.0`; Admin UI `2026.12.11`; Auth UI
+  `2026.12.2`; CLI `2026.12.11`. MINOR additive contract over the published
+  1.16.0 baseline (ADR-0016, ADR-0100, ADR-0101). Release preparation is in
+  progress; component image publication and the lock digest update remain
+  pending.
+- Contract `1.17.0`, SHA-256
+  `62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362`, 1,001,077
+  bytes, 267 paths / 328 operations / 159 administrative operations / 444 schemas.
+  The 1.16.0 → 1.17.0 diff is additive: nineteen added administrative operations,
+  thirty-five added schemas, the optional `maxArtworkBytes` capability field and
+  additive artwork-owner fields
+  ([evidence](../api/design/evidence/implementation/openapi-diff-1.16.0-to-1.17.0.md)).
+- Additions: purpose-aware artwork discovery and replacement (migrations `0110`
+  through `0118`, ADR-0100) with durable searches, provider adapters disabled by
+  default, conditional publication, owner purpose locks, reversible exclusions,
+  revision restore, review-only alternatives, expiring proposed identity evidence
+  and local ART-09 recovery independent of audio acceptance; configurable
+  `MELODEE_ARTWORK_MAX_BYTES` (default 50 MiB) across API, bundled edge, Admin UI
+  and CLI (ADR-0101); Admin UI provider/search/progress controls; CLI
+  `admin artwork` commands; artwork cache revalidation and ambiguous
+  legacy-sidecar decoding corrections.
+- Website tooling moves `parse5` to 8.1.1 for GHSA-wp8c-jm64-5g84 with a regression
+  test and reviewed override; no distribution runtime behavior changes.
+- Qualification status is unchanged (`candidate`); production qualification
+  remains a separate owner-authorized step.
+
 ## 1.16.0 — Sidecar discovery, Release aliases and File Inspector (2026-12-19)
 
 - Source identity: product and API `1.16.0`; Admin UI `2026.12.10`; Auth UI
@@ -7,13 +35,15 @@
   1.15.0 baseline (ADR-0016, ADR-0097, ADR-0098, ADR-0099). Released as tag
   `v1.16.0` with a GitHub release; component images are published to GHCR and
   pinned by registry-confirmed multi-arch index digest.
-- Contract `1.16.0`, SHA-256
+- Released v1.16.0 baseline: SHA-256
   `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360`, 911,768 bytes,
   250 paths / 309 operations / 140 administrative operations / 409 schemas. The
   1.15.0 → 1.16.0 diff is additive: six added operations, fourteen added schemas,
   the required native-search `counts` object and the bounded Release detail alias
   collection
   ([evidence](../api/design/evidence/implementation/openapi-diff-1.15.0-to-1.16.0.md)).
+  The subsequent 1.17.0 release extends this baseline with the artwork-manager
+  contract recorded above.
 - Additions: shared bounded sidecar metadata engine, added parsers and offline
   diagnostics (`melodee metadata ...`, ADR-0097); administrable Release aliases
   (migration `0109_release_alias.sql`, ADR-0098) and complete native-search
@@ -798,9 +828,10 @@ references are repository-relative today.
   3.11 and 3.13 with a required Compose render.
 - Edge hardening: buffering is disabled only on streaming/SSE routes through a
   separate include; Auth UI security headers are vendored in this repository
-  instead of being loaded from an unverified image path; the API gets a
-  provisional 16 MiB request bound while other routes keep 1 MiB; gzip for
-  static assets; `init: true` on long-running services.
+  instead of being loaded from an unverified image path; the API's `/api/`
+  request bound is the configured artwork maximum (`MELODEE_ARTWORK_MAX_BYTES`,
+  default 50 MiB) while other routes keep 1 MiB; gzip for static assets;
+  `init: true` on long-running services.
 - `schema-check` no longer receives library/inbound media mounts or the front network; the API
   healthcheck accepts either `curl` or `wget` (still must be verified against
   the published image).
@@ -929,7 +960,7 @@ unit/build; CLI 17/17 checks; distribution unit and static checks.
 | D-03 | Auth UI adapter, browser origin and handoff | Real-browser local-installation handoff, magic link, passkey, non-admin denial, revoked session, logout/Back, API outage and continuation security verified 100/100. The vendored security-header include removes the image-path dependency; the published image's template/static behavior and external handoff remain unverified (D-01). |
 | D-04 | CLI container credential model, trust and file I/O | Bundled CLI on both architectures; secure interactive store or explicitly approved supported model; scoped automation, TLS, import/export. |
 | D-05 | Fresh Storage Volume registration and NAS identity | Documented supported initial registration/protected objects; wrong/missing mount fails closed; no raw SQL. |
-| D-06 | Routing, resource limits and security | Full API/client route inventory (including `/emby/` and other client top-level routes); trusted-proxy/client-IP contract; exact upload bounds (current edge caps: 1 MiB default, 16 MiB provisional on `/api/`); range/SSE, secrets/logs, browser headers, network isolation and independent security review. |
+| D-06 | Routing, resource limits and security | Full API/client route inventory (including `/emby/` and other client top-level routes); trusted-proxy/client-IP contract; exact upload bounds (edge caps: 1 MiB default, configured `MELODEE_ARTWORK_MAX_BYTES` default 50 MiB on `/api/`, with per-route API bounds authoritative); range/SSE, secrets/logs, browser headers, network isolation and independent security review. |
 | D-07 | Cross-component contract/version compatibility | Runtime contract hashes and supported API versions reconciled; actual API 1.0.1 remediation changes qualified with all clients. |
 | D-08 | Upgrade and recovery | Interrupted fresh install, previous-to-next migration and full isolated restore with coherent media/DB verified. `install --resume` exists but its interrupted-install semantics are unqualified. |
 | D-09 | Real media/client and platform qualification | Synthetic then owner-approved library/NAS, providers/DecentDB, actual Android/AA and desktop/compatibility clients, resource/soak checks on target platforms. |

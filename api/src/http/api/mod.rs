@@ -28,6 +28,8 @@ mod admin_accounts;
 mod admin_catalog;
 mod artist_merge;
 mod artist_relationships;
+pub(crate) mod artwork_alternatives;
+mod artwork_search;
 mod artworks;
 mod auth_tokens;
 mod bootstrap;
@@ -191,6 +193,7 @@ pub struct NativeApi {
     webauthn_origin: Option<String>,
     webauthn_allowed_aaguids: Vec<String>,
     provider_artwork_hosts: Vec<String>,
+    max_artwork_bytes: usize,
     device_client_ids: Vec<String>,
     public_base_url: String,
     browser_return_url: Option<String>,
@@ -210,6 +213,7 @@ impl core::fmt::Debug for NativeApi {
             .field("webauthn_origin", &self.webauthn_origin)
             .field("webauthn_allowed_aaguids", &self.webauthn_allowed_aaguids)
             .field("provider_artwork_hosts", &self.provider_artwork_hosts)
+            .field("max_artwork_bytes", &self.max_artwork_bytes)
             .field("device_client_ids", &self.device_client_ids)
             .field("public_base_url", &self.public_base_url)
             .field("browser_return_url", &self.browser_return_url)
@@ -233,6 +237,7 @@ impl NativeApi {
             webauthn_origin: None,
             webauthn_allowed_aaguids: Vec::new(),
             provider_artwork_hosts: Vec::new(),
+            max_artwork_bytes: crate::artwork_providers::DEFAULT_ARTWORK_MAX_BYTES,
             device_client_ids: crate::config::DEFAULT_DEVICE_CLIENT_IDS
                 .iter()
                 .map(|id| (*id).to_owned())
@@ -368,6 +373,19 @@ impl NativeApi {
     #[must_use]
     pub fn provider_artwork_hosts(&self) -> &[String] {
         &self.provider_artwork_hosts
+    }
+
+    /// Set the maximum source image bytes accepted for artwork upload and fetch.
+    #[must_use]
+    pub fn with_max_artwork_bytes(mut self, max_artwork_bytes: usize) -> Self {
+        self.max_artwork_bytes = max_artwork_bytes;
+        self
+    }
+
+    /// Maximum source image bytes accepted for artwork upload and fetch.
+    #[must_use]
+    pub fn max_artwork_bytes(&self) -> usize {
+        self.max_artwork_bytes
     }
 
     /// Attach the registered device-grant client ids, primary first.
@@ -643,7 +661,7 @@ pub struct RequestId(pub String);
 
 /// The versioned route table. The caller applies state and middleware.
 #[allow(clippy::too_many_lines)] // the route table is intentionally explicit
-pub fn router() -> Router<AppState> {
+pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
     Router::new()
         .route("/api/v1/capabilities", get(capabilities))
         .route("/api/v1/artists", get(catalog::list_artists))
@@ -999,7 +1017,8 @@ pub fn router() -> Router<AppState> {
             "/api/v1/profile/avatar",
             get(profile::avatar)
                 .post(profile::upload_avatar)
-                .delete(profile::delete_avatar),
+                .delete(profile::delete_avatar)
+                .layer(axum::extract::DefaultBodyLimit::max(max_artwork_bytes)),
         )
         .route("/api/v1/plays", post(plays::record))
         .route("/api/v1/admin/metrics", get(metrics))
@@ -1022,7 +1041,8 @@ pub fn router() -> Router<AppState> {
             "/api/v1/admin/accounts/{account_id}/avatar",
             get(admin_accounts::avatar)
                 .post(admin_accounts::upload_avatar)
-                .delete(admin_accounts::delete_avatar),
+                .delete(admin_accounts::delete_avatar)
+                .layer(axum::extract::DefaultBodyLimit::max(max_artwork_bytes)),
         )
         .route(
             "/api/v1/admin/accounts/{account_id}/status",
@@ -1398,6 +1418,74 @@ pub fn router() -> Router<AppState> {
             "/api/v1/auth/sessions/{session_id}",
             axum::routing::delete(sessions::revoke),
         )
+        .route(
+            "/api/v1/admin/artwork-searches",
+            get(artwork_search::list).post(artwork_search::submit),
+        )
+        .route(
+            "/api/v1/admin/artwork-alternatives",
+            post(artwork_alternatives::search),
+        )
+        .route(
+            "/api/v1/admin/artwork-alternatives/{request_id}",
+            get(artwork_alternatives::status),
+        )
+        .route(
+            "/api/v1/admin/artwork-alternatives/{candidate_id}/preview",
+            get(artwork_alternatives::preview),
+        )
+        .route(
+            "/api/v1/admin/artwork-alternatives/{candidate_id}/select",
+            post(artwork_alternatives::select),
+        )
+        .route(
+            "/api/v1/admin/artwork-searches/preview",
+            post(artwork_search::preview),
+        )
+        .route(
+            "/api/v1/admin/artwork-searches/nightly-preview",
+            get(artwork_search::nightly_preview),
+        )
+        .route(
+            "/api/v1/admin/artwork-searches/nightly-run",
+            post(artwork_search::nightly_run),
+        )
+        .route(
+            "/api/v1/admin/artwork-searches/{search_id}",
+            get(artwork_search::detail),
+        )
+        .route(
+            "/api/v1/admin/artwork-searches/{search_id}/cancel",
+            post(artwork_search::cancel),
+        )
+        .route(
+            "/api/v1/admin/artwork-providers",
+            get(artwork_search::providers),
+        )
+        .route(
+            "/api/v1/admin/artists/{artist_id}/artwork-summary",
+            get(artwork_search::artist_summary),
+        )
+        .route(
+            "/api/v1/admin/artworks/{owner_kind}/{owner_id}/lock",
+            post(artwork_search::lock).delete(artwork_search::unlock),
+        )
+        .route(
+            "/api/v1/admin/artworks/{owner_kind}/{owner_id}/identity",
+            get(artwork_search::identity),
+        )
+        .route(
+            "/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore",
+            post(artwork_search::restore),
+        )
+        .route(
+            "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions",
+            get(artwork_search::list_exclusions),
+        )
+        .route(
+            "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions/{exclusion_id}",
+            axum::routing::delete(artwork_search::revoke_exclusion),
+        )
         .route("/api/v1/admin/artworks", get(owner_artworks::list))
         .route(
             "/api/v1/admin/artworks/{artwork_id}",
@@ -1415,7 +1503,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/admin/artworks/{owner_kind}/{owner_id}",
-            post(artworks::upload).layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)),
+            post(artworks::upload).layer(axum::extract::DefaultBodyLimit::max(max_artwork_bytes)),
         )
         .route(
             "/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch",
@@ -1863,6 +1951,16 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         // delegates the destructive action.
         return None;
     }
+    if path.starts_with("/api/v1/admin/artwork-searches")
+        || path.starts_with("/api/v1/admin/artwork-alternatives")
+        || path == "/api/v1/admin/artwork-providers"
+    {
+        return match method {
+            "GET" => Some("catalog.admin.read"),
+            "POST" | "PUT" | "PATCH" | "DELETE" => Some("catalog.admin.write"),
+            _ => None,
+        };
+    }
     if path == "/api/v1/admin/artworks"
         || path.starts_with("/api/v1/admin/artworks/")
         || path.starts_with("/api/v1/admin/corrections/")
@@ -2069,6 +2167,12 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
     if path.starts_with("/api/v1/admin/auth/") {
         return Some("admin_accounts");
     }
+    if path.starts_with("/api/v1/admin/artwork-searches")
+        || path.starts_with("/api/v1/admin/artwork-alternatives")
+        || path == "/api/v1/admin/artwork-providers"
+    {
+        return Some("admin_catalog");
+    }
     if path.starts_with("/api/v1/admin/artworks")
         || path.starts_with("/api/v1/admin/corrections/")
         || path.starts_with("/api/v1/admin/reviews")
@@ -2123,6 +2227,9 @@ pub fn requires_recent_auth(method: &str, path: &str) -> bool {
         || path.starts_with("/api/v1/admin/providers/circuits")
         || path == "/api/v1/admin/artworks/prune"
         || path == "/api/v1/admin/artworks/prune-cache"
+        || path.ends_with("/restore")
+        || path.ends_with("/lock")
+        || (path.starts_with("/api/v1/admin/artwork-alternatives/") && path.ends_with("/select"))
     {
         return true;
     }
@@ -2502,6 +2609,8 @@ pub struct PageQuery {
     pub limit: Option<u32>,
     /// Opaque public-id cursor.
     pub cursor: Option<String>,
+    /// Optional bounded view filter; the Artist discography uses `missing`.
+    pub artwork: Option<String>,
 }
 
 impl PageQuery {
@@ -2577,6 +2686,8 @@ pub struct Capabilities {
     pub authentication: Vec<&'static str>,
     /// Maximum page size.
     pub max_page_size: u32,
+    /// Maximum source image bytes accepted for artwork upload and fetch.
+    pub max_artwork_bytes: usize,
     /// Whether direct byte ranges are supported.
     pub range_streaming: bool,
     /// Strong streaming validator scheme.
@@ -2765,6 +2876,7 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
         server_version: state.build().version(),
         authentication: AUTHENTICATION_METHODS.to_vec(),
         max_page_size: MAX_PAGE_SIZE,
+        max_artwork_bytes: api.max_artwork_bytes(),
         range_streaming: true,
         stream_validator: "sha256",
         track_context: true,
@@ -2841,7 +2953,8 @@ mod tests {
         assert!(
             PageQuery {
                 limit: Some(0),
-                cursor: None
+                cursor: None,
+                artwork: None
             }
             .parse()
             .is_err()
@@ -2849,7 +2962,8 @@ mod tests {
         assert!(
             PageQuery {
                 limit: Some(MAX_PAGE_SIZE + 1),
-                cursor: None
+                cursor: None,
+                artwork: None
             }
             .parse()
             .is_err()
@@ -2857,7 +2971,8 @@ mod tests {
         assert!(
             PageQuery {
                 limit: Some(10),
-                cursor: None
+                cursor: None,
+                artwork: None
             }
             .parse()
             .is_ok()
@@ -2865,7 +2980,8 @@ mod tests {
         assert!(
             PageQuery {
                 limit: Some(10),
-                cursor: Some("bad".to_owned())
+                cursor: Some("bad".to_owned()),
+                artwork: None
             }
             .parse()
             .is_err()

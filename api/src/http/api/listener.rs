@@ -507,6 +507,7 @@ impl RatedQuery {
         let page = PageQuery {
             limit: self.limit,
             cursor: self.cursor.clone(),
+            artwork: None,
         }
         .parse()?;
         let min = self.min_rating.unwrap_or(1);

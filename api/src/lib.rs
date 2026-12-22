@@ -29,6 +29,9 @@
 
 pub mod air;
 pub mod artwork;
+pub mod artwork_classification;
+pub mod artwork_manager;
+pub mod artwork_providers;
 pub mod auth;
 pub mod bootstrap_cli;
 pub mod calibration;

@@ -2,7 +2,7 @@
 
 `melodee admin` is the scriptable administrative surface over the published
 native API. It never accesses PostgreSQL or media volumes directly. Every one of
-the **140** administrative operations in the pinned 1.16.0 contract has a reviewed
+the **159** administrative operations in the pinned 1.17.0 contract has a reviewed
 command path; `melodee admin coverage` is the authoritative offline matrix
 ([committed copy](../design/C6-COVERAGE.md)).
 
@@ -163,7 +163,8 @@ melodee admin notifications test --yes   # operations.write + admin_jobs
 statistics window and devices; like every account route it requires an
 interactive session, not an automation scope. `admin accounts update` edits
 display-name metadata and the `avatar-upload|avatar-show|avatar-delete` commands
-manage the custom account avatar (JPEG/PNG up to 10 MiB).
+manage the custom account avatar (JPEG/PNG up to the server-configured artwork
+maximum, default 50 MiB).
 
 `admin jobs list` requires `operations.read` (plus the `admin_jobs` capability);
 `admin notifications list` and `admin notifications test` require
@@ -304,14 +305,42 @@ melodee admin artwork prune --keep-revisions 2 --yes
 melodee admin artwork prune-cache --max-bytes 67108864 --yes
 melodee admin artwork owners --owner-kind release --owner-id <release-id>
 melodee admin artwork owner-show <artwork-id>
+melodee admin artwork searches
+melodee admin artwork search-show <search-id>
+melodee admin artwork find --owner-kind release --owner-id <release-id> --purpose front --idempotency-key <key> --yes
+melodee admin artwork preview --owner-kind release --owner-id <release-id> --purpose front
+melodee admin artwork artist-summary <artist-id> --purpose front
+melodee admin artwork providers
+melodee admin artwork lock release <release-id> --purpose front --reason "manual cover" --yes
+melodee admin artwork unlock release <release-id> --purpose front --yes
+melodee admin artwork restore release <release-id> --artwork-id <old-id> --expected-artwork-id <current-id> --expected-revision N --yes
+melodee admin artwork identity release <release-id>
+melodee admin artwork exclusions release <release-id>
+melodee admin artwork revoke-exclusion release <release-id> <exclusion-id> --yes
+melodee admin artwork nightly-preview
+melodee admin artwork nightly-run --yes
+melodee admin artwork alternatives release <release-id> --purpose front --yes
+melodee admin artwork alternative-status <request-id>
+melodee admin artwork alternative-preview <candidate-id> --out preview.jpg
+melodee admin artwork alternative-select <candidate-id> --intent replace --expected-artwork-id <current-id> --expected-revision N --reason incorrect --yes
 melodee admin providers circuits
 melodee admin providers reset <host> --yes
 ```
 
+The artwork search commands submit durable worker batches; `find` and `preview`
+accept one explicit owner or `--all-missing --artist-id <id>` for a complete
+Release discography. `nightly-preview` makes no provider calls or artwork
+changes, while `nightly-run --yes` admits one bounded manual sweep. Lock,
+restore, exclusion revocation, alternative search and alternative selection
+require the same operator confirmation as other mutating commands. Review
+alternatives are transient and server-previewed; the CLI never fetches a
+provider image URL or receives provider credentials.
+
 `artwork upload` sends the file bytes unchanged as `image/jpeg`, `image/png` or
-`image/webp` (1 byte–10 MiB; a `.webp` file is sent as `image/webp`); the server
-rejects malformed images, dimensions above 12,000 px and images above
-80,000,000 pixels without creating artwork rows. `artwork fetch`
+`image/webp` (1 byte–the server-configured artwork maximum, default 50 MiB; a
+`.webp` file is sent as `image/webp`); the server rejects malformed images,
+dimensions above 12,000 px and images above 80,000,000 pixels without creating
+artwork rows. `artwork fetch`
 uses the typed image URL request and downloads a public HTTPS image for the
 owner. `artwork show` retrieves a published
 100/250/500 px immutable JPEG variant with a private `--out` file, reports bytes,
@@ -322,8 +351,8 @@ Artwork fetch accepts any public HTTPS image URL by default. Setting
 `MELODEE_ARTWORK_PROVIDER_HOSTS` restricts it to the listed hosts; loopback HTTP
 is accepted only for an explicitly allowlisted loopback host in controlled
 tests. Private, loopback and link-local destinations, credentials in URLs and
-redirects are rejected, and responses are bounded to 10 MiB and validated as
-JPEG/PNG. Repeated failures open the host circuit and `providers reset` clears
+redirects are rejected, and responses are bounded to the server-configured
+artwork maximum (default 50 MiB) and validated as JPEG/PNG. Repeated failures open the host circuit and `providers reset` clears
 it.
 
 ## Low-level operation access

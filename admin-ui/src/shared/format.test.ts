@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   boundedPercent,
+  formatBinaryBytes,
   formatBytes,
   formatCount,
   formatDuration,
@@ -17,6 +18,12 @@ describe("format", () => {
     expect(formatBytes(null)).toBe("—");
     expect(formatBytes(undefined)).toBe("—");
     expect(formatBytes(-1)).toBe("—");
+  });
+
+  it("formats server-configured binary limits with IEC units", () => {
+    expect(formatBinaryBytes(52_428_800)).toBe("50 MiB");
+    expect(formatBinaryBytes(1_500)).toBe("1.46 KiB");
+    expect(formatBinaryBytes(null)).toBe("—");
   });
 
   it("formats counts and durations", () => {

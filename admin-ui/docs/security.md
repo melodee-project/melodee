@@ -81,11 +81,13 @@ independent security review.
 ## Uploads and bounds
 
 - Catalog artwork upload accepts only `image/jpeg`, `image/png` and `image/webp`,
-  1 byte–10 MiB, in the browser and again on the server. Account avatar uploads
-  remain `image/jpeg`/`image/png` only (ADR-0049-C04).
+  1 byte–the server-configured artwork maximum (default 50 MiB), in the browser
+  and again on the server. Account avatar uploads remain
+  `image/jpeg`/`image/png` only (ADR-0049-C04).
 - Artwork URL fetch accepts public HTTPS image URLs (or hosts in an explicitly
   configured allowlist), rejects URL credentials and private destinations, and
-  disables redirects. The response is bounded to 10 MiB and must be JPEG/PNG.
+  disables redirects. The response is bounded to the configured artwork maximum
+  (default 50 MiB) and must be JPEG/PNG.
 - The File Inspector sends one selected sidecar in a single multipart request for
   a read-only parse. The API limits it to the shared 256 KiB sidecar bound, accepts
   no other file type and retains no content; the browser keeps the selected file

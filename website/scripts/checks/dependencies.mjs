@@ -11,6 +11,7 @@ export const REQUIRED_OVERRIDES = Object.freeze({
   tinypool: '2.1.2',
   uuid: '11.1.1',
   'websocket-driver': '0.8.3',
+  parse5: '8.1.1',
 });
 export const ALLOWED_INSTALL_SCRIPTS = new Set(['core-js', 'fsevents']);
 

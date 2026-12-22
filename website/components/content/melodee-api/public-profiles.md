@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.16.0</code>. License MIT. Status: distribution 1.16.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.17.0</code>. License MIT. Status: distribution 1.17.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 An account owner can opt in to a public listener profile. A public profile is a
@@ -47,7 +47,7 @@ recent interactive authentication and are audited.
 |---|---|
 | `GET /api/v1/profile/settings` | Current visibility, display name, tagline, email display choice, selected verified email, website URL display choice, avatar revision, `profileKey`, `profilePath` and `emailPath` |
 | `PATCH /api/v1/profile/settings` | Partial update of `isPublic`, `displayName`, `tagline`, `showEmail`, `email`, `websiteUrl` and `showWebsiteUrl`. Absent fields are unchanged; explicit `null` clears a nullable field |
-| `POST /api/v1/profile/avatar` | Upload or replace the account avatar; JPEG/PNG up to 10 MiB; recent auth |
+| `POST /api/v1/profile/avatar` | Upload or replace the account avatar; JPEG/PNG up to the configured artwork maximum (default 50 MiB); recent auth |
 | `DELETE /api/v1/profile/avatar` | Remove every avatar revision and its derivatives; recent auth |
 | `GET /api/v1/profile/avatar` | Existing self avatar read (interactive or `listener.read` device credential) |
 

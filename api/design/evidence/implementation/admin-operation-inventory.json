@@ -1,10 +1,10 @@
 {
-  "contractVersion": "1.16.0",
-  "artifactSha256": "a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360",
-  "totalAdminOperations": 140,
+  "contractVersion": "1.17.0",
+  "artifactSha256": "62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362",
+  "totalAdminOperations": 159,
   "byScope": {
-    "catalog.admin.read": 25,
-    "catalog.admin.write": 49,
+    "catalog.admin.read": 34,
+    "catalog.admin.write": 59,
     "interactive-only": 32,
     "operations.read": 9,
     "operations.write": 11,
@@ -234,6 +234,16 @@
       ]
     },
     {
+      "operationId": "adminArtistArtworkSummary",
+      "method": "GET",
+      "path": "/api/v1/admin/artists/{artist_id}/artwork-summary",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminArtistLocks",
       "method": "GET",
       "path": "/api/v1/admin/artists/{artist_id}/locks",
@@ -304,6 +314,126 @@
       ]
     },
     {
+      "operationId": "adminSearchArtworkAlternatives",
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-alternatives",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminPreviewArtworkAlternative",
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-alternatives/{candidate_id}/preview",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSelectArtworkAlternative",
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-alternatives/{candidate_id}/select",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetArtworkAlternativeRequest",
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-alternatives/{request_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListArtworkProviders",
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-providers",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListArtworkSearches",
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-searches",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSubmitArtworkSearch",
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-searches",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminPreviewNightlyArtwork",
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-searches/nightly-preview",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminRunNightlyArtwork",
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-searches/nightly-run",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminPreviewArtworkSearch",
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-searches/preview",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetArtworkSearch",
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-searches/{search_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCancelArtworkSearch",
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-searches/{search_id}/cancel",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminListOwnerArtworks",
       "method": "GET",
       "path": "/api/v1/admin/artworks",
@@ -354,9 +484,69 @@
       ]
     },
     {
+      "operationId": "adminListArtworkExclusions",
+      "method": "GET",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminRevokeArtworkExclusion",
+      "method": "DELETE",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions/{exclusion_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminFetchProviderArtwork",
       "method": "POST",
       "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetArtworkIdentity",
+      "method": "GET",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/identity",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUnlockArtworkPurpose",
+      "method": "DELETE",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/lock",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminLockArtworkPurpose",
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/lock",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminRestoreArtwork",
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [
