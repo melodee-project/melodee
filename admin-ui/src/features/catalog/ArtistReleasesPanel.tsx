@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
+  IconAlertTriangle,
   IconDisc,
+  IconInfoCircle,
   IconLayoutGrid,
   IconPhotoOff,
   IconSearch,
@@ -27,7 +29,7 @@ import { useApiResource } from "../../shared/useApiResource";
 import { Button } from "../../design-system/Button";
 import { EmptyState, MutationError } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
-import { Panel } from "../../design-system/layout";
+import { Notice, Panel } from "../../design-system/layout";
 import { ArtworkThumbnail } from "./ArtworkThumbnail";
 
 type ReleaseView = "grid" | "table";
@@ -666,53 +668,137 @@ export function ArtistReleasesPanel({
           </div>
         ) : null}
         {actionError ? <MutationError error={actionError} /> : null}
-        {activeBatch ? (
-          <div className="stack-sm" role="status" aria-live="polite">
-            <p className="small">
-              <strong>Artwork search:</strong> {activeBatch.status} · processed{" "}
-              {activeBatch.processed}/{activeBatch.totalTargets} · filled{" "}
-              {activeBatch.filled} · replaced {activeBatch.replaced} · unchanged{" "}
-              {activeBatch.unchanged} · skipped {activeBatch.skipped} · needs review{" "}
-              {activeBatch.needsReview} · failed {activeBatch.failed}
-            </p>
-            {activeBatch.targets.length > 0 ? (
-              <details>
-                <summary className="small">
-                  Per-Release results ({activeBatch.targets.length})
-                </summary>
-                <ul className="stack-sm" style={{ listStyle: "none", padding: 0 }}>
-                  {activeBatch.targets.map((target) => {
-                    const release = releases.find((item) => item.id === target.ownerId);
-                    return (
-                      <li key={target.id} className="small">
-                        {release?.title ?? target.ownerId} · {target.state}
-                        {target.outcomeCode ? ` · ${target.outcomeCode}` : ""}
-                        {target.provider ? ` · ${target.provider}` : ""}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </details>
-            ) : null}
-            {activeBatch.status === "pending" || activeBatch.status === "running" ? (
-              <Button compact pending={busy} onClick={() => void cancelActive()}>
-                Cancel outstanding work
-              </Button>
-            ) : (
-              <Button
-                compact
-                variant="ghost"
-                onClick={() => {
-                  const next = new URLSearchParams(searchParams);
-                  next.delete("artworkBatch");
-                  setSearchParams(next, { replace: true });
-                }}
-              >
-                Dismiss result
-              </Button>
-            )}
-          </div>
+        {activeId && active.status === "error" && active.error ? (
+          <MutationError error={active.error} />
         ) : null}
+        {activeId && !activeBatch && active.status === "loading" ? (
+          <Notice
+            tone="info"
+            icon={<IconInfoCircle size={16} aria-hidden="true" />}
+            title="Artwork search queued"
+          >
+            Checking artwork search progress…
+          </Notice>
+        ) : null}
+        {activeBatch
+          ? (() => {
+              const disabledProviders = activeBatch.targets.some(
+                (target) => target.outcomeCode === "artwork.provider.disabled",
+              );
+              const notReadyProviders = activeBatch.targets.some(
+                (target) => target.outcomeCode === "artwork.provider.not_ready",
+              );
+              const tone =
+                activeBatch.status === "failed" ||
+                activeBatch.failed > 0 ||
+                disabledProviders ||
+                notReadyProviders ||
+                (isTerminal(activeBatch.status) &&
+                  activeBatch.filled === 0 &&
+                  activeBatch.replaced === 0 &&
+                  activeBatch.needsReview > 0)
+                  ? "warning"
+                  : isTerminal(activeBatch.status) &&
+                      (activeBatch.filled > 0 || activeBatch.replaced > 0)
+                    ? "success"
+                    : "info";
+              return (
+                <div role="status" aria-live="polite">
+                  <Notice
+                    tone={tone}
+                    icon={
+                      tone === "warning" ? (
+                        <IconAlertTriangle size={16} aria-hidden="true" />
+                      ) : (
+                        <IconInfoCircle size={16} aria-hidden="true" />
+                      )
+                    }
+                    title={`Artwork search: ${activeBatch.status}`}
+                  >
+                    <div className="stack-sm">
+                      <p className="small">
+                        <strong>Artwork search:</strong> {activeBatch.status} ·
+                        processed {activeBatch.processed}/{activeBatch.totalTargets} ·
+                        filled {activeBatch.filled} · replaced {activeBatch.replaced} ·
+                        unchanged {activeBatch.unchanged} · skipped{" "}
+                        {activeBatch.skipped} · needs review {activeBatch.needsReview} ·
+                        failed {activeBatch.failed}
+                      </p>
+                      {disabledProviders ? (
+                        <p className="small">
+                          No external artwork providers are enabled on this server (
+                          <code>artwork.provider.disabled</code>). Configure{" "}
+                          <code>MELODEE_ARTWORK_PROVIDERS</code> in{" "}
+                          <code>config/api.env</code> and inspect provider status under{" "}
+                          <Link to="/operations/schedules">
+                            Ingest / Jobs → Schedules
+                          </Link>
+                          .
+                        </p>
+                      ) : null}
+                      {notReadyProviders ? (
+                        <p className="small">
+                          Configured artwork providers are not ready for automatic
+                          search (<code>artwork.provider.not_ready</code>). Check
+                          credentials and readiness under{" "}
+                          <Link to="/operations/schedules">
+                            Ingest / Jobs → Schedules
+                          </Link>
+                          .
+                        </p>
+                      ) : null}
+                      {activeBatch.targets.length > 0 ? (
+                        <details>
+                          <summary className="small">
+                            Per-Release results ({activeBatch.targets.length})
+                          </summary>
+                          <ul
+                            className="stack-sm"
+                            style={{ listStyle: "none", padding: 0 }}
+                          >
+                            {activeBatch.targets.map((target) => {
+                              const release = releases.find(
+                                (item) => item.id === target.ownerId,
+                              );
+                              return (
+                                <li key={target.id} className="small">
+                                  {release?.title ?? target.ownerId} · {target.state}
+                                  {target.outcomeCode ? ` · ${target.outcomeCode}` : ""}
+                                  {target.provider ? ` · ${target.provider}` : ""}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </details>
+                      ) : null}
+                      {activeBatch.status === "pending" ||
+                      activeBatch.status === "running" ? (
+                        <Button
+                          compact
+                          pending={busy}
+                          onClick={() => void cancelActive()}
+                        >
+                          Cancel outstanding work
+                        </Button>
+                      ) : (
+                        <Button
+                          compact
+                          variant="ghost"
+                          onClick={() => {
+                            const next = new URLSearchParams(searchParams);
+                            next.delete("artworkBatch");
+                            setSearchParams(next, { replace: true });
+                          }}
+                        >
+                          Dismiss result
+                        </Button>
+                      )}
+                    </div>
+                  </Notice>
+                </div>
+              );
+            })()
+          : null}
       </div>
       {view === "grid" ? (
         visible.length === 0 ? (

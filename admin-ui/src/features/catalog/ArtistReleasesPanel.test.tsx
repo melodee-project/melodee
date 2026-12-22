@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../test/render";
-import type { Release } from "../../api/types";
+import * as endpoints from "../../api/endpoints";
+import { ApiError } from "../../api/errors";
+import type { ArtworkSearchDetail, Release } from "../../api/types";
 import { ArtistReleasesPanel } from "./ArtistReleasesPanel";
 
 function release(
@@ -110,6 +112,10 @@ describe("ArtistReleasesPanel", () => {
     expect(screen.getByRole("button", { name: /Missing artwork/ })).toBeDisabled();
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("notifies the parent when the user changes pages", async () => {
     const user = userEvent.setup();
     const onCursorChange = vi.fn();
@@ -126,5 +132,106 @@ describe("ArtistReleasesPanel", () => {
     await user.click(screen.getByRole("button", { name: "Next Releases page" }));
 
     expect(onCursorChange).toHaveBeenCalledWith("release-next");
+  });
+
+  it("warns clearly when an artwork search completes with disabled providers", async () => {
+    vi.spyOn(endpoints, "getArtistArtworkSummary").mockResolvedValue({
+      releaseCount: 1,
+      missingCount: 1,
+      manualCount: 0,
+      lockedCount: 0,
+      artistPortraitMissing: false,
+      artistPortraitLocked: false,
+    });
+    const detail: ArtworkSearchDetail = {
+      id: "batch-1",
+      requestedBy: "account:admin",
+      trigger: "manual",
+      scopeKind: "artist_missing",
+      artistId: "artist-1",
+      purpose: "front",
+      preview: false,
+      status: "completed",
+      totalTargets: 1,
+      processed: 1,
+      filled: 0,
+      replaced: 0,
+      unchanged: 0,
+      skipped: 0,
+      failed: 0,
+      needsReview: 1,
+      createdAtMillis: 1_700_000_000_000,
+      enumerationComplete: true,
+      lookupsComplete: true,
+      ownerCounts: [],
+      providerCounts: [],
+      hasMore: false,
+      targets: [
+        {
+          id: "target-1",
+          ownerKind: "release",
+          ownerId: "release-2",
+          purpose: "front",
+          intent: "fill",
+          state: "needs_review",
+          attempts: 1,
+          outcomeCode: "artwork.provider.disabled",
+        },
+      ],
+    };
+    vi.spyOn(endpoints, "getArtworkSearch").mockResolvedValue(detail);
+
+    renderWithProviders(
+      <ArtistReleasesPanel
+        artistId="artist-1"
+        releases={[release("release-2", "No Cover", false)]}
+        releaseCount={1}
+        cursor={null}
+        nextCursor={null}
+        onCursorChange={() => undefined}
+      />,
+      { route: "/library/artists/artist-1?artworkBatch=batch-1" },
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/No external artwork providers are enabled on this server/i),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText(/MELODEE_ARTWORK_PROVIDERS/)).toBeInTheDocument();
+  });
+
+  it("surfaces polling errors for an active artwork search", async () => {
+    vi.spyOn(endpoints, "getArtistArtworkSummary").mockResolvedValue({
+      releaseCount: 1,
+      missingCount: 1,
+      manualCount: 0,
+      lockedCount: 0,
+      artistPortraitMissing: false,
+      artistPortraitLocked: false,
+    });
+    vi.spyOn(endpoints, "getArtworkSearch").mockRejectedValue(
+      new ApiError({
+        kind: "http",
+        status: 500,
+        code: "internal_error",
+      }),
+    );
+
+    renderWithProviders(
+      <ArtistReleasesPanel
+        artistId="artist-1"
+        releases={[release("release-2", "No Cover", false)]}
+        releaseCount={1}
+        cursor={null}
+        nextCursor={null}
+        onCursorChange={() => undefined}
+      />,
+      { route: "/library/artists/artist-1?artworkBatch=batch-err" },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+    });
   });
 });

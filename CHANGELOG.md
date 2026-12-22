@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Allowlisted and validated the ADR-0100 artwork provider configuration
+  variables (`MELODEE_ARTWORK_PROVIDERS`, provider API keys, budgets,
+  concurrency, nightly schedule and quality-floor settings) in
+  `scripts/system.py` and documented them in `config/api.env.example`, so
+  operators can enable external artwork providers in `config/api.env` without
+  failing deployment validation.
+- Surfaced clear status notices in Admin UI's Artist Releases panel when an
+  artwork search completes with disabled or unready providers
+  (`artwork.provider.disabled` / `artwork.provider.not_ready`), and rendered
+  polling errors instead of hiding them silently (ADR-0100).
+
 ## [1.17.0] - 2026-12-22
 
 ### Added
