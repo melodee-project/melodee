@@ -227,11 +227,15 @@ pub async fn set(pool: &PgPool, input: &NewPresence<'_>) -> Result<(), StoreErro
             track_id = EXCLUDED.track_id, \
             started_at = CASE \
                 WHEN playback_presence.track_id = EXCLUDED.track_id \
-                THEN GREATEST(playback_presence.started_at, EXCLUDED.started_at) \
+                 AND (EXCLUDED.position_ms > 0 \
+                      OR playback_presence.last_seen_at >= EXCLUDED.last_seen_at - interval '15 seconds') \
+                THEN LEAST(playback_presence.started_at, EXCLUDED.started_at) \
                 ELSE EXCLUDED.started_at END, \
             position_ms = CASE \
                 WHEN playback_presence.track_id = EXCLUDED.track_id \
-                 AND EXCLUDED.started_at < playback_presence.started_at \
+                 AND EXCLUDED.position_ms = 0 \
+                 AND playback_presence.position_ms > 0 \
+                 AND playback_presence.last_seen_at >= EXCLUDED.last_seen_at - interval '15 seconds' \
                 THEN playback_presence.position_ms \
                 ELSE EXCLUDED.position_ms END, \
             last_seen_at = GREATEST(playback_presence.last_seen_at, EXCLUDED.last_seen_at), \
@@ -269,6 +273,29 @@ pub async fn clear(pool: &PgPool, account: Uuid, device_key: &str) -> Result<(),
     Ok(())
 }
 
+/// Remove a device's presence only when it is still pointing at `track`.
+///
+/// Used by completion/skip play reports so a delayed report for a previous
+/// Track never clears presence for the next Track that has already started.
+pub async fn clear_if_track(
+    pool: &PgPool,
+    account: Uuid,
+    device_key: &str,
+    track: PublicId<kind::Track>,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "DELETE FROM playback_presence p USING account a, track t \
+         WHERE p.account_id = a.id AND p.track_id = t.id \
+           AND a.public_id = $1 AND p.device_key = $2 AND t.public_id = $3",
+    )
+    .bind(account)
+    .bind(device_key)
+    .bind(track.as_uuid())
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// List presence rows that are still likely playing, newest observation first.
 ///
 /// `account` restricts the read to one account for a protocol adapter; `None`
@@ -301,6 +328,7 @@ pub async fn list(
          LEFT JOIN artist ar ON ar.id = r.main_artist_id \
          LEFT JOIN media_asset m ON m.id = t.preferred_asset_id \
          WHERE t.retired_at IS NULL \
+           AND p.state = 'playing' \
            AND ($1::uuid IS NULL OR a.public_id = $1) \
          ORDER BY p.last_seen_at DESC, p.device_key \
          LIMIT $2",

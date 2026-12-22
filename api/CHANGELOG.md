@@ -47,6 +47,15 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- Hardened Now Playing presence inference across Native API, OpenSubsonic and
+  Jellyfin stream paths (ADR-0071): `304 Not Modified` stream responses and
+  OpenSubsonic `/rest/stream` / Jellyfin `/Audio/{item_id}/stream` now refresh
+  `playback_presence`; tiny 1–2 byte `Content-Range` probes are ignored;
+  mid-track range requests estimate `position_ms` from `start / total * duration_ms`
+  and preserve `started_at` on active same-Track updates; native interactive
+  sessions key by stable `family_id`; `POST /api/v1/plays` clears presence for
+  the matching Track on `completed`/`skipped`/`interrupted`; and `now_playing::list`
+  filters `state = 'playing'` in SQL before applying `LIMIT`.
 - `musicbrainz_json` now uses a MusicBrainz-compliant `User-Agent` with project
   URL and retries short `503`/`429` rate-limit responses (`Retry-After` ≤ 5 s)
   up to 3 times inline; `fetch_json` no longer trips the host circuit breaker

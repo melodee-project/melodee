@@ -74,10 +74,138 @@ pub async fn stream(
         headers.clone(),
     )
     .await?;
-    if response.status().is_success() {
-        record_native_presence(&state, &authenticated, id.as_uuid(), &headers).await;
+    if response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED {
+        let range = parse_content_range(response.headers());
+        record_native_presence(&state, &authenticated, id.as_uuid(), &headers, range).await;
     }
     Ok(response)
+}
+
+/// Stable device key for a native API caller, surviving interactive session
+/// rotation by preferring `family_id` over the ephemeral `session_id`.
+pub(crate) fn native_device_key(authenticated: &Authenticated) -> Option<String> {
+    if let Some(family) = authenticated.family_id {
+        Some(format!(
+            "native:family:{}",
+            family.public_id().to_hyphenated()
+        ))
+    } else if let Some(session) = authenticated.session_id {
+        Some(format!(
+            "native:session:{}",
+            session.public_id().to_hyphenated()
+        ))
+    } else {
+        authenticated
+            .automation_token
+            .map(|token| format!("native:token:{}", token.to_hyphenated()))
+    }
+}
+
+/// Parsed HTTP `Content-Range: bytes <start>-<end>/<total>` header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ByteRangeInfo {
+    pub start: u64,
+    pub end: u64,
+    pub total: u64,
+}
+
+impl ByteRangeInfo {
+    /// True for tiny 1-2 byte metadata/capability probes (e.g. `bytes 0-1/N`)
+    /// that browsers and audio players issue before deciding whether to play.
+    #[must_use]
+    pub fn is_tiny_probe(self) -> bool {
+        self.end >= self.start && (self.end - self.start) < 2 && self.total > 2
+    }
+}
+
+pub(crate) fn parse_content_range(headers: &HeaderMap) -> Option<ByteRangeInfo> {
+    let raw = headers.get(header::CONTENT_RANGE)?.to_str().ok()?.trim();
+    let rest = raw.strip_prefix("bytes ")?;
+    let (span, total_str) = rest.split_once('/')?;
+    let (start_str, end_str) = span.split_once('-')?;
+    let start = start_str.parse::<u64>().ok()?;
+    let end = end_str.parse::<u64>().ok()?;
+    let total = total_str.parse::<u64>().ok()?;
+    if total == 0 || end < start || end >= total {
+        return None;
+    }
+    Some(ByteRangeInfo { start, end, total })
+}
+
+/// Estimate playback position in milliseconds from a mid-stream byte range.
+#[must_use]
+pub(crate) fn estimate_position_ms(range: Option<ByteRangeInfo>, duration_ms: Option<i64>) -> i64 {
+    let (Some(range), Some(duration)) = (range, duration_ms) else {
+        return 0;
+    };
+    if range.start == 0 || range.total == 0 || duration <= 0 {
+        return 0;
+    }
+    let ratio_ms =
+        (u128::from(range.start) * u128::try_from(duration).unwrap_or(0)) / u128::from(range.total);
+    i64::try_from(ratio_ms)
+        .unwrap_or(duration)
+        .clamp(0, duration)
+}
+
+/// Record playback presence from a stream response (`200`, `206`, or `304`)
+/// across Native, `OpenSubsonic`, and Jellyfin stream paths.
+///
+/// Skips tiny 1-2 byte metadata probes and estimates `position_ms` from
+/// `Content-Range` when resuming or seeking mid-track so range chunks do not
+/// reset `position_ms` to 0 or artificially extend the Now Playing window.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn record_stream_presence(
+    pool: &sqlx::PgPool,
+    account: sqlx::types::Uuid,
+    device_key: &str,
+    device_label: Option<&str>,
+    client_name: Option<&str>,
+    protocol: &str,
+    track: sqlx::types::Uuid,
+    range: Option<ByteRangeInfo>,
+) {
+    if range.is_some_and(ByteRangeInfo::is_tiny_probe) {
+        return;
+    }
+    let duration_ms: Option<i64> = if range.is_some_and(|r| r.start > 0) {
+        sqlx::query_scalar(
+            "SELECT m.duration_ms \
+             FROM track t \
+             LEFT JOIN media_asset m ON m.id = t.preferred_asset_id \
+             WHERE t.public_id = $1",
+        )
+        .bind(track)
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten()
+        .flatten()
+    } else {
+        None
+    };
+    let position_ms = estimate_position_ms(range, duration_ms);
+    let now_ms = super::system_now_ms();
+    let started_ms = now_ms.saturating_sub(u64::try_from(position_ms).unwrap_or(0));
+    let result = now_playing::set(
+        pool,
+        &NewPresence {
+            account,
+            device_key,
+            device_label,
+            client_name,
+            protocol,
+            track: PublicId::<kind::Track>::from_uuid(track),
+            position_ms,
+            started_at: Timestamp::from_millis(started_ms),
+            last_seen_at: Timestamp::from_millis(now_ms),
+            state: "playing",
+        },
+    )
+    .await;
+    if let Err(error) = result {
+        tracing::warn!(%error, protocol, "stream playback presence was not recorded");
+    }
 }
 
 /// Refresh native playback presence for an authenticated stream request.
@@ -88,41 +216,29 @@ async fn record_native_presence(
     authenticated: &Authenticated,
     track: sqlx::types::Uuid,
     headers: &HeaderMap,
+    range: Option<ByteRangeInfo>,
 ) {
     let Some(api) = state.api() else {
         return;
     };
-    let device_key = if let Some(session) = authenticated.session_id {
-        format!("native:session:{}", session.public_id().to_hyphenated())
-    } else if let Some(token) = authenticated.automation_token {
-        format!("native:token:{}", token.to_hyphenated())
-    } else {
+    let Some(device_key) = native_device_key(authenticated) else {
         return;
     };
     let client_name: Option<String> = headers
         .get(header::USER_AGENT)
         .and_then(|value| value.to_str().ok())
         .map(|value| value.chars().take(200).collect());
-    let now = Timestamp::from_millis(super::system_now_ms());
-    let result = now_playing::set(
+    record_stream_presence(
         api.pool(),
-        &NewPresence {
-            account: authenticated.account.public_id().as_uuid(),
-            device_key: &device_key,
-            device_label: None,
-            client_name: client_name.as_deref(),
-            protocol: "native_api",
-            track: PublicId::<kind::Track>::from_uuid(track),
-            position_ms: 0,
-            started_at: now,
-            last_seen_at: now,
-            state: "playing",
-        },
+        authenticated.account.public_id().as_uuid(),
+        &device_key,
+        None,
+        client_name.as_deref(),
+        "native_api",
+        track,
+        range,
     )
     .await;
-    if let Err(error) = result {
-        tracing::warn!(%error, "native playback presence was not recorded");
-    }
 }
 
 /// Serve one Track's preferred (or explicitly revised) asset bytes.
@@ -396,5 +512,26 @@ mod tests {
         assert!(parse_range("bytes=0-1,3-4", 100).is_err());
         assert!(parse_range("items=0-1", 100).is_err());
         assert!(parse_range("bytes=-0", 100).is_err());
+    }
+
+    #[test]
+    fn content_range_parses_probes_and_estimates_position() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::CONTENT_RANGE,
+            HeaderValue::from_static("bytes 0-1/8000000"),
+        );
+        let probe = parse_content_range(&headers).expect("probe range");
+        assert!(probe.is_tiny_probe());
+
+        headers.insert(
+            header::CONTENT_RANGE,
+            HeaderValue::from_static("bytes 4000000-7999999/8000000"),
+        );
+        let mid = parse_content_range(&headers).expect("mid range");
+        assert!(!mid.is_tiny_probe());
+        assert_eq!(estimate_position_ms(Some(mid), Some(240_000)), 120_000);
+        assert_eq!(estimate_position_ms(Some(mid), None), 0);
+        assert_eq!(estimate_position_ms(None, Some(240_000)), 0);
     }
 }

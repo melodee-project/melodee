@@ -51,6 +51,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed flaky **Now Playing** presence inference across Native API, OpenSubsonic
+  and Jellyfin clients (ADR-0071): cached `304 Not Modified` stream validations
+  and OpenSubsonic/Jellyfin stream requests now refresh presence; tiny 1–2 byte
+  metadata probes (`bytes 0-1`) are ignored; mid-stream `Range` chunks estimate
+  playback position proportionally and preserve `started_at` instead of resetting
+  the clock; interactive sessions key by stable `family_id` so token rotation
+  does not create duplicate rows; and `POST /api/v1/plays` clears presence when
+  the currently playing Track finishes, skips, or is interrupted.
 - Added inline bounded retry (up to 3 retries for `Retry-After` ≤ 5 s) and
   stopped tripping the host circuit breaker on MusicBrainz `503` rate-limit
   responses with `Retry-After`, plus updated the MusicBrainz `User-Agent` to
