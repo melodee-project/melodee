@@ -3355,7 +3355,7 @@ async fn play_completion_clears_explicit_presence_and_remains_the_terminal_fact(
     let track = harness.track_ids[0].to_hyphenated();
     let occurrence = PublicId::<kind::StorageVolume>::generate().to_hyphenated();
     assert_eq!(
-        put_presence(&harness, &track, &occurrence, 30_000, 30_000, "playing").await,
+        put_presence(&harness, &track, &occurrence, 31_000, 31_000, "playing").await,
         StatusCode::NO_CONTENT
     );
     let (status, play) = harness
@@ -3366,7 +3366,7 @@ async fn play_completion_clears_explicit_presence_and_remains_the_terminal_fact(
             Some(json!({
                 "eventId": "presence-completion-1",
                 "trackId": track,
-                "playedMs": 30_000,
+                "playedMs": 31_000,
                 "completion": "completed",
             })),
         )
