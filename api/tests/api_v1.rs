@@ -3148,8 +3148,8 @@ async fn explicit_native_presence_enforces_threshold_and_stale_occurrences() {
             &harness,
             &track_one,
             &occurrence_a,
-            30_000,
-            30_000,
+            31_000,
+            31_000,
             "playing"
         )
         .await,
@@ -3160,7 +3160,7 @@ async fn explicit_native_presence_enforces_threshold_and_stale_occurrences() {
             &harness,
             &track_one,
             &occurrence_a,
-            31_000,
+            32_000,
             20_000,
             "playing"
         )
@@ -3182,7 +3182,7 @@ async fn explicit_native_presence_enforces_threshold_and_stale_occurrences() {
         .iter()
         .find(|item| item["trackId"] == track_one.as_str())
         .expect("explicit item");
-    assert_eq!(item["playedMs"].as_i64(), Some(30_000), "{item}");
+    assert_eq!(item["playedMs"].as_i64(), Some(31_000), "{item}");
     assert_eq!(item["scrobbleThresholdReached"], true, "{item}");
 
     // A new occurrence replaces the row and tombstones the previous one. A

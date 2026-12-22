@@ -7,8 +7,6 @@ import {site, repo, readJson} from '../lib.mjs';
 // Keep this object in sync with website/DEPENDENCY-SECURITY.md and the tests.
 export const REQUIRED_OVERRIDES = Object.freeze({
   'css-what': '8.1.0',
-  domutils: '4.1.2',
-  htmlparser2: '12.0.0',
   'serialize-javascript': '7.1.4',
   tinypool: '2.1.2',
   uuid: '11.1.1',
