@@ -71,6 +71,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed Cover Art Archive candidate parsing (`ADR-0100`): accept integer `id`
+  fields returned by the live Cover Art Archive JSON API (previously dropped as
+  non-strings) and upgrade `http://coverartarchive.org/` / `http://archive.org/`
+  image URLs to HTTPS before downloading.
 - Improved local MusicBrainz mirror artwork resolution and diagnostics
   (ADR-0104): stripped the `cover_art_archive.` prefix when importing Cover Art
   Archive dump tables, added single-Release-Group title fallback when exact

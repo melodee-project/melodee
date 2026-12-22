@@ -2888,10 +2888,27 @@ async fn search_one_provider(
                 if !is_front {
                     continue;
                 }
-                let Some(image_url) = value_str(image, "/image") else {
+                let Some(raw_image_url) = value_str(image, "/image") else {
                     continue;
                 };
-                let Some(image_id) = value_str(image, "/id") else {
+                // Cover Art Archive JSON returns `http://coverartarchive.org/...`
+                // URLs; upgrade known CAA/IA origins to HTTPS for safe fetching.
+                let image_url =
+                    if let Some(rest) = raw_image_url.strip_prefix("http://coverartarchive.org/") {
+                        format!("https://coverartarchive.org/{rest}")
+                    } else if let Some(rest) = raw_image_url.strip_prefix("http://archive.org/") {
+                        format!("https://archive.org/{rest}")
+                    } else {
+                        raw_image_url.to_owned()
+                    };
+                // Cover Art Archive returns `id` as a JSON integer (or string in
+                // some fixtures); accept both so valid front covers are not dropped.
+                let Some(image_id) = image.get("id").and_then(|val| {
+                    val.as_str()
+                        .map(str::to_owned)
+                        .or_else(|| val.as_i64().map(|n| n.to_string()))
+                        .or_else(|| val.as_u64().map(|n| n.to_string()))
+                }) else {
                     continue;
                 };
                 let expected =
@@ -2906,8 +2923,8 @@ async fn search_one_provider(
                         });
                 candidates.push(ProviderCandidate {
                     provider: provider.to_owned(),
-                    url: image_url.to_owned(),
-                    provider_image_id: Some(image_id.to_owned()),
+                    url: image_url,
+                    provider_image_id: Some(image_id),
                     entity_kind: if provider == "cover_art_archive" {
                         "release"
                     } else {
@@ -3636,7 +3653,11 @@ pub async fn download_candidate(
         max_bytes: settings.max_artwork_bytes,
         content_type_prefix: "image/",
         allow_redirects: true,
-        redirect_hosts: vec!["*.archive.org".to_owned(), "archive.org".to_owned()],
+        redirect_hosts: vec![
+            "coverartarchive.org".to_owned(),
+            "*.archive.org".to_owned(),
+            "archive.org".to_owned(),
+        ],
     };
     let host = Url::parse(&candidate.url)
         .ok()
@@ -3668,6 +3689,12 @@ pub async fn download_candidate(
                 value
             }
             Err(error) => {
+                tracing::warn!(
+                    provider = %candidate.provider,
+                    url = %candidate.url,
+                    error = %error,
+                    "artwork candidate download failed"
+                );
                 if matches!(
                     &error,
                     provider_artwork::ProviderArtworkError::Fetch(_)

@@ -82,6 +82,10 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- Fixed Cover Art Archive candidate parsing in `artwork_providers` (`ADR-0100`):
+  accept numeric JSON `id` values alongside strings and upgrade
+  `http://coverartarchive.org/` and `http://archive.org/` candidate URLs to
+  HTTPS, plus log candidate download failures at `WARN` level.
 - Hardened local MusicBrainz mirror artwork resolution and observability
   (ADR-0104): `match_dump_entry` now strips `cover_art_archive.` prefixes in
   CAA archives; `resolve_release_for_artist_mbid` falls back to title-only
