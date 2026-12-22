@@ -227,7 +227,7 @@ type ActiveSyncRow = (
 
 async fn active_sync_job(pool: &sqlx::PgPool) -> Result<Option<ActiveSyncJobDto>, ApiError> {
     let row: Option<ActiveSyncRow> = sqlx::query_as(
-        "SELECT j.public_id, j.state, p.stage, p.percent, p.processed_items, \
+        "SELECT j.public_id, j.state, p.stage, p.percent, p.bytes_processed, \
                     to_char(j.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') \
              FROM job j \
              LEFT JOIN job_progress p ON p.job_id = j.id \
