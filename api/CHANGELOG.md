@@ -10,6 +10,21 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Optional local MusicBrainz PostgreSQL mirror (`ADR-0104`, refining
+  `ADR-0100`):
+  - Migration `0119_musicbrainz_sync_job.sql` registering the
+    `musicbrainz_sync` job kind, per-type control and schedule entry.
+  - Streaming `tar` + `bzip2` → PostgreSQL `COPY` importer
+    (`musicbrainz_mirror`) with SHA-256 verification, atomic `mb_staging` →
+    `mb_live` schema swap, and automatic archive cleanup by default
+    (`MELODEE_MUSICBRAINZ_KEEP_ARCHIVES=false`).
+  - Four additive `/api/v1/admin/musicbrainz/*` endpoints (`status`, `sync`,
+    `artists`, `artists/{artist_mbid}/releases`) with capability and automation
+    scope classification.
+  - Local-first Release/Release-Group/Wikidata resolution in
+    `artwork_providers` and non-destructive ingestion metadata enrichment in
+    `IngestHandler` when the catalog Artist already has an accepted
+    `musicbrainz` identifier.
 - Additive optional provider identifier fields on `/api/v1` Artist and Release
   detail and edit operations (`musicbrainzId` and `wikidataId` on
   `ArtistDetail` / `ArtistEditRequest`; `musicbrainzReleaseId` and

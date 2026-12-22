@@ -1,12 +1,12 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.17.0** by `scripts/admin_inventory.py`.
-Total: **159** administrative operations.
+Total: **163** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 34 |
-| `catalog.admin.write` | 59 |
+| `catalog.admin.read` | 37 |
+| `catalog.admin.write` | 60 |
 | `interactive-only` | 32 |
 | `operations.read` | 9 |
 | `operations.write` | 11 |
@@ -111,6 +111,10 @@ Total: **159** administrative operations.
 | `adminGetMerge` | GET | `/api/v1/admin/merges/{merge_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminSplitMerge` | POST | `/api/v1/admin/merges/{merge_id}/split` | `catalog.admin.write` | `admin_catalog` |
 | `getMetrics` | GET | `/api/v1/admin/metrics` | `operations.read` | `admin_jobs` |
+| `adminSearchMusicbrainzArtists` | GET | `/api/v1/admin/musicbrainz/artists` | `catalog.admin.read` | `admin_catalog` |
+| `adminListMusicbrainzArtistReleases` | GET | `/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases` | `catalog.admin.read` | `admin_catalog` |
+| `adminMusicbrainzStatus` | GET | `/api/v1/admin/musicbrainz/status` | `catalog.admin.read` | `admin_catalog` |
+| `adminTriggerMusicbrainzSync` | POST | `/api/v1/admin/musicbrainz/sync` | `catalog.admin.write` | `admin_catalog` |
 | `adminListNotifications` | GET | `/api/v1/admin/notifications` | `operations.read` | `admin_jobs` |
 | `adminTestNotification` | POST | `/api/v1/admin/notifications/test` | `operations.write` | `admin_jobs` |
 | `adminNowPlaying` | GET | `/api/v1/admin/now-playing` | `reporting.read` | `admin_reports` |

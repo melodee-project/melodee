@@ -3258,6 +3258,126 @@
           }
         }
       },
+      "MusicbrainzMirrorCounts": {
+        "type": "object",
+        "required": [
+          "artists",
+          "releases",
+          "releaseGroups",
+          "tracks",
+          "releaseCovers",
+          "releaseGroupCovers",
+          "artistWikidata"
+        ],
+        "properties": {
+          "artists": { "type": "integer", "format": "int64" },
+          "releases": { "type": "integer", "format": "int64" },
+          "releaseGroups": { "type": "integer", "format": "int64" },
+          "tracks": { "type": "integer", "format": "int64" },
+          "releaseCovers": { "type": "integer", "format": "int64" },
+          "releaseGroupCovers": { "type": "integer", "format": "int64" },
+          "artistWikidata": { "type": "integer", "format": "int64" }
+        }
+      },
+      "MusicbrainzActiveSyncJob": {
+        "type": "object",
+        "required": ["jobId", "state", "createdAt"],
+        "properties": {
+          "jobId": { "type": "string", "format": "uuid" },
+          "state": { "type": "string" },
+          "phase": { "type": ["string", "null"] },
+          "percent": { "type": ["integer", "null"] },
+          "itemsDone": { "type": ["integer", "null"], "format": "int64" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "MusicbrainzMirrorStatus": {
+        "type": "object",
+        "required": ["configured", "ready", "keepArchives"],
+        "properties": {
+          "configured": { "type": "boolean" },
+          "ready": { "type": "boolean" },
+          "snapshotId": { "type": ["string", "null"] },
+          "importedAt": { "type": ["string", "null"], "format": "date-time" },
+          "keepArchives": { "type": "boolean" },
+          "counts": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/MusicbrainzMirrorCounts" },
+              { "type": "null" }
+            ]
+          },
+          "message": { "type": ["string", "null"] },
+          "activeJob": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/MusicbrainzActiveSyncJob" },
+              { "type": "null" }
+            ]
+          }
+        }
+      },
+      "MusicbrainzSyncRequest": {
+        "type": "object",
+        "properties": {
+          "snapshot": { "type": ["string", "null"] },
+          "force": { "type": "boolean" }
+        }
+      },
+      "MusicbrainzSyncStarted": {
+        "type": "object",
+        "required": ["jobId", "state", "alreadyActive"],
+        "properties": {
+          "jobId": { "type": "string", "format": "uuid" },
+          "state": { "type": "string" },
+          "alreadyActive": { "type": "boolean" }
+        }
+      },
+      "MusicbrainzArtist": {
+        "type": "object",
+        "required": ["mbid", "name", "sortName", "disambiguation", "releaseGroupCount"],
+        "properties": {
+          "mbid": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "sortName": { "type": "string" },
+          "disambiguation": { "type": "string" },
+          "releaseGroupCount": { "type": "integer", "format": "int64" },
+          "wikidataId": { "type": ["string", "null"] }
+        }
+      },
+      "MusicbrainzArtistList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/MusicbrainzArtist" }
+          }
+        }
+      },
+      "MusicbrainzRelease": {
+        "type": "object",
+        "required": ["releaseMbid", "releaseGroupMbid", "title", "trackCount", "hasCover"],
+        "properties": {
+          "releaseMbid": { "type": "string", "format": "uuid" },
+          "releaseGroupMbid": { "type": "string", "format": "uuid" },
+          "title": { "type": "string" },
+          "date": { "type": ["string", "null"] },
+          "year": { "type": ["integer", "null"] },
+          "primaryType": { "type": ["string", "null"] },
+          "trackCount": { "type": "integer", "format": "int64" },
+          "hasCover": { "type": "boolean" },
+          "coverUrl": { "type": ["string", "null"] }
+        }
+      },
+      "MusicbrainzReleaseList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/MusicbrainzRelease" }
+          }
+        }
+      },
       "AutomationScope": {
         "type": "string",
         "enum": [
@@ -22881,6 +23001,108 @@
           "403": {
             "description": "Capability/scope required"
           }
+        }
+      }
+    },
+    "/api/v1/admin/musicbrainz/status": {
+      "get": {
+        "operationId": "adminMusicbrainzStatus",
+        "summary": "Inspect local MusicBrainz PostgreSQL mirror status and statistics",
+        "tags": ["admin"],
+        "security": [{ "bearerAuth": [] }, { "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Mirror status",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MusicbrainzMirrorStatus" }
+              }
+            }
+          },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Capability/scope required" }
+        }
+      }
+    },
+    "/api/v1/admin/musicbrainz/sync": {
+      "post": {
+        "operationId": "adminTriggerMusicbrainzSync",
+        "summary": "Enqueue an on-demand local MusicBrainz mirror import job",
+        "tags": ["admin"],
+        "security": [{ "bearerAuth": [] }, { "cookieAuth": [] }],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/MusicbrainzSyncRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Sync job queued or already active",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MusicbrainzSyncStarted" }
+              }
+            }
+          },
+          "400": { "description": "Invalid argument" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Capability/scope required" },
+          "409": { "description": "MusicBrainz mirror is not configured" }
+        }
+      }
+    },
+    "/api/v1/admin/musicbrainz/artists": {
+      "get": {
+        "operationId": "adminSearchMusicbrainzArtists",
+        "summary": "Search artists in the local MusicBrainz PostgreSQL mirror",
+        "tags": ["admin"],
+        "security": [{ "bearerAuth": [] }, { "cookieAuth": [] }],
+        "parameters": [
+          { "name": "q", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching artists",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MusicbrainzArtistList" }
+              }
+            }
+          },
+          "400": { "description": "Invalid query" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Capability/scope required" },
+          "503": { "description": "Local MusicBrainz mirror unavailable or not ready" }
+        }
+      }
+    },
+    "/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases": {
+      "get": {
+        "operationId": "adminListMusicbrainzArtistReleases",
+        "summary": "List releases for an artist MBID from the local MusicBrainz PostgreSQL mirror",
+        "tags": ["admin"],
+        "security": [{ "bearerAuth": [] }, { "cookieAuth": [] }],
+        "parameters": [
+          { "name": "artist_mbid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artist releases",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MusicbrainzReleaseList" }
+              }
+            }
+          },
+          "400": { "description": "Invalid artist MBID" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Capability/scope required" },
+          "503": { "description": "Local MusicBrainz mirror unavailable or not ready" }
         }
       }
     },

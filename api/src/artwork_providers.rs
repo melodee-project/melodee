@@ -1895,6 +1895,12 @@ async fn wikidata_qid(
     artist_mbid: &str,
     allow_review: bool,
 ) -> Option<String> {
+    if let Some(mb_pool) = crate::musicbrainz_mirror::shared_pool().await
+        && let Ok(Some(qid)) =
+            crate::musicbrainz_mirror::query::artist_wikidata_qid(&mb_pool, artist_mbid).await
+    {
+        return Some(qid);
+    }
     let mode = settings.wikidata_query_mode();
     if mode == ProviderMode::Disabled || (mode == ProviderMode::ReviewRequired && !allow_review) {
         return None;
@@ -2010,6 +2016,55 @@ async fn resolve_release_identities(
         cached_resolution(pool, OwnerKind::Release, owner_public, &fingerprint).await
     {
         return (cached, None);
+    }
+    if let Some(artist_mbid) = local.artist_mbid.as_deref()
+        && let Some(mb_pool) = crate::musicbrainz_mirror::shared_pool().await
+        && let Ok(Some(local_match)) =
+            crate::musicbrainz_mirror::query::resolve_release_for_artist_mbid(
+                &mb_pool,
+                artist_mbid,
+                &local.title,
+                local.tracks.len(),
+                Some(local.year),
+            )
+            .await
+        && !identity_rejected(
+            pool,
+            "musicbrainz",
+            &local_match.release_mbid,
+            "release",
+            owner_public,
+        )
+        .await
+        .unwrap_or(false)
+    {
+        let evidence = format!(
+            "musicbrainz-local-release:corroborated title={:?} artist={:?} year={} tracks={} mbid={} group={}",
+            local_match.title,
+            local.artist,
+            local.year,
+            local.tracks.len(),
+            local_match.release_mbid,
+            local_match.release_group_mbid
+        );
+        let identity = IdentityOverrides {
+            artist_mbid: Some(artist_mbid.to_owned()),
+            release_mbid: Some(local_match.release_mbid),
+            release_group_mbid: Some(local_match.release_group_mbid),
+            wikidata_qid: None,
+            evidence: Some(evidence.clone()),
+        };
+        save_resolution(
+            pool,
+            OwnerKind::Release,
+            owner_public,
+            &fingerprint,
+            &identity,
+            "proposed",
+            &evidence,
+        )
+        .await;
+        return (Some(identity), None);
     }
     let match_row = match resolve_release_match(pool, settings, &local, true).await {
         Ok(Some(value)) => value,

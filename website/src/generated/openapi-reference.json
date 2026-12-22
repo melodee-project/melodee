@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "931cad66b090a6f820f396775c428ca686673049c8f468c5c29c7d77da20a7be"
+    "sha256": "1a89fb9ac8dac3c62ed191d24a091c2442a6212b5794811c5ae66e3b437fbaf1"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 159
+      "count": 163
     },
     {
       "name": "favorites",
@@ -75,8 +75,8 @@
       "count": 2
     }
   ],
-  "pathCount": 267,
-  "operationCount": 328,
+  "pathCount": 271,
+  "operationCount": 332,
   "operations": [
     {
       "method": "GET",
@@ -6501,6 +6501,214 @@
           "contentTypes": [
             "application/json"
           ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/musicbrainz/artists",
+      "operationId": "adminSearchMusicbrainzArtists",
+      "anchor": "operation-adminsearchmusicbrainzartists",
+      "tag": "admin",
+      "summary": "Search artists in the local MusicBrainz PostgreSQL mirror",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "q",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Matching artists",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid query",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": []
+        },
+        {
+          "status": "403",
+          "description": "Capability/scope required",
+          "contentTypes": []
+        },
+        {
+          "status": "503",
+          "description": "Local MusicBrainz mirror unavailable or not ready",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases",
+      "operationId": "adminListMusicbrainzArtistReleases",
+      "anchor": "operation-adminlistmusicbrainzartistreleases",
+      "tag": "admin",
+      "summary": "List releases for an artist MBID from the local MusicBrainz PostgreSQL mirror",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_mbid",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Artist releases",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid artist MBID",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": []
+        },
+        {
+          "status": "403",
+          "description": "Capability/scope required",
+          "contentTypes": []
+        },
+        {
+          "status": "503",
+          "description": "Local MusicBrainz mirror unavailable or not ready",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/musicbrainz/status",
+      "operationId": "adminMusicbrainzStatus",
+      "anchor": "operation-adminmusicbrainzstatus",
+      "tag": "admin",
+      "summary": "Inspect local MusicBrainz PostgreSQL mirror status and statistics",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Mirror status",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": []
+        },
+        {
+          "status": "403",
+          "description": "Capability/scope required",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/musicbrainz/sync",
+      "operationId": "adminTriggerMusicbrainzSync",
+      "anchor": "operation-admintriggermusicbrainzsync",
+      "tag": "admin",
+      "summary": "Enqueue an on-demand local MusicBrainz mirror import job",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": false,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "MusicbrainzSyncRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "202",
+          "description": "Sync job queued or already active",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid argument",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": []
+        },
+        {
+          "status": "403",
+          "description": "Capability/scope required",
+          "contentTypes": []
+        },
+        {
+          "status": "409",
+          "description": "MusicBrainz mirror is not configured",
+          "contentTypes": []
         }
       ]
     },

@@ -90,6 +90,11 @@ import type {
   MergeResult,
   MoveJobResult,
   MoveResult,
+  MusicbrainzArtistList,
+  MusicbrainzMirrorStatus,
+  MusicbrainzReleaseList,
+  MusicbrainzSyncRequest,
+  MusicbrainzSyncStarted,
   NotificationDelivery,
   NotificationInbox,
   NotificationMarked,
@@ -1691,6 +1696,11 @@ export type {
   MergeResult,
   MoveJobResult,
   MoveResult,
+  MusicbrainzArtistList,
+  MusicbrainzMirrorStatus,
+  MusicbrainzReleaseList,
+  MusicbrainzSyncRequest,
+  MusicbrainzSyncStarted,
   NotificationDelivery,
   NotificationInbox,
   NotificationMarked,
@@ -2364,6 +2374,44 @@ export const inspectSidecar = (
     "adminInspectSidecar",
     "/api/v1/admin/ingest/sidecar-inspector/parse",
     form,
+    signal,
+  );
+};
+
+// Local MusicBrainz PostgreSQL mirror (ADR-0104).
+
+export const getMusicbrainzStatus = (
+  signal?: AbortSignal,
+): Promise<MusicbrainzMirrorStatus> =>
+  getJson("adminMusicbrainzStatus", "/api/v1/admin/musicbrainz/status", signal);
+
+export const triggerMusicbrainzSync = (
+  body?: MusicbrainzSyncRequest,
+): Promise<MusicbrainzSyncStarted> =>
+  postJson("adminTriggerMusicbrainzSync", "/api/v1/admin/musicbrainz/sync", body ?? {});
+
+export const searchMusicbrainzArtists = (
+  q: string,
+  limit = 25,
+  signal?: AbortSignal,
+): Promise<MusicbrainzArtistList> => {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  return getJson(
+    "adminSearchMusicbrainzArtists",
+    `/api/v1/admin/musicbrainz/artists?${params.toString()}`,
+    signal,
+  );
+};
+
+export const listMusicbrainzArtistReleases = (
+  artistMbid: string,
+  limit = 100,
+  signal?: AbortSignal,
+): Promise<MusicbrainzReleaseList> => {
+  const params = new URLSearchParams({ limit: String(limit) });
+  return getJson(
+    "adminListMusicbrainzArtistReleases",
+    `/api/v1/admin/musicbrainz/artists/${enc(artistMbid)}/releases?${params.toString()}`,
     signal,
   );
 };

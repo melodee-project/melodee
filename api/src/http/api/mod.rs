@@ -57,6 +57,7 @@ mod magic_links;
 mod mail_diagnostics;
 mod merges;
 mod mql;
+mod musicbrainz;
 mod notifications;
 mod now_playing;
 pub mod openapi;
@@ -1094,6 +1095,19 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
             "/api/v1/admin/jobs/normalize",
             post(operations::enqueue_normalize),
         )
+        .route("/api/v1/admin/musicbrainz/status", get(musicbrainz::status))
+        .route(
+            "/api/v1/admin/musicbrainz/sync",
+            post(musicbrainz::trigger_sync),
+        )
+        .route(
+            "/api/v1/admin/musicbrainz/artists",
+            get(musicbrainz::search_artists),
+        )
+        .route(
+            "/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases",
+            get(musicbrainz::list_artist_releases),
+        )
         .route(
             "/api/v1/admin/notifications",
             get(operations::list_notifications),
@@ -1907,6 +1921,17 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
     if path == "/api/v1/admin/configuration" || path == "/api/v1/admin/doctor" {
         return (method == "GET").then_some("operations.read");
     }
+    if path == "/api/v1/admin/musicbrainz/status" {
+        return (method == "GET").then_some("operations.read");
+    }
+    if path == "/api/v1/admin/musicbrainz/sync" {
+        return (method == "POST").then_some("operations.write");
+    }
+    if path == "/api/v1/admin/musicbrainz/artists"
+        || path.starts_with("/api/v1/admin/musicbrainz/artists/")
+    {
+        return (method == "GET").then_some("catalog.admin.read");
+    }
     if path == "/api/v1/admin/providers/circuits"
         || path.starts_with("/api/v1/admin/providers/circuits/")
     {
@@ -2155,6 +2180,15 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
     }
     if path == "/api/v1/admin/now-playing" || path.starts_with("/api/v1/admin/reports/") {
         return Some("admin_reports");
+    }
+    if path == "/api/v1/admin/musicbrainz/sync" {
+        return Some("admin_jobs");
+    }
+    if path == "/api/v1/admin/musicbrainz/status"
+        || path == "/api/v1/admin/musicbrainz/artists"
+        || path.starts_with("/api/v1/admin/musicbrainz/artists/")
+    {
+        return Some("admin_catalog");
     }
     if path.starts_with("/api/v1/admin/providers/") {
         return Some("admin_providers");

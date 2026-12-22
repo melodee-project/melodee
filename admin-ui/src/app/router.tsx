@@ -254,6 +254,10 @@ const ProviderCircuitsPage = lazyPage(
   () => import("../features/integrations/ProviderCircuitsPage"),
   "ProviderCircuitsPage",
 );
+const MusicbrainzDatabasePage = lazyPage(
+  () => import("../features/integrations/MusicbrainzDatabasePage"),
+  "MusicbrainzDatabasePage",
+);
 const NotificationDeliveriesPage = lazyPage(
   () => import("../features/notifications/NotificationDeliveriesPage"),
   "NotificationDeliveriesPage",
@@ -385,6 +389,7 @@ export const router = createBrowserRouter(
           element: <CredentialRevokePage />,
         },
         { path: "integrations/providers", element: <ProviderCircuitsPage /> },
+        { path: "integrations/musicbrainz", element: <MusicbrainzDatabasePage /> },
         { path: "system/notifications", element: <NotificationDeliveriesPage /> },
         { path: "settings/notifications", element: <NotificationPreferencesPage /> },
         { path: "system/legacy", element: <LegacyPage /> },

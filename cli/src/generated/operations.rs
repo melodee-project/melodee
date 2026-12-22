@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.17.0";
 pub const CONTRACT_SHA256: &str =
-    "931cad66b090a6f820f396775c428ca686673049c8f468c5c29c7d77da20a7be";
-pub const OPERATION_COUNT: usize = 328;
+    "1a89fb9ac8dac3c62ed191d24a091c2442a6212b5794811c5ae66e3b437fbaf1";
+pub const OPERATION_COUNT: usize = 332;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -1388,6 +1388,62 @@ pub const OPERATIONS: &[Operation] = &[
         response_schema: None,
         response_content: &["text/plain"],
         success_status: Some(200),
+    },
+    Operation {
+        id: "adminSearchMusicbrainzArtists",
+        method: "GET",
+        path: "/api/v1/admin/musicbrainz/artists",
+        tag: "admin",
+        scope: None,
+        path_params: &[],
+        query_params: &["q", "limit"],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("MusicbrainzArtistList"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminListMusicbrainzArtistReleases",
+        method: "GET",
+        path: "/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases",
+        tag: "admin",
+        scope: None,
+        path_params: &["artist_mbid"],
+        query_params: &["limit"],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("MusicbrainzReleaseList"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminMusicbrainzStatus",
+        method: "GET",
+        path: "/api/v1/admin/musicbrainz/status",
+        tag: "admin",
+        scope: None,
+        path_params: &[],
+        query_params: &[],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("MusicbrainzMirrorStatus"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminTriggerMusicbrainzSync",
+        method: "POST",
+        path: "/api/v1/admin/musicbrainz/sync",
+        tag: "admin",
+        scope: None,
+        path_params: &[],
+        query_params: &[],
+        request_schema: Some("MusicbrainzSyncRequest"),
+        request_content: &["application/json"],
+        response_schema: Some("MusicbrainzSyncStarted"),
+        response_content: &["application/json"],
+        success_status: Some(202),
     },
     Operation {
         id: "adminListNotifications",

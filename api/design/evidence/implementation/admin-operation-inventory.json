@@ -1,10 +1,10 @@
 {
   "contractVersion": "1.17.0",
-  "artifactSha256": "931cad66b090a6f820f396775c428ca686673049c8f468c5c29c7d77da20a7be",
-  "totalAdminOperations": 159,
+  "artifactSha256": "1a89fb9ac8dac3c62ed191d24a091c2442a6212b5794811c5ae66e3b437fbaf1",
+  "totalAdminOperations": 163,
   "byScope": {
-    "catalog.admin.read": 34,
-    "catalog.admin.write": 59,
+    "catalog.admin.read": 37,
+    "catalog.admin.write": 60,
     "interactive-only": 32,
     "operations.read": 9,
     "operations.write": 11,
@@ -959,6 +959,46 @@
       "path": "/api/v1/admin/metrics",
       "scope": "operations.read",
       "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSearchMusicbrainzArtists",
+      "method": "GET",
+      "path": "/api/v1/admin/musicbrainz/artists",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListMusicbrainzArtistReleases",
+      "method": "GET",
+      "path": "/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminMusicbrainzStatus",
+      "method": "GET",
+      "path": "/api/v1/admin/musicbrainz/status",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminTriggerMusicbrainzSync",
+      "method": "POST",
+      "path": "/api/v1/admin/musicbrainz/sync",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
       "tags": [
         "admin"
       ]

@@ -7,6 +7,7 @@ import {
   IconEdit,
   IconPhoto,
   IconPlus,
+  IconSearch,
   IconShieldCheck,
   IconTrash,
   IconUser,
@@ -45,6 +46,7 @@ import { ArtistRelationshipsPanel } from "./ArtistRelationshipsPanel";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { ArtistMergeDialog } from "./ArtistMergeDialog";
 import { ArtistCurationDialog } from "./ArtistCurationDialog";
+import { FindMusicbrainzIdDialog } from "./FindMusicbrainzIdDialog";
 import { humanizeToken } from "../../shared/format";
 
 function AliasForm({ artistId, onSaved }: { artistId: string; onSaved: () => void }) {
@@ -401,6 +403,7 @@ export function ArtistDetailPage() {
   const [artworkFilter, setArtworkFilter] = useState<"all" | "missing">("all");
   const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [findingMbid, setFindingMbid] = useState(false);
   const [merging, setMerging] = useState(false);
   const [tab, setTab] = useState<"overview" | "curation">("overview");
   const { notify } = useToast();
@@ -431,6 +434,14 @@ export function ArtistDetailPage() {
               onClick={() => setEditing(true)}
             >
               Edit artist
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<IconSearch size={15} />}
+              disabled={catalogDenied || !artist.data}
+              onClick={() => setFindingMbid(true)}
+            >
+              Find MusicBrainz ID
             </Button>
             <LinkButton to={`/library/artwork/artist/${artistId}`}>Artwork</LinkButton>
             <LinkButton to={`/corrections/locks/artist/${artistId}`}>Locks</LinkButton>
@@ -465,6 +476,15 @@ export function ArtistDetailPage() {
               : undefined
           }
           onClose={() => setEditing(false)}
+          onSaved={artist.reload}
+        />
+      ) : null}
+      {artist.data ? (
+        <FindMusicbrainzIdDialog
+          key={`${artist.data.id}:${artist.data.revision}:${findingMbid ? "open" : "closed"}`}
+          opened={findingMbid}
+          artist={artist.data}
+          onClose={() => setFindingMbid(false)}
           onSaved={artist.reload}
         />
       ) : null}

@@ -13,6 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Optional local MusicBrainz PostgreSQL mirror (`ADR-0104`, refining
+  `ADR-0100`): operators can configure `MELODEE_MUSICBRAINZ_DATABASE_URL` to
+  point at a separate logical PostgreSQL database (such as
+  `melodee_musicbrainz`, excluded from Melodee catalog backups), sync
+  MetaBrainz full-export and Cover Art Archive dumps via the new
+  `musicbrainz_sync` background job with atomic `mb_staging` → `mb_live` swaps
+  and automatic post-import archive deletion (`MELODEE_MUSICBRAINZ_KEEP_ARCHIVES=false`),
+  monitor stats and trigger reimports from the new **API & Integrations →
+  MusicBrainz Database** Admin UI page, look up and save Artist MBIDs via the
+  new **Find MusicBrainz ID** dialog on Artist detail pages, and use the local
+  mirror first for artwork identity resolution, Wikidata QID lookup, and
+  ingestion metadata enrichment when an Artist already has an accepted
+  MusicBrainz ID.
 - Artist and Release detail pages now expose top-level **Edit artist** and
   **Edit release** buttons opening revision-checked edit dialogs that cover all
   editable canonical fields plus artwork provider identifiers (`musicbrainzId`

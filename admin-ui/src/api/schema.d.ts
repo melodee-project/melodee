@@ -1818,6 +1818,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/musicbrainz/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect local MusicBrainz PostgreSQL mirror status and statistics */
+        get: operations["adminMusicbrainzStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/musicbrainz/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueue an on-demand local MusicBrainz mirror import job */
+        post: operations["adminTriggerMusicbrainzSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/musicbrainz/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search artists in the local MusicBrainz PostgreSQL mirror */
+        get: operations["adminSearchMusicbrainzArtists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List releases for an artist MBID from the local MusicBrainz PostgreSQL mirror */
+        get: operations["adminListMusicbrainzArtistReleases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/jobs": {
         parameters: {
             query?: never;
@@ -5825,6 +5893,84 @@ export interface components {
             volume: string;
             sourcePath: string;
             outputPath: string;
+        };
+        MusicbrainzMirrorCounts: {
+            /** Format: int64 */
+            artists: number;
+            /** Format: int64 */
+            releases: number;
+            /** Format: int64 */
+            releaseGroups: number;
+            /** Format: int64 */
+            tracks: number;
+            /** Format: int64 */
+            releaseCovers: number;
+            /** Format: int64 */
+            releaseGroupCovers: number;
+            /** Format: int64 */
+            artistWikidata: number;
+        };
+        MusicbrainzActiveSyncJob: {
+            /** Format: uuid */
+            jobId: string;
+            state: string;
+            phase?: string | null;
+            percent?: number | null;
+            /** Format: int64 */
+            itemsDone?: number | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MusicbrainzMirrorStatus: {
+            configured: boolean;
+            ready: boolean;
+            snapshotId?: string | null;
+            /** Format: date-time */
+            importedAt?: string | null;
+            keepArchives: boolean;
+            counts?: components["schemas"]["MusicbrainzMirrorCounts"] | null;
+            message?: string | null;
+            activeJob?: components["schemas"]["MusicbrainzActiveSyncJob"] | null;
+        };
+        MusicbrainzSyncRequest: {
+            snapshot?: string | null;
+            force?: boolean;
+        };
+        MusicbrainzSyncStarted: {
+            /** Format: uuid */
+            jobId: string;
+            state: string;
+            alreadyActive: boolean;
+        };
+        MusicbrainzArtist: {
+            /** Format: uuid */
+            mbid: string;
+            name: string;
+            sortName: string;
+            disambiguation: string;
+            /** Format: int64 */
+            releaseGroupCount: number;
+            wikidataId?: string | null;
+        };
+        MusicbrainzArtistList: {
+            items: components["schemas"]["MusicbrainzArtist"][];
+        };
+        MusicbrainzRelease: {
+            /** Format: uuid */
+            releaseMbid: string;
+            /** Format: uuid */
+            releaseGroupMbid: string;
+            title: string;
+            date?: string | null;
+            year?: number | null;
+            primaryType?: string | null;
+            /** Format: int64 */
+            trackCount: number;
+            hasCover: boolean;
+            coverUrl?: string | null;
+        };
+        MusicbrainzReleaseList: {
+            items: components["schemas"]["MusicbrainzRelease"][];
         };
         /** @enum {string} */
         AutomationScope: "catalog.read" | "catalog.favorite.write" | "playback.report" | "reporting.read" | "operations.read" | "operations.write" | "catalog.admin.read" | "catalog.admin.write" | "providers.read" | "providers.write" | "listener.read" | "listener.write";
@@ -15207,6 +15353,195 @@ export interface operations {
             };
             /** @description Capability/scope required */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminMusicbrainzStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mirror status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicbrainzMirrorStatus"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Capability/scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminTriggerMusicbrainzSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MusicbrainzSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Sync job queued or already active */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicbrainzSyncStarted"];
+                };
+            };
+            /** @description Invalid argument */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Capability/scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MusicBrainz mirror is not configured */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminSearchMusicbrainzArtists: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching artists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicbrainzArtistList"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Capability/scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Local MusicBrainz mirror unavailable or not ready */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminListMusicbrainzArtistReleases: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                artist_mbid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Artist releases */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicbrainzReleaseList"];
+                };
+            };
+            /** @description Invalid artist MBID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Capability/scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Local MusicBrainz mirror unavailable or not ready */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

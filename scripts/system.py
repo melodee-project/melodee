@@ -141,6 +141,10 @@ PROVIDER_VALIDATORS = {
     'MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_MIN_HEIGHT': ('int', 1, 100_000),
     'MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_ASPECT_PERCENT': ('int', 100, 1_000),
     'MELODEE_ARTWORK_PROVIDER_HOSTS': 'host_list',
+    'MELODEE_MUSICBRAINZ_DATABASE_URL': 'postgres_url',
+    'MELODEE_MUSICBRAINZ_BASE_URL': 'https_url',
+    'MELODEE_MUSICBRAINZ_KEEP_ARCHIVES': 'bool',
+    'MELODEE_MUSICBRAINZ_ARCHIVE_DIR': 'text',
     'MELODEE_WEBAUTHN_ALLOWED_AAGUIDS': 'aaguid_list',
 }
 HOSTNAME_RE = re.compile(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
@@ -471,6 +475,17 @@ def _validate_provider_value(key: str, value: str, values: dict[str, str], kind:
                 raise Failure(f'config/api.env: {key} contains an invalid artwork provider mode.')
             if provider_id == 'brave' and mode in {'automatic', 'auto'}:
                 raise Failure(f'config/api.env: {key} cannot set brave to automatic mode (review_required only).')
+    elif kind == 'bool':
+        if value.lower() not in {'true', 'false'}:
+            raise Failure(f'config/api.env: {key} must be true or false.')
+    elif kind == 'postgres_url':
+        if (
+            not value
+            or len(value) > 2048
+            or any(ch in value for ch in ' \t\r\n\0')
+            or not (value.startswith('postgres://') or value.startswith('postgresql://'))
+        ):
+            raise Failure(f'config/api.env: {key} must be a valid postgres:// or postgresql:// URL.')
     elif kind == 'text':
         if not value or len(value) > 2048 or any(ch in value for ch in '\r\n\0'):
             raise Failure(f'config/api.env: {key} is empty or malformed.')
