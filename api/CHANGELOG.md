@@ -21,10 +21,12 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   paginated API endpoints (`ADR-0016`, `ADR-0073`).
 - Added `POST /api/v1/admin/releases/{release_id}/musicbrainz` and additive
   `mainArtistMusicbrainzId` on `ReleaseDetail` (`ADR-0104`, `ADR-0016`): links
-  a selected MusicBrainz Release/Release Group from the local mirror, fills
-  missing release year/classification and placeholder track titles (respecting
-  locks), and fetches the Cover Art Archive front cover when the Release has no
-  active artwork.
+  a selected MusicBrainz Release/Release Group from the local mirror, creates a
+  `musicbrainz` Release alias when the MusicBrainz title differs from the Release
+  title, fills missing release year/classification and placeholder track titles
+  (respecting locks), and fetches the Cover Art Archive front cover via
+  `fetch_for_provider` (supporting `*.archive.org` CDN redirects) when the
+  Release has no active artwork.
 - Native playlist list dynamic counts (`ADR-0105`, refining ADR-0038):
   `GET /api/v1/playlists` accepts `includeDynamicCounts=true` and returns
   optional `resultCount`/`hasMoreMatches` for policy-backed dynamic definitions.

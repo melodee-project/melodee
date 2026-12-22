@@ -590,6 +590,30 @@ pub async fn link_release(
     .map_err(ApiError::from_store)?;
 
     let mut updated_tracks = 0u32;
+    if let Some(mb) = &mb_match {
+        let mb_title = mb.title.trim();
+        if !mb_title.is_empty() && !mb_title.eq_ignore_ascii_case(detail.release.title.trim())
+            && let Ok(Some(release_key)) =
+                crate::store::query::release_key(api.pool(), release_pub.as_uuid()).await
+            && let Ok(alias) =
+                melodee_domain::release::ReleaseAlias::new(release_key, mb_title, "musicbrainz")
+        {
+            match crate::store::release_alias::create(api.pool(), &alias).await {
+                Ok(_) => {
+                    updated_fields.push("alias".to_owned());
+                }
+                Err(crate::store::StoreError::ReleaseAliasAlreadyExists) => {}
+                Err(error) => {
+                    tracing::warn!(
+                        release_id = %release_pub.to_hyphenated(),
+                        alias = %mb_title,
+                        error = %error,
+                        "could not save MusicBrainz title alias"
+                    );
+                }
+            }
+        }
+    }
     if let Some(mb) = &mb_match
         && !mb.tracks.is_empty()
     {
@@ -650,16 +674,28 @@ pub async fn link_release(
                 "https://coverartarchive.org/release-group/{group}/front"
             ));
         }
-        let hosts = vec![
+        let redirect_hosts = vec![
             "coverartarchive.org".to_owned(),
             "archive.org".to_owned(),
             "*.archive.org".to_owned(),
         ];
+        let headers: Vec<(String, String)> = Vec::new();
+        let policy = crate::provider_artwork::ProviderFetchPolicy {
+            allowed_hosts: &[],
+            redirect_hosts: &redirect_hosts,
+            allow_redirects: true,
+            max_bytes: api.max_artwork_bytes(),
+            timeout_secs: 20,
+            content_type_prefix: "image/",
+            user_agent: concat!("Melodee/", env!("CARGO_PKG_VERSION"), " (https://melodee.org)"),
+            headers: &headers,
+            max_redirects: 5,
+        };
         let mut last_error: Option<String> = None;
         if let Some((volume_id, volume)) = api.volumes().writable() {
             let volume = volume.clone();
             for url in urls {
-                match crate::provider_artwork::fetch(&url, &hosts, api.max_artwork_bytes()).await {
+                match crate::provider_artwork::fetch_for_provider(&url, &policy).await {
                     Ok((bytes, media_type)) => {
                         match tokio::task::spawn_blocking(move || {
                             artwork::prepare(&bytes, &media_type)
@@ -699,14 +735,27 @@ pub async fn link_release(
                         }
                     }
                     Err(error) => {
-                        tracing::info!(
-                            release_id = %release_pub.to_hyphenated(),
-                            url = %url,
-                            error = %error,
-                            "Cover Art Archive fetch did not return a cover"
+                        let is_not_found = matches!(
+                            error,
+                            crate::provider_artwork::ProviderArtworkError::Status(404)
                         );
-                        last_error =
-                            Some("No cover image available on Cover Art Archive".to_owned());
+                        if is_not_found {
+                            tracing::info!(
+                                release_id = %release_pub.to_hyphenated(),
+                                url = %url,
+                                "Cover Art Archive returned 404 (no front cover)"
+                            );
+                            last_error =
+                                Some("No cover image available on Cover Art Archive".to_owned());
+                        } else {
+                            tracing::warn!(
+                                release_id = %release_pub.to_hyphenated(),
+                                url = %url,
+                                error = %error,
+                                "Cover Art Archive fetch failed"
+                            );
+                            last_error = Some(format!("Cover Art Archive fetch failed: {error}"));
+                        }
                     }
                 }
             }

@@ -33,7 +33,7 @@ export function FindMusicbrainzReleaseDialog({
   onClose,
   onSaved,
 }: FindMusicbrainzReleaseDialogProps) {
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(release.title);
   const [releases, setReleases] = useState<MusicbrainzRelease[]>([]);
   const [selectedMbid, setSelectedMbid] = useState<string | null>(
     release.musicbrainzReleaseId ?? null,
@@ -143,9 +143,16 @@ export function FindMusicbrainzReleaseDialog({
 
         {loaded && !loadError && filtered.length === 0 ? (
           <Notice tone="info" title="No matching releases">
-            {releases.length === 0
-              ? "No releases were found for this Artist's MusicBrainz ID in the local mirror."
-              : `No releases matched "${filter.trim()}".`}
+            {releases.length === 0 ? (
+              "No releases were found for this Artist's MusicBrainz ID in the local mirror."
+            ) : (
+              <div className="row-between" style={{ gap: 8, flexWrap: "wrap" }}>
+                <span>No releases matched &ldquo;{filter.trim()}&rdquo;.</span>
+                <Button compact onClick={() => setFilter("")}>
+                  Show all ({releases.length})
+                </Button>
+              </div>
+            )}
           </Notice>
         ) : null}
 
