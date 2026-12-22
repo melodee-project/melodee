@@ -15,7 +15,7 @@ The Rust API owns its native contract. The major native path is `/api/v1`; the U
 
 The website publishes a [rendered native API reference](/api-reference/) generated from a verified, pinned OpenAPI artifact. The current import is contract **1.17.0** from the repository-local artifact `api/openapi/v1/openapi.json` (SHA-256 `62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362`; 1,001,077 bytes; 267 paths / 328 operations / 159 administrative operations / 444 schemas). The page is static: it makes no live API calls, needs no credentials and does not enable example mutations. The same page reports the import provenance; a missing or changed artifact fails the website build.
 
-The [component documentation](/docs/site/components/) records component versions, status and compatibility. The CLI, Admin UI and Auth UI all vendor the same **1.17.0** contract artifact as the API. The 1.17.0 images are pending publication and lock pinning for this release; runtime cross-component compatibility is **not qualified**.
+The [component documentation](/docs/site/components/) records component versions, status and compatibility. The CLI, Admin UI and Auth UI all vendor the same **1.17.0** contract artifact as the API. The 1.17.0 images are published to GHCR and pinned by immutable digest; runtime cross-component compatibility is **not qualified**.
 
 ## Integration principles
 

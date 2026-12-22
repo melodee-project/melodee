@@ -13,9 +13,9 @@ the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.17.0`
 (SHA-256 `62b9fa6e141e…`); its generated bindings, drift checks and the ordinary
 gate pass. The next live run must re-qualify the browser suite against the
 current contract. No tagged application release is published; the `2026.12.2`
-Auth UI image is pending republication to GHCR and pinning by immutable digest
-in the distribution lock for this release and, with owner authorization,
-deployed to the production installation. Live Google, physical/synchronized authenticators and
+Auth UI image is published to GHCR and pinned by immutable digest in the
+distribution lock and, with owner authorization, deployed to the production
+installation. Live Google, physical/synchronized authenticators and
 independent security approval remain external. The application version is CalVer
 `2026.12.2` (`initial-release`). See the
 [master completion audit](design/evidence/MASTER-COMPLETION-AUDIT.md),
@@ -171,9 +171,8 @@ is invented in this repository.
 Application releases use Calendar Versioning `YYYY.M.PATCH` with an unpadded
 month and a patch sequence starting at zero, as required by ecosystem ADR-0016.
 The current application version is `2026.12.2` with release status
-`initial-release`; no tagged application release is published, and the candidate
-image is pending republication to GHCR and pinning by immutable digest in the
-distribution lock for this release.
+`initial-release`; no tagged application release is published, and the image is
+published to GHCR and pinned by immutable digest in the distribution lock.
 `VERSION`, `package.json`, `package-lock.json`, `release-metadata.json`, the
 emitted `version.json`, the UI footer and OCI labels are checked by
 `npm run version:check`. `scripts/release-build.sh` builds and labels a local

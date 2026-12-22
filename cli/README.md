@@ -9,9 +9,9 @@
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **Status: distribution 1.17.0, CLI source 2026.12.11.** The `2026.12.11` CLI
-container image is pending publication to GHCR and pinning by immutable digest
-in [`versions.lock.json`](../versions.lock.json) for this release. Native release
-archives remain unpublished and unsigned. The unfiltered gate is the local
+container image is published to GHCR and pinned by immutable digest in
+[`versions.lock.json`](../versions.lock.json). Native release archives remain
+unpublished and unsigned. The unfiltered gate is the local
 qualification authority. Live-qualification evidence was recorded at the
 `v1.0.0` baseline, and re-qualification against the current 1.17.0 pin is pending. The executable is `melodee`; it
 never accesses the Catalog database or storage volumes through server operations and never

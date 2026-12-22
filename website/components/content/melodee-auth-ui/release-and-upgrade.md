@@ -14,9 +14,8 @@ custom_edit_url: null
 The Auth UI uses Calendar Versioning `YYYY.M.PATCH` (unpadded month, patch from
 zero), independently of the API's Semantic Versioning. The current application
 version is `2026.12.2` with release status `initial-release`; no tagged
-application release is published, the candidate image is pending republication
-and digest pinning in the distribution lock for this release, and no tag, push
-or deploy is authorized by this document. The supported API contract is declared separately in
+application release is published, the image is published to GHCR and pinned by
+digest in the distribution lock, and no tag, push or deploy is authorized by this document. The supported API contract is declared separately in
 `release-metadata.json`:
 
 ```json

@@ -165,8 +165,8 @@ if your front door does not, players must use an origin that does.
 
 The application version is CalVer `YYYY.M.PATCH` (current `2026.12.2`,
 `initial-release`); no tagged application release is published, and the candidate
-Auth UI image is pending republication and digest pinning in the distribution
-lock for this release. The API contract range is declared separately in
+Auth UI image is published to GHCR and pinned by digest in the distribution
+lock. The API contract range is declared separately in
 `release-metadata.json` (`>=1.0.0 <2.0.0`). `/version.json` and the OCI labels
 report the application version, release status, contract range and source
 revision. The footer displays the application version and supported API range.

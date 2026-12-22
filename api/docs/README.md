@@ -3,10 +3,9 @@
 This directory contains user-facing and operator-facing instructions. The design
 baseline lives in [design](../design/SPEC.md); release and compatibility policy is
 in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md). The API **1.17.0**
-release candidate is prepared and verified at packet scope. Its image publication
-and lock pin are pending for this release, the OpenAPI artifact is not published,
-the service is not deployed by this documentation, and it is not
-production-qualified.
+release is prepared and verified at packet scope. Its image is published to GHCR
+and pinned by digest, the OpenAPI artifact is not published, the service is not
+deployed by this documentation, and it is not production-qualified.
 
 Start with [API versioning and the contract](api-versioning.md), the
 [downstream handoff](downstream-handoff.md) and the

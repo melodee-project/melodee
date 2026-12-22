@@ -7,7 +7,7 @@
 **API release baseline:** 1.17.0
 
 **Design baseline:** 0.2.0 (November 29, 2026, America/Chicago)
-**Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API `1.17.0` release candidate (purpose-aware artwork discovery and replacement, and a configurable maximum artwork source-image size; ADR-0100 and ADR-0101) is owner-authorized to proceed toward deployment. Its container image publication and lock pin are pending for this release, while the OpenAPI artifact itself is recorded as **not published** and the API is **not production-qualified** in [`openapi/v1/PROVENANCE.json`](openapi/v1/PROVENANCE.json). The `1.0.0` baseline and the intervening candidates are preserved history. The design package identity remains 0.2.0.
+**Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API `1.17.0` release (purpose-aware artwork discovery and replacement, and a configurable maximum artwork source-image size; ADR-0100 and ADR-0101) is published as tag `v1.17.0`. Its container image is published to GHCR and pinned by digest, while the OpenAPI artifact itself is recorded as **not published** and the API is **not production-qualified** in [`openapi/v1/PROVENANCE.json`](openapi/v1/PROVENANCE.json). The `1.0.0` baseline and the intervening candidates are preserved history. The design package identity remains 0.2.0.
 
 Melodee is being redesigned around **Canonical Music Architecture (CMA)**: one Artist identity, one identity for each distinct Track, and Releases that reference those Tracks. A later remaster can improve a Track's preferred media without changing the Track, its favorites, or its playlist references. A greatest-hits Release can reference existing Tracks and add exclusive Tracks without requiring duplicate audio files.
 
@@ -55,10 +55,9 @@ The [architecture decision records](../design/ADR/README.md) preserve rationale.
 ## Implementation status
 
 The repository contains the implemented Canonical Music Architecture backend at
-the API **1.17.0** release candidate for the 1.17.0 contract. The container image
-is pending publication to GHCR and pinning by digest for this release; the
-OpenAPI artifact is not published and the service is not production-qualified.
-It contains:
+the API **1.17.0** release for the 1.17.0 contract. The container image is
+published to GHCR and pinned by digest; the OpenAPI artifact is not published and
+the service is not production-qualified. It contains:
 
 * a headless Rust/PostgreSQL service with typed configuration, stderr text/JSON
   logs and `GET /healthz`;
