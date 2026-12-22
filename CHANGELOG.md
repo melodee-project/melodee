@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Artist detail Releases (`GET /api/v1/artists/{artist_id}`) are now sorted by
+  `originalYear` descending (most recent first, oldest last), with deterministic
+  title/id tie-breaking and matching keyset pagination.
 - Removed the five-minute recent-authentication step-up requirement from
   administrative catalog curation, merge, review, lock, alias and artwork
   mutations so already-authenticated administrators with the governing
@@ -35,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Manual artwork URL fetching (**Upload / URL → Fetch Artwork**) now follows
+  up to five HTTP redirects while revalidating HTTPS, URL credentials, the
+  optional host allowlist, public-IP DNS resolution and pinned sockets on every
+  hop, allowing Cover Art Archive `/front` and CDN-redirected artwork URLs to
+  fetch cleanly (ADR-0103, amending ADR-0096).
 - Improved MusicBrainz Release identity resolution so multi-release Artists
   without a manually accepted `musicbrainz` ID automatically corroborate their
   Artist MBID from 2+ Releases before resolving a Release, and multiple

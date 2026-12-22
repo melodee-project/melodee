@@ -20,6 +20,9 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Changed
 
+- `GET /api/v1/artists/{artist_id}` now orders `releases` by `original_year DESC,
+  title_key ASC, id ASC` (most recent release first, oldest last) with matching
+  keyset cursor pagination.
 - `requires_recent_auth` now gates only account (`/api/v1/admin/accounts*`) and
   storage-administration (`/api/v1/admin/storage/*`) mutations (alongside
   existing handler-level checks on self-service security endpoints); catalog
@@ -29,6 +32,11 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- `provider_artwork::fetch` now follows up to five HTTP redirects while
+  revalidating scheme, credentials, optional host allowlist, public-IP DNS
+  resolution and pinned sockets on every hop so redirecting public artwork URLs
+  such as Cover Art Archive `/front` succeed safely (ADR-0103, amending
+  ADR-0096).
 - `resolve_release_identities` now corroborates a missing Artist MBID through
   `resolve_artist_identities` (still requiring 2+ distinct Releases) before
   resolving a Release on MusicBrainz, and `resolve_release_match` accepts

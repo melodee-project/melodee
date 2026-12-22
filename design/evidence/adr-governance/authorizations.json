@@ -298,6 +298,15 @@
       "authorization": "Owner instruction in the 2026-12-22 session selecting option 2: remove recent-auth step-up from all catalog curation/merge operations while keeping step-up for account, security and storage-admin actions.",
       "date": "2026-12-22",
       "reason": "Owner-directed ADR-0102 amends ADR-0087 to remove five-minute recent-auth step-up from featured-artist Release repair. The only change to ADR-0087 is the required reciprocal amended_by link to ADR-0102; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0096",
+      "baseline_sha256": "51f33db4d6692978d6509eae69aec1206149241cd2cf3ff4a0eddeeafb472a61",
+      "current_sha256": "528fec01aefdb3df7dc22ee881fbbcf191a45d08374131acbb9f31b76afbf09f",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-22 session to fix manual artwork URL fetching for redirecting Cover Art Archive URLs (e.g. https://coverartarchive.org/release-group/.../front).",
+      "date": "2026-12-22",
+      "reason": "Owner-directed ADR-0103 amends ADR-0096 to allow up to five hop-revalidated HTTPS redirects on manual artwork URL fetches. The only change to ADR-0096 is the required reciprocal amended_by link to ADR-0103; decision prose is unchanged."
     }
   ]
 }

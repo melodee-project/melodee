@@ -30,6 +30,7 @@ superseded_by: []
 amends: []
 amended_by:
   - ADR-0101
+  - ADR-0103
 refines: []
 related_adrs:
   - ADR-0008
