@@ -1,3 +1,8 @@
+import {
+  forgetOwnerArtworkSearch,
+  readOwnerArtworkSearch,
+  rememberOwnerArtworkSearch,
+} from "../../shared/artwork-search";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useSearchParams } from "react-router";
 import { IconPhoto, IconRefresh, IconRestore, IconSearch } from "@tabler/icons-react";
@@ -255,8 +260,18 @@ export function OwnerArtworkPanel({
     { enabled: ownerKind !== "track" },
   );
 
-  // Pending work survives navigation and reload through the durable search id in
-  // the page URL; poll only while the server says it is still outstanding.
+  // A recent request stays visible across navigation: the URL carries it while
+  // on the page, and a per-owner local record restores it on return until the
+  // operator dismisses it. Poll only while the server says it is outstanding.
+  useEffect(() => {
+    if (localSearchId || ownerKind === "track") return;
+    const stored = readOwnerArtworkSearch(ownerKind, ownerId);
+    if (!stored) return;
+    const next = new URLSearchParams(searchParams);
+    next.set("artworkSearch", stored);
+    setSearchParams(next, { replace: true });
+  }, [localSearchId, ownerKind, ownerId, searchParams, setSearchParams]);
+
   useEffect(() => {
     if (!localSearchId || terminal(searchStatus)) return;
     const handle = window.setInterval(() => search.reload(), 2_000);
@@ -385,6 +400,7 @@ export function OwnerArtworkPanel({
         searchIdempotencyKey.current ?? undefined,
       );
       searchIdempotencyKey.current = null;
+      rememberOwnerArtworkSearch(ownerKind, ownerId, batch.id);
       const next = new URLSearchParams(searchParams);
       next.set("artworkSearch", batch.id);
       setSearchParams(next, { replace: true });
@@ -740,11 +756,43 @@ export function OwnerArtworkPanel({
                 ) : null}
               </p>
               {searchSummary ? <p className="small">{searchSummary}</p> : null}
+              {search.data && search.data.ownerCounts.length > 0 ? (
+                <p className="tiny subtle">
+                  {search.data.ownerCounts
+                    .map(
+                      (count) =>
+                        `${count.ownerKind}: scanned ${count.scanned} · admitted ${count.admitted} · filled ${count.filled} · replaced ${count.replaced} · unchanged ${count.unchanged} · skipped ${count.skipped} · failed ${count.failed} · remaining ${count.remaining}`,
+                    )
+                    .join(" | ")}
+                </p>
+              ) : null}
+              {search.data && search.data.providerCounts.length > 0 ? (
+                <p className="tiny subtle">
+                  {search.data.providerCounts
+                    .map(
+                      (count) =>
+                        `${count.provider}: filled ${count.filled} · replaced ${count.replaced} · failed ${count.failed} · total ${count.total}`,
+                    )
+                    .join(" | ")}
+                </p>
+              ) : null}
               {search.status === "error" ? (
                 <MutationError error={search.error} onReRead={search.reload} />
               ) : null}
               {terminal(searchStatus) ? (
                 <div className="button-row">
+                  {search.data && search.data.failed + search.data.skipped > 0 ? (
+                    <Button
+                      compact
+                      pending={submitting}
+                      icon={<IconRefresh size={14} aria-hidden />}
+                      onClick={() => {
+                        void startSearch(current ? "replace" : "fill");
+                      }}
+                    >
+                      Retry search
+                    </Button>
+                  ) : null}
                   <Button
                     compact
                     icon={<IconRefresh size={14} aria-hidden />}
@@ -756,6 +804,7 @@ export function OwnerArtworkPanel({
                     compact
                     variant="ghost"
                     onClick={() => {
+                      forgetOwnerArtworkSearch(ownerKind, ownerId);
                       const next = new URLSearchParams(searchParams);
                       next.delete("artworkSearch");
                       setSearchParams(next, { replace: true });

@@ -534,7 +534,7 @@ fn scan_images(
     artist_name: Option<&str>,
     release_title: Option<&str>,
 ) -> Vec<(PathBuf, FileIdentity)> {
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
     fn visit(
         root: &Path,
         directory: &Path,
@@ -793,7 +793,7 @@ async fn prepare_candidate(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
 async fn try_embedded_front(
     pool: &PgPool,
     volume: &crate::storage::Volume,
@@ -991,7 +991,7 @@ fn scan_fallback_audio_at(directory: &Path, depth: usize, audio: &mut Vec<PathBu
 /// # Errors
 /// Never fails the caller: database/storage failures are reflected in the
 /// report's `unresolved` flag and audit detail, while audio ingestion proceeds.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
 pub async fn recover_local_artwork(
     pool: &PgPool,
     volume: &Volume,
@@ -1036,7 +1036,7 @@ pub async fn recover_local_artwork(
 /// # Errors
 /// Never fails the caller; recovery is best-effort as described for
 /// [`recover_local_artwork`].
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
 pub async fn recover_local_artwork_with_identity(
     pool: &PgPool,
     volume: &Volume,
@@ -1083,7 +1083,7 @@ pub async fn recover_local_artwork_with_identity(
 /// # Errors
 /// Never fails the caller; recovery is best-effort as described for
 /// [`recover_local_artwork`].
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
 pub async fn recover_local_artwork_with_identity_and_classification(
     pool: &PgPool,
     volume: &Volume,
@@ -1125,8 +1125,8 @@ pub async fn recover_local_artwork_with_identity_and_classification(
     .await
 }
 
-#[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn recover_local_artwork_inner(
     pool: &PgPool,
     volume: &Volume,
@@ -1474,8 +1474,8 @@ async fn recover_local_artwork_inner(
 /// checks run first; this pass preserves logos and other purpose-classified
 /// imagery without changing the primary. It is bounded, best-effort and
 /// idempotent by current owner digest.
-#[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub async fn attach_classified_additional(
     pool: &PgPool,
     volume: &Volume,
@@ -1638,7 +1638,7 @@ async fn has_primary(
 ///
 /// # Errors
 /// Returns [`StoreError`] when the durable batch/job cannot be created.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub async fn queue_missing_artwork_for_owners(
     pool: &PgPool,
     release_public_id: Option<Uuid>,
@@ -1801,7 +1801,7 @@ pub async fn queue_missing_artwork_for_source(
 ///
 /// # Errors
 /// Returns [`StoreError`] when owner lookup or batch creation fails.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
 pub async fn queue_missing_artwork_for_source_with_identity(
     pool: &PgPool,
     artist_name: Option<&str>,

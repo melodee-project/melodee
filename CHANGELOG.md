@@ -162,8 +162,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   publication provenance. The owner artwork panel shows the proposed evidence
   and expiry read-only. Ambiguity remains under review (ADR-0100).
 
+- Nightly previews now include a per-owner-type missing/eligible/locked/pending/
+  deferred/cached breakdown in the API and Schedules panel.
+- Artwork search batches now report per-owner-type scanned/admitted/filled/
+  replaced/unchanged/skipped/failed/needs-review/remaining totals, per-provider
+  totals, and separate enumeration-complete and lookups-complete flags.
+
 ### Fixed
 
+- Batch provider totals attribute failed, skipped, pending and review targets to
+  their latest durable provider attempt instead of always reporting them as
+  local; unchanged totals now count the actual unchanged outcome codes.
+- An unresolved owner image request now remains visible across navigation
+  through a per-owner local record and offers Retry and Dismiss controls until
+  the operator clears it.
+- A nightly-slot tick now yields when a queued or running batch job already owns
+  the active batch, preventing overlapping sweeps from resetting live targets;
+  restore-after-pruning now has executable API proof.
 - The artwork provider status now exposes each provider's supported purposes,
   required identifiers and the effective per-purpose provider order, and the
   Schedules provider panel shows them.

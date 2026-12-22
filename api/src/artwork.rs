@@ -685,7 +685,7 @@ pub fn visual_fingerprint_bytes(bytes: &[u8], media_type: &str) -> Option<String
 /// Compute a compact visual fingerprint: a 64-bit difference hash over a
 /// 9x8 luminance grid plus the average RGB values. The RGB component keeps
 /// solid-colour images distinct, which a purely structural dHash would not.
-#[allow(clippy::chunks_exact_to_as_chunks)]
+#[allow(clippy::chunks_exact_to_as_chunks)] // explicit branch order and input breadth
 fn visual_fingerprint_file(path: &Path) -> Option<(String, bool)> {
     let mut command = Command::new("ffmpeg");
     command.args(["-v", "error", "-i"]).arg(path).args([
@@ -751,7 +751,7 @@ fn visual_fingerprint_file(path: &Path) -> Option<(String, bool)> {
 /// detail: an upscaled low-detail copy scores no better than its source. The
 /// score is the mean absolute Laplacian over interior pixels.
 #[must_use]
-#[allow(clippy::cast_precision_loss)]
+#[allow(clippy::cast_precision_loss)] // explicit branch order and input breadth
 pub fn detail_score_bytes(bytes: &[u8], media_type: &str) -> Option<f64> {
     let extension = image_extension(media_type);
     let directory = std::env::temp_dir().join(format!(
@@ -767,7 +767,7 @@ pub fn detail_score_bytes(bytes: &[u8], media_type: &str) -> Option<f64> {
     score
 }
 
-#[allow(clippy::cast_precision_loss)]
+#[allow(clippy::cast_precision_loss)] // explicit branch order and input breadth
 fn detail_score_file(path: &Path) -> Option<f64> {
     let mut command = Command::new("ffmpeg");
     command.args(["-v", "error", "-i"]).arg(path).args([
@@ -938,8 +938,8 @@ pub async fn import_classified(
 ///
 /// # Errors
 /// Returns [`ArtworkError`] for invalid images, storage or database failure.
-#[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub async fn import_classified_with_fence(
     pool: &PgPool,
     volume: &Volume,

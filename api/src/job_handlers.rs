@@ -75,7 +75,7 @@ impl CleanupHandler {
 }
 
 impl JobHandler for CleanupHandler {
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines)] // explicit branch order and input breadth
     async fn handle(&self, context: &JobContext) -> HandlerOutcome {
         let now = Timestamp::from_millis(
             std::time::SystemTime::now()
@@ -3801,7 +3801,7 @@ impl ArtworkSearchHandler {
         self
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines)] // explicit branch order and input breadth
     async fn run_batch(
         &self,
         context: &JobContext,
@@ -3826,6 +3826,12 @@ impl ArtworkSearchHandler {
         if batch.preview || matches!(batch.status.as_str(), "completed" | "cancelled") {
             return HandlerOutcome::Succeeded;
         }
+        let Ok(Some(_batch_lock)) =
+            crate::store::artwork_search::try_lock_batch(context.pool(), batch_public.as_uuid())
+                .await
+        else {
+            return HandlerOutcome::Succeeded;
+        };
         let now_ms = i64::try_from(now.as_millis()).unwrap_or(i64::MAX);
         let current_date = if batch.trigger == "nightly" || batch.scope_kind == "nightly_missing" {
             match crate::store::artwork_search::local_date_and_minutes(context.pool()).await {
@@ -4061,7 +4067,7 @@ impl Default for ArtworkSearchHandler {
 }
 
 impl JobHandler for ArtworkSearchHandler {
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines)] // explicit branch order and input breadth
     async fn handle(&self, context: &JobContext) -> HandlerOutcome {
         let payload = match crate::store::jobs::argument(context.pool(), context.internal_id).await
         {
@@ -4125,6 +4131,16 @@ impl JobHandler for ArtworkSearchHandler {
                 >::parse(&active.hyphenated().to_string()) else {
                     return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
                 };
+                if crate::store::artwork_search::other_active_batch_job(
+                    context.pool(),
+                    public.as_uuid(),
+                    context.internal_id,
+                )
+                .await
+                .unwrap_or(false)
+                {
+                    return HandlerOutcome::Succeeded;
+                }
                 return self.run_batch(context, public).await;
             }
             let due_date = if self.force_nightly || minute >= self.settings.nightly_minute {
@@ -4150,6 +4166,16 @@ impl JobHandler for ArtworkSearchHandler {
                 >::parse(&batch.public_id.hyphenated().to_string()) else {
                     return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
                 };
+                if crate::store::artwork_search::other_active_batch_job(
+                    context.pool(),
+                    public.as_uuid(),
+                    context.internal_id,
+                )
+                .await
+                .unwrap_or(false)
+                {
+                    return HandlerOutcome::Succeeded;
+                }
                 return self.run_batch(context, public).await;
             }
             let limit = self.settings.nightly_owners;

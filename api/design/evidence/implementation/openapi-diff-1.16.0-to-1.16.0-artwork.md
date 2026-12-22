@@ -4,17 +4,17 @@ From **1.16.0** (`v1.16.0`) to **1.16.0**.
 
 ## Result
 
-**54 functional change(s) detected.**
+**57 functional change(s) detected.**
 
 | Item | Previous | New |
 |---|---|---|
 | Contract version | 1.16.0 | 1.16.0 |
-| Artifact SHA-256 | `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360` | `714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6` |
-| Artifact bytes | 911,768 | 996,578 |
+| Artifact SHA-256 | `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360` | `aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a` |
+| Artifact bytes | 911,768 | 1,000,641 |
 | Paths | 250 | 267 |
 | Operations | 309 | 328 |
 | Administrative operations | 140 | 159 |
-| Functional SHA-256 | `55bf4b81e81055932490c45bf5b2f08a5c85a19290f2dfa973bbf3d8def9782d` | `ec6424b882da22f9d160de9833763919fd80f8bdec7118ed34d01cfa25b1917b` |
+| Functional SHA-256 | `55bf4b81e81055932490c45bf5b2f08a5c85a19290f2dfa973bbf3d8def9782d` | `14c0ad45ea00eae0b7f30fafc77b83dc02cf8402337d00db77ed08b5fe6e3bb7` |
 
 ## Expected release-metadata changes
 
@@ -61,6 +61,8 @@ From **1.16.0** (`v1.16.0`) to **1.16.0**.
 - added schema ArtworkLockResult
 - added schema ArtworkNightlyPreview
 - added schema ArtworkNightlyRun
+- added schema ArtworkOwnerCount
+- added schema ArtworkProviderCount
 - added schema ArtworkProviders
 - added schema ArtworkPurpose
 - added schema ArtworkRestoreRequest
@@ -73,6 +75,7 @@ From **1.16.0** (`v1.16.0`) to **1.16.0**.
 - added schema ArtworkSearchRequest
 - added schema ArtworkSearchTarget
 - added schema ArtworkSearchTargetInput
+- added schema NightlyOwnerPreview
 - added schema OwnerArtworkProvenance
 - added schema ProviderOrderEntry
 - added schema ProviderPurposeOrder

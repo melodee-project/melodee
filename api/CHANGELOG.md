@@ -50,8 +50,16 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   `MELODEE_ARTWORK_PROVIDERS`, provider credentials, request/candidate/timeout
   and nightly settings documented for operators.
 
+- Nightly preview includes per-owner-type backlog and eligibility breakdowns.
+- Batch and detail responses include owner-type and provider outcome totals plus
+  enumeration/lookups completion flags.
 ### Fixed
 
+- Provider outcome totals use the latest durable provider attempt and count the
+  actual unchanged outcome codes; batch execution uses a session advisory lock
+  without holding a transaction across provider network work.
+- Nightly-slot ticks coalesce with an existing active batch job; restore after
+  derivative pruning is covered by the API upload/prune test.
 - Artwork provider status includes supported purposes, required identifiers
   and per-purpose effective provider order.
 - Owner artwork inventory accepts an optional primary/additional role filter;
@@ -150,7 +158,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   waiting ten minutes, and local recovery records changed/vanished files as
   transient outcomes. Classifier marker matching is token-bounded with
   Release-title collision ambiguity. Contract metadata now cites ADR-0100 and
-  the contract docs/evidence carry the current 267/328/159/439 surface and
+  the contract docs/evidence carry the current 267/328/159/444 surface and
   digest.
 - Source-provided MusicBrainz ids are not returned from the identity cache
   until corroborated; accepted Release ids resolve a missing Release Group id

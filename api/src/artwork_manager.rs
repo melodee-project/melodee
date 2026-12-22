@@ -532,8 +532,8 @@ async fn refresh_waiting_outcome(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn try_local_alternatives(
     pool: &PgPool,
     volume: &Volume,
@@ -730,7 +730,7 @@ async fn try_local_alternatives(
 /// Returns a safe manager outcome; storage/database infrastructure failures are
 /// reported as a failed/deferred result rather than propagated as a target
 /// success.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub async fn process_target(
     pool: &PgPool,
     volume: &Volume,

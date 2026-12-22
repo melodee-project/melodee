@@ -26,6 +26,89 @@ use crate::store::artwork_search::{
 
 const CAPABILITY: &str = "admin_catalog";
 
+/// Per-owner outcome totals for a search batch.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchOwnerCountDto {
+    /// Owner kind.
+    pub owner_kind: String,
+    /// Owners scanned/admitted.
+    pub scanned: i64,
+    /// Targets admitted.
+    pub admitted: i64,
+    /// Filled.
+    pub filled: i64,
+    /// Replaced.
+    pub replaced: i64,
+    /// Unchanged.
+    pub unchanged: i64,
+    /// Skipped.
+    pub skipped: i64,
+    /// Failed.
+    pub failed: i64,
+    /// Needs review.
+    pub needs_review: i64,
+    /// Pending or running.
+    pub remaining: i64,
+}
+
+impl From<crate::store::artwork_search::BatchOwnerCount> for SearchOwnerCountDto {
+    fn from(value: crate::store::artwork_search::BatchOwnerCount) -> Self {
+        Self {
+            owner_kind: value.owner_kind,
+            scanned: value.scanned,
+            admitted: value.admitted,
+            filled: value.filled,
+            replaced: value.replaced,
+            unchanged: value.unchanged,
+            skipped: value.skipped,
+            failed: value.failed,
+            needs_review: value.needs_review,
+            remaining: value.remaining,
+        }
+    }
+}
+
+/// Per-provider outcome totals for a search batch.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchProviderCountDto {
+    /// Provider id.
+    pub provider: String,
+    /// Filled.
+    pub filled: i64,
+    /// Replaced.
+    pub replaced: i64,
+    /// Unchanged.
+    pub unchanged: i64,
+    /// Skipped.
+    pub skipped: i64,
+    /// Failed.
+    pub failed: i64,
+    /// Needs review.
+    pub needs_review: i64,
+    /// Pending or running.
+    pub remaining: i64,
+    /// Total targets attributed.
+    pub total: i64,
+}
+
+impl From<crate::store::artwork_search::BatchProviderCount> for SearchProviderCountDto {
+    fn from(value: crate::store::artwork_search::BatchProviderCount) -> Self {
+        Self {
+            provider: value.provider,
+            filled: value.filled,
+            replaced: value.replaced,
+            unchanged: value.unchanged,
+            skipped: value.skipped,
+            failed: value.failed,
+            needs_review: value.needs_review,
+            remaining: value.remaining,
+            total: value.total,
+        }
+    }
+}
+
 /// Batch DTO.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -50,6 +133,14 @@ pub struct SearchBatchDto {
     pub total_targets: i32,
     /// Processed.
     pub processed: i32,
+    /// Whether the target enumeration is complete.
+    pub enumeration_complete: bool,
+    /// Whether all admitted target lookups are complete.
+    pub lookups_complete: bool,
+    /// Outcome totals by owner type.
+    pub owner_counts: Vec<SearchOwnerCountDto>,
+    /// Outcome totals by provider.
+    pub provider_counts: Vec<SearchProviderCountDto>,
     /// Filled.
     pub filled: i32,
     /// Replaced.
@@ -89,6 +180,10 @@ impl From<SearchBatch> for SearchBatchDto {
             status: batch.status,
             total_targets: batch.total_targets,
             processed: batch.processed,
+            enumeration_complete: !batch.preview,
+            lookups_complete: batch.total_targets == 0 || batch.processed >= batch.total_targets,
+            owner_counts: Vec::new(),
+            provider_counts: Vec::new(),
             filled: batch.filled,
             replaced: batch.replaced,
             unchanged: batch.unchanged,
@@ -257,6 +352,26 @@ pub struct PreviewDto {
     pub artist_portrait_locked: bool,
 }
 
+/// Nightly preview totals for one owner type.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NightlyOwnerPreviewDto {
+    /// Owner kind.
+    pub owner_kind: String,
+    /// Missing owners.
+    pub missing: i64,
+    /// Eligible owners.
+    pub eligible: i64,
+    /// Locked owners.
+    pub locked: i64,
+    /// Already pending owners.
+    pub already_pending: i64,
+    /// Deferred owners.
+    pub deferred: i64,
+    /// Conclusively cached owners.
+    pub cached: i64,
+}
+
 /// Nightly preview DTO.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -276,6 +391,8 @@ pub struct NightlyPreviewDto {
     pub deferred: i64,
     /// Missing owners with an unexpired conclusive no-match cache entry.
     pub cached: i64,
+    /// Preview breakdown by owner type.
+    pub owners: Vec<NightlyOwnerPreviewDto>,
     /// Configured combined nightly owner limit.
     pub limit: usize,
     /// Configured nightly local minute-of-day.
@@ -615,6 +732,7 @@ async fn ensure_batch_job(
 }
 
 /// `POST /api/v1/admin/artwork-searches`
+#[allow(clippy::too_many_lines)] // explicit idempotency, target validation and job handoff order
 pub async fn submit(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
@@ -657,7 +775,10 @@ pub async fn submit(
         ensure_batch_job(api.pool(), existing.public_id, &existing.status)
             .await
             .map_err(ApiError::from_store)?;
-        return Ok((StatusCode::ACCEPTED, Json(SearchBatchDto::from(existing))));
+        return Ok((
+            StatusCode::ACCEPTED,
+            Json(batch_dto(api.pool(), existing).await?),
+        ));
     }
     let (targets, artist_scope, purpose) = build_targets(&state, &authenticated, &body).await?;
     let trigger = if targets
@@ -696,7 +817,10 @@ pub async fn submit(
                 ensure_batch_job(api.pool(), existing.public_id, &existing.status)
                     .await
                     .map_err(ApiError::from_store)?;
-                return Ok((StatusCode::ACCEPTED, Json(SearchBatchDto::from(existing))));
+                return Ok((
+                    StatusCode::ACCEPTED,
+                    Json(batch_dto(api.pool(), existing).await?),
+                ));
             }
             return Err(api_store_error(error));
         }
@@ -719,7 +843,10 @@ pub async fn submit(
         // with no worker path.
         return Err(ApiError::from_store(error));
     }
-    Ok((StatusCode::ACCEPTED, Json(SearchBatchDto::from(batch))))
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(batch_dto(api.pool(), batch).await?),
+    ))
 }
 
 fn api_store_error(error: StoreError) -> ApiError {
@@ -733,6 +860,25 @@ fn api_store_error(error: StoreError) -> ApiError {
     }
 }
 
+async fn batch_dto(
+    pool: &sqlx::PgPool,
+    batch: crate::store::artwork_search::SearchBatch,
+) -> Result<SearchBatchDto, StoreError> {
+    let public = batch.public_id;
+    let mut dto = SearchBatchDto::from(batch);
+    dto.owner_counts = crate::store::artwork_search::batch_owner_counts(pool, public)
+        .await?
+        .into_iter()
+        .map(SearchOwnerCountDto::from)
+        .collect();
+    dto.provider_counts = crate::store::artwork_search::batch_provider_counts(pool, public)
+        .await?
+        .into_iter()
+        .map(SearchProviderCountDto::from)
+        .collect();
+    Ok(dto)
+}
+
 /// `GET /api/v1/admin/artwork-searches`
 pub async fn list(
     State(state): State<AppState>,
@@ -742,9 +888,11 @@ pub async fn list(
     let batches = artwork_search::list_batches(api.pool(), 25)
         .await
         .map_err(ApiError::from_store)?;
-    Ok(Json(SearchListDto {
-        items: batches.into_iter().map(SearchBatchDto::from).collect(),
-    }))
+    let mut items = Vec::with_capacity(batches.len());
+    for batch in batches {
+        items.push(batch_dto(api.pool(), batch).await?);
+    }
+    Ok(Json(SearchListDto { items }))
 }
 
 /// `GET /api/v1/admin/artwork-searches/{search_id}`
@@ -776,7 +924,7 @@ pub async fn detail(
         .map(SearchTargetDto::from)
         .collect();
     Ok(Json(SearchDetailDto {
-        batch: SearchBatchDto::from(batch),
+        batch: batch_dto(api.pool(), batch).await?,
         targets,
         has_more,
     }))
@@ -798,7 +946,7 @@ pub async fn cancel(
     .await
     .map_err(ApiError::from_store)?
     .ok_or_else(|| ApiError::not_found("artwork search"))?;
-    Ok(Json(SearchBatchDto::from(batch)))
+    Ok(Json(batch_dto(api.pool(), batch).await?))
 }
 
 /// `GET /api/v1/admin/artists/{artist_id}/artwork-summary`
@@ -869,6 +1017,19 @@ pub async fn nightly_preview(
         already_pending: preview.already_pending,
         deferred: preview.deferred,
         cached: preview.cached,
+        owners: preview
+            .owners
+            .into_iter()
+            .map(|owner| NightlyOwnerPreviewDto {
+                owner_kind: owner.owner_kind,
+                missing: owner.missing,
+                eligible: owner.eligible,
+                locked: owner.locked,
+                already_pending: owner.already_pending,
+                deferred: owner.deferred,
+                cached: owner.cached,
+            })
+            .collect(),
         limit: settings.nightly_owners,
         minute: settings.nightly_minute,
         max_minutes: settings.nightly_max_minutes,
@@ -897,7 +1058,7 @@ pub async fn nightly_run(
         return Ok((
             StatusCode::ACCEPTED,
             Json(NightlyRunDto {
-                batch: SearchBatchDto::from(batch),
+                batch: batch_dto(api.pool(), batch).await?,
                 admitted: 0,
             }),
         ));
@@ -956,7 +1117,7 @@ pub async fn nightly_run(
     Ok((
         StatusCode::ACCEPTED,
         Json(NightlyRunDto {
-            batch: SearchBatchDto::from(batch),
+            batch: batch_dto(api.pool(), batch).await?,
             admitted,
         }),
     ))
@@ -1258,7 +1419,7 @@ pub struct RestoreBody {
 }
 
 /// `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/restore`
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub async fn restore(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,

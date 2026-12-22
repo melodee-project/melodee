@@ -57,11 +57,11 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.16.0` |
 | URL major | `1` |
-| SHA-256 | 714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6 |
-| Artifact bytes | 996,578 |
+| SHA-256 | aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a |
+| Artifact bytes | 1,000,641 |
 | Paths / operations | 267 / 328 |
 | Administrative operations | 159 |
-| Schemas | 441 |
+| Schemas | 444 |
 | Source development revision | `43c84a3` (the revision embedded in the artifact; the release commit is created later by the repository server) |
 
 The published v1.16.0 release added six alias/sidecar operations and fourteen
@@ -84,7 +84,7 @@ GHCR and the GitHub release are created from the release tag (see
 [release process](release-process.md)). Component images are published and pinned by
 registry-confirmed multi-arch index digest. Production qualification remains a
 separate gate. `openapi/v1/PROVENANCE.json` records the release provenance and the
-previous published 1.15.0 contract.
+previous published 1.16.0 contract.
 
 ## Versioning rules
 

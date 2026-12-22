@@ -305,7 +305,7 @@ async fn consume_budget(
 /// Provider calls, budget consumption and candidate validation happen here, not
 /// in the HTTP handler. Results are held only in process memory and keyed by
 /// the durable job public id carrying the request.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub(crate) async fn execute_review_search(
     pool: &sqlx::PgPool,
     settings: &ArtworkRemoteSettings,
@@ -652,7 +652,7 @@ pub async fn preview(
 }
 
 /// `POST /api/v1/admin/artwork-alternatives/{candidate_id}/select`
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub async fn select(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,

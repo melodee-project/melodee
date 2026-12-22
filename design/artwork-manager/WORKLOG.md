@@ -4,8 +4,9 @@
 
 - Assigned branch: `sph.2026-12-19.02` (base `43c84a3`, product/API 1.16.0).
 - Starting tree: clean at owner checkout `/home/steven/src/melodee-project/melodee`.
-- Work remains uncommitted in the assigned worktree; no push, merge, tag,
-  publication, production access or live-provider spend was performed.
+- The owner created manual commit `711a92a` on this branch; agent work after
+  that commit remains uncommitted. The agent performed no push, merge, tag,
+  publication, production access or live-provider spend.
 - Governing decisions read: ADR-0008, ADR-0016, ADR-0049, ADR-0054, ADR-0065,
   ADR-0066, ADR-0096, ADR-0097; ADR-0100 added and indexed for this work.
 - Round 2 added explicit review-only alternatives (Brave forced review-only,
@@ -15,8 +16,8 @@
   artist identity resolution (migration 0111, proposed expiring evidence,
   independent corroboration, no accepted-ID writes), read-only identity evidence
   in the owner panel and the additive admin/CLI operation. Contract surface is
-  now 267 paths / 328 operations / 159 administrative / 441 schemas with SHA-256
-  `714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6`.
+  now 267 paths / 328 operations / 159 administrative / 444 schemas with SHA-256
+  `aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a`.
 - Unrelated concurrent uncommitted edits were observed in the source tree
   during this session (`api/src/ingest/source.rs`,
   `shared/melodee-metadata/src/parsers/nfo.rs`,
@@ -159,7 +160,10 @@ through the duplicate/inferior-audio recovery test, R06 through open-review
 preservation, R07/R08/R10-R15 through the targeted owner/current/lock tests and
 R09 through the system-Artist compilation test. The manual 50k-Artist / 100k-Release
 benchmark (`artwork_benchmark_fifty_thousand_artists_and_one_hundred_thousand_releases`)
-passes: nightly preview 716 ms, nightly target selection 38 ms, and a 100k-Release
+records nightly preview 716 ms, nightly target selection 38 ms, peak RSS, DB
+queue depth, cursor resume, a concurrent-ingestion run, `EXPLAIN (ANALYZE,
+BUFFERS)` plans for the preview and baseline owner scans, zero provider
+requests, and a 100k-Release
 all-missing selection 342 ms in a disposable database (5.4 s total including seeding).
 
 ## Requirement and acceptance matrix
@@ -172,7 +176,7 @@ all-missing selection 342 ms in a disposable database (5.4 s total including see
 | ART-04 select covers across pages with confirmation | Implemented | Cross-page selection state, server preview, selected batch; 61-Release browser case covered |
 | ART-05 fill complete discography server-side | Implemented | `/artists/{id}/artwork-summary`, `artist_missing` batch, `artwork=missing` filtered page; zero-count disables UI |
 | ART-06 nightly missing artwork with preview/run/pause/resume/cancel/results | Mostly implemented | Schedule seed/tick regression, nightly handler once-per-date test, preview/run-now UI; full pause/DST/overlap/budget qualification pending |
-| ART-07 inspect/reverse change | Implemented | Revision list + restore endpoint/UI; test for restore after pruning not yet added |
+| ART-07 inspect/reverse change | Implemented | Revision list + restore endpoint/UI; restore after derivative pruning covered by the API upload/prune test |
 | ART-08 reviewed alternatives | Implemented | Explicit review-only alternatives search, server preview, transient in-memory candidates, explicit selection with identity/exclusion/revision/lock revalidation; Brave automatic mode is rejected; controlled Brave adapter fixture passes |
 | ART-09 recover local artwork with zero accepted Tracks | Implemented | Real ingest handler corrupt-audio integration test: artist portrait, release front, logo/booklet additional, zero Tracks/new entities, no receipt, retry idempotent |
 | A local ownership | Partial evidence | Classifier tests cover cover/band/logo/technical; new-owner three-purpose browser/targeted test remains |
@@ -181,7 +185,7 @@ all-missing selection 342 ms in a disposable database (5.4 s total including see
 | D recovery | Partial evidence | Fingerprint/exclusion code and publish tests; exhaustive-miss/restore-after-prune fixture remains |
 | E bulk scope | Implemented and browser-covered | Server filter/summary and selection; 61-Release pagination/filter browser scenario passes |
 | F nightly safety | Partial evidence | Once-per-local-date handler test; restart/pause/DST/budget qualification pending |
-| G scale | Run | 50k Artists / 100k Releases benchmark: preview 716 ms, nightly targets 38 ms, all-missing 342 ms (manual ignored test) |
+| G scale | Partial | 50k Artists / 100k Releases benchmark metrics: preview 716 ms, nightly targets 38 ms, all-missing 342 ms, queue depth, resume, concurrent ingestion, EXPLAIN plans and peak RSS (manual ignored test); baseline comparison pending |
 | H review/privacy | Partial evidence | Admin capability/scope mapping, secret redaction, provider config tests, controlled Brave adapter fixture, identity endpoint unauthorized test, worker-only review execution/polling fixture, transient expiry/purge and provider budget-cap tests; manual Admin UI E2E passes 45/7 skipped, live-provider qualification pending |
 | I artwork without accepted audio | Implemented | ART-09 handler test (manual path through same handler used by auto-ingest) |
 
@@ -214,7 +218,7 @@ coverage. Live-provider qualification remains external.
 - Admin UI `npm run typecheck` — passed.
 - MusicBrainz resolver tests: release no-ID fixture publishes CAA through the real manager and refuses accepted-ID writes; artist resolution requires two corroborating releases; a single release is refused. The transient identity-evidence endpoint is authorized, exposes proposed evidence/expiry and rejects anonymous access.
 - Migrations 0110–0118 apply in the database suite; schema binary/large-object and migration-ledger tests pass.
-- Round 4 added classifier cases for ordinary release titles, substring/number ambiguities and technical directories; system-Artist compilation recovery; conditional cover-import/ingest coverage; mislabeled provider content type; durable three-attempt target retry; explicit negative-cache bypass; and authoritative current-primary reads. Round 5 added ingest-triggered missing search dispatch, active-target coalescing and the shared job-resource enqueue fix. Round 6 moved review-provider work into a queued worker job with polling; a fixture proves worker execution and API polling. Round 7 added configurable local/remote per-purpose quality floors. Round 8 bounded local recovery to approved Release/cover roots and rejected unrelated nested Releases. `artwork_manager` has 52 passed and 1 skipped benchmark; `ingest` 59 passed / 1 skipped; `api_v1` has 137 tests.
+- Round 4 added classifier cases for ordinary release titles, substring/number ambiguities and technical directories; system-Artist compilation recovery; conditional cover-import/ingest coverage; mislabeled provider content type; durable three-attempt target retry; explicit negative-cache bypass; and authoritative current-primary reads. Round 5 added ingest-triggered missing search dispatch, active-target coalescing and the shared job-resource enqueue fix. Round 6 moved review-provider work into a queued worker job with polling; a fixture proves worker execution and API polling. Round 7 added configurable local/remote per-purpose quality floors. Round 8 bounded local recovery to approved Release/cover roots and rejected unrelated nested Releases. `artwork_manager` has 91 passed and 1 skipped benchmark; `ingest` 59 passed / 1 skipped; `api_v1` has 137 tests.
 
 ## Configuration and migration impact
 
@@ -230,8 +234,8 @@ coverage. Live-provider qualification remains external.
   search batches/targets, lookup cache, provider budgets and nightly cursors;
   registers `artwork_search` job/control/schedule kinds.
 - Additive API contract: 267 paths / 328 operations / 159 administrative
-  operations / 441 schemas, authoritative SHA-256
-  `714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6`.
+  operations / 444 schemas, authoritative SHA-256
+  `aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a`.
 - Provider env configuration is documented in `docs/artwork-manager.md` and
   `docs/configuration.md`; providers are disabled by default and credentials are
   redacted.
@@ -250,11 +254,9 @@ coverage. Live-provider qualification remains external.
    vanished files; the runner still skips S13). Folder scenarios now run in
    original, reversed and randomized enumeration order, and L133-L140 execute
    against recovery with L131/L132 covered by the boundary unit tests.
-2. Expand nightly reporting to per-owner-type scanned/admitted/outcome/remaining
-   counts and separate enumeration from lookup completion.
-3. Demonstrate scale proof G with query plans, request counts, memory, queue
-   depth, resume behavior, concurrent-ingestion impact and an unchanged baseline.
-4. Run live-provider qualification; it requires owner-provided credentials and
+2. Finalize scale proof G baseline comparison; query plans, request counts,
+   memory, queue depth, resume and concurrent-ingestion metrics are captured.
+3. Run live-provider qualification; it requires owner-provided credentials and
    reviewed ground truth.
-5. Rerun the independent audit over the completed state after that
+4. Rerun the independent audit over the completed state after that
    qualification and record the final verdict.

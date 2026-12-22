@@ -295,7 +295,7 @@ impl ArtworkRemoteSettings {
     ///
     /// # Errors
     /// Returns [`ConfigError`] when a recognized variable is invalid.
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines)] // explicit branch order and input breadth
     pub fn from_variables(vars: &BTreeMap<String, String>) -> Result<Self, ConfigError> {
         let mut settings = Self::default();
         if let Some(raw) = vars.get(ENV_PROVIDERS).map(|value| value.trim()) {
@@ -1683,7 +1683,7 @@ fn mb_release_candidates(json: &Value, local: &LocalReleaseMetadata) -> Vec<MbRe
     candidates
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn resolve_release_match(
     pool: &PgPool,
     settings: &ArtworkRemoteSettings,
@@ -2118,7 +2118,7 @@ async fn source_artist_mbids(pool: &PgPool, artist_id: i64) -> Result<Vec<String
     Ok(rows.into_iter().map(|(value,)| value).collect())
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn resolve_artist_identities(
     pool: &PgPool,
     settings: &ArtworkRemoteSettings,
@@ -2619,7 +2619,7 @@ async fn ensure_release_group_edition_allowed(
 
 /// Search one provider for candidates. Identity evidence is required; a name
 /// alone never calls a provider that expects an external id.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn search_one_provider(
     pool: &PgPool,
     settings: &ArtworkRemoteSettings,

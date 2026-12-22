@@ -14083,7 +14083,11 @@
           "skipped",
           "failed",
           "needsReview",
-          "createdAtMillis"
+          "createdAtMillis",
+          "enumerationComplete",
+          "lookupsComplete",
+          "ownerCounts",
+          "providerCounts"
         ],
         "properties": {
           "id": {
@@ -14186,6 +14190,24 @@
             "type": "integer",
             "format": "int64",
             "nullable": true
+          },
+          "enumerationComplete": {
+            "type": "boolean"
+          },
+          "lookupsComplete": {
+            "type": "boolean"
+          },
+          "ownerCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkOwnerCount"
+            }
+          },
+          "providerCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkProviderCount"
+            }
           }
         }
       },
@@ -14312,7 +14334,11 @@
           "needsReview",
           "createdAtMillis",
           "targets",
-          "hasMore"
+          "hasMore",
+          "enumerationComplete",
+          "lookupsComplete",
+          "ownerCounts",
+          "providerCounts"
         ],
         "properties": {
           "id": {
@@ -14424,6 +14450,24 @@
           },
           "hasMore": {
             "type": "boolean"
+          },
+          "enumerationComplete": {
+            "type": "boolean"
+          },
+          "lookupsComplete": {
+            "type": "boolean"
+          },
+          "ownerCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkOwnerCount"
+            }
+          },
+          "providerCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkProviderCount"
+            }
           }
         }
       },
@@ -14814,7 +14858,8 @@
           "alreadyPending",
           "deferred",
           "cached",
-          "maxMinutes"
+          "maxMinutes",
+          "owners"
         ],
         "properties": {
           "artists": {
@@ -14846,6 +14891,12 @@
           },
           "maxMinutes": {
             "type": "integer"
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NightlyOwnerPreview"
+            }
           }
         }
       },
@@ -15255,6 +15306,131 @@
               "automatic",
               "review_required"
             ]
+          }
+        }
+      },
+      "ArtworkOwnerCount": {
+        "type": "object",
+        "required": [
+          "ownerKind",
+          "scanned",
+          "admitted",
+          "filled",
+          "replaced",
+          "unchanged",
+          "skipped",
+          "failed",
+          "needsReview",
+          "remaining"
+        ],
+        "properties": {
+          "ownerKind": {
+            "type": "string"
+          },
+          "scanned": {
+            "type": "integer"
+          },
+          "admitted": {
+            "type": "integer"
+          },
+          "filled": {
+            "type": "integer"
+          },
+          "replaced": {
+            "type": "integer"
+          },
+          "unchanged": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "needsReview": {
+            "type": "integer"
+          },
+          "remaining": {
+            "type": "integer"
+          }
+        }
+      },
+      "ArtworkProviderCount": {
+        "type": "object",
+        "required": [
+          "provider",
+          "filled",
+          "replaced",
+          "unchanged",
+          "skipped",
+          "failed",
+          "needsReview",
+          "remaining",
+          "total"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "filled": {
+            "type": "integer"
+          },
+          "replaced": {
+            "type": "integer"
+          },
+          "unchanged": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "needsReview": {
+            "type": "integer"
+          },
+          "remaining": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "NightlyOwnerPreview": {
+        "type": "object",
+        "required": [
+          "ownerKind",
+          "missing",
+          "eligible",
+          "locked",
+          "alreadyPending",
+          "deferred",
+          "cached"
+        ],
+        "properties": {
+          "ownerKind": {
+            "type": "string"
+          },
+          "missing": {
+            "type": "integer"
+          },
+          "eligible": {
+            "type": "integer"
+          },
+          "locked": {
+            "type": "integer"
+          },
+          "alreadyPending": {
+            "type": "integer"
+          },
+          "deferred": {
+            "type": "integer"
+          },
+          "cached": {
+            "type": "integer"
           }
         }
       }
@@ -39792,13 +39968,13 @@
   },
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
-    "sourceDevelopmentRevision": "43c84a33ac7c8cf08428f8921400172645aa709b",
+    "sourceDevelopmentRevision": "711a92a191cf5d74277054e52600a499ec6b9571",
     "contractVersion": "1.16.0",
     "contractStatus": "candidate",
     "releaseBaseline": false,
     "releaseKind": "increment",
     "previousArtifactVersion": "1.16.0",
     "previousArtifactSha256": "a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360",
-    "note": "Release metadata regeneration for a MINOR release over 1.15.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+    "note": "Unreleased Artwork Manager candidate over the published v1.16.0 baseline. The functional contract delta is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
   }
 }

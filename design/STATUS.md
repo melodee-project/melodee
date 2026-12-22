@@ -6,8 +6,8 @@
   progress on the assigned branch; no version bump, tag or publication has been
   made. The working contract carries additive artwork-search, provider-status,
   identity-evidence, lock, restore and exclusion operations: 267 paths / 328
-  operations / 159 administrative operations / 441 schemas (artifact SHA-256
-  `714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6`). This
+  operations / 159 administrative operations / 444 schemas (artifact SHA-256
+  `aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a`). This
   unreleased candidate extends the published v1.16.0 baseline; its additive diff
   is [candidate comparison](../api/design/evidence/implementation/openapi-diff-1.16.0-to-1.16.0-artwork.md).
 - Delivered in source: migrations `0110_artwork_manager.sql`,
@@ -45,8 +45,8 @@
 - Remaining qualification and implementation gaps are listed in
   `design/artwork-manager/WORKLOG.md`. Notably: no live provider credentials
   were used; source-provided MusicBrainz ids are proposed evidence only;
-  expanded nightly reporting, scale proof G, cross-worker provider limits and
-  the interleaved S13 scenario proof remain open, along with live-provider
+  scale proof G baseline comparison, cross-worker provider limits and the
+  interleaved S13 scenario proof remain open, along with live-provider
   qualification and the final audit rerun.
   Local additional alternatives, Release Group edition guarding, ordered
   track-sequence corroboration, preferred-size ranking and per-worker-process

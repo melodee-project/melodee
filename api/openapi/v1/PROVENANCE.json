@@ -5,11 +5,11 @@
   "contractStatus": "candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6",
-  "artifactBytes": 996578,
-  "sourceDevelopmentRevision": "43c84a33ac7c8cf08428f8921400172645aa709b",
-  "sourceDevelopmentRevisionShort": "43c84a3",
-  "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
+  "artifactSha256": "aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a",
+  "artifactBytes": 1000641,
+  "sourceDevelopmentRevision": "711a92a191cf5d74277054e52600a499ec6b9571",
+  "sourceDevelopmentRevisionShort": "711a92a",
+  "candidateProvenance": "Uncommitted working tree based on the development revision above; no commit contains this candidate; the release-baseline commit is created by the repository server and is not created by this tool.",
   "releaseBaseline": false,
   "releaseKind": "increment",
   "increment": "MINOR",
@@ -22,14 +22,14 @@
   "previousArtifact": {
     "contractVersion": "1.16.0",
     "artifactSha256": "a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360",
-    "sourceRevision": "6c71045c4bd30d4e2bbbc63bdc30b98e16c8f4a5",
+    "sourceRevision": "9485844484b07059eae7b7d97cbe0fc1af38d988",
     "status": "published release contract; a supported public API version"
   },
   "counts": {
     "paths": 267,
     "operations": 328,
     "administrativeOperations": 159,
-    "schemas": 441
+    "schemas": 444
   },
   "note": "Unreleased 1.16.0 artwork candidate based on the published v1.16.0 baseline (ADR-0016: backward-compatible additions). Governing records: ADR-0097, ADR-0098, ADR-0099, ADR-0100. The previous artifact is the published v1.16.0 baseline; the candidate comparison is recorded here and in the checked-in comparison.",
   "comparison": {

@@ -301,22 +301,32 @@ export function SchedulesPage() {
                 onReRead={nightlyPreview.reload}
               />
             ) : nightlyPreview.data ? (
-              <p className="small">
-                Backlog: {nightlyPreview.data.artists} Artists and{" "}
-                {nightlyPreview.data.releases} Releases are missing a required primary.
-                Eligible for admission (including deferred retries){" "}
-                {nightlyPreview.data.eligible} · locked {nightlyPreview.data.locked} ·
-                already pending {nightlyPreview.data.alreadyPending} · deferred{" "}
-                {nightlyPreview.data.deferred} · cached {nightlyPreview.data.cached}.
-                The next admitted sweep is capped at {nightlyPreview.data.limit} owners
-                at local minute{" "}
-                {Math.floor(nightlyPreview.data.minute / 60)
-                  .toString()
-                  .padStart(2, "0")}
-                :{(nightlyPreview.data.minute % 60).toString().padStart(2, "0")}; the
-                worker run is capped at {nightlyPreview.data.maxMinutes} minutes.
-                Preview made no provider calls and changed no artwork.
-              </p>
+              <>
+                <p className="small">
+                  Backlog: {nightlyPreview.data.artists} Artists and{" "}
+                  {nightlyPreview.data.releases} Releases are missing a required
+                  primary. Eligible for admission (including deferred retries){" "}
+                  {nightlyPreview.data.eligible} · locked {nightlyPreview.data.locked} ·
+                  already pending {nightlyPreview.data.alreadyPending} · deferred{" "}
+                  {nightlyPreview.data.deferred} · cached {nightlyPreview.data.cached}.
+                  The next admitted sweep is capped at {nightlyPreview.data.limit}{" "}
+                  owners at local minute{" "}
+                  {Math.floor(nightlyPreview.data.minute / 60)
+                    .toString()
+                    .padStart(2, "0")}
+                  :{(nightlyPreview.data.minute % 60).toString().padStart(2, "0")}; the
+                  worker run is capped at {nightlyPreview.data.maxMinutes} minutes.
+                  Preview made no provider calls and changed no artwork.
+                </p>
+                <p className="tiny subtle">
+                  {nightlyPreview.data.owners
+                    .map(
+                      (owner) =>
+                        `${owner.ownerKind}: missing ${owner.missing} · eligible ${owner.eligible} · locked ${owner.locked} · pending ${owner.alreadyPending} · deferred ${owner.deferred} · cached ${owner.cached}`,
+                    )
+                    .join(" | ")}
+                </p>
+              </>
             ) : (
               <div className="skeleton" style={{ height: 26 }} />
             )}

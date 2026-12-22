@@ -4,10 +4,10 @@
 
 - **Contract:** OpenAPI 3.1.0, version `1.16.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6
-- **Artifact bytes:** 996,578
+- **SHA-256:** aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a
+- **Artifact bytes:** 1,000,641
 - **Surface:** 267 paths / 328 operations / 159 administrative operations /
-  441 schemas
+  444 schemas
 - **Source development revision:** `43c84a3` (the revision embedded in the
   artifact's provenance; the release commit is created later by the repository
   server)
@@ -121,19 +121,20 @@ pin from the current baseline.
 | Baseline provenance | Working tree based on that revision; the release commit is created by the repository server |
 | Contract version | `1.16.0` |
 | URL major | `1` |
-| SHA-256 | 714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6 |
-| Artifact bytes | 996,578 |
-| Surface | 267 paths / 328 operations / 159 administrative / 441 schemas |
+| SHA-256 | aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a |
+| Artifact bytes | 1,000,641 |
+| Surface | 267 paths / 328 operations / 159 administrative / 444 schemas |
 | Previous published contract | `1.16.0`, SHA-256 `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360` (tag `v1.16.0`) |
 
-Acquire the artifact byte-for-byte from the recorded revision (or the
-repository-server commit that contains it):
+The candidate artifact exists only in the uncommitted working tree; no commit
+contains it. The recorded source development revision is the baseline, and
+`git show` at that revision yields the published baseline, not this candidate.
+Acquire the artifact byte-for-byte from the authoritative working-tree file:
 
 ```bash
-git show 43c84a33ac7c8cf08428f8921400172645aa709b:api/openapi/v1/openapi.json \
-  > contracts/openapi/v1/openapi.json
+cp api/openapi/v1/openapi.json contracts/openapi/v1/openapi.json
 sha256sum contracts/openapi/v1/openapi.json
-# 714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6
+# aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a
 ```
 
 The source development revision is the baseline embedded in the artifact. The
@@ -312,7 +313,7 @@ they are repeated because all five clients must re-verify them against the curre
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   714d994d7de3b82e5a28aceaf86c6745cc1e0b175c46a3d42c2d7f701a4f5cb6 and its
+   aeecdab2650ab1672c5cc7f73f340b6e49ae7a06e6456e46db0b040d93b9440a and its
    `info.version` is `1.16.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.

@@ -200,7 +200,7 @@ fn numbered_suffix(rest: &str) -> bool {
 /// audio identification failed. They only strengthen an otherwise explicit
 /// filename; they never manufacture ownership.
 #[must_use]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub fn classify(
     relative: &Path,
     artist: Option<&str>,

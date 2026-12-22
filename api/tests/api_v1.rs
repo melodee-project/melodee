@@ -213,7 +213,7 @@ impl Harness {
         Self::create_with_options(tag, track_seconds, count, delivery, None).await
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines)] // explicit branch order and input breadth
     async fn create_with_google(
         tag: &str,
         track_seconds: u32,
@@ -255,7 +255,7 @@ impl Harness {
         Self::create_full(tag, track_seconds, count, None, None, None, Vec::new()).await
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines)] // explicit branch order and input breadth
     async fn create_full(
         tag: &str,
         track_seconds: u32,
@@ -637,7 +637,7 @@ async fn unauthenticated_and_invalid_tokens_are_rejected_with_correlation_ids() 
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn browse_search_detail_and_paging_are_bounded() {
     let harness = Harness::create("browse", 1, 3).await;
     let token = harness.token_a.as_str();
@@ -852,7 +852,7 @@ async fn favorites_are_account_scoped_and_idempotent() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn stream_serves_verified_bytes_ranges_and_conditional_reads() {
     let harness = Harness::create("stream", 1, 1).await;
     let track = &harness.track_ids[0];
@@ -1136,7 +1136,7 @@ async fn play_events_are_qualified_idempotent_and_only_explicit() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn now_playing_uses_scrobble_presence_for_all_accounts_and_devices() {
     let harness = Harness::create("now-playing", 35, 1).await;
     let track = harness.track_ids[0].to_hyphenated();
@@ -1314,7 +1314,7 @@ async fn now_playing_uses_scrobble_presence_for_all_accounts_and_devices() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn profile_is_self_or_admin_scoped_and_reports_activity_and_devices() {
     let harness = Harness::create("profile", 35, 1).await;
     let track = harness.track_ids[0].to_hyphenated();
@@ -2186,7 +2186,7 @@ async fn startup_volume_loader_opens_mounted_volumes_and_skips_missing_mounts() 
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn admin_job_controls_schedules_and_capability_are_enforced() {
     use melodee_api::store::operations;
 
@@ -2451,7 +2451,7 @@ async fn admin_job_controls_schedules_and_capability_are_enforced() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn admin_catalog_reviews_locks_merge_and_classification_are_capability_gated() {
     use melodee_api::store::reporting as reporting_store;
     use melodee_api::store::review as review_store;
@@ -3608,7 +3608,7 @@ async fn artist_merge_prefers_the_better_same_title_track() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artist_merge_preview_suggests_title_year_and_rejects_invalid_requests() {
     let harness = Harness::create("artist-merge-validation", 1, 1).await;
     grant_catalog_merge(&harness).await;
@@ -3913,7 +3913,7 @@ async fn artist_merge_moves_unmapped_release_and_transfers_artist_state() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn reports_cover_catalog_storage_and_idempotent_ingestion_rollups() {
     use melodee_api::ingest::{self, CaptureContext};
     use melodee_api::store::jobs as jobs_store;
@@ -4608,7 +4608,7 @@ async fn missing_artwork_reports_clear_after_primary_artwork_upload() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn storage_admin_controls_volumes_and_moves_an_asset_with_owner_fencing() {
     use melodee_api::store::operations;
 
@@ -5459,7 +5459,7 @@ async fn automation_authority_never_exceeds_account_capabilities() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn scoped_automation_tokens_are_limited_to_their_scopes_and_revocable() {
     let harness = Harness::create("automation", 1, 1).await;
     let now = std::time::SystemTime::now()
@@ -5737,7 +5737,7 @@ async fn scoped_automation_tokens_are_limited_to_their_scopes_and_revocable() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn magic_link_request_never_enumerates_and_confirms_one_time_sessions() {
     use futures_util::future::ready;
     use melodee_api::auth::AccountId;
@@ -6031,7 +6031,7 @@ async fn magic_link_request_never_enumerates_and_confirms_one_time_sessions() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn contact_enrollment_verifies_before_magic_link_sign_in() {
     use futures_util::future::ready;
     use std::sync::{Arc, Mutex};
@@ -6158,7 +6158,7 @@ async fn contact_enrollment_verifies_before_magic_link_sign_in() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn sessions_are_listed_revocable_and_other_device_logout_keeps_the_caller() {
     use melodee_api::auth::{AccountId, durable};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -6279,7 +6279,7 @@ async fn sessions_are_listed_revocable_and_other_device_logout_keeps_the_caller(
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artwork_upload_precomputes_immutable_square_variants() {
     use melodee_api::store::operations;
     use std::process::Command;
@@ -6715,6 +6715,44 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
         .expect("remaining variants");
     assert_eq!(remaining_variants, 3);
 
+    // Restoring the pruned retained original must regenerate derivatives.
+    let (status, restored) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}/restore"),
+            Some(&harness.token_a),
+            Some(json!({
+                "artworkId": dto["id"].as_str().expect("retained artwork"),
+                "expectedArtworkId": replacement["id"].as_str().expect("current artwork"),
+                "expectedRevision": 2,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
+    assert_eq!(restored["revision"], 3);
+    let (status, _, restored_cover) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/release/{release}"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(&restored_cover[..2], &[0xFF, 0xD8]);
+    let restored_variants: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM artwork_variant v JOIN artwork a ON a.id = v.artwork_id          WHERE a.owner_kind = 'release' AND a.owner_public_id = $1 AND a.retired_at IS NULL",
+    )
+    .bind(harness.release_id.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("restored variants");
+    assert_eq!(
+        restored_variants, 3,
+        "restoring a pruned retained revision must regenerate its derivatives"
+    );
+
     // Invalid bytes are rejected before publication.
     let (status, _, _) = harness
         .call_raw(
@@ -6837,7 +6875,7 @@ async fn webp_artwork_uploads_are_accepted_for_release_and_artist() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn recovery_revokes_existing_sessions_and_issues_one_fresh_session() {
     use futures_util::future::ready;
     use melodee_api::auth::AccountId;
@@ -7048,7 +7086,7 @@ async fn linked_identities_are_listed_and_unlinked_only_with_a_remaining_path() 
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn corrections_export_and_import_are_idempotent_and_conflict_safe() {
     use melodee_api::corrections::CorrectionDocument;
     use melodee_api::store::operations;
@@ -7371,7 +7409,7 @@ fn client_data(kind: &str, challenge: &str) -> (Vec<u8>, String) {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn passkey_registration_and_authentication_finish_verify_end_to_end() {
     use base64::Engine;
 
@@ -7499,7 +7537,7 @@ async fn passkey_registration_and_authentication_finish_verify_end_to_end() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn passkey_step_up_refreshes_recent_authentication_and_credential_metadata() {
     use base64::Engine;
 
@@ -7665,7 +7703,7 @@ async fn auth_capabilities_report_configuration_and_bootstrap_state_publicly() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn installation_bootstrap_is_one_time_and_resumable_only_without_a_sign_in_path() {
     use melodee_api::auth::AccountId;
     use melodee_api::store::bootstrap;
@@ -7899,7 +7937,7 @@ async fn browser_refresh_rotates_the_cookie_without_exposing_a_bearer() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn authentication_boundary_responses_validate_against_published_schemas() {
     use base64::Engine;
     use futures_util::future::ready;
@@ -8202,7 +8240,7 @@ async fn authentication_boundary_responses_validate_against_published_schemas() 
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn administrative_accounts_manage_lifecycle_capabilities_and_sessions() {
     use melodee_api::store::operations;
 
@@ -8469,7 +8507,7 @@ async fn insert_google_sign_in_nonce(harness: &Harness, nonce: &str) {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn native_google_sign_in_validates_nonce_identity_and_account_state() {
     let harness = Harness::create_with_google(
         "google-native",
@@ -8619,7 +8657,7 @@ async fn native_google_sign_in_validates_nonce_identity_and_account_state() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn listener_state_keeps_favorite_rating_dislike_and_genre_exclusions_separate() {
     use melodee_api::store::operations;
 
@@ -8929,7 +8967,7 @@ async fn listener_state_keeps_favorite_rating_dislike_and_genre_exclusions_separ
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn mql_validates_types_with_positions_and_executes_parameterized_queries() {
     use melodee_api::store::operations;
 
@@ -9167,7 +9205,7 @@ async fn mql_validates_types_with_positions_and_executes_parameterized_queries()
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn playlists_support_entries_revisions_modes_import_export_and_merge() {
     use melodee_api::store::operations;
 
@@ -9746,7 +9784,7 @@ async fn playlists_support_entries_revisions_modes_import_export_and_merge() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn listening_history_and_charts_report_only_qualified_account_plays() {
     let harness = Harness::create("history", 40, 2).await;
     let document: Value = serde_json::from_str(
@@ -9978,7 +10016,7 @@ async fn listening_history_and_charts_report_only_qualified_account_plays() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn user_state_portability_previews_applies_and_round_trips() {
     use melodee_api::job_handlers::ImportStateHandler;
     use melodee_api::jobs_runtime;
@@ -10520,7 +10558,7 @@ async fn user_state_portability_previews_applies_and_round_trips() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn portable_dislikes_and_pins_import_export() {
     let harness = Harness::create("portable-pins", 1, 2).await;
     let release_id = harness.release_id.to_hyphenated();
@@ -10653,7 +10691,7 @@ async fn portable_dislikes_and_pins_import_export() {
     harness.cleanup().await;
 }
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn portable_entity_state_imports_exports_and_keeps_unresolved_hints() {
     let harness = Harness::create("portable-entity", 1, 2).await;
     let release_id = harness.release_id.to_hyphenated();
@@ -10824,7 +10862,7 @@ fn assert_detail_listener_state(
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn catalog_details_embed_account_scoped_listener_state() {
     let harness = Harness::create("detail-listener-state", 2, 2).await;
     let document: Value = serde_json::from_str(
@@ -11035,7 +11073,7 @@ async fn catalog_details_embed_account_scoped_listener_state() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artist_and_release_listener_state_is_toggleable_ratable_and_queryable() {
     let harness = Harness::create("entity-state", 2, 2).await;
     let release_id = harness.release_id.to_hyphenated();
@@ -11396,7 +11434,7 @@ async fn artist_and_release_listener_state_is_toggleable_ratable_and_queryable()
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn user_state_import_matches_legacy_evidence_and_is_repeatable() {
     let harness = Harness::create("portability-evidence", 2, 2).await;
     let track = harness.track_ids[0].to_hyphenated();
@@ -11662,7 +11700,7 @@ async fn user_state_import_duration_evidence_accepts_longer_native_tracks() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn s4_vertical_proof_preserves_listener_state_across_releases_import_and_replacement() {
     use melodee_api::store::operations;
 
@@ -12228,7 +12266,7 @@ async fn s4_vertical_proof_preserves_listener_state_across_releases_import_and_r
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn public_shares_are_explicit_bounded_revocable_and_scope_limited() {
     let harness = Harness::create("shares", 1, 2).await;
     let first = harness.track_ids[0].to_hyphenated();
@@ -12943,7 +12981,7 @@ async fn metrics_require_operational_authority_and_expose_only_readiness_facts()
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn notifications_support_subscriptions_inbox_aggregation_and_channel_status() {
     use melodee_api::notify;
     use melodee_api::store::operations;
@@ -13272,7 +13310,7 @@ async fn notifications_support_subscriptions_inbox_aggregation_and_channel_statu
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn opensubsonic_adapter_uses_canonical_services_and_revocable_credentials() {
     let harness = Harness::create("subsonic", 1, 1).await;
     let track = harness.track_ids[0].to_hyphenated();
@@ -13666,7 +13704,7 @@ async fn opensubsonic_adapter_uses_canonical_services_and_revocable_credentials(
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn jellyfin_music_surface_uses_canonical_items_and_revocable_credentials() {
     let harness = Harness::create("jellyfin", 1, 1).await;
     let track = harness.track_ids[0].to_hyphenated();
@@ -14078,7 +14116,7 @@ async fn provider_artwork_fetch_is_enabled_without_an_allowlist_and_rejects_non_
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn provider_artwork_fetch_is_allowlisted_bounded_and_imported() {
     use axum::routing::get;
     use melodee_api::store::operations;
@@ -14178,7 +14216,7 @@ async fn provider_artwork_fetch_is_allowlisted_bounded_and_imported() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artwork_cache_budget_prunes_retired_variants_and_protects_current() {
     use melodee_api::store::operations;
     use std::process::Command;
@@ -14387,7 +14425,7 @@ async fn device_authorization_accepts_the_desktop_client_id() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn device_authorization_issues_one_scoped_cli_credential_after_approval() {
     let harness = Harness::create("device-grant", 1, 1).await;
     let (status, started) = harness
@@ -14851,7 +14889,7 @@ fn assert_public_identifiers(value: &Value) {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn serialized_responses_validate_against_published_openapi_schemas() {
     use sqlx::types::Uuid;
 
@@ -14971,7 +15009,7 @@ async fn serialized_responses_validate_against_published_openapi_schemas() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn explicit_preferred_switch_preserves_identity_and_favorite_without_auto_upgrade() {
     use melodee_api::store::operations;
 
@@ -15073,7 +15111,7 @@ async fn explicit_preferred_switch_preserves_identity_and_favorite_without_auto_
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn queued_storage_move_job_executes_through_the_durable_worker_handler() {
     use melodee_api::job_handlers::MoveHandler;
     use melodee_api::jobs_runtime;
@@ -15347,7 +15385,7 @@ async fn quarantined_asset_is_unplayable_without_deleting_locations_and_can_be_r
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn scheduled_move_payload_runs_through_the_durable_handler() {
     use melodee_api::job_handlers::MoveHandler;
     use melodee_api::jobs_runtime;
@@ -15590,7 +15628,7 @@ async fn probe_job_verifies_digest_and_quarantines_corrupt_bytes() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn c6_admin_and_reporting_responses_validate_against_published_schemas() {
     use melodee_api::store::operations;
 
@@ -15823,7 +15861,7 @@ async fn reconcile_job_runs_bounded_legacy_rows_without_catalog_writes() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn ingest_job_discovers_and_publishes_a_staged_release_end_to_end() {
     use melodee_api::job_handlers::IngestHandler;
     use melodee_api::jobs_runtime;
@@ -17142,7 +17180,7 @@ async fn inbound_review_diagnostics_are_normalized_bounded_and_watcher_aware() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn inbound_operator_actions_retry_ignore_metadata_and_are_capability_gated() {
     use melodee_api::store::operations;
     let harness = Harness::create("inbound-actions", 1, 1).await;
@@ -17307,7 +17345,7 @@ async fn compatibility_credential(harness: &Harness, protocol: &str) -> String {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn compatibility_artist_enumeration_and_identity_lookup_are_complete() {
     let harness = Harness::create("compat-scale", 1, 1).await;
     let subsonic = compatibility_credential(&harness, "subsonic").await;
@@ -17572,7 +17610,7 @@ async fn flush_database_statistics(pool: &PgPool) {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn jellyfin_playlist_detail_batches_reads_and_preserves_repeated_occurrences() {
     let harness = Harness::create("jellyfin-batch", 1, 3).await;
     let jellyfin = compatibility_credential(&harness, "jellyfin").await;
@@ -17691,7 +17729,7 @@ async fn jellyfin_playlist_detail_batches_reads_and_preserves_repeated_occurrenc
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn private_playlist_artwork_requires_owner_or_explicit_share() {
     use melodee_api::store::operations;
 
@@ -17884,7 +17922,7 @@ async fn private_playlist_artwork_requires_owner_or_explicit_share() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn compatibility_search_normalizes_case_unicode_and_escapes_literals() {
     let harness = Harness::create("compat-search", 1, 1).await;
     let subsonic = compatibility_credential(&harness, "subsonic").await;
@@ -18052,7 +18090,7 @@ async fn compatibility_search_normalizes_case_unicode_and_escapes_literals() {
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn account_invitations_provision_one_time_enrollment_and_are_capability_gated() {
     let harness = Harness::create("invite", 1, 1).await;
     let token = harness.token_a.as_str();
@@ -18324,7 +18362,7 @@ async fn account_invitations_provision_one_time_enrollment_and_are_capability_ga
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn invitation_reissue_targets_the_existing_never_enrolled_account() {
     let harness = Harness::create("reinvite", 1, 1).await;
     let token = harness.token_a.as_str();
@@ -18549,7 +18587,7 @@ async fn invitation_reissue_targets_the_existing_never_enrolled_account() {
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn canonical_edits_handle_revisions_locks_and_preserve_listener_state() {
     let harness = Harness::create("canonical", 1, 3).await;
     let token = harness.token_a.as_str();
@@ -18884,7 +18922,7 @@ async fn canonical_edits_handle_revisions_locks_and_preserve_listener_state() {
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn track_filters_sort_and_search_continuation_cover_the_full_catalog() {
     let harness = Harness::create("browse-full", 1, 55).await;
     let token = harness.token_a.as_str();
@@ -19062,7 +19100,7 @@ async fn track_filters_sort_and_search_continuation_cover_the_full_catalog() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artist_and_release_lists_sort_with_timestamps_and_stable_continuation() {
     let harness = Harness::create("catalog-sort", 1, 2).await;
     let token = harness.token_a.as_str();
@@ -19320,7 +19358,7 @@ async fn artist_and_release_lists_sort_with_timestamps_and_stable_continuation()
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn asset_merge_and_owner_artwork_reads_are_authorized_and_bounded() {
     let harness = Harness::create("prod06", 1, 3).await;
     let token = harness.token_a.as_str();
@@ -19690,7 +19728,7 @@ async fn asset_merge_and_owner_artwork_reads_are_authorized_and_bounded() {
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn prod_administration_responses_validate_against_published_schemas() {
     let harness = Harness::create("prod-schemas", 1, 2).await;
     let token = harness.token_a.as_str();
@@ -19916,7 +19954,7 @@ async fn prod_administration_responses_validate_against_published_schemas() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn contact_retirement_is_owner_only_recent_and_last_path_safe() {
     use futures_util::future::ready;
     use melodee_api::auth::AccountId;
@@ -20159,7 +20197,7 @@ async fn contact_retirement_is_owner_only_recent_and_last_path_safe() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn mail_diagnostics_are_operator_gated_redacted_and_clear_on_success() {
     use futures_util::future::ready;
     use melodee_api::auth::AccountId;
@@ -20513,7 +20551,7 @@ async fn published_contract_documents_search_and_session_shapes() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn dynamic_playlist_definition_evaluation_and_export_http_contract() {
     let harness = Harness::create("dynamic_playlist", 1, 1).await;
     let token_a = harness.token_a.as_str();
@@ -21173,7 +21211,7 @@ async fn random_tracks_returns_bounded_distinct_playable_eligible_tracks() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn admin_track_editor_edits_all_metadata_and_writes_id3_tags() {
     use melodee_api::store::operations;
 
@@ -22784,7 +22822,7 @@ async fn search_reports_totals_beyond_the_page_size() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artwork_review_search_runs_in_worker_and_polls_transient_candidates() {
     use axum::extract::Query;
     use axum::http::header;
@@ -23028,6 +23066,14 @@ async fn artwork_search_submission_replay_with_idempotency_key_creates_one_batch
         Some(batch_ids[0].as_str()),
         "replay must return the same durable batch"
     );
+    assert_eq!(replay["enumerationComplete"], true);
+    assert_eq!(replay["lookupsComplete"], false);
+    assert_eq!(replay["ownerCounts"][0]["ownerKind"], "release");
+    assert_eq!(replay["ownerCounts"][0]["scanned"], 1);
+    assert_eq!(replay["ownerCounts"][0]["admitted"], 1);
+    assert_eq!(replay["ownerCounts"][0]["remaining"], 1);
+    assert_eq!(replay["providerCounts"][0]["provider"], "local");
+    assert_eq!(replay["providerCounts"][0]["total"], 1);
     let active_jobs: (i64, i32) = sqlx::query_as(
         "SELECT count(*), COALESCE(max(j.priority), 0)::integer FROM job j \
          JOIN job_argument a ON a.job_id = j.id \

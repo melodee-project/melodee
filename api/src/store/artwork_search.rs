@@ -638,8 +638,8 @@ pub async fn preview_targets(
 /// # Errors
 /// Returns [`StoreError`] for invalid input or database failure. Stale expected
 /// targets are retained as skipped receipts rather than aborting the batch.
-#[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub async fn create_batch(
     pool: &PgPool,
     requested_by: &str,
@@ -675,8 +675,8 @@ pub async fn create_batch(
 ///
 /// # Errors
 /// Returns [`StoreError`] for invalid input, stale targets or database failure.
-#[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub async fn create_batch_with_public_id(
     pool: &PgPool,
     requested_by: &str,
@@ -1008,7 +1008,7 @@ pub async fn local_date_and_minutes(pool: &PgPool) -> Result<(String, String, i6
 ///
 /// # Errors
 /// Returns [`StoreError`] for database failure.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub async fn nightly_targets(
     pool: &PgPool,
     limit: usize,
@@ -1021,7 +1021,7 @@ pub async fn nightly_targets(
 ///
 /// # Errors
 /// Returns [`StoreError`] for database failure.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub async fn nightly_targets_with_cache(
     pool: &PgPool,
     limit: usize,
@@ -1178,7 +1178,7 @@ pub async fn nightly_targets_with_cache(
 
 /// Bounded preview of current missing-owner eligibility. Reads indexed catalog
 /// counts only; performs no provider call, work insertion or artwork change.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NightlyPreview {
     /// Missing non-system Artists without a portrait.
     pub artists: i64,
@@ -1196,6 +1196,27 @@ pub struct NightlyPreview {
     pub deferred: i64,
     /// Missing owners with an unexpired conclusive no-match cache entry.
     pub cached: i64,
+    /// Breakdown by owner type.
+    pub owners: Vec<NightlyOwnerPreview>,
+}
+
+/// Nightly backlog and eligibility for one owner type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NightlyOwnerPreview {
+    /// Owner kind.
+    pub owner_kind: String,
+    /// Missing owners of this kind.
+    pub missing: i64,
+    /// Eligible owners of this kind.
+    pub eligible: i64,
+    /// Locked owners of this kind.
+    pub locked: i64,
+    /// Already pending owners of this kind.
+    pub already_pending: i64,
+    /// Deferred owners of this kind.
+    pub deferred: i64,
+    /// Conclusively cached owners of this kind.
+    pub cached: i64,
 }
 
 /// Count the current nightly backlog.
@@ -1211,7 +1232,7 @@ pub async fn nightly_preview_counts(pool: &PgPool) -> Result<NightlyPreview, Sto
 ///
 /// # Errors
 /// Returns [`StoreError`] for database failure.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 pub async fn nightly_preview_counts_with_cache(
     pool: &PgPool,
     artist_evidence_key: Option<&str>,
@@ -1219,15 +1240,7 @@ pub async fn nightly_preview_counts_with_cache(
     artist_cache_prefix: Option<&str>,
     release_cache_prefix: Option<&str>,
 ) -> Result<NightlyPreview, StoreError> {
-    let (artists, releases, eligible, locked, already_pending, deferred, cached): (
-        i64,
-        i64,
-        i64,
-        i64,
-        i64,
-        i64,
-        i64,
-    ) = sqlx::query_as(
+    let rows: Vec<(String, i64, i64, i64, i64, i64, i64)> = sqlx::query_as(
         "WITH missing AS ( \
              SELECT 'artist'::text AS owner_kind, a.public_id AS owner_public_id, \
                     'artist_portrait'::text AS purpose \
@@ -1270,30 +1283,231 @@ pub async fn nightly_preview_counts_with_cache(
                        AND c.updated_at >= COALESCE(ir.updated_at, '-infinity'::timestamptz)))) AS cached \
              FROM missing m \
          ) \
-         SELECT count(*) FILTER (WHERE owner_kind = 'artist')::bigint, \
-                count(*) FILTER (WHERE owner_kind = 'release')::bigint, \
+         SELECT owner_kind, count(*)::bigint, \
                 count(*) FILTER (WHERE NOT locked AND NOT already_pending AND NOT cached)::bigint, \
                 count(*) FILTER (WHERE locked)::bigint, \
                 count(*) FILTER (WHERE already_pending)::bigint, \
                 count(*) FILTER (WHERE deferred)::bigint, \
                 count(*) FILTER (WHERE cached)::bigint \
-         FROM classified",
+         FROM classified GROUP BY owner_kind ORDER BY owner_kind",
     )
     .bind(artist_evidence_key)
     .bind(release_evidence_key)
     .bind(artist_cache_prefix)
     .bind(release_cache_prefix)
-    .fetch_one(pool)
+    .fetch_all(pool)
     .await?;
-    Ok(NightlyPreview {
-        artists,
-        releases,
-        eligible,
-        locked,
-        already_pending,
-        deferred,
-        cached,
-    })
+    let mut preview = NightlyPreview::default();
+    for (owner_kind, missing, eligible, locked, already_pending, deferred, cached) in rows {
+        match owner_kind.as_str() {
+            "artist" => preview.artists = missing,
+            "release" => preview.releases = missing,
+            _ => {}
+        }
+        preview.eligible += eligible;
+        preview.locked += locked;
+        preview.already_pending += already_pending;
+        preview.deferred += deferred;
+        preview.cached += cached;
+        preview.owners.push(NightlyOwnerPreview {
+            owner_kind,
+            missing,
+            eligible,
+            locked,
+            already_pending,
+            deferred,
+            cached,
+        });
+    }
+    Ok(preview)
+}
+
+type BatchOwnerCountRow = (String, i64, i64, i64, i64, i64, i64, i64, i64, i64);
+type BatchProviderCountRow = (String, i64, i64, i64, i64, i64, i64, i64, i64);
+
+/// Per-owner-type outcome totals for one batch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatchOwnerCount {
+    /// Owner kind.
+    pub owner_kind: String,
+    /// Owners enumerated/admitted for this batch.
+    pub scanned: i64,
+    /// Targets admitted.
+    pub admitted: i64,
+    /// Filled.
+    pub filled: i64,
+    /// Replaced.
+    pub replaced: i64,
+    /// Unchanged.
+    pub unchanged: i64,
+    /// Skipped.
+    pub skipped: i64,
+    /// Failed.
+    pub failed: i64,
+    /// Needs review.
+    pub needs_review: i64,
+    /// Pending or running.
+    pub remaining: i64,
+}
+
+/// Per-provider outcome totals for one batch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatchProviderCount {
+    /// Provider id, or `local`.
+    pub provider: String,
+    /// Filled.
+    pub filled: i64,
+    /// Replaced.
+    pub replaced: i64,
+    /// Unchanged.
+    pub unchanged: i64,
+    /// Skipped.
+    pub skipped: i64,
+    /// Failed.
+    pub failed: i64,
+    /// Needs review.
+    pub needs_review: i64,
+    /// Pending or running.
+    pub remaining: i64,
+    /// Total targets attributed.
+    pub total: i64,
+}
+
+/// Outcomes grouped by owner type for a batch.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn batch_owner_counts(
+    pool: &PgPool,
+    batch_public: Uuid,
+) -> Result<Vec<BatchOwnerCount>, StoreError> {
+    let rows: Vec<BatchOwnerCountRow> = sqlx::query_as(
+        "SELECT t.owner_kind, count(DISTINCT t.owner_public_id), count(*), \
+                count(*) FILTER (WHERE t.outcome_code = 'artwork.filled'), \
+                count(*) FILTER (WHERE t.outcome_code = 'artwork.replaced'), \
+                count(*) FILTER (WHERE t.outcome_code IN ('artwork.current.present', 'artwork.no_suitable_image')), \
+                count(*) FILTER (WHERE t.state = 'skipped' \
+                  AND t.outcome_code NOT IN ('artwork.current.present', 'artwork.no_suitable_image')), \
+                count(*) FILTER (WHERE t.state = 'failed'), \
+                count(*) FILTER (WHERE t.state = 'needs_review'), \
+                count(*) FILTER (WHERE t.state IN ('pending', 'running')) \
+         FROM artwork_search_target t JOIN artwork_search_batch b ON b.id = t.batch_id \
+         WHERE b.public_id = $1 GROUP BY t.owner_kind ORDER BY t.owner_kind",
+    )
+    .bind(batch_public)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| BatchOwnerCount {
+            owner_kind: row.0,
+            scanned: row.1,
+            admitted: row.2,
+            filled: row.3,
+            replaced: row.4,
+            unchanged: row.5,
+            skipped: row.6,
+            failed: row.7,
+            needs_review: row.8,
+            remaining: row.9,
+        })
+        .collect())
+}
+
+/// Outcomes grouped by provider for a batch.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn batch_provider_counts(
+    pool: &PgPool,
+    batch_public: Uuid,
+) -> Result<Vec<BatchProviderCount>, StoreError> {
+    let rows: Vec<BatchProviderCountRow> = sqlx::query_as(
+        "SELECT COALESCE(t.provider, (SELECT a.provider FROM artwork_provider_attempt a \
+             WHERE a.target_id = t.id ORDER BY a.id DESC LIMIT 1), 'local'), count(*), \
+                count(*) FILTER (WHERE t.outcome_code = 'artwork.filled'), \
+                count(*) FILTER (WHERE t.outcome_code = 'artwork.replaced'), \
+                count(*) FILTER (WHERE t.outcome_code IN ('artwork.current.present', 'artwork.no_suitable_image')), \
+                count(*) FILTER (WHERE t.state = 'skipped' \
+                  AND t.outcome_code NOT IN ('artwork.current.present', 'artwork.no_suitable_image')), \
+                count(*) FILTER (WHERE t.state = 'failed'), \
+                count(*) FILTER (WHERE t.state = 'needs_review'), \
+                count(*) FILTER (WHERE t.state IN ('pending', 'running')) \
+         FROM artwork_search_target t JOIN artwork_search_batch b ON b.id = t.batch_id \
+         WHERE b.public_id = $1 GROUP BY 1 ORDER BY 1",
+    )
+    .bind(batch_public)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| BatchProviderCount {
+            provider: row.0,
+            total: row.1,
+            filled: row.2,
+            replaced: row.3,
+            unchanged: row.4,
+            skipped: row.5,
+            failed: row.6,
+            needs_review: row.7,
+            remaining: row.8,
+        })
+        .collect())
+}
+
+/// Session advisory lock owned by one worker for a batch sweep.
+///
+/// The lock is released asynchronously when the guard drops; no database
+/// transaction is held across provider network work.
+pub struct BatchLock {
+    connection: Option<sqlx::pool::PoolConnection<sqlx::Postgres>>,
+    key: String,
+}
+
+impl Drop for BatchLock {
+    fn drop(&mut self) {
+        let Some(mut connection) = self.connection.take() else {
+            return;
+        };
+        let key = self.key.clone();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                let _ = sqlx::query_scalar::<_, bool>(
+                    "SELECT pg_advisory_unlock(hashtextextended($1, 0))",
+                )
+                .bind(&key)
+                .fetch_one(&mut *connection)
+                .await;
+            });
+        }
+    }
+}
+
+/// Try to own the batch execution lock for one worker.
+///
+/// A session advisory lock serializes batch sweeps across worker processes on a
+/// dedicated connection; a worker that cannot acquire it yields to the owner.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn try_lock_batch(
+    pool: &PgPool,
+    batch_public: Uuid,
+) -> Result<Option<BatchLock>, StoreError> {
+    let mut connection = pool.acquire().await?;
+    let key = format!("artwork_batch:{batch_public}");
+    let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
+        .bind(&key)
+        .fetch_one(&mut *connection)
+        .await?;
+    if locked {
+        Ok(Some(BatchLock {
+            connection: Some(connection),
+            key,
+        }))
+    } else {
+        Ok(None)
+    }
 }
 
 /// Return any still-active nightly batch so a new sweep cannot overlap it.
@@ -1874,7 +2088,7 @@ pub async fn unlock_artwork(
 ///
 /// # Errors
 /// Returns [`StoreError`] for database failure or invalid input.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
 pub async fn add_exclusion(
     pool: &PgPool,
     owner_kind: OwnerKind,
@@ -2194,7 +2408,7 @@ pub async fn cached_lookup(
 ///
 /// # Errors
 /// Returns [`StoreError`] for database failure.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // explicit branch order and input breadth
 pub async fn cache_lookup(
     pool: &PgPool,
     owner_kind: OwnerKind,

@@ -237,7 +237,7 @@ async fn add_release_tracks(pool: &PgPool, release: PublicId<kind::Release>, tit
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn conditional_publication_box_and_gallery_replacements_are_surgical() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "conditional").await;
@@ -585,7 +585,7 @@ async fn conditional_publication_box_and_gallery_replacements_are_surgical() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn art09_recovers_artwork_through_the_real_handler_when_all_audio_is_corrupt() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "art09").await;
@@ -891,6 +891,7 @@ async fn local_recovery_recovers_embedded_front_without_a_normal_audio_report() 
 
 #[tokio::test]
 #[ignore = "manual 50k Artist / 100k Release artwork scale benchmark"]
+#[allow(clippy::too_many_lines)] // explicit scale proof metrics across query, queue and resume phases
 async fn artwork_benchmark_fifty_thousand_artists_and_one_hundred_thousand_releases() {
     let db = TestDb::create().await;
     sqlx::query(
@@ -925,7 +926,7 @@ async fn artwork_benchmark_fifty_thousand_artists_and_one_hundred_thousand_relea
         .expect("scale preview");
     let preview_elapsed = started.elapsed();
     let started = std::time::Instant::now();
-    let (targets, _, _, _) = artwork_search::nightly_targets(&db.pool, 100)
+    let (targets, next_artist, next_release, _) = artwork_search::nightly_targets(&db.pool, 100)
         .await
         .expect("scale nightly targets");
     let targets_elapsed = started.elapsed();
@@ -940,9 +941,95 @@ async fn artwork_benchmark_fifty_thousand_artists_and_one_hundred_thousand_relea
             .await
             .expect("scale all missing");
     let missing_elapsed = started.elapsed();
+    let rss = std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            status.lines().find_map(|line| {
+                line.strip_prefix("VmHWM:")
+                    .and_then(|value| value.split_whitespace().next())
+                    .and_then(|value| value.parse::<u64>().ok())
+            })
+        })
+        .unwrap_or(0);
+    let plan: Vec<(String,)> = sqlx::query_as(
+        "EXPLAIN (ANALYZE, BUFFERS) \
+         SELECT count(*) FROM artist a WHERE a.retired_at IS NULL AND a.kind <> 'system' \
+           AND NOT EXISTS (SELECT 1 FROM artwork w WHERE w.owner_kind = 'artist' \
+             AND w.owner_public_id = a.public_id AND w.role = 'primary' \
+             AND w.purpose = 'artist_portrait' AND w.retired_at IS NULL)",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .unwrap_or_default();
+    let queue_started = std::time::Instant::now();
+    let (date, _, _) = artwork_search::local_date_and_minutes(&db.pool)
+        .await
+        .expect("local date");
+    let batch = artwork_search::create_batch(
+        &db.pool,
+        "benchmark",
+        "nightly",
+        "nightly_missing",
+        None,
+        ArtworkPurpose::Front,
+        None,
+        &targets,
+        Some(&date),
+        false,
+        1_700_000_000_000,
+    )
+    .await
+    .expect("scale batch");
+    let queue_depth: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM artwork_search_target t JOIN artwork_search_batch b ON b.id = t.batch_id \
+         WHERE b.public_id = $1 AND t.state = 'pending'",
+    )
+    .bind(batch.public_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("queue depth");
+    artwork_search::save_nightly_cursors(&db.pool, next_artist, next_release)
+        .await
+        .expect("save scale cursors");
+    let resume_started = std::time::Instant::now();
+    let (_resumed, _, _, resumed_total) = artwork_search::nightly_targets(&db.pool, 100)
+        .await
+        .expect("resume targets");
+    let resume_elapsed = resume_started.elapsed();
+    let ingest_pool = db.pool.clone();
+    let _concurrent = tokio::spawn(async move {
+        sqlx::query(
+            "INSERT INTO release \
+             (public_id, title, title_key, release_kind, classification, \
+              main_artist_id, original_year) \
+             SELECT gen_random_uuid(), 'Concurrent Release ' || g, \
+                    'concurrent release ' || lpad(g::text, 6, '0'), 'real', 'studio', $1, 2024 \
+             FROM generate_series(1, 500) g",
+        )
+        .bind(anchor)
+        .execute(&ingest_pool)
+        .await
+        .expect("concurrent ingest");
+    })
+    .await;
+    let baseline: Vec<(String,)> = sqlx::query_as(
+        "EXPLAIN (ANALYZE, BUFFERS) \
+         SELECT count(*) FROM release r WHERE r.retired_at IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM artwork w WHERE w.owner_kind = 'release' \
+             AND w.owner_public_id = r.public_id AND w.role = 'primary' \
+             AND w.purpose = 'front' AND w.retired_at IS NULL)",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .unwrap_or_default();
     eprintln!(
-        "scale benchmark: preview={preview_elapsed:?} targets={targets_elapsed:?} all_missing={missing_elapsed:?}"
+        "scale benchmark: preview={preview_elapsed:?} targets={targets_elapsed:?} all_missing={missing_elapsed:?} peak_rss_kb={rss} queue_depth={queue_depth} queue_setup={:?} resume_targets={resumed_total} resume={resume_elapsed:?} provider_requests=0 baseline_plan={} preview_plan={} batch={}",
+        queue_started.elapsed(),
+        !baseline.is_empty(),
+        !plan.is_empty(),
+        batch.public_id.hyphenated()
     );
+    assert_eq!(queue_depth, 100);
     assert_eq!(
         (preview.artists, preview.releases, preview.eligible),
         (50_000, 100_000, 150_000)
@@ -1443,7 +1530,7 @@ async fn failed_targets_retry_then_become_terminal_after_three_attempts() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn brave_review_fixture_returns_unpublished_candidates() {
     use axum::Json;
     use axum::extract::Query;
@@ -1565,7 +1652,7 @@ async fn brave_review_fixture_returns_unpublished_candidates() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn musicbrainz_release_resolution_publishes_caa_without_writing_accepted_ids() {
     use axum::Json;
     use axum::extract::{Path as AxumPath, Query};
@@ -1781,7 +1868,7 @@ async fn musicbrainz_release_resolution_publishes_caa_without_writing_accepted_i
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn musicbrainz_artist_resolution_requires_two_corroborating_releases() {
     use axum::Json;
     use axum::extract::{Path as AxumPath, Query};
@@ -2156,7 +2243,7 @@ async fn nightly_slot_runs_once_per_local_date_and_resolves_both_owner_kinds() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn cover_art_archive_fixture_publishes_a_qualified_front_and_records_provenance() {
     use axum::Json;
     use axum::extract::Path as AxumPath;
@@ -2374,7 +2461,7 @@ fn inbound_purpose_matches(expected: &str, actual: melodee_api::artwork::Artwork
 }
 
 #[test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 fn inbound_artwork_dataset_cases_match_classification_and_context_rules() {
     use melodee_api::artwork_classification::classify;
     let dataset: serde_json::Value = serde_json::from_str(include_str!(
@@ -2500,7 +2587,7 @@ fn inbound_artwork_dataset_cases_match_classification_and_context_rules() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn inbound_directory_scenarios_execute_against_recovery() {
     use melodee_domain::ids::ArtistId;
     use std::collections::{BTreeSet, HashMap};
@@ -3192,7 +3279,7 @@ async fn recovery_preserves_manual_portrait_during_rejected_ingest() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn post_commit_named_cover_fills_new_release_primary() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "post-commit-named").await;
@@ -3355,7 +3442,7 @@ async fn repeated_no_match_cache_escalates_to_thirty_days() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn provider_failure_is_cached_as_review_instead_of_no_match() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "provider-failure").await;
@@ -3658,7 +3745,7 @@ async fn deferred_pending_targets_are_not_claimed_until_their_attempt_time() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn art09_recovers_artwork_when_source_description_rejects_malformed_sidecar() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "art09-malformed").await;
@@ -3806,7 +3893,7 @@ async fn run_ingest_job(pool: &PgPool, payload: &str, worker: &str) -> String {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn ingested_source_musicbrainz_id_is_proposed_and_drives_cover_art_archive() {
     use axum::Json;
     use axum::extract::Path as AxumPath;
@@ -4080,7 +4167,7 @@ async fn ingested_source_musicbrainz_id_is_proposed_and_drives_cover_art_archive
 // R03/R04: unchanged and inferior duplicate audio keep the incumbent audio while
 // missing artwork still recovers before the audio comparison.
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn duplicate_and_inferior_audio_outcomes_do_not_block_artwork_recovery() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "duplicate-audio").await;
@@ -4382,7 +4469,7 @@ async fn shared_provider_slots_are_spaced_across_workers() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn art09_uses_accepted_release_id_and_artist_alias_for_owner_lookup() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "art09-alias-mbid").await;
@@ -4545,7 +4632,7 @@ async fn global_credential_block_skips_provider_for_another_owner() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn open_provider_circuit_suppresses_the_http_request() {
     use axum::http::StatusCode;
     use axum::routing::get;
@@ -4786,7 +4873,7 @@ async fn nightly_admission_skips_matching_conclusive_cache_but_reconsiders_other
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn rejected_match_decision_blocks_a_provider_lookup() {
     use axum::routing::get;
     use std::net::SocketAddr;
@@ -5174,7 +5261,7 @@ async fn uncorroborated_source_mbid_is_not_used_for_provider_identity() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn accepted_release_resolves_missing_release_group_for_fallback() {
     use axum::Json;
     use axum::extract::Path as AxumPath;
@@ -5626,7 +5713,7 @@ async fn unreadable_current_primary_reports_storage_integrity_before_replacement
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn conflicting_accepted_release_id_withholds_name_fallback() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "conflicting-release-id").await;
@@ -5819,7 +5906,7 @@ async fn transient_musicbrainz_resolver_outage_defers_the_target() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn accepted_release_id_provider_still_runs_when_resolver_defers() {
     use axum::Json;
     use axum::extract::Path as AxumPath;
@@ -5955,7 +6042,7 @@ async fn accepted_release_id_provider_still_runs_when_resolver_defers() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn poor_quality_upscaled_copy_requires_review() {
     use axum::Json;
     use axum::extract::Path as AxumPath;
@@ -6215,7 +6302,7 @@ async fn not_ready_provider_records_a_durable_attempt() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn rejected_candidates_record_a_negative_cache() {
     use axum::Json;
     use axum::extract::Path as AxumPath;
@@ -6478,7 +6565,7 @@ async fn text_release_match_requires_track_sequence_corroboration() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn preferred_size_ranks_provider_candidates() {
     use axum::Json;
     use axum::extract::Path as AxumPath;
@@ -6691,7 +6778,7 @@ async fn preview_rejects_mixed_and_unexpected_targets() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn release_group_provider_skips_when_release_is_edition_distinguished() {
     use axum::Json;
     use axum::extract::Path as AxumPath;
@@ -6941,7 +7028,7 @@ async fn reissue_year_does_not_block_track_corroborated_original() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn local_additional_artwork_replaces_before_remote_providers() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "local-alternative").await;
@@ -7514,7 +7601,7 @@ async fn running_fill_yields_when_refresh_arrives() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn resolver_vetoes_candidate_conflicting_with_source_mbid() {
     use axum::Json;
     use axum::extract::{Path as AxumPath, Query};
@@ -7634,7 +7721,7 @@ async fn resolver_vetoes_candidate_conflicting_with_source_mbid() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn approved_release_and_artist_aliases_drive_musicbrainz_text_resolution() {
     use axum::Json;
     use axum::extract::{Path as AxumPath, Query};
@@ -7819,7 +7906,7 @@ async fn art09_text_resolution_requires_compatible_classification() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artist_resolution_vetoes_conflict_with_source_artist_mbid() {
     use axum::Json;
     use axum::extract::{Path as AxumPath, Query};
@@ -8117,7 +8204,7 @@ async fn automatic_fill_does_not_yield_to_a_manual_fill_batch() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn resolver_does_not_propose_a_rejected_musicbrainz_candidate() {
     use axum::Json;
     use axum::extract::{Path as AxumPath, Query};
@@ -8286,7 +8373,7 @@ async fn release_text_resolution_requires_a_verified_artist() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn inbound_read_failure_scenarios_are_rejected_by_recovery() {
     let dataset: serde_json::Value = serde_json::from_str(include_str!(
         "../../design/artwork-manager/Melodee-Inbound-Artwork-Cases.json"

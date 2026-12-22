@@ -8765,6 +8765,10 @@ export interface components {
             finishedAtMillis?: number | null;
             /** Format: int64 */
             cancelledAtMillis?: number | null;
+            enumerationComplete: boolean;
+            lookupsComplete: boolean;
+            ownerCounts: components["schemas"]["ArtworkOwnerCount"][];
+            providerCounts: components["schemas"]["ArtworkProviderCount"][];
         };
         ArtworkSearchTarget: {
             /** Format: uuid */
@@ -8830,6 +8834,10 @@ export interface components {
             cancelledAtMillis?: number | null;
             targets: components["schemas"]["ArtworkSearchTarget"][];
             hasMore: boolean;
+            enumerationComplete: boolean;
+            lookupsComplete: boolean;
+            ownerCounts: components["schemas"]["ArtworkOwnerCount"][];
+            providerCounts: components["schemas"]["ArtworkProviderCount"][];
         };
         ArtworkSearchList: {
             items: components["schemas"]["ArtworkSearchBatch"][];
@@ -8942,6 +8950,7 @@ export interface components {
             deferred: number;
             cached: number;
             maxMinutes: number;
+            owners: components["schemas"]["NightlyOwnerPreview"][];
         };
         ArtworkNightlyRun: {
             batch: components["schemas"]["ArtworkSearchBatch"];
@@ -9051,6 +9060,38 @@ export interface components {
             id: string;
             /** @enum {string} */
             mode: "disabled" | "automatic" | "review_required";
+        };
+        ArtworkOwnerCount: {
+            ownerKind: string;
+            scanned: number;
+            admitted: number;
+            filled: number;
+            replaced: number;
+            unchanged: number;
+            skipped: number;
+            failed: number;
+            needsReview: number;
+            remaining: number;
+        };
+        ArtworkProviderCount: {
+            provider: string;
+            filled: number;
+            replaced: number;
+            unchanged: number;
+            skipped: number;
+            failed: number;
+            needsReview: number;
+            remaining: number;
+            total: number;
+        };
+        NightlyOwnerPreview: {
+            ownerKind: string;
+            missing: number;
+            eligible: number;
+            locked: number;
+            alreadyPending: number;
+            deferred: number;
+            cached: number;
         };
     };
     responses: never;
