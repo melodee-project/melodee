@@ -2196,6 +2196,11 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
 
 /// Destructive/sensitive operations that require a recent interactive proof.
 ///
+/// Per ADR-0102, recent-authentication step-up applies to account and
+/// storage-administration mutations (alongside handler-level checks on
+/// self-service security endpoints); catalog curation, merge, review, lock,
+/// alias and artwork mutations rely on the governing capability instead.
+///
 /// Automation credentials never satisfy this requirement. The middleware check
 /// runs before body extraction, so it is independent of whether a supplied body
 /// would validate.
@@ -2204,55 +2209,7 @@ pub fn requires_recent_auth(method: &str, path: &str) -> bool {
     if method == "GET" || method == "HEAD" {
         return false;
     }
-    // These POST operations are non-mutating previews of a later step-up-protected
-    // merge. They expose only catalogue data the capability holder can already read.
-    if (path.starts_with("/api/v1/admin/artists/") || path.starts_with("/api/v1/admin/releases/"))
-        && path.ends_with("/merge/preview")
-    {
-        return false;
-    }
-    if path.starts_with("/api/v1/admin/accounts")
-        || path.starts_with("/api/v1/admin/storage/")
-        || path == "/api/v1/admin/reviews/bulk-delete"
-    {
-        return true;
-    }
-    if path == "/api/v1/admin/merges"
-        || path.starts_with("/api/v1/admin/merges/")
-        || path.starts_with("/api/v1/admin/match-decisions")
-        || path.starts_with("/api/v1/admin/editing")
-        || path.starts_with("/api/v1/admin/corrections/")
-        || path.starts_with("/api/v1/admin/quality/reassess")
-        || path.starts_with("/api/v1/admin/legacy/reconcile")
-        || path.starts_with("/api/v1/admin/providers/circuits")
-        || path == "/api/v1/admin/artworks/prune"
-        || path == "/api/v1/admin/artworks/prune-cache"
-        || path.ends_with("/restore")
-        || path.ends_with("/lock")
-        || (path.starts_with("/api/v1/admin/artwork-alternatives/") && path.ends_with("/select"))
-    {
-        return true;
-    }
-    let mutation_suffixes = [
-        "/merge",
-        "/split",
-        "/classification",
-        "/aliases",
-        "/locks",
-        "/asset-lock",
-        "/preferred",
-        "/credits",
-        "/genres",
-        "/feature-repair",
-        "/resolve",
-    ];
-    (path.starts_with("/api/v1/admin/tracks/")
-        || path.starts_with("/api/v1/admin/releases/")
-        || path.starts_with("/api/v1/admin/artists/")
-        || path.starts_with("/api/v1/admin/reviews/"))
-        && mutation_suffixes
-            .iter()
-            .any(|suffix| path.ends_with(suffix) || path.contains(&format!("{suffix}/")))
+    path.starts_with("/api/v1/admin/accounts") || path.starts_with("/api/v1/admin/storage/")
 }
 
 /// Administrative operations explicitly classified as interactive-only.
@@ -3031,18 +2988,39 @@ mod recent_auth_tests {
     }
 
     #[test]
-    fn merge_and_repair_writes_still_require_step_up() {
-        assert!(requires_recent_auth(
+    fn catalog_curation_and_merge_writes_do_not_require_step_up() {
+        assert!(!requires_recent_auth(
             "POST",
             "/api/v1/admin/artists/00000000-0000-0000-0000-000000000001/merge"
         ));
-        assert!(requires_recent_auth(
+        assert!(!requires_recent_auth(
             "POST",
             "/api/v1/admin/releases/00000000-0000-0000-0000-000000000001/merge"
         ));
-        assert!(requires_recent_auth(
+        assert!(!requires_recent_auth(
             "POST",
             "/api/v1/admin/releases/00000000-0000-0000-0000-000000000001/feature-repair"
+        ));
+        assert!(!requires_recent_auth(
+            "POST",
+            "/api/v1/admin/reviews/bulk-delete"
+        ));
+    }
+
+    #[test]
+    fn account_and_storage_admin_writes_still_require_step_up() {
+        assert!(requires_recent_auth(
+            "POST",
+            "/api/v1/admin/accounts/invite"
+        ));
+        assert!(requires_recent_auth(
+            "POST",
+            "/api/v1/admin/storage/volumes"
+        ));
+        assert!(!requires_recent_auth("GET", "/api/v1/admin/accounts"));
+        assert!(!requires_recent_auth(
+            "GET",
+            "/api/v1/admin/storage/volumes"
         ));
     }
 }

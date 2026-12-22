@@ -23,7 +23,8 @@ status_reference: "Owner approval of the stated implementation plan on 2026-12-1
 supersedes: []
 superseded_by: []
 amends: []
-amended_by: []
+amended_by:
+  - ADR-0102
 refines: []
 related_adrs:
   - ADR-0007

@@ -24,6 +24,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   supply the Artist's MusicBrainz ID and immediately re-run the missing-cover
   search (ADR-0100).
 
+### Changed
+
+- Removed the five-minute recent-authentication step-up requirement from
+  administrative catalog curation, merge, review, lock, alias and artwork
+  mutations so already-authenticated administrators with the governing
+  capability are not prompted to re-authenticate during catalog work; account,
+  security and storage-administration mutations retain step-up (ADR-0102,
+  amending ADR-0072, ADR-0074, ADR-0086 and ADR-0087).
+
 ### Fixed
 
 - Improved MusicBrainz Release identity resolution so multi-release Artists

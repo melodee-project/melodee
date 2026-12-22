@@ -26,7 +26,8 @@ status_reference: "Owner answers to the artist-merge design questions in the 202
 supersedes: []
 superseded_by: []
 amends: []
-amended_by: []
+amended_by:
+  - ADR-0102
 refines:
   - ADR-0048
   - ADR-0053

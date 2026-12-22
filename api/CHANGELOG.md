@@ -18,6 +18,15 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   `release_external_identifier` inside the revision-checked edit transaction
   (ADR-0016, ADR-0100).
 
+### Changed
+
+- `requires_recent_auth` now gates only account (`/api/v1/admin/accounts*`) and
+  storage-administration (`/api/v1/admin/storage/*`) mutations (alongside
+  existing handler-level checks on self-service security endpoints); catalog
+  curation, merge, review, lock, alias and artwork mutations require an
+  authenticated session with the governing capability without five-minute
+  step-up (ADR-0102, amending ADR-0072, ADR-0074, ADR-0086 and ADR-0087).
+
 ### Fixed
 
 - `resolve_release_identities` now corroborates a missing Artist MBID through
