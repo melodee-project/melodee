@@ -33,12 +33,17 @@ import { usePaginationConfig } from "../../shared/pagination";
 import { useApiResource } from "../../shared/useApiResource";
 import { Button } from "../../design-system/Button";
 import { EmptyState, MutationError } from "../../design-system/AsyncBoundary";
-import { DataTable, type Column } from "../../design-system/DataTable";
+import {
+  DataTable,
+  type Column,
+  type SortDirection,
+} from "../../design-system/DataTable";
 import { Notice, Panel } from "../../design-system/layout";
 import { ArtworkThumbnail } from "./ArtworkThumbnail";
 import { musicbrainzSearchUrl, parseMusicBrainzId } from "./providerIds";
 
 type ReleaseView = "grid" | "table";
+type ReleaseSortKey = "title" | "year" | "classification";
 export type ArtworkFilter = "all" | "missing";
 type ReplacementReason = "incorrect" | "poor_quality" | "different_image" | "";
 type Selection = {
@@ -181,6 +186,8 @@ export function ArtistReleasesPanel({
   onReload?: () => void;
 }) {
   const [view, setView] = useState<ReleaseView>("grid");
+  const [sortKey, setSortKey] = useState<ReleaseSortKey>("year");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [localFilter, setLocalFilter] = useState<ArtworkFilter>("all");
   const [selected, setSelected] = useState<Record<string, Selection>>({});
   const [reason, setReason] = useState<ReplacementReason>("");
@@ -517,6 +524,40 @@ export function ArtistReleasesPanel({
     }
   }
 
+  const handleSort = (key: string) => {
+    const nextKey = key as ReleaseSortKey;
+    if (sortKey === nextKey) {
+      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(nextKey);
+      setSortDirection(nextKey === "year" ? "desc" : "asc");
+    }
+  };
+
+  const sortedVisible = useMemo(() => {
+    if (view !== "table") return visible;
+    const copy = [...visible];
+    const dir = sortDirection === "asc" ? 1 : -1;
+    copy.sort((a, b) => {
+      if (sortKey === "year") {
+        const diff = (a.originalYear ?? 0) - (b.originalYear ?? 0);
+        if (diff !== 0) return diff * dir;
+        return a.title.localeCompare(b.title);
+      }
+      if (sortKey === "classification") {
+        const diff = humanizeToken(a.classification).localeCompare(
+          humanizeToken(b.classification),
+        );
+        if (diff !== 0) return diff * dir;
+        return a.title.localeCompare(b.title);
+      }
+      const diff = a.title.localeCompare(b.title);
+      if (diff !== 0) return diff * dir;
+      return (b.originalYear ?? 0) - (a.originalYear ?? 0);
+    });
+    return copy;
+  }, [visible, view, sortKey, sortDirection]);
+
   const columns: ReadonlyArray<Column<Release>> = useMemo(
     () => [
       {
@@ -551,6 +592,7 @@ export function ArtistReleasesPanel({
       {
         key: "title",
         header: "Release",
+        sortable: true,
         render: (release) => (
           <span className="release-title-cell">
             <Link to={`/library/releases/${release.id}`} className="row-strong">
@@ -569,11 +611,13 @@ export function ArtistReleasesPanel({
         key: "year",
         header: "Year",
         numeric: true,
+        sortable: true,
         render: (release) => release.originalYear,
       },
       {
         key: "classification",
         header: "Classification",
+        sortable: true,
         render: (release) => humanizeToken(release.classification),
       },
     ],
@@ -949,11 +993,14 @@ export function ArtistReleasesPanel({
         )
       ) : (
         <DataTable
-          rows={visible}
+          rows={sortedVisible}
           columns={columns}
           rowKey={(release) => release.id}
           caption="Releases where this Artist is main or credited"
           minWidth={720}
+          sortKey={sortKey}
+          sortDirection={sortDirection}
+          onSort={handleSort}
           empty={
             <EmptyState
               title="No Releases to show"

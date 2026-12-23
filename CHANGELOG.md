@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added clickable column-header sorting (**Release**, **Year**, and
+  **Classification**) to the Artist detail Releases table view (with
+  `aria-sort` state and sort direction indicators).
 - Added a **Search On** dropdown button on Artist and Release detail pages to
   open searches on configured search engines (**Google**, **DuckDuckGo**,
   **Brave**, and **Bing** by default), with an in-app **Configure search
