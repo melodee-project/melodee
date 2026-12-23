@@ -120,6 +120,7 @@ import type {
   ReleaseMergeResult,
   StandaloneReleaseMergeReport,
   NowPlayingList,
+  CatalogStats,
   ReportCatalog,
   ReportCompletenessPage,
   ReportIngestion,
@@ -1210,6 +1211,9 @@ function reportParams(range: ReportRange): string {
   });
 }
 
+export const getCatalogStats = (signal?: AbortSignal): Promise<CatalogStats> =>
+  getJson("catalogStatistics", "/api/v1/stats/catalog", signal);
+
 export const getReportCatalog = (signal?: AbortSignal): Promise<ReportCatalog> =>
   getJson(
     "adminReportCatalog",
@@ -1729,6 +1733,7 @@ export type {
   ReleaseMergeResult,
   StandaloneReleaseMergeReport,
   NowPlayingList,
+  CatalogStats,
   ReportCatalog,
   ReportCompletenessPage,
   ReportIngestion,

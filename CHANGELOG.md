@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added a unified **Reports → Statistics** page (`/reports/statistics`) in the
+  Admin UI consolidating system-wide catalog, qualified play counts, live
+  listening, artwork & playability coverage bars, 7d/30d/90d ingestion trend
+  charts, storage & media lifecycle charts, jobs, quality reviews, external
+  providers, and local MusicBrainz mirror statistics with one-click JSON export.
 - Added human-readable candidate validation details (`outcomeDetail`) to artwork
   search targets so the Admin UI (both the Artist/Release Artwork panel and
   per-Release batch results) and API logs explain why a candidate image was

@@ -69,6 +69,7 @@ export type MoveJobResult = Schemas["MoveJobResult"];
 export type MoveResult = Schemas["MoveResult"];
 
 export type ReportCatalog = Schemas["ReportCatalog"];
+export type CatalogStats = Schemas["CatalogStats"];
 export type ReportCompletenessPage = Schemas["ReportCompletenessPage"];
 export type ReportMissingReleaseArtwork = Schemas["ReportMissingReleaseArtwork"];
 export type ReportMissingArtistArtwork = Schemas["ReportMissingArtistArtwork"];
