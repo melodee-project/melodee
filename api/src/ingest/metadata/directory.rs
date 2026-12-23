@@ -207,7 +207,7 @@ fn split_artist_year_title(input: &str) -> Option<(&str, &str)> {
 pub(crate) fn is_various_marker(value: &str) -> bool {
     matches!(
         value.trim().to_ascii_lowercase().as_str(),
-        "va" | "v.a." | "v.a" | "various artists" | "various artist"
+        "va" | "v.a." | "v.a" | "various" | "various artists" | "various artist"
     )
 }
 

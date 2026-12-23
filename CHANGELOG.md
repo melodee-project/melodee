@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Fixed single-file `.cue` + `.flac` image ingest so container-level embedded
+  `TITLE`/`ARTIST`/`TRACKNUMBER` tags on the monolithic audio file no longer
+  conflict with individual split `.cue` tracks, and recognized `"Various"` as a
+  Various Artists marker.
 - Treated trailing parenthesized/bracketed/braced catalog numbers (e.g.
   `(BVCM-35132)`) and edition/region/format markers (e.g. `[Japan]`,
   `(Deluxe Edition)`, `(Remastered)`) as equivalent release-title markers during

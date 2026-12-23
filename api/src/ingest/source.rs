@@ -992,9 +992,10 @@ fn describe_with_probe(
         }
     }
     // A compilation with different track Artists has no single main Artist from
-    // tags; only a unanimous Artist can be promoted, and Various Artists is never
-    // inferred from disagreement.
-    if main_artist_claims.is_empty() && !track_artists.is_empty() {
+    // tags; only a unanimous Artist can be promoted. On a single-file CUE
+    // image, the container's single embedded ARTIST tag cannot represent every
+    // split track and must not override or conflict with the CUE sheet PERFORMER.
+    if single_file_split.is_none() && main_artist_claims.is_empty() && !track_artists.is_empty() {
         let first = track_artists[0].clone();
         if track_artists
             .iter()
@@ -1572,9 +1573,10 @@ fn describe_with_probe(
                 );
             }
         }
-        if let Some(idx) = audio
-            .iter()
-            .position(|(_, relative, _)| relative == &track.relative_path)
+        if track.segment.is_none()
+            && let Some(idx) = audio
+                .iter()
+                .position(|(_, relative, _)| relative == &track.relative_path)
             && let Some(embedded) = embedded_tags.get(idx)
         {
             add_track_text_claim(

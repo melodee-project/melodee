@@ -10,6 +10,10 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Fixed single-file CUE image ingest in `source.rs` so container-level embedded
+  track tags (`TITLE`, `ARTIST`, `TRACKNUMBER`) are not emitted as competing
+  per-track or release-artist claims against split CUE segments, and recognized
+  `"Various"` in `is_various_marker`.
 - Updated `MetadataEquivalence` and `DirectoryNameParser` to strip trailing
   catalog-number, region, and edition markers (`(BVCM-35132)`, `[Japan]`,
   `(Deluxe Edition)`, etc.) when comparing release titles, preferring the cleaner
