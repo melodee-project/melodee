@@ -46,6 +46,7 @@ OPTIONAL_SETTINGS = {'MELODEE_STORAGE_GID', 'MELODEE_APP_DB_PASSWORD', 'MELODEE_
                      'MELODEE_DEFAULT_PAGE_SIZE', 'MELODEE_MAX_PAGE_SIZE',
                      'MELODEE_AUTO_INGEST_DELETE_VIDEOS',
                      'MELODEE_AUTO_INGEST_PURGE_EXTENSIONS',
+                     'MELODEE_SPOKEN_WORD_DELETE',
                      'MELODEE_DEVICE_CLIENT_IDS',
                      'MELODEE_DROP_JANITOR_ENFORCE', 'MELODEE_DROP_JANITOR_SETTLE_SECS',
                      'MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS',
@@ -68,6 +69,7 @@ DEVICE_CLIENT_IDS_VALUE_RE = re.compile(r'[A-Za-z0-9_./:@,-]*\Z')
 # Drop-janitor file-type lists are comma-separated lowercase extensions (with an
 # optional leading dot); the comma is structural, and nothing else is accepted.
 JANITOR_EXTENSION_LIST_KEYS = {
+    'MELODEE_AUTO_INGEST_PURGE_EXTENSIONS',
     'MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS',
     'MELODEE_DROP_JANITOR_RESIDUE_EXTENSIONS',
     'MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS',
