@@ -1,12 +1,12 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.18.0** by `scripts/admin_inventory.py`.
-Total: **165** administrative operations.
+Total: **166** administrative operations.
 
 | Scope | Count |
 |---|---:|
 | `catalog.admin.read` | 36 |
-| `catalog.admin.write` | 60 |
+| `catalog.admin.write` | 61 |
 | `interactive-only` | 32 |
 | `operations.read` | 11 |
 | `operations.write` | 12 |
@@ -72,6 +72,7 @@ Total: **165** administrative operations.
 | `adminRestoreArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore` | `catalog.admin.write` | `admin_catalog` |
 | `getAuthMailDiagnostics` | GET | `/api/v1/admin/auth/mail-diagnostics` | `interactive-only` | `admin_accounts` |
 | `adminGetConfiguration` | GET | `/api/v1/admin/configuration` | `operations.read` | `admin_jobs` |
+| `adminUpdatePurgeExtensions` | PUT | `/api/v1/admin/configuration/purge-extensions` | `catalog.admin.write` | `admin_catalog` |
 | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | `catalog.admin.read` | `admin_catalog` |
 | `adminImportCorrections` | POST | `/api/v1/admin/corrections/import` | `catalog.admin.write` | `admin_catalog` |
 | `adminGetDoctor` | GET | `/api/v1/admin/doctor` | `operations.read` | `admin_jobs` |

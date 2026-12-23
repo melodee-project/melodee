@@ -13,7 +13,9 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 - Added `MELODEE_AUTO_INGEST_PURGE_EXTENSIONS` to immediately delete configured
   non-audio extensions (including dotfile markers such as `.blackbeard-album`)
   from inbound drops during scan, letting the bottom-up pruner remove empty
-  parent/child directory trees.
+  parent/child directory trees, plus `PUT /api/v1/admin/configuration/purge-extensions`
+  and `runtime_setting` (`0123_runtime_setting.sql`) for live updates without
+  restart (`ADR-0016`).
 - Improved ingest metadata fallback: `DirectoryNameParser` now parses leading
   `YYYY.MM.DD` / `YYYY-MM-DD` dates with em-dash/en-dash separators and climbs
   past numbered grouping folders (`01 — Albums`, `02 — Misc`); multi-artist

@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.18.0";
 pub const CONTRACT_SHA256: &str =
-    "57574b8b64b7b978cb36cd173c35630f57187782ca536c0cd0b62c1a906e550a";
-pub const OPERATION_COUNT: usize = 336;
+    "f87850b20583c49b53034fadd593562ac04310d16b60f67d8eb1c30248b02118";
+pub const OPERATION_COUNT: usize = 337;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -822,6 +822,20 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: None,
         request_content: &[],
         response_schema: Some("ConfigurationReport"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminUpdatePurgeExtensions",
+        method: "PUT",
+        path: "/api/v1/admin/configuration/purge-extensions",
+        tag: "admin",
+        scope: None,
+        path_params: &[],
+        query_params: &[],
+        request_schema: Some("UpdatePurgeExtensionsRequest"),
+        request_content: &["application/json"],
+        response_schema: Some("PurgeExtensionsSetting"),
         response_content: &["application/json"],
         success_status: Some(200),
     },

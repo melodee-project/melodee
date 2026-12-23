@@ -603,6 +603,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "release_classification_ep_single_remix",
         sql: include_str!("../../migrations/0122_release_classification_ep_single_remix.sql"),
     },
+    Migration {
+        version: 123,
+        description: "runtime_setting",
+        sql: include_str!("../../migrations/0123_runtime_setting.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

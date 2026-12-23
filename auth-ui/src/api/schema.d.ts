@@ -4252,6 +4252,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/configuration/purge-extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update inbound immediate-purge file extensions
+         * @description Update MELODEE_AUTO_INGEST_PURGE_EXTENSIONS live in the database without restarting the API. Rejects invalid extension tokens and audio extensions. Requires admin_jobs capability or operations.write scope.
+         */
+        put: operations["adminUpdatePurgeExtensions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/doctor": {
         parameters: {
             query?: never;
@@ -8412,6 +8432,15 @@ export interface components {
             title: string;
             values: components["schemas"]["ConfigurationValue"][];
             key: string;
+        };
+        UpdatePurgeExtensionsRequest: {
+            /** @description Comma-separated non-audio file extensions to immediately purge from inbound drops (empty clears the list). */
+            extensions: string;
+        };
+        PurgeExtensionsSetting: {
+            key: string;
+            value: string;
+            extensions: string[];
         };
         ConfigurationReport: {
             /** Format: int64 */
@@ -24974,6 +25003,57 @@ export interface operations {
                 };
             };
             /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminUpdatePurgeExtensions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePurgeExtensionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated purge extensions setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurgeExtensionsSetting"];
+                };
+            };
+            /** @description Invalid extension list or audio extension rejected */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient capability */
             403: {
                 headers: {
                     [name: string]: unknown;

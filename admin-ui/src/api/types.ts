@@ -36,6 +36,7 @@ export type ReviewPage = Schemas["ReviewPage"];
 export type ReviewDetail = Schemas["ReviewDetail"];
 export type ReviewBulkDeleteResult = Schemas["ReviewBulkDeleteResult"];
 export type ConfigurationReport = Schemas["ConfigurationReport"];
+export type PurgeExtensionsSetting = Schemas["PurgeExtensionsSetting"];
 export type DoctorReport = Schemas["DoctorReport"];
 export type ReviewDecision = Schemas["ReviewDecision"];
 export type Assessment = Schemas["Assessment"];

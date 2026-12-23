@@ -1451,12 +1451,14 @@ fn parse_auto_ingest_delete_videos(
     }
 }
 
-fn parse_auto_ingest_purge_extensions(
-    vars: &std::collections::BTreeMap<String, String>,
-) -> Result<std::collections::BTreeSet<String>, ConfigError> {
-    let Some(raw) = vars.get(ENV_AUTO_INGEST_PURGE_EXTENSIONS) else {
-        return Ok(std::collections::BTreeSet::new());
-    };
+/// Parse and validate a comma-separated list of immediate-purge extensions.
+///
+/// Empty input returns an empty set. Audio extensions are rejected so music
+/// files can never be purged by a configuration typo.
+///
+/// # Errors
+/// Returns a human-readable reason string if any entry is invalid or is an audio extension.
+pub fn parse_purge_extensions_str(raw: &str) -> Result<std::collections::BTreeSet<String>, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Ok(std::collections::BTreeSet::new());
@@ -1471,20 +1473,26 @@ fn parse_auto_ingest_purge_extensions(
                 .bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
         {
-            return Err(ConfigError::InvalidCapacity {
-                variable: ENV_AUTO_INGEST_PURGE_EXTENSIONS,
-                reason: format!("{part:?} is not a valid file extension"),
-            });
+            return Err(format!("{part:?} is not a valid file extension"));
         }
         if audio_exts.contains(&candidate.as_str()) {
-            return Err(ConfigError::InvalidCapacity {
-                variable: ENV_AUTO_INGEST_PURGE_EXTENSIONS,
-                reason: format!("audio extension {candidate:?} cannot be purged"),
-            });
+            return Err(format!("audio extension {candidate:?} cannot be purged"));
         }
         extensions.insert(candidate);
     }
     Ok(extensions)
+}
+
+fn parse_auto_ingest_purge_extensions(
+    vars: &std::collections::BTreeMap<String, String>,
+) -> Result<std::collections::BTreeSet<String>, ConfigError> {
+    let Some(raw) = vars.get(ENV_AUTO_INGEST_PURGE_EXTENSIONS) else {
+        return Ok(std::collections::BTreeSet::new());
+    };
+    parse_purge_extensions_str(raw).map_err(|reason| ConfigError::InvalidCapacity {
+        variable: ENV_AUTO_INGEST_PURGE_EXTENSIONS,
+        reason,
+    })
 }
 
 fn parse_drop_janitor(

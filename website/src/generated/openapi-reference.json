@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "57574b8b64b7b978cb36cd173c35630f57187782ca536c0cd0b62c1a906e550a"
+    "sha256": "f87850b20583c49b53034fadd593562ac04310d16b60f67d8eb1c30248b02118"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 165
+      "count": 166
     },
     {
       "name": "favorites",
@@ -75,8 +75,8 @@
       "count": 2
     }
   ],
-  "pathCount": 274,
-  "operationCount": 336,
+  "pathCount": 275,
+  "operationCount": 337,
   "operations": [
     {
       "method": "GET",
@@ -4044,6 +4044,61 @@
         {
           "status": "403",
           "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/configuration/purge-extensions",
+      "operationId": "adminUpdatePurgeExtensions",
+      "anchor": "operation-adminupdatepurgeextensions",
+      "tag": "admin",
+      "summary": "Update inbound immediate-purge file extensions",
+      "description": "Update MELODEE_AUTO_INGEST_PURGE_EXTENSIONS live in the database without restarting the API. Rejects invalid extension tokens and audio extensions. Requires admin_jobs capability or operations.write scope.",
+      "deprecated": false,
+      "security": "cookieSession, bearerAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "UpdatePurgeExtensionsRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Updated purge extensions setting",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid extension list or audio extension rejected",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Insufficient capability",
           "contentTypes": [
             "application/json"
           ]

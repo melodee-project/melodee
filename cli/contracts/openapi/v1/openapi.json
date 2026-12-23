@@ -12353,6 +12353,42 @@
           }
         }
       },
+      "UpdatePurgeExtensionsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "extensions"
+        ],
+        "properties": {
+          "extensions": {
+            "type": "string",
+            "description": "Comma-separated non-audio file extensions to immediately purge from inbound drops (empty clears the list)."
+          }
+        }
+      },
+      "PurgeExtensionsSetting": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "value",
+          "extensions"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ConfigurationReport": {
         "type": "object",
         "additionalProperties": false,
@@ -36832,6 +36868,78 @@
           },
           "403": {
             "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/configuration/purge-extensions": {
+      "put": {
+        "operationId": "adminUpdatePurgeExtensions",
+        "summary": "Update inbound immediate-purge file extensions",
+        "description": "Update MELODEE_AUTO_INGEST_PURGE_EXTENSIONS live in the database without restarting the API. Rejects invalid extension tokens and audio extensions. Requires admin_jobs capability or operations.write scope.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "cookieSession": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-melodee-capability": "admin_jobs",
+        "x-melodee-admin-scope": "operations.write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePurgeExtensionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated purge extensions setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeExtensionsSetting"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid extension list or audio extension rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient capability",
             "content": {
               "application/json": {
                 "schema": {

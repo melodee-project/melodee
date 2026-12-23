@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `MELODEE_AUTO_INGEST_PURGE_EXTENSIONS` for immediate inbound file
   purging by extension (supporting dotfiles like `.blackbeard-album` and
   extensions like `m4b`, `pdf`, `resume`; rejecting audio extensions) with
-  bottom-up recursive pruning of emptied directories.
+  bottom-up recursive pruning of emptied directories, editable live in the
+  Admin UI under **System → Configuration** without restarting the API.
 - Improved inbound metadata fallback during ingest: parses leading full-date
   directory prefixes (`YYYY.MM.DD — Title`, `YYYY-MM-DD - Title`), climbs past
   numbered grouping folders (`01 — Albums`, `02 — Misc`) to recover the Artist,

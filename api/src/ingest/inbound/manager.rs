@@ -153,7 +153,16 @@ impl InboundDropManager {
         let purge_mount = mount_path.clone();
         let drop_owned = drop_directory.to_owned();
         let delete_videos = self.delete_videos;
-        let purge_extensions = self.purge_extensions.clone();
+        let purge_extensions = match crate::store::operations::get_runtime_setting(
+            context.pool(),
+            crate::config::ENV_AUTO_INGEST_PURGE_EXTENSIONS,
+        )
+        .await
+        {
+            Ok(Some(raw)) => crate::config::parse_purge_extensions_str(&raw)
+                .unwrap_or_else(|_| self.purge_extensions.clone()),
+            _ => self.purge_extensions.clone(),
+        };
         // Scan state is loaded before the walk so emission can skip
         // directories already handled to a terminal state (ADR-0055
         // continuation): without the skip, handled directories that never

@@ -133,6 +133,7 @@ import type {
   ReportStorage,
   ReviewBulkDeleteResult,
   ConfigurationReport,
+  PurgeExtensionsSetting,
   DoctorReport,
   ReviewDetail,
   ReviewPage,
@@ -655,6 +656,17 @@ export const getAdminConfiguration = (
   signal?: AbortSignal,
 ): Promise<ConfigurationReport> =>
   getJson("adminGetConfiguration", "/api/v1/admin/configuration", signal);
+
+export const updateAdminPurgeExtensions = (
+  extensions: string,
+): Promise<PurgeExtensionsSetting> =>
+  putJson(
+    "adminUpdatePurgeExtensions",
+    "/api/v1/admin/configuration/purge-extensions",
+    {
+      extensions,
+    },
+  );
 
 export const getAdminDoctor = (signal?: AbortSignal): Promise<DoctorReport> =>
   getJson("adminGetDoctor", "/api/v1/admin/doctor", signal);
