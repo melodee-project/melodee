@@ -393,6 +393,9 @@ fn group_is_marker(inner: &str) -> bool {
     {
         return true;
     }
+    if crate::ingest::metadata::equivalence::is_grouped_edition_or_release_marker(inner) {
+        return true;
+    }
     let lower = inner.to_ascii_lowercase();
     [
         "flac", "mp3", "wav", "aac", "kbps", "web", "cd", "vinyl", "restor", "remaster",

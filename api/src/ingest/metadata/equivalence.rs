@@ -87,13 +87,15 @@ impl MetadataEquivalence {
         loop {
             let trimmed = key.trim().to_owned();
             let mut changed = false;
-            // Strip trailing parenthetical/bracketed release-type markers.
-            for (open, close) in [('(', ')'), ('[', ']')] {
+            // Strip trailing parenthetical/bracketed/braced edition, region,
+            // format, or catalog-number markers (e.g. "(BVCM-35132)",
+            // "(Deluxe Edition)", "[Japan]", "{2017, FR, SDR05}").
+            for (open, close) in [('(', ')'), ('[', ']'), ('{', '}')] {
                 if trimmed.ends_with(close)
                     && let Some(start) = trimmed.rfind(open)
                 {
                     let inner = &trimmed[start + 1..trimmed.len() - 1];
-                    if is_release_type_marker(inner) {
+                    if is_grouped_edition_or_release_marker(inner) {
                         trimmed[..start].trim_end().clone_into(&mut key);
                         changed = true;
                         break;
@@ -145,6 +147,117 @@ fn is_release_type_marker(value: &str) -> bool {
     )
 }
 
+/// Whether a parenthetical/bracketed/braced group is a catalog number, edition,
+/// region, reissue, remaster, or format marker rather than part of the canonical
+/// title.
+pub(crate) fn is_grouped_edition_or_release_marker(value: &str) -> bool {
+    const EDITION_KEYWORDS: &[&str] = &[
+        "remaster",
+        "reissue",
+        "deluxe",
+        "expanded",
+        "anniversary",
+        "special edition",
+        "limited edition",
+        "collector",
+        "bonus",
+        "edition",
+        "japan",
+        "japanese",
+        "uk",
+        "us",
+        "usa",
+        "europe",
+        "eu",
+        "mono",
+        "stereo",
+        "import",
+        "promo",
+        "unofficial",
+        "bootleg",
+        "shm-cd",
+        "sacd",
+        "hdcd",
+        "mfsl",
+        "pbthal",
+        "vinyl",
+        "flac",
+        "lossless",
+        "24bit",
+        "16bit",
+        "web",
+        "2cd",
+        "2 cd",
+        "cd1",
+        "cd2",
+        "cd01",
+        "cd02",
+        "disc 1",
+        "disc 2",
+    ];
+    if is_release_type_marker(value) {
+        return true;
+    }
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if is_catalog_number_marker(trimmed) {
+        return true;
+    }
+    EDITION_KEYWORDS.iter().any(|kw| {
+        if kw.len() <= 3 {
+            // Short region/format tokens match only as standalone words.
+            lower
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|word| word == *kw)
+        } else {
+            lower.contains(kw)
+        }
+    })
+}
+
+/// Recognize catalog numbers like `BVCM-35132`, `SICP-1234`, `SDR05`, `SN-37`,
+/// or `WPCR 12345` without matching ordinary subtitles like `Part 2` or `Vol. 1`.
+pub(crate) fn is_catalog_number_marker(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.len() < 4 || trimmed.len() > 24 {
+        return false;
+    }
+    if !trimmed
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b' ' | b'.' | b'/'))
+    {
+        return false;
+    }
+    let words: Vec<&str> = trimmed.split_whitespace().collect();
+    if words.len() > 2 {
+        return false;
+    }
+    let first_word = words[0]
+        .trim_matches(|c: char| !c.is_ascii_alphanumeric())
+        .to_ascii_lowercase();
+    if matches!(
+        first_word.as_str(),
+        "part"
+            | "vol"
+            | "volume"
+            | "act"
+            | "chapter"
+            | "book"
+            | "side"
+            | "no"
+            | "episode"
+            | "season"
+    ) {
+        return false;
+    }
+    let letters = trimmed.bytes().filter(u8::is_ascii_alphabetic).count();
+    let digits = trimmed.bytes().filter(u8::is_ascii_digit).count();
+    letters >= 2 && digits >= 2
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,9 +280,25 @@ mod tests {
             "Love Scenes CDS",
             "Love Scenes"
         ));
+        assert!(MetadataEquivalence::title_equivalent(
+            "One By One (BVCM-35132)",
+            "One By One"
+        ));
+        assert!(MetadataEquivalence::title_equivalent(
+            "Orgasmatron (40th Anniversary Deluxe Edition)",
+            "Orgasmatron"
+        ));
+        assert!(MetadataEquivalence::title_equivalent(
+            "Gatecrashing [Japan]",
+            "Gatecrashing"
+        ));
         assert!(!MetadataEquivalence::title_equivalent(
             "Love Scenes",
             "Blind Faith"
+        ));
+        assert!(!MetadataEquivalence::title_equivalent(
+            "Greatest Hits (Vol. 2)",
+            "Greatest Hits"
         ));
     }
 }

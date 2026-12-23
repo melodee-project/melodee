@@ -2859,6 +2859,12 @@ fn choose_text<const N: usize>(
             Some((first, _)) if !MetadataEquivalence::field_equivalent(field, first, &value) => {
                 conflicts.push(field);
             }
+            Some((first, _)) if field == "release_title" && value.len() < first.len() => {
+                // When two equivalent release titles agree (e.g. "One By One (BVCM-35132)"
+                // in a CUE sheet vs "One By One" in embedded tags), prefer the cleaner
+                // title without trailing edition/catalog markers.
+                chosen = Some((value, source));
+            }
             Some(_) => {}
         }
     }

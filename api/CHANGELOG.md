@@ -10,6 +10,11 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Updated `MetadataEquivalence` and `DirectoryNameParser` to strip trailing
+  catalog-number, region, and edition markers (`(BVCM-35132)`, `[Japan]`,
+  `(Deluxe Edition)`, etc.) when comparing release titles, preferring the cleaner
+  equivalent title in `choose_text` so EAC `.cue` rips no longer conflict with
+  clean embedded `ALBUM` tags.
 - Added `MELODEE_AUTO_INGEST_PURGE_EXTENSIONS` to immediately delete configured
   non-audio extensions (including dotfile markers such as `.blackbeard-album`)
   from inbound drops during scan, letting the bottom-up pruner remove empty

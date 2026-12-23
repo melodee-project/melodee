@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Treated trailing parenthesized/bracketed/braced catalog numbers (e.g.
+  `(BVCM-35132)`) and edition/region/format markers (e.g. `[Japan]`,
+  `(Deluxe Edition)`, `(Remastered)`) as equivalent release-title markers during
+  ingest, preferring the clean embedded title over a marker-suffixed CUE/directory
+  title instead of failing with a `release_title` conflict.
 - Added `MELODEE_AUTO_INGEST_PURGE_EXTENSIONS` for immediate inbound file
   purging by extension (supporting dotfiles like `.blackbeard-album` and
   extensions like `m4b`, `pdf`, `resume`; rejecting audio extensions) with
