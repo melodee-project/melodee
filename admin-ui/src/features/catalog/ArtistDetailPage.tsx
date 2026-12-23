@@ -44,6 +44,7 @@ import { formatDateTime } from "../../shared/format";
 import { Button, LinkButton } from "../../design-system/Button";
 import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
 import { ArtistReleasesPanel } from "./ArtistReleasesPanel";
+import { SearchOnMenu } from "./SearchOnMenu";
 import { ArtistRelationshipsPanel } from "./ArtistRelationshipsPanel";
 import { ArtistCard } from "./CatalogCards";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
@@ -460,6 +461,7 @@ export function ArtistDetailPage() {
             >
               Find MusicBrainz ID
             </Button>
+            <SearchOnMenu query={artist.data?.name ?? ""} disabled={!artist.data} />
             <LinkButton to={`/library/artwork/artist/${artistId}`}>Artwork</LinkButton>
             <LinkButton to={`/corrections/locks/artist/${artistId}`}>Locks</LinkButton>
             <Button

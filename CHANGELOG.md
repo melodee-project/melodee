@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added a **Search On** dropdown button on Artist and Release detail pages to
+  open searches on configured search engines (**Google**, **DuckDuckGo**,
+  **Brave**, and **Bing** by default), with an in-app **Configure search
+  engines…** dialog to add, reorder, remove, or reset engines.
 - Added a unified **Reports → Statistics** page (`/reports/statistics`) in the
   Admin UI consolidating system-wide catalog, qualified play counts, live
   listening, artwork & playability coverage bars, 7d/30d/90d ingestion trend
