@@ -10,6 +10,9 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Tightened `AudiobookClassifier::is_excluded_directory` so `part` matches only
+  digit-numbered audiobook parts (`-part01`, `part 01`) and does not falsely
+  exclude music releases with Roman-numeral `Part I`..`Part V` track titles.
 - Fixed single-file CUE image ingest in `source.rs` so container-level embedded
   track tags (`TITLE`, `ARTIST`, `TRACKNUMBER`) are not emitted as competing
   per-track or release-artist claims against split CUE segments, and recognized

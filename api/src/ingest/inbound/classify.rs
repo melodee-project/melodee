@@ -70,14 +70,9 @@ impl AudiobookClassifier {
         if path_marker {
             return true;
         }
-        let all_parts = audio_names.iter().all(|name| {
-            let lower = name.to_ascii_lowercase();
-            lower.contains("-part")
-                || lower.contains(" part ")
-                || lower.contains("_part")
-                || lower.contains("chapter")
-                || lower.contains("kapitel")
-        });
+        let all_parts = audio_names
+            .iter()
+            .all(|name| is_audiobook_part_filename(name));
         if !all_parts {
             return false;
         }
@@ -86,6 +81,25 @@ impl AudiobookClassifier {
             || path_lower.contains("novel");
         audio_names.len() >= 3 && (series_marker || audio_names.len() >= 5)
     }
+}
+
+fn is_audiobook_part_filename(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if lower.contains("chapter") || lower.contains("kapitel") {
+        return true;
+    }
+    for prefix in ["-part", "_part", " part"] {
+        let mut search = lower.as_str();
+        while let Some(idx) = search.find(prefix) {
+            let after = &search[idx + prefix.len()..];
+            let trimmed = after.trim_start_matches([' ', '-', '_', '.']);
+            if trimmed.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+                return true;
+            }
+            search = after;
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -114,6 +128,18 @@ mod tests {
         assert!(AudiobookClassifier::is_excluded_directory(
             "complete/LIBRARY OF THE UNWRITTEN SERIES/1 The Library of the Unwritten",
             &parts,
+            false
+        ));
+        let roman_ep = vec![
+            "01 - Part I_ Realization.mp3".to_owned(),
+            "02 - Part II_ Through My Fingertips.mp3".to_owned(),
+            "03 - Part III_ Trauma Dump.mp3".to_owned(),
+            "04 - Part IV_ Murphy's Law.mp3".to_owned(),
+            "05 - Part V_ By My Own Hand.mp3".to_owned(),
+        ];
+        assert!(!AudiobookClassifier::is_excluded_directory(
+            "complete/Made in Taiwan - A Loss of Control (2025)",
+            &roman_ep,
             false
         ));
         assert!(AudiobookClassifier::is_excluded_directory(

@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Tightened `AudiobookClassifier` so `"part"` only matches numbered audiobook
+  segments (`Part01`, `Part 01`) instead of falsely excluding music EPs with
+  Roman-numeral track titles (e.g. `01 - Part I: Realization`).
 - Fixed single-file `.cue` + `.flac` image ingest so container-level embedded
   `TITLE`/`ARTIST`/`TRACKNUMBER` tags on the monolithic audio file no longer
   conflict with individual split `.cue` tracks, and recognized `"Various"` as a
