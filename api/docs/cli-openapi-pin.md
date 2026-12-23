@@ -1,10 +1,15 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.17.0`**, URL
-major `1`. The contract is the **1.17.0 release baseline**, a MINOR additive
-release over the published 1.16.0 contract (ADR-0016): purpose-aware artwork
-discovery and replacement (ADR-0100) and a configurable per-server maximum
-artwork source-image size (ADR-0101). The preceding 1.16.0 release added the
+The authoritative native contract is **OpenAPI 3.1, contract `1.18.0`**, URL
+major `1`. The contract is the **1.18.0 release baseline**, a MINOR additive
+release over the published 1.17.0 contract (ADR-0016): optional local
+MusicBrainz PostgreSQL mirror and Release/Artist lookup operations (ADR-0104),
+explicit native playback presence, seeded random Track pagination and opt-in
+playlist dynamic counts (ADR-0105), unified server log viewer, configurable
+pagination defaults, redirected manual artwork URL fetching (ADR-0103), and
+streamlined catalog curation authorization (ADR-0102). The preceding 1.17.0
+release added purpose-aware artwork discovery and replacement (ADR-0100) and a
+configurable per-server maximum artwork source-image size (ADR-0101). The preceding 1.16.0 release added the
 shared sidecar metadata engine, offline diagnostics, Release aliases, search
 counts and the File Inspector (ADR-0097, ADR-0098, ADR-0099); the preceding
 1.15.0 release added opt-in public listener
@@ -21,16 +26,16 @@ featured-artist repair and storage volume detail. The policy is in
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf |
-| Artifact bytes | 1,001,077 |
-| Source development revision | `59a5cf7` |
+| SHA-256 | 46cd07dcd63431fba34b412c2fdc867dfb03f42d928f3538e9607839cb936fe3 |
+| Artifact bytes | 1,032,807 |
+| Source development revision | `3456267` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.17.0` |
-| ETag | `"openapi-1.17.0"` |
+| Version header | `X-Melodee-API-Version: 1.18.0` |
+| ETag | `"openapi-1.18.0"` |
 | URL major | `/api/v1` |
-| Paths / operations | 267 / 328 (**159 administrative**), 444 schemas |
-| Schemas | 444 |
-| Comparison | [1.16.0 → 1.17.0 diff](../design/evidence/implementation/openapi-diff-1.16.0-to-1.17.0.md) — additive: 19 added operations, 35 added schemas, additive fields/parameters |
+| Paths / operations | 274 / 336 (**165 administrative**), 458 schemas |
+| Schemas | 458 |
+| Comparison | [1.17.0 → 1.18.0 diff](../design/evidence/implementation/openapi-diff-1.17.0-to-1.18.0.md) — additive: 8 added operations, 14 added schemas, additive fields/parameters |
 
 The 1.11.0 release added six administrative operations and no breaking change:
 
@@ -63,7 +68,7 @@ version/ETag, and re-run its contract/live checks. This repository does not modi
 ## Transition from development-era pins
 
 A CLI pinned to a development-era contract (`1.6.2` and earlier) or to a prior
-release must adopt the current `1.17.0` contract explicitly:
+release must adopt the current `1.18.0` contract explicitly:
 
 1. Vendor the artifact from the source development revision above (or the
    repository-server commit that contains it) with
@@ -103,7 +108,7 @@ major and is rejected by the client until it implements that major.
   published MINOR release over 1.11.1, `1.13.0` is the published MINOR release
   over 1.12.0, `1.14.0` is the published MINOR release over 1.13.0, `1.15.0` is
   the published MINOR release over 1.14.0, `1.16.0` is the published MINOR
-  release over 1.15.0, and `1.17.0` is the current published MINOR release over
-  1.16.0.
+  release over 1.15.0, `1.17.0` is the published MINOR release over 1.16.0, and
+  `1.18.0` is the current published MINOR release over 1.17.0.
 - Earlier revisions (`1.0.1`–`1.6.2`) were internal development artifacts and were
   never published as supported public API versions.

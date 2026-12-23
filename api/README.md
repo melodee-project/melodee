@@ -1,13 +1,13 @@
 # Melodee
 
-[![API contract](https://img.shields.io/badge/API-1.17.0-blue)](openapi/v1/openapi.json)
+[![API contract](https://img.shields.io/badge/API-1.18.0-blue)](openapi/v1/openapi.json)
 [![Design baseline](https://img.shields.io/badge/design-0.2.0-lightgrey)](design/DOCUMENT-VALIDATION.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**API release baseline:** 1.17.0
+**API release baseline:** 1.18.0
 
 **Design baseline:** 0.2.0 (November 29, 2026, America/Chicago)
-**Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API `1.17.0` release (purpose-aware artwork discovery and replacement, and a configurable maximum artwork source-image size; ADR-0100 and ADR-0101) is published as tag `v1.17.0`. Its container image is published to GHCR and pinned by digest, while the OpenAPI artifact itself is recorded as **not published** and the API is **not production-qualified** in [`openapi/v1/PROVENANCE.json`](openapi/v1/PROVENANCE.json). The `1.0.0` baseline and the intervening candidates are preserved history. The design package identity remains 0.2.0.
+**Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API `1.18.0` release (optional local MusicBrainz PostgreSQL mirror, explicit native playback presence, seeded random Track pagination, opt-in playlist list dynamic counts, unified server log viewer, configurable pagination defaults, redirected manual artwork URL fetching, and streamlined catalog curation authorization; ADR-0102 through ADR-0105) is prepared for tag `v1.18.0`. The OpenAPI artifact itself is recorded as **not published** and the API is **not production-qualified** in [`openapi/v1/PROVENANCE.json`](openapi/v1/PROVENANCE.json). The `1.0.0` baseline and the intervening candidates are preserved history. The design package identity remains 0.2.0.
 
 Melodee is being redesigned around **Canonical Music Architecture (CMA)**: one Artist identity, one identity for each distinct Track, and Releases that reference those Tracks. A later remaster can improve a Track's preferred media without changing the Track, its favorites, or its playlist references. A greatest-hits Release can reference existing Tracks and add exclusive Tracks without requiring duplicate audio files.
 
@@ -17,7 +17,7 @@ This package is the implementation reference for the greenfield redesign. It cap
 
 ## Implementation status
 
-Current authorized work, implementation coverage and remaining qualification are recorded in [the implementation status register](design/IMPLEMENTATION-STATUS.md), [the master completion audit](design/evidence/implementation/master-completion-audit.md), the [release-baseline report](design/evidence/implementation/release-baseline-1.0.0.md) and the [independent-review remediation report](design/evidence/implementation/remediation-1.0.1.md). The `1.17.0` release candidate is implemented and verified at packet scope, and S0–S5 implementation and automated verification are complete for the independently executable scope. The API is **not production-ready**: real-world qualification, production-like restore/upgrade, media-tool licence review and an independent security review remain open, and S6-04/S6-05 stay on HOLD.
+Current authorized work, implementation coverage and remaining qualification are recorded in [the implementation status register](design/IMPLEMENTATION-STATUS.md), [the master completion audit](design/evidence/implementation/master-completion-audit.md), the [release-baseline report](design/evidence/implementation/release-baseline-1.0.0.md) and the [independent-review remediation report](design/evidence/implementation/remediation-1.0.1.md). The `1.18.0` release candidate is implemented and verified at packet scope, and S0–S5 implementation and automated verification are complete for the independently executable scope. The API is **not production-ready**: real-world qualification, production-like restore/upgrade, media-tool licence review and an independent security review remain open, and S6-04/S6-05 stay on HOLD.
 
 ## Read first
 
@@ -55,9 +55,8 @@ The [architecture decision records](../design/ADR/README.md) preserve rationale.
 ## Implementation status
 
 The repository contains the implemented Canonical Music Architecture backend at
-the API **1.17.0** release for the 1.17.0 contract. The container image is
-published to GHCR and pinned by digest; the OpenAPI artifact is not published and
-the service is not production-qualified. It contains:
+the API **1.18.0** release for the 1.18.0 contract. The OpenAPI artifact is not
+published and the service is not production-qualified. It contains:
 
 * a headless Rust/PostgreSQL service with typed configuration, stderr text/JSON
   logs and `GET /healthz`;
