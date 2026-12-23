@@ -38,7 +38,7 @@
     "prechecks:report": "python3 scripts/do-prechecks.py --json --report .prechecks-report.json"
   },
   "dependencies": {
-    "@mantine/core": "^9.9.0",
+    "@mantine/core": "^9.9.1",
     "@mantine/hooks": "^9.9.0",
     "@tabler/icons-react": "3.56.0",
     "react": "^19.2.0",
