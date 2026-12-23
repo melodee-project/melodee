@@ -136,10 +136,14 @@ impl DirectoryNameParser {
     pub fn ancestor_artist(root: &Path) -> Option<String> {
         const STOP: [&str; 4] = ["complete", "incoming", "inbound", "media"];
         let mut current = root.parent()?;
-        for _ in 0..2 {
+        for _ in 0..3 {
             let name = current.file_name()?.to_str()?.trim();
             if STOP.contains(&name.to_ascii_lowercase().as_str()) {
                 return None;
+            }
+            if is_generic_directory_name(name) {
+                current = current.parent()?;
+                continue;
             }
             let parsed = Self::parse(name);
             let candidate = parsed
@@ -418,12 +422,35 @@ fn clean_artist_name(input: &str) -> Option<String> {
 }
 
 fn is_generic_directory_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    // Strip leading numeric ordering prefixes like "01 — Albums" or "02 - Misc".
+    let stripped = trimmed
+        .trim_start_matches(|ch: char| ch.is_ascii_digit())
+        .trim_start_matches([' ', '-', '\u{2013}', '\u{2014}', '_', '.'])
+        .trim();
+    let candidate = if stripped.is_empty() {
+        trimmed
+    } else {
+        stripped
+    };
     matches!(
-        name.trim().to_ascii_lowercase().as_str(),
+        candidate.to_ascii_lowercase().as_str(),
         "albums"
             | "album"
             | "discography"
             | "singles"
+            | "single"
+            | "eps"
+            | "ep"
+            | "misc"
+            | "miscellaneous"
+            | "remixes"
+            | "compilations"
+            | "live"
+            | "bootlegs"
+            | "demos"
+            | "extras"
+            | "bonus"
             | "music"
             | "complete"
             | "incoming"
@@ -490,11 +517,30 @@ fn parse_leading_year(name: &str) -> Option<(u16, &str)> {
     if bytes.len() < 5 || !bytes[..4].iter().all(u8::is_ascii_digit) {
         return None;
     }
-    if bytes[4].is_ascii_digit() || !bytes[4].is_ascii_whitespace() {
-        return None;
-    }
     let year: u16 = name[..4].parse().ok()?;
     if !(1900..=2030).contains(&year) {
+        return None;
+    }
+    // Support full ISO/dotted leading dates like "2024.01.19 — Title" or "2024-01-19 - Title".
+    if bytes.len() >= 11
+        && (bytes[4] == b'.' || bytes[4] == b'-')
+        && bytes[5..7].iter().all(u8::is_ascii_digit)
+        && bytes[7] == bytes[4]
+        && bytes[8..10].iter().all(u8::is_ascii_digit)
+        && !bytes[10].is_ascii_digit()
+    {
+        let month: u8 = name[5..7].parse().ok()?;
+        let day: u8 = name[8..10].parse().ok()?;
+        if (1..=12).contains(&month) && (1..=31).contains(&day) {
+            let rest = name[10..]
+                .trim_start_matches([' ', '-', '\u{2013}', '\u{2014}', '_', '.'])
+                .trim_start();
+            if !rest.is_empty() {
+                return Some((year, rest));
+            }
+        }
+    }
+    if bytes[4].is_ascii_digit() || !bytes[4].is_ascii_whitespace() {
         return None;
     }
     let rest = name[4..].trim_start();

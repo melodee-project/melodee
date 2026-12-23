@@ -8,7 +8,7 @@ use crate::ingest::inbound::consume::{
 use crate::ingest::inbound::scan::AUTO_INGEST_CHILD_PRIORITY;
 use crate::ingest::inbound::scan::{
     auto_ingest_cover_roots, auto_ingest_current_year, auto_ingest_release_is_complete,
-    scan_auto_ingest_drop_with_state,
+    scan_auto_ingest_drop_with_purge,
 };
 use crate::ingest::inbound::state::{effective_state, ignored_paths, stable_handled_skip_map};
 use crate::job_handlers::safe_inbound_relative;
@@ -17,9 +17,10 @@ use crate::store::auto_ingest::AlbumState;
 use melodee_domain::reporting::Timestamp;
 
 /// Coordinates one bounded inbound watcher scan (ADR-0004, ADR-0094).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct InboundDropManager {
     delete_videos: bool,
+    purge_extensions: std::collections::BTreeSet<String>,
 }
 
 impl Default for InboundDropManager {
@@ -34,6 +35,7 @@ impl InboundDropManager {
     pub fn new() -> Self {
         Self {
             delete_videos: true,
+            purge_extensions: std::collections::BTreeSet::new(),
         }
     }
 
@@ -41,6 +43,16 @@ impl InboundDropManager {
     #[must_use]
     pub fn with_delete_videos(mut self, delete_videos: bool) -> Self {
         self.delete_videos = delete_videos;
+        self
+    }
+
+    /// Configure file extensions to immediately purge from inbound drops.
+    #[must_use]
+    pub fn with_purge_extensions(
+        mut self,
+        purge_extensions: std::collections::BTreeSet<String>,
+    ) -> Self {
+        self.purge_extensions = purge_extensions;
         self
     }
 
@@ -141,6 +153,7 @@ impl InboundDropManager {
         let purge_mount = mount_path.clone();
         let drop_owned = drop_directory.to_owned();
         let delete_videos = self.delete_videos;
+        let purge_extensions = self.purge_extensions.clone();
         // Scan state is loaded before the walk so emission can skip
         // directories already handled to a terminal state (ADR-0055
         // continuation): without the skip, handled directories that never
@@ -188,10 +201,11 @@ impl InboundDropManager {
         let ignored_owned = ignored;
         let scan = context
             .run_blocking(move || {
-                scan_auto_ingest_drop_with_state(
+                scan_auto_ingest_drop_with_purge(
                     std::path::Path::new(&mount_path),
                     &drop_owned,
                     delete_videos,
+                    &purge_extensions,
                     &stable_handled,
                     &ignored_owned,
                 )
@@ -575,6 +589,7 @@ impl InboundDropManager {
             || ancestors_deferred > 0
             || prune_failed > 0
             || scan.video_files_deleted > 0
+            || scan.purge_files_deleted > 0
             || scan.video_only_skipped > 0
             || scan.video_delete_failures > 0
             || scan.empty_dirs_removed > 0
@@ -602,6 +617,7 @@ impl InboundDropManager {
                 pruneReason = first_prune_failure.unwrap_or("none"),
                 deleteVideos = delete_videos,
                 videoFilesDeleted = scan.video_files_deleted,
+                purgeFilesDeleted = scan.purge_files_deleted,
                 videoOnlySkipped = scan.video_only_skipped,
                 videoDeleteFailed = scan.video_delete_failures,
                 videoDeleteReason = scan.first_video_delete_failure.unwrap_or("none"),

@@ -1065,6 +1065,23 @@ fn describe_with_probe(
         Some(value) if is_various_marker(&value) => (Some("Various Artists".to_owned()), true),
         other => (other, false),
     };
+    // When no album-level main Artist was supplied anywhere (tags, sidecars, or
+    // directory name) and the tracks carry multiple distinct Artists, infer a
+    // Various Artists compilation rather than failing as source.incomplete.
+    if main_artist.is_none()
+        && !release_conflicts.contains(&"main_artist")
+        && track_artists.len() >= 2
+    {
+        let first = &track_artists[0];
+        if track_artists
+            .iter()
+            .skip(1)
+            .any(|artist| !artist_equivalent(artist, first))
+        {
+            main_artist = Some("Various Artists".to_owned());
+            various_artists = true;
+        }
+    }
     let mut year = choose(
         "release_year",
         [

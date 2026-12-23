@@ -2541,10 +2541,12 @@ fn resolve_inbound_output(
 /// A directory whose ingest reported review, rejection or a partial publication
 /// is left in place for the operator, and the durable per-directory scan state
 /// keeps repeated scans of pending content idempotent.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct AutoIngestHandler {
     /// Whether video files inside a music-bearing directory are deleted.
     delete_videos: bool,
+    /// File extensions immediately purged from inbound drops.
+    purge_extensions: std::collections::BTreeSet<String>,
 }
 
 impl AutoIngestHandler {
@@ -2553,6 +2555,7 @@ impl AutoIngestHandler {
     pub fn new() -> Self {
         Self {
             delete_videos: true,
+            purge_extensions: std::collections::BTreeSet::new(),
         }
     }
 
@@ -2560,6 +2563,16 @@ impl AutoIngestHandler {
     #[must_use]
     pub fn with_delete_videos(mut self, delete_videos: bool) -> Self {
         self.delete_videos = delete_videos;
+        self
+    }
+
+    /// Override the immediate-purge extension list.
+    #[must_use]
+    pub fn with_purge_extensions(
+        mut self,
+        purge_extensions: std::collections::BTreeSet<String>,
+    ) -> Self {
+        self.purge_extensions = purge_extensions;
         self
     }
 }
@@ -2593,6 +2606,7 @@ impl JobHandler for AutoIngestHandler {
     async fn handle(&self, context: &JobContext) -> HandlerOutcome {
         crate::ingest::inbound::manager::InboundDropManager::new()
             .with_delete_videos(self.delete_videos)
+            .with_purge_extensions(self.purge_extensions.clone())
             .handle(context)
             .await
     }
@@ -4324,6 +4338,7 @@ impl JobHandler for ArtworkSearchHandler {
 #[derive(Debug, Clone)]
 pub struct LibraryHandlers {
     delete_videos: bool,
+    purge_extensions: std::collections::BTreeSet<String>,
     delete_excluded_content: bool,
     janitor: crate::ingest::janitor::JanitorPolicy,
     artwork_settings: crate::artwork_providers::ArtworkRemoteSettings,
@@ -4336,6 +4351,7 @@ impl LibraryHandlers {
     pub fn new() -> Self {
         Self {
             delete_videos: true,
+            purge_extensions: std::collections::BTreeSet::new(),
             delete_excluded_content: false,
             janitor: crate::ingest::janitor::JanitorPolicy::report_only(),
             artwork_settings: crate::artwork_providers::ArtworkRemoteSettings::default(),
@@ -4346,6 +4362,16 @@ impl LibraryHandlers {
     #[must_use]
     pub fn with_delete_videos(mut self, delete_videos: bool) -> Self {
         self.delete_videos = delete_videos;
+        self
+    }
+
+    /// Configure file extensions to immediately purge from inbound drops.
+    #[must_use]
+    pub fn with_purge_extensions(
+        mut self,
+        purge_extensions: std::collections::BTreeSet<String>,
+    ) -> Self {
+        self.purge_extensions = purge_extensions;
         self
     }
 
@@ -4823,7 +4849,7 @@ async fn enrich_source_from_musicbrainz_mirror(
     }
     let mb_pool = crate::musicbrainz_mirror::shared_pool().await?;
     let normalized = crate::musicbrainz_mirror::normalize_text(artist_name);
-    let artist_mbid: Option<String> = sqlx::query_scalar(
+    let artist_mbid: Option<String> = if let Some(mbid) = sqlx::query_scalar(
         "SELECT e.external_id \
          FROM artist a \
          JOIN artist_external_identifier e ON e.artist_id = a.id \
@@ -4837,7 +4863,25 @@ async fn enrich_source_from_musicbrainz_mirror(
     .fetch_optional(pool)
     .await
     .ok()
-    .flatten();
+    .flatten()
+    {
+        Some(mbid)
+    } else {
+        // Fall back to an exact, unambiguous Artist match in the local
+        // MusicBrainz mirror so new/unlinked Artists still benefit from
+        // release-year and track-title enrichment during ingest.
+        let rows: Vec<(String,)> =
+            sqlx::query_as("SELECT mbid::text FROM mb_live.artist WHERE name_norm = $1 LIMIT 2")
+                .bind(&normalized)
+                .fetch_all(&mb_pool)
+                .await
+                .unwrap_or_default();
+        if rows.len() == 1 {
+            rows.into_iter().next().map(|(mbid,)| mbid)
+        } else {
+            None
+        }
+    };
     let artist_mbid = artist_mbid?;
     let matched = crate::musicbrainz_mirror::query::resolve_release_for_artist_mbid(
         &mb_pool,
@@ -4864,6 +4908,7 @@ async fn enrich_source_from_musicbrainz_mirror(
         && !source.conflicts.contains(&"release_year")
         && let Some(year) = matched.year.and_then(|year| u16::try_from(year).ok())
     {
+        source.year = Some(year);
         source.metadata_document.release.year = Some(year);
         filled_fields.push("release_year");
     }
@@ -4943,6 +4988,7 @@ impl JobHandler for LibraryHandlers {
             JobKind::AutoIngest => {
                 AutoIngestHandler::new()
                     .with_delete_videos(self.delete_videos)
+                    .with_purge_extensions(self.purge_extensions.clone())
                     .handle(context)
                     .await
             }

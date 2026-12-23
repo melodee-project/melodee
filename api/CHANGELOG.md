@@ -10,6 +10,16 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Added `MELODEE_AUTO_INGEST_PURGE_EXTENSIONS` to immediately delete configured
+  non-audio extensions (including dotfile markers such as `.blackbeard-album`)
+  from inbound drops during scan, letting the bottom-up pruner remove empty
+  parent/child directory trees.
+- Improved ingest metadata fallback: `DirectoryNameParser` now parses leading
+  `YYYY.MM.DD` / `YYYY-MM-DD` dates with em-dash/en-dash separators and climbs
+  past numbered grouping folders (`01 — Albums`, `02 — Misc`); multi-artist
+  directories without `ALBUMARTIST` infer `"Various Artists"`; and
+  `enrich_source_from_musicbrainz_mirror` falls back to exact unambiguous
+  `mb_live.artist` matches and syncs `source.year`.
 - Added `ep`, `single`, and `remix` to `ReleaseClassification`
   (`0122_release_classification_ep_single_remix.sql`), OpenAPI `classification`
   enums, ingest type-hint mapping, artwork provider matching, and MusicBrainz
