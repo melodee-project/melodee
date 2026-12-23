@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added human-readable candidate validation details (`outcomeDetail`) to artwork
+  search targets so the Admin UI (both the Artist/Release Artwork panel and
+  per-Release batch results) and API logs explain why a candidate image was
+  rejected (for example, dimensions below the minimum floor, aspect ratio out of
+  range, or unsupported media type).
 - Added `python3 scripts/system.py update --candidate` for one-command
   production updates with mandatory pre-update `db-backup` + `pg_restore -l`
   archive verification, automatic `.env` image pin syncing from

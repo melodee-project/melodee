@@ -740,6 +740,31 @@ pub async fn process_target(
     now: Timestamp,
     fence: Option<&crate::store::jobs::AttemptFence>,
 ) -> ManagerOutcome {
+    let mut detail = None;
+    process_target_with_detail(
+        pool,
+        volume,
+        volume_id,
+        settings,
+        target,
+        now,
+        fence,
+        &mut detail,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+async fn process_target_with_detail(
+    pool: &PgPool,
+    volume: &Volume,
+    volume_id: i64,
+    settings: &ArtworkRemoteSettings,
+    target: &artwork_search::SearchTarget,
+    now: Timestamp,
+    fence: Option<&crate::store::jobs::AttemptFence>,
+    outcome_detail: &mut Option<String>,
+) -> ManagerOutcome {
     let Some(kind) = owner_kind(&target.owner_kind) else {
         return ManagerOutcome::Failed {
             code: "artwork.target.owner",
@@ -1069,6 +1094,7 @@ pub async fn process_target(
     let mut saw_identity = false;
     let mut quality_review = false;
     let mut incomplete: Option<&'static str> = None;
+    let mut rejection_details: Vec<String> = Vec::new();
     let now_ms = i64::try_from(now.as_millis()).unwrap_or(i64::MAX);
     for (provider_index, (provider, _)) in enabled.iter().enumerate() {
         if cached.get(provider_index).copied().unwrap_or(false) {
@@ -1194,6 +1220,7 @@ pub async fn process_target(
                 let evidence = candidate_evidence(&candidates);
                 let mut provider_rejected = true;
                 let mut provider_reject_code = "artwork.candidate_rejected";
+                let mut provider_reject_detail: Option<String> = None;
                 for candidate in candidates.into_iter().take(settings.max_candidates) {
                     if artwork_search::batch_cancelled(pool, target.batch_public_id)
                         .await
@@ -1250,6 +1277,9 @@ pub async fn process_target(
                                 incomplete = Some(error.code);
                             } else {
                                 provider_reject_code = error.code;
+                                if error.detail.is_some() {
+                                    provider_reject_detail = error.detail;
+                                }
                             }
                             continue;
                         }
@@ -1261,6 +1291,8 @@ pub async fn process_target(
                         candidate_fingerprint,
                     ) {
                         provider_reject_code = "artwork.exclusion";
+                        provider_reject_detail =
+                            Some("candidate matched an excluded image".to_owned());
                         continue;
                     }
                     if let Some(current) = &current {
@@ -1277,6 +1309,10 @@ pub async fn process_target(
                             // larger unrelated image is never a quality upgrade.
                             if !same_visual {
                                 provider_reject_code = "artwork.quality.composition";
+                                provider_reject_detail = Some(
+                                    "candidate has a different composition than the current image"
+                                        .to_owned(),
+                                );
                                 continue;
                             }
                             let current_pixels =
@@ -1288,6 +1324,10 @@ pub async fn process_target(
                                 && candidate_pixels >= current_pixels.saturating_mul(4);
                             if !strong_improvement {
                                 provider_reject_code = "artwork.quality.review";
+                                provider_reject_detail = Some(format!(
+                                    "{}×{} is not a clear resolution upgrade over current {}×{}",
+                                    prepared.width, prepared.height, current.width, current.height
+                                ));
                                 quality_review = true;
                                 continue;
                             }
@@ -1321,15 +1361,23 @@ pub async fn process_target(
                             );
                             if !detail_improved {
                                 provider_reject_code = "artwork.quality.review";
+                                provider_reject_detail = Some(
+                                    "candidate did not improve visual detail over the current image"
+                                        .to_owned(),
+                                );
                                 quality_review = true;
                                 continue;
                             }
                         } else if same_visual {
                             provider_reject_code = "artwork.duplicate";
+                            provider_reject_detail =
+                                Some("candidate matches the current artwork".to_owned());
                             continue;
                         }
                         if current.digest == prepared.digest {
                             provider_reject_code = "artwork.duplicate";
+                            provider_reject_detail =
+                                Some("candidate matches the current artwork".to_owned());
                             continue;
                         }
                     }
@@ -1449,6 +1497,11 @@ pub async fn process_target(
                 // the rejection reason and cache a conclusive miss so the next
                 // nightly sweep does not re-admit the same owner.
                 if provider_rejected {
+                    if let Some(detail) = provider_reject_detail {
+                        rejection_details.push(format!("{provider}: {detail}"));
+                    } else {
+                        rejection_details.push(format!("{provider}: {provider_reject_code}"));
+                    }
                     record_provider_attempt_or_warn(
                         pool,
                         target.public_id,
@@ -1576,6 +1629,15 @@ pub async fn process_target(
         };
     }
     if quality_review {
+        if !rejection_details.is_empty() {
+            *outcome_detail = Some(
+                rejection_details
+                    .join("; ")
+                    .chars()
+                    .take(500)
+                    .collect::<String>(),
+            );
+        }
         return ManagerOutcome::NeedsReview {
             code: "artwork.quality.review",
         };
@@ -1614,6 +1676,15 @@ pub async fn process_target(
             retry_after_ms: Some(300_000),
         };
     }
+    if !rejection_details.is_empty() {
+        *outcome_detail = Some(
+            rejection_details
+                .join("; ")
+                .chars()
+                .take(500)
+                .collect::<String>(),
+        );
+    }
     ManagerOutcome::Unchanged {
         code: "artwork.no_suitable_image",
     }
@@ -1646,7 +1717,18 @@ pub async fn run_target(
     now: Timestamp,
     fence: Option<&crate::store::jobs::AttemptFence>,
 ) -> Result<ManagerOutcome, StoreError> {
-    let outcome = process_target(pool, volume, volume_id, settings, target, now, fence).await;
+    let mut outcome_detail = None;
+    let outcome = process_target_with_detail(
+        pool,
+        volume,
+        volume_id,
+        settings,
+        target,
+        now,
+        fence,
+        &mut outcome_detail,
+    )
+    .await;
     let (result, code, retry) = outcome.parts();
     let retry = if matches!(outcome, ManagerOutcome::Failed { .. }) {
         retry.map(|delay| transient_retry_ms(delay, target.public_id))
@@ -1676,6 +1758,7 @@ pub async fn run_target(
         target.public_id,
         result,
         code,
+        outcome_detail.as_deref(),
         provider,
         artwork,
         next_attempt_at_ms,

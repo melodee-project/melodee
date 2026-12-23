@@ -8,6 +8,13 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Added
+
+- Added nullable `outcome_detail` column (`0121_artwork_target_outcome_detail.sql`)
+  and additive `outcomeDetail` field on `ArtworkSearchTarget` (`GET /api/v1/admin/artwork-searches/{id}`)
+  along with structured `tracing::info!` rejection logs so operators see the
+  exact reason an artwork candidate failed validation (`ADR-0016`).
+
 ### Changed
 
 - Changed `MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS` to default to `0`

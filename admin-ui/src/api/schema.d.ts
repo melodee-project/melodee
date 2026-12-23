@@ -9081,6 +9081,7 @@ export interface components {
             state: "pending" | "running" | "succeeded" | "skipped" | "failed" | "needs_review" | "cancelled";
             attempts: number;
             outcomeCode?: string | null;
+            outcomeDetail?: string | null;
             provider?: string | null;
             /** Format: uuid */
             resultArtworkId?: string | null;

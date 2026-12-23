@@ -230,6 +230,8 @@ pub struct SearchTargetDto {
     pub attempts: i32,
     /// Outcome code.
     pub outcome_code: Option<String>,
+    /// Human-readable validation or rejection detail, when available.
+    pub outcome_detail: Option<String>,
     /// Provider.
     pub provider: Option<String>,
     /// Result artwork id.
@@ -260,6 +262,7 @@ impl From<SearchTarget> for SearchTargetDto {
             state: target.state,
             attempts: target.attempts,
             outcome_code: target.outcome_code,
+            outcome_detail: target.outcome_detail,
             provider: target.provider,
             result_artwork_id: target
                 .result_artwork_public_id

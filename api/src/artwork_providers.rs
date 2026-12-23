@@ -3575,10 +3575,12 @@ pub async fn search_automatic(
 }
 
 /// Safe candidate-download failure with an optional provider retry delay.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CandidateDownloadError {
     /// Stable reason code.
     pub code: &'static str,
+    /// Human-readable explanation when validation or fetch rejected the candidate.
+    pub detail: Option<String>,
     /// Provider-requested delay, when supplied.
     pub retry_after_ms: Option<i64>,
 }
@@ -3587,23 +3589,40 @@ fn candidate_download_error(
     error: &provider_artwork::ProviderArtworkError,
 ) -> CandidateDownloadError {
     use provider_artwork::ProviderArtworkError as Provider;
-    let (code, retry_after_ms) = match error {
-        Provider::Status(404) => ("provider.candidate_missing", None),
+    let (code, detail, retry_after_ms) = match error {
+        Provider::Status(404) => (
+            "provider.candidate_missing",
+            Some("candidate image returned 404 Not Found".to_owned()),
+            None,
+        ),
         Provider::StatusWithRetry(429, delay) => (
             "provider.candidate_rate_limited",
+            None,
             Some(i64::try_from(*delay).unwrap_or(i64::MAX)),
         ),
         Provider::StatusWithRetry(500..=599, delay) => (
             "provider.candidate_unavailable",
+            None,
             Some(i64::try_from(*delay).unwrap_or(i64::MAX)),
         ),
-        Provider::StatusWithRetry(_, _) | Provider::Fetch(_) => ("provider.candidate_fetch", None),
-        Provider::TooLarge => ("provider.candidate_too_large", None),
-        Provider::ContentType => ("provider.candidate_type", None),
-        _ => ("provider.candidate_invalid", None),
+        Provider::StatusWithRetry(_, _) | Provider::Fetch(_) => {
+            ("provider.candidate_fetch", None, None)
+        }
+        Provider::TooLarge => (
+            "provider.candidate_too_large",
+            Some("candidate image exceeds maximum allowed size".to_owned()),
+            None,
+        ),
+        Provider::ContentType => (
+            "provider.candidate_type",
+            Some("unsupported media type (expected JPEG or PNG)".to_owned()),
+            None,
+        ),
+        _ => ("provider.candidate_invalid", None, None),
     };
     CandidateDownloadError {
         code,
+        detail,
         retry_after_ms,
     }
 }
@@ -3665,6 +3684,7 @@ pub async fn download_candidate(
     {
         return Err(CandidateDownloadError {
             code: "provider.candidate_destination",
+            detail: Some("candidate image host is not allowed for this provider".to_owned()),
             retry_after_ms: None,
         });
     }
@@ -3675,6 +3695,7 @@ pub async fn download_candidate(
     {
         return Err(CandidateDownloadError {
             code: "provider.candidate_circuit_open",
+            detail: None,
             retry_after_ms: Some(300_000),
         });
     }
@@ -3702,12 +3723,41 @@ pub async fn download_candidate(
                 return Err(candidate_download_error(&error));
             }
         };
-    let media_type = match media_type.as_str() {
+    let (media_type, prepared) = prepare_candidate_image(
+        candidate,
+        bytes,
+        &media_type,
+        min_width,
+        min_height,
+        max_aspect,
+    )
+    .await?;
+    Ok((prepared.original.clone(), media_type, prepared))
+}
+
+async fn prepare_candidate_image(
+    candidate: &ProviderCandidate,
+    bytes: Vec<u8>,
+    raw_media_type: &str,
+    min_width: u32,
+    min_height: u32,
+    max_aspect: f64,
+) -> Result<(&'static str, PreparedImage), CandidateDownloadError> {
+    let media_type = match raw_media_type {
         "image/jpeg" => "image/jpeg",
         "image/png" => "image/png",
-        _ => {
+        other => {
+            tracing::info!(
+                provider = %candidate.provider,
+                url = %candidate.url,
+                media_type = %other,
+                "artwork candidate rejected: unsupported media type"
+            );
             return Err(CandidateDownloadError {
                 code: "provider.candidate_type",
+                detail: Some(format!(
+                    "unsupported media type {other} (expected JPEG or PNG)"
+                )),
                 retry_after_ms: None,
             });
         }
@@ -3716,26 +3766,76 @@ pub async fn download_candidate(
         .await
         .map_err(|_| CandidateDownloadError {
             code: "provider.candidate_prepare",
+            detail: None,
             retry_after_ms: None,
         })?
-        .map_err(|_| CandidateDownloadError {
-            code: "provider.candidate_decode",
-            retry_after_ms: None,
+        .map_err(|_| {
+            tracing::info!(
+                provider = %candidate.provider,
+                url = %candidate.url,
+                media_type,
+                "artwork candidate rejected: image decode failed"
+            );
+            CandidateDownloadError {
+                code: "provider.candidate_decode",
+                detail: Some("image could not be decoded".to_owned()),
+                retry_after_ms: None,
+            }
         })?;
+    validate_candidate_dimensions(candidate, &prepared, min_width, min_height, max_aspect)?;
+    Ok((media_type, prepared))
+}
+
+fn validate_candidate_dimensions(
+    candidate: &ProviderCandidate,
+    prepared: &PreparedImage,
+    min_width: u32,
+    min_height: u32,
+    max_aspect: f64,
+) -> Result<(), CandidateDownloadError> {
     if prepared.width < min_width || prepared.height < min_height {
+        let detail = format!(
+            "{}×{} is below the minimum {}×{} required",
+            prepared.width, prepared.height, min_width, min_height
+        );
+        tracing::info!(
+            provider = %candidate.provider,
+            url = %candidate.url,
+            width = prepared.width,
+            height = prepared.height,
+            min_width,
+            min_height,
+            "artwork candidate rejected: below minimum dimensions"
+        );
         return Err(CandidateDownloadError {
             code: "provider.candidate_below_minimum",
+            detail: Some(detail),
             retry_after_ms: None,
         });
     }
     let ratio = f64::from(prepared.width) / f64::from(prepared.height.max(1));
     if ratio < 1.0 / max_aspect || ratio > max_aspect {
+        let display_ratio = ratio.max(1.0 / ratio);
+        let detail = format!(
+            "{}×{} (aspect ratio {display_ratio:.2}:1) exceeds the maximum {max_aspect:.2}:1 ratio",
+            prepared.width, prepared.height
+        );
+        tracing::info!(
+            provider = %candidate.provider,
+            url = %candidate.url,
+            width = prepared.width,
+            height = prepared.height,
+            ratio,
+            max_aspect,
+            "artwork candidate rejected: aspect ratio out of range"
+        );
         return Err(CandidateDownloadError {
             code: "provider.candidate_aspect",
+            detail: Some(detail),
             retry_after_ms: None,
         });
     }
-    Ok((prepared.original.clone(), media_type, prepared))
+    Ok(())
 }
 
 #[cfg(test)]

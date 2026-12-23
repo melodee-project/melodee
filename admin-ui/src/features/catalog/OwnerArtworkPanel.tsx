@@ -764,6 +764,9 @@ export function OwnerArtworkPanel({
                 ) : null}
               </p>
               {searchSummary ? <p className="small">{searchSummary}</p> : null}
+              {target?.outcomeDetail ? (
+                <p className="small subtle">{target.outcomeDetail}</p>
+              ) : null}
               {search.data && search.data.ownerCounts.length > 0 ? (
                 <p className="tiny subtle">
                   {search.data.ownerCounts

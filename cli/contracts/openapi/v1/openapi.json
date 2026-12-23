@@ -14786,6 +14786,10 @@
             "type": "string",
             "nullable": true
           },
+          "outcomeDetail": {
+            "type": "string",
+            "nullable": true
+          },
           "provider": {
             "type": "string",
             "nullable": true

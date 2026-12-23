@@ -881,6 +881,9 @@ export function ArtistReleasesPanel({
                                   {release?.title ?? target.ownerId} · {target.state}
                                   {target.outcomeCode ? ` · ${target.outcomeCode}` : ""}
                                   {target.provider ? ` · ${target.provider}` : ""}
+                                  {target.outcomeDetail
+                                    ? ` — ${target.outcomeDetail}`
+                                    : ""}
                                 </li>
                               );
                             })}

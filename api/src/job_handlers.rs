@@ -3957,6 +3957,7 @@ impl ArtworkSearchHandler {
                     "artwork.storage.unavailable",
                     None,
                     None,
+                    None,
                     Some(retry_at),
                 )
                 .await;

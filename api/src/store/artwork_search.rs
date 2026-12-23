@@ -198,6 +198,8 @@ pub struct SearchTarget {
     pub attempts: i32,
     /// Outcome code.
     pub outcome_code: Option<String>,
+    /// Human-readable rejection or validation detail, when available.
+    pub outcome_detail: Option<String>,
     /// Winning provider or origin.
     pub provider: Option<String>,
     /// Result artwork public id.
@@ -225,6 +227,7 @@ struct RawTarget {
     state: String,
     attempts: i32,
     outcome_code: Option<String>,
+    outcome_detail: Option<String>,
     provider: Option<String>,
     result_artwork_public_id: Option<Uuid>,
     result_revision: Option<i32>,
@@ -249,6 +252,7 @@ impl From<RawTarget> for SearchTarget {
             state: row.state,
             attempts: row.attempts,
             outcome_code: row.outcome_code,
+            outcome_detail: row.outcome_detail,
             provider: row.provider,
             result_artwork_public_id: row.result_artwork_public_id,
             result_revision: row.result_revision,
@@ -260,7 +264,7 @@ impl From<RawTarget> for SearchTarget {
 const TARGET_SELECT: &str = "SELECT t.public_id, b.public_id AS batch_public_id, b.trigger, \
         t.owner_kind, t.owner_public_id, t.purpose, t.intent, t.expected_artwork_public_id, \
         t.expected_revision, t.expected_additional_public_id, t.expected_additional_revision, \
-        t.reason, t.state, t.attempts, t.outcome_code, t.provider, \
+        t.reason, t.state, t.attempts, t.outcome_code, t.outcome_detail, t.provider, \
         t.result_artwork_public_id, t.result_revision, \
         (EXTRACT(EPOCH FROM t.next_attempt_at) * 1000)::bigint AS next_attempt_at_ms \
    FROM artwork_search_target t JOIN artwork_search_batch b ON b.id = t.batch_id";
@@ -1623,7 +1627,7 @@ pub async fn claim_next_target(
            (SELECT trigger FROM artwork_search_batch WHERE id = batch_id) AS trigger, \
            owner_kind, owner_public_id, purpose, intent, expected_artwork_public_id, \
            expected_revision, expected_additional_public_id, expected_additional_revision, \
-           reason, state, attempts, outcome_code, provider, result_artwork_public_id, \
+           reason, state, attempts, outcome_code, outcome_detail, provider, result_artwork_public_id, \
            result_revision, (EXTRACT(EPOCH FROM next_attempt_at) * 1000)::bigint AS next_attempt_at_ms";
     for (id, owner_kind, owner_public_id, purpose) in candidates {
         let key = lookup_lock_key(&owner_kind, owner_public_id, &purpose);
@@ -1747,11 +1751,13 @@ pub enum TargetResult {
 ///
 /// # Errors
 /// Returns [`StoreError`] for database failure.
+#[allow(clippy::too_many_arguments)]
 pub async fn complete_target(
     pool: &PgPool,
     target_public: Uuid,
     result: TargetResult,
     outcome_code: &str,
+    outcome_detail: Option<&str>,
     provider: Option<&str>,
     result_artwork: Option<(Uuid, i32)>,
     next_attempt_at_ms: Option<i64>,
@@ -1770,7 +1776,7 @@ pub async fn complete_target(
         "UPDATE artwork_search_target SET \
                 state = CASE WHEN $2 = 'failed' AND $7::bigint IS NOT NULL AND attempts < 3 \
                     THEN 'pending' ELSE $2 END, \
-                outcome_code = $3, provider = $4, result_artwork_public_id = $5, \
+                outcome_code = $3, outcome_detail = $8, provider = $4, result_artwork_public_id = $5, \
                 result_revision = $6, \
                 next_attempt_at = CASE WHEN $2 = 'failed' AND $7::bigint IS NOT NULL \
                     AND attempts < 3 THEN to_timestamp($7::bigint / 1000.0) ELSE NULL END, \
@@ -1785,6 +1791,7 @@ pub async fn complete_target(
     .bind(result_artwork.map(|(id, _)| id))
     .bind(result_artwork.map(|(_, revision)| revision))
     .bind(next_attempt_at_ms)
+    .bind(outcome_detail)
     .fetch_optional(&mut *tx)
     .await?;
     if let Some((batch_id, _, new_state)) = row
