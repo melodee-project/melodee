@@ -112,6 +112,21 @@ WEBSITE_PATTERNS: tuple[str, ...] = (
     "versions.lock.json",
 )
 
+# Parser / untrusted-input paths that require running the cargo-fuzz suite in
+# api.yml. Routine API endpoints, migrations, or unrelated Cargo bumps skip the
+# 12+ minute sanitizer fuzz job on PRs (full matrix and workflow_dispatch still
+# run it).
+API_FUZZ_PATTERNS: tuple[str, ...] = (
+    "api/fuzz/**",
+    "api/crates/**",
+    "api/src/ingest/**",
+    "api/src/mql/**",
+    "api/src/domain/**",
+    "api/src/playlists/**",
+    "api/src/legacy/**",
+    "shared/melodee-metadata/**",
+)
+
 # CI/release tooling changes are never eligible for scoped checks or verified
 # tree reuse; they force the full matrix.
 TRUSTED_TOOLING_PATTERNS: tuple[str, ...] = (
@@ -126,6 +141,7 @@ LOCK_ONLY_PATHS = frozenset({"versions.lock.json"})
 class Scope:
     full: bool = False
     api: bool = False
+    api_fuzz: bool = False
     admin_ui: bool = False
     auth_ui: bool = False
     cli: bool = False
@@ -144,6 +160,7 @@ class Scope:
             "schema": SCHEMA,
             "full": self.full,
             "api": self.api,
+            "api-fuzz": self.api_fuzz,
             "admin-ui": self.admin_ui,
             "auth-ui": self.auth_ui,
             "cli": self.cli,
@@ -161,7 +178,7 @@ class Scope:
     def github_outputs(self) -> dict[str, str]:
         data = self.as_dict()
         keys = (
-            "full", "api", "admin-ui", "auth-ui", "cli", "distribution",
+            "full", "api", "api-fuzz", "admin-ui", "auth-ui", "cli", "distribution",
             "website", "contract", "contract_api", "contract_admin_ui",
             "contract_auth_ui", "contract_cli", "lock",
         )
@@ -239,13 +256,18 @@ def classify(changed_files: list[str]) -> Scope:
         if path.startswith("shared/melodee-metadata/"):
             scope.distribution = True
             scope.api = True
+            scope.api_fuzz = True
             scope.cli = True
-            scope.reasons.append(f"{path}: shared metadata crate change affects API and CLI")
+            scope.reasons.append(f"{path}: shared metadata crate change affects API, fuzz, and CLI")
             continue
         if path.startswith("api/"):
             scope.distribution = True
             scope.api = True
-            scope.reasons.append(f"{path}: API source/build/test change")
+            if matches(path, API_FUZZ_PATTERNS):
+                scope.api_fuzz = True
+                scope.reasons.append(f"{path}: API parser/fuzz source change")
+            else:
+                scope.reasons.append(f"{path}: API source/build/test change")
             continue
         if path.startswith("admin-ui/"):
             scope.distribution = True
@@ -281,6 +303,7 @@ def classify(changed_files: list[str]) -> Scope:
 def full_matrix(scope: Scope) -> Scope:
     scope.full = True
     scope.api = True
+    scope.api_fuzz = True
     scope.admin_ui = True
     scope.auth_ui = True
     scope.cli = True

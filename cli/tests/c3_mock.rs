@@ -43,8 +43,19 @@ fn server_status_negotiates_the_pinned_contract_without_a_token() {
     let out = run(&["--server", &mock.url, "-o", "json", "server", "status"]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let value = json_stdout(&out);
+    let provenance: Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/contracts/openapi/PROVENANCE.json"
+        ))
+        .expect("vendored provenance"),
+    )
+    .expect("valid provenance json");
     assert_eq!(value["contract"]["compatible"], true);
-    assert_eq!(value["contract"]["server_version"], "1.18.0");
+    assert_eq!(
+        value["contract"]["server_version"],
+        provenance["contractVersion"]
+    );
     assert_eq!(value["contract"]["api_major"], 1);
     assert_eq!(value["authenticated"], false);
     assert_eq!(value["readiness_verified"], false);

@@ -24,6 +24,12 @@ name: api
 
 on:
   workflow_call:
+    inputs:
+      run_fuzz:
+        description: Run cargo-fuzz parser targets (scoped to parser/metadata changes and full runs)
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch:
 
 permissions:
@@ -111,29 +117,80 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
           ffmpeg libchromaprint-tools
       - name: Catalog schema, constraints and coordination
-        run: cargo nextest run --test database
+        id: suite_database
+        continue-on-error: true
+        run: cargo nextest run --test database --no-fail-fast
       - name: End-to-end ingestion slice
-        run: cargo nextest run --test ingest
+        id: suite_ingest
+        continue-on-error: true
+        run: cargo nextest run --test ingest --no-fail-fast
       - name: Secured native API contract
-        run: cargo nextest run --test api_v1
+        id: suite_api_v1
+        continue-on-error: true
+        run: cargo nextest run --test api_v1 --no-fail-fast
       - name: Artist relationships and bounded search (ADR-0063)
-        run: cargo nextest run --test artist_relationships
+        id: suite_artist_relationships
+        continue-on-error: true
+        run: cargo nextest run --test artist_relationships --no-fail-fast
       - name: Authentication/authorization security regressions
-        run: cargo nextest run --test security
+        id: suite_security
+        continue-on-error: true
+        run: cargo nextest run --test security --no-fail-fast
       - name: Bounded soak regression
-        run: cargo nextest run --test soak
+        id: suite_soak
+        continue-on-error: true
+        run: cargo nextest run --test soak --no-fail-fast
       - name: Dynamic playlist definitions, evaluation and interchange
-        run: cargo nextest run --test dynamic_playlists
+        id: suite_dynamic_playlists
+        continue-on-error: true
+        run: cargo nextest run --test dynamic_playlists --no-fail-fast
       - name: Drop janitor and inbound drop resolution (ADR-0067, ADR-0081, ADR-0084)
-        run: cargo nextest run --test drop_janitor
+        id: suite_drop_janitor
+        continue-on-error: true
+        run: cargo nextest run --test drop_janitor --no-fail-fast
       - name: Automatic ingestion from inbound watchers (ADR-0051, ADR-0055)
-        run: cargo nextest run --test auto_ingest
+        id: suite_auto_ingest
+        continue-on-error: true
+        run: cargo nextest run --test auto_ingest --no-fail-fast
       - name: Object ownership and authorization boundaries
-        run: cargo nextest run --test object_ownership
+        id: suite_object_ownership
+        continue-on-error: true
+        run: cargo nextest run --test object_ownership --no-fail-fast
       - name: Authentication failure recovery
-        run: cargo nextest run --test auth_failure_recovery
+        id: suite_auth_failure_recovery
+        continue-on-error: true
+        run: cargo nextest run --test auth_failure_recovery --no-fail-fast
       - name: Artwork discovery, recovery and provider fixtures (ADR-0100)
-        run: cargo nextest run --test artwork_manager
+        id: suite_artwork_manager
+        continue-on-error: true
+        run: cargo nextest run --test artwork_manager --no-fail-fast
+      - name: Fail if any database suite failed
+        run: |
+          failed=""
+          for pair in \
+            "database:${{ steps.suite_database.outcome }}" \
+            "ingest:${{ steps.suite_ingest.outcome }}" \
+            "api_v1:${{ steps.suite_api_v1.outcome }}" \
+            "artist_relationships:${{ steps.suite_artist_relationships.outcome }}" \
+            "security:${{ steps.suite_security.outcome }}" \
+            "soak:${{ steps.suite_soak.outcome }}" \
+            "dynamic_playlists:${{ steps.suite_dynamic_playlists.outcome }}" \
+            "drop_janitor:${{ steps.suite_drop_janitor.outcome }}" \
+            "auto_ingest:${{ steps.suite_auto_ingest.outcome }}" \
+            "object_ownership:${{ steps.suite_object_ownership.outcome }}" \
+            "auth_failure_recovery:${{ steps.suite_auth_failure_recovery.outcome }}" \
+            "artwork_manager:${{ steps.suite_artwork_manager.outcome }}"; do
+            name="${pair%%:*}"
+            outcome="${pair##*:}"
+            if [ "$outcome" != "success" ]; then
+              echo "FAILED suite: $name ($outcome)" >&2
+              failed="$failed $name"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "Database suite failures:$failed" >&2
+            exit 1
+          fi
 
   database-18:
     name: catalog schema suite (PostgreSQL 18)
@@ -224,6 +281,7 @@ jobs:
 
   fuzz:
     name: parser fuzz targets
+    if: ${{ github.event_name == 'workflow_dispatch' || inputs.run_fuzz }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

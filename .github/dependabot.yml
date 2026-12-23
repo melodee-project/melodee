@@ -5,43 +5,115 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     commit-message:
       prefix: deps(api)
+    groups:
+      api-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
 
   - package-ecosystem: cargo
     directory: /cli
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     commit-message:
       prefix: deps(cli)
+    groups:
+      cli-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
 
   - package-ecosystem: npm
     directory: /admin-ui
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 4
     commit-message:
       prefix: deps(admin-ui)
+    groups:
+      mantine:
+        patterns:
+          - "@mantine/*"
+        update-types:
+          - minor
+          - patch
+      admin-ui-tooling:
+        patterns:
+          - "eslint*"
+          - "@eslint/*"
+          - "typescript-eslint"
+          - "vitest"
+          - "@vitest/*"
+          - "jsdom"
+          - "@testing-library/*"
+          - "playwright"
+          - "@playwright/*"
+          - "@types/*"
+          - "prettier"
+        update-types:
+          - minor
+          - patch
+      admin-ui-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
 
   - package-ecosystem: npm
     directory: /auth-ui
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 4
     commit-message:
       prefix: deps(auth-ui)
+    groups:
+      mantine:
+        patterns:
+          - "@mantine/*"
+        update-types:
+          - minor
+          - patch
+      auth-ui-tooling:
+        patterns:
+          - "eslint*"
+          - "@eslint/*"
+          - "typescript-eslint"
+          - "vitest"
+          - "@vitest/*"
+          - "jsdom"
+          - "@testing-library/*"
+          - "playwright"
+          - "@playwright/*"
+          - "@types/*"
+          - "prettier"
+        update-types:
+          - minor
+          - patch
+      auth-ui-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
 
   - package-ecosystem: npm
     directory: /website
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     commit-message:
       prefix: deps(website)
     groups:
@@ -60,6 +132,7 @@ updates:
         patterns:
           - "playwright"
           - "@playwright/*"
+          - "*"
         update-types:
           - minor
           - patch
@@ -74,7 +147,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     commit-message:
       prefix: deps(actions)
     groups:

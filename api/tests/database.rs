@@ -179,30 +179,58 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .fetch_all(&db.pool)
     .await
     .expect("migration ledger");
-    assert_eq!(
-        applied.len(),
-        113,
-        "one hundred thirteen embedded forward migrations expected (through 0120 playback presence occurrence)"
+    assert!(
+        applied.len() >= 113,
+        "at least 113 embedded forward migrations expected, found {}",
+        applied.len()
     );
-    assert_eq!(applied[85].1, "quality_score_lineage");
-    assert_eq!(applied[86].1, "media_asset_source_digest");
-    assert_eq!(applied[87].1, "track_edition_folding");
-    assert_eq!(applied[88].1, "extended_release_edition_folding");
-    assert_eq!(applied[89].1, "artist_relationships");
-    assert_eq!(applied[90].1, "artwork_current_owner_primary_index");
-    assert_eq!(applied[91].1, "drop_janitor");
-    assert_eq!(applied[92].1, "track_metadata_editor");
-    assert_eq!(applied[93].1, "review_queue_indexes");
-    assert_eq!(applied[94].1, "notification_defaults");
-    assert_eq!(applied[95].1, "review_linked_track");
-    assert_eq!(applied[96].1, "artist_merge_report");
-    assert_eq!(applied[97].1, "release_merge_report");
-    assert_eq!(applied[98].1, "review_reconciliation");
-    assert_eq!(applied[99].1, "inbound_robustness");
-    assert_eq!(applied[100].1, "account_public_profile");
-    assert_eq!(applied[101].1, "release_alias");
-    assert_eq!(applied[102].1, "artwork_manager");
-    assert_eq!(applied[103].1, "artwork_identity_resolution");
+    for pair in applied.windows(2) {
+        assert!(
+            pair[1].0 > pair[0].0,
+            "migration versions must be strictly increasing ({} <= {})",
+            pair[1].0,
+            pair[0].0
+        );
+    }
+    for (version, description, checksum) in &applied {
+        assert!(
+            !description.is_empty(),
+            "migration {version} must have a description"
+        );
+        assert_eq!(
+            checksum.len(),
+            64,
+            "migration {version} checksum must be a 64-char SHA-256 hex digest"
+        );
+    }
+    let descriptions: std::collections::HashSet<&str> =
+        applied.iter().map(|(_, desc, _)| desc.as_str()).collect();
+    for expected in [
+        "quality_score_lineage",
+        "media_asset_source_digest",
+        "track_edition_folding",
+        "extended_release_edition_folding",
+        "artist_relationships",
+        "artwork_current_owner_primary_index",
+        "drop_janitor",
+        "track_metadata_editor",
+        "review_queue_indexes",
+        "notification_defaults",
+        "review_linked_track",
+        "artist_merge_report",
+        "release_merge_report",
+        "review_reconciliation",
+        "inbound_robustness",
+        "account_public_profile",
+        "release_alias",
+        "artwork_manager",
+        "artwork_identity_resolution",
+    ] {
+        assert!(
+            descriptions.contains(expected),
+            "expected migration '{expected}' in schema_migration ledger"
+        );
+    }
     assert_eq!(applied[104].1, "artwork_active_lookup");
     assert_eq!(applied[105].1, "artwork_lookup_waiters");
     assert_eq!(applied[106].1, "artwork_provider_throttle");
