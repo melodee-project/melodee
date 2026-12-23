@@ -41,7 +41,10 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     )
     .expect("valid provenance json");
     assert_eq!(value["contract"], provenance["contractVersion"]);
-    assert_eq!(value["operation_count"], provenance["surface"]["operations"]);
+    assert_eq!(
+        value["operation_count"],
+        provenance["surface"]["operations"]
+    );
     assert_eq!(
         value["admin_operation_count"],
         provenance["surface"]["administrativeOperations"]

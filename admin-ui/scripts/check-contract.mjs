@@ -132,9 +132,7 @@ const actualSurface = {
 };
 for (const [key, expected] of Object.entries(provenance.surface ?? {})) {
   if (key in actualSurface && actualSurface[key] !== expected) {
-    fail(
-      `surface ${key} is ${actualSurface[key]}, expected provenance ${expected}`,
-    );
+    fail(`surface ${key} is ${actualSurface[key]}, expected provenance ${expected}`);
   }
 }
 

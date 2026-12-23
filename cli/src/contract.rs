@@ -276,7 +276,7 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert!(crate::generated::operations::OPERATION_COUNT > 0);
+        const { assert!(crate::generated::operations::OPERATION_COUNT > 0) };
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
         assert!(!admin.is_empty());
         // The API route policy scopes job, provider, catalog and reporting
