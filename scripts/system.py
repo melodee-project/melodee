@@ -944,7 +944,7 @@ def grant_external_runtime_role(values: dict[str, str]) -> None:
         raise Failure('Could not grant the external runtime role its Melodee schema privileges: '
                       f'{detail.splitlines()[-1] if detail else "no output"}. '
                       'Verify that the migration role can administer its own schema.')
-    print(f'External runtime role {app["user"]} granted least-privilege schema access.')
+    print('External runtime role granted least-privilege schema access.')
 
 
 def install(values: dict[str, str], resume: bool = False, storage_name: str = 'Library',

@@ -186,28 +186,38 @@ async function handle(req, res) {
     const clientId = pending?.clientId ?? body.get("client_id") ?? "";
     const nonce = pending?.nonce ?? body.get("nonce") ?? "";
     const codeChallenge = pending?.codeChallenge ?? body.get("code_challenge") ?? "";
-    if (!redirectUri.startsWith("https://") && !redirectUri.startsWith("http://")) {
+    let parsedRedirect;
+    try {
+      parsedRedirect = new URL(redirectUri);
+    } catch {
+      return json(res, 400, { error: "invalid redirect_uri" });
+    }
+    const allowedProtocol =
+      parsedRedirect.protocol === "https:" || parsedRedirect.protocol === "http:";
+    const allowedHost =
+      parsedRedirect.hostname === "127.0.0.1" ||
+      parsedRedirect.hostname === "localhost" ||
+      parsedRedirect.hostname.endsWith(".test");
+    if (!allowedProtocol || !allowedHost) {
       return json(res, 400, { error: "invalid redirect_uri" });
     }
     if (body.get("decision") !== "allow") {
-      return redirect(
-        res,
-        `${redirectUri}?error=access_denied&state=${encodeURIComponent(state)}`,
-      );
+      parsedRedirect.searchParams.set("error", "access_denied");
+      parsedRedirect.searchParams.set("state", state);
+      return redirect(res, parsedRedirect.toString());
     }
     const code = randomBytes(24).toString("hex");
     codes.set(code, {
       clientId,
-      redirectUri,
+      redirectUri: parsedRedirect.toString(),
       nonce,
       codeChallenge,
       sub: body.get("sub") === "fixture-other" ? "fixture-other" : "fixture-listener",
       expiresAt: Date.now() + CODE_TTL_MS,
     });
-    return redirect(
-      res,
-      `${redirectUri}?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`,
-    );
+    parsedRedirect.searchParams.set("code", code);
+    parsedRedirect.searchParams.set("state", state);
+    return redirect(res, parsedRedirect.toString());
   }
   if (req.method === "POST" && url.pathname === "/token") {
     const body = await parseBody(req);
