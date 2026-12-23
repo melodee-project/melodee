@@ -690,6 +690,18 @@ pub async fn list_snapshots(
     Ok(Json(snapshots))
 }
 
+/// `GET /api/v1/admin/reports/highlights`
+pub async fn highlights(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+) -> Result<Json<reports::HighlightsReport>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let report = reports::highlights_report(api.pool())
+        .await
+        .map_err(ApiError::from_store)?;
+    Ok(Json(report))
+}
+
 /// `GET /api/v1/admin/reports/snapshots/{snapshot_id}`
 pub async fn get_snapshot(
     State(state): State<AppState>,

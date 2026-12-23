@@ -1,7 +1,7 @@
 {
   "contractVersion": "1.18.0",
-  "artifactSha256": "f87850b20583c49b53034fadd593562ac04310d16b60f67d8eb1c30248b02118",
-  "totalAdminOperations": 166,
+  "artifactSha256": "8f8e35c79c521f2889ccd5d28a6b34663c71aa96af1d64a9391cdcaa21d4ffa0",
+  "totalAdminOperations": 167,
   "byScope": {
     "catalog.admin.read": 36,
     "catalog.admin.write": 61,
@@ -10,7 +10,7 @@
     "operations.write": 12,
     "providers.read": 1,
     "providers.write": 1,
-    "reporting.read": 12
+    "reporting.read": 13
   },
   "operations": [
     {
@@ -1277,6 +1277,16 @@
       "operationId": "adminReportCompleteness",
       "method": "GET",
       "path": "/api/v1/admin/reports/completeness",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReportHighlights",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/highlights",
       "scope": "reporting.read",
       "capability": "admin_reports",
       "tags": [

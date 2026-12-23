@@ -1,7 +1,7 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.18.0** by `scripts/admin_inventory.py`.
-Total: **166** administrative operations.
+Total: **167** administrative operations.
 
 | Scope | Count |
 |---|---:|
@@ -12,7 +12,7 @@ Total: **166** administrative operations.
 | `operations.write` | 12 |
 | `providers.read` | 1 |
 | `providers.write` | 1 |
-| `reporting.read` | 12 |
+| `reporting.read` | 13 |
 
 | Operation ID | Method | Path | Scope | Capability |
 |---|---|---|---|---|
@@ -143,6 +143,7 @@ Total: **166** administrative operations.
 | `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin_reports` |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin_reports` |
 | `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin_reports` |
+| `adminReportHighlights` | GET | `/api/v1/admin/reports/highlights` | `reporting.read` | `admin_reports` |
 | `adminReportIngestion` | GET | `/api/v1/admin/reports/ingestion` | `reporting.read` | `admin_reports` |
 | `adminReportJobs` | GET | `/api/v1/admin/reports/jobs` | `reporting.read` | `admin_reports` |
 | `adminReportProviders` | GET | `/api/v1/admin/reports/providers` | `reporting.read` | `admin_reports` |

@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { NavLink } from "react-router";
 import {
   IconActivity,
+  IconCalendar,
   IconClock,
   IconCloud,
   IconDatabase,
@@ -13,6 +14,7 @@ import {
   IconRefresh,
   IconServer,
   IconSparkles,
+  IconTrophy,
   IconUsers,
 } from "@tabler/icons-react";
 import {
@@ -20,6 +22,7 @@ import {
   getCatalogStats,
   getMusicbrainzStatus,
   getReportCatalog,
+  getReportHighlights,
   getReportIngestion,
   getReportJobs,
   getReportMissingArtistArtwork,
@@ -148,6 +151,89 @@ function CoverageRow({
   );
 }
 
+function HighlightCard({
+  icon,
+  label,
+  stat,
+  title,
+  to,
+  subtitle,
+  emptyLabel = "No data yet",
+}: {
+  icon: ReactNode;
+  label: string;
+  stat?: string;
+  title?: string;
+  to?: string;
+  subtitle?: ReactNode;
+  emptyLabel?: string;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 6,
+        padding: "12px 14px",
+        borderRadius: 10,
+        border: "1px solid var(--border)",
+        background: "var(--surface-raised, rgba(255, 255, 255, 0.02))",
+        minWidth: 0,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+        }}
+      >
+        <span
+          className="small subtle"
+          style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+        >
+          {icon}
+          {label}
+        </span>
+        {stat ? (
+          <span className="small" style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
+            {stat}
+          </span>
+        ) : null}
+      </div>
+      {title && to ? (
+        <NavLink
+          to={to}
+          className="row-strong"
+          style={{
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+          title={title}
+        >
+          {title}
+        </NavLink>
+      ) : (
+        <span className="small subtle">{emptyLabel}</span>
+      )}
+      {subtitle ? (
+        <div
+          className="small subtle"
+          style={{
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {subtitle}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function StatisticsPage() {
   usePageTitle("Reports · Statistics");
   const { notify } = useToast();
@@ -158,6 +244,10 @@ export function StatisticsPage() {
   const range = useMemo(() => dayRange(windowDays), [windowDays]);
 
   const catalog = useApiResource((s) => getReportCatalog(s), "stats-report-catalog");
+  const highlights = useApiResource(
+    (s) => getReportHighlights(s),
+    "stats-report-highlights",
+  );
   const catalogStats = useApiResource((s) => getCatalogStats(s), "stats-catalog-plays");
   const storage = useApiResource((s) => getReportStorage(s), "stats-report-storage");
   const quality = useApiResource((s) => getReportQuality(s), "stats-report-quality");
@@ -186,6 +276,7 @@ export function StatisticsPage() {
 
   const refreshing =
     catalog.refreshing ||
+    highlights.refreshing ||
     catalogStats.refreshing ||
     storage.refreshing ||
     quality.refreshing ||
@@ -199,6 +290,7 @@ export function StatisticsPage() {
 
   const reloadAll = () => {
     catalog.reload();
+    highlights.reload();
     catalogStats.reload();
     storage.reload();
     quality.reload();
@@ -235,6 +327,7 @@ export function StatisticsPage() {
   }, [ingestion.data, activeMetric]);
 
   const catalogData = catalog.data;
+  const highlightsData = highlights.data;
   const storageData = storage.data;
   const qualityData = quality.data;
   const jobsData = jobs.data;
@@ -283,6 +376,7 @@ export function StatisticsPage() {
       exportedAt: new Date().toISOString(),
       windowDays,
       catalog: catalogData,
+      highlights: highlightsData,
       catalogStats: catalogStats.data,
       storage: storageData,
       quality: qualityData,
@@ -395,6 +489,332 @@ export function StatisticsPage() {
                 },
               ]}
             />
+
+            <Panel title="Library records & highlights">
+              {highlightsData ? (
+                <div className="grid3">
+                  <HighlightCard
+                    icon={<IconTrophy size={15} />}
+                    label="Artist with most Releases"
+                    stat={
+                      highlightsData.artistMostReleases
+                        ? `${formatCount(highlightsData.artistMostReleases.releaseCount)} Releases`
+                        : undefined
+                    }
+                    title={highlightsData.artistMostReleases?.artistName}
+                    to={
+                      highlightsData.artistMostReleases
+                        ? `/library/artists/${highlightsData.artistMostReleases.artistId}`
+                        : undefined
+                    }
+                    subtitle={
+                      highlightsData.artistMostReleases
+                        ? `${formatCount(highlightsData.artistMostReleases.trackCount)} Tracks`
+                        : undefined
+                    }
+                  />
+
+                  <HighlightCard
+                    icon={<IconUsers size={15} />}
+                    label="Artist with most Tracks"
+                    stat={
+                      highlightsData.artistMostTracks
+                        ? `${formatCount(highlightsData.artistMostTracks.trackCount)} Tracks`
+                        : undefined
+                    }
+                    title={highlightsData.artistMostTracks?.artistName}
+                    to={
+                      highlightsData.artistMostTracks
+                        ? `/library/artists/${highlightsData.artistMostTracks.artistId}`
+                        : undefined
+                    }
+                    subtitle={
+                      highlightsData.artistMostTracks
+                        ? `${formatCount(highlightsData.artistMostTracks.releaseCount)} Releases`
+                        : undefined
+                    }
+                  />
+
+                  <HighlightCard
+                    icon={<IconDisc size={15} />}
+                    label="Release with most Tracks"
+                    stat={
+                      highlightsData.releaseMostTracks
+                        ? `${formatCount(highlightsData.releaseMostTracks.trackCount)} Tracks`
+                        : undefined
+                    }
+                    title={highlightsData.releaseMostTracks?.releaseTitle}
+                    to={
+                      highlightsData.releaseMostTracks
+                        ? `/library/releases/${highlightsData.releaseMostTracks.releaseId}`
+                        : undefined
+                    }
+                    subtitle={
+                      highlightsData.releaseMostTracks ? (
+                        <>
+                          <NavLink
+                            to={`/library/artists/${highlightsData.releaseMostTracks.artistId}`}
+                          >
+                            {highlightsData.releaseMostTracks.artistName}
+                          </NavLink>
+                          {" · "}
+                          {highlightsData.releaseMostTracks.originalYear}
+                          {highlightsData.releaseMostTracks.totalDurationMs > 0
+                            ? ` · ${formatDuration(highlightsData.releaseMostTracks.totalDurationMs)}`
+                            : ""}
+                        </>
+                      ) : undefined
+                    }
+                  />
+
+                  <HighlightCard
+                    icon={<IconClock size={15} />}
+                    label="Longest Release"
+                    stat={
+                      highlightsData.longestRelease
+                        ? formatDuration(highlightsData.longestRelease.totalDurationMs)
+                        : undefined
+                    }
+                    title={highlightsData.longestRelease?.releaseTitle}
+                    to={
+                      highlightsData.longestRelease
+                        ? `/library/releases/${highlightsData.longestRelease.releaseId}`
+                        : undefined
+                    }
+                    subtitle={
+                      highlightsData.longestRelease ? (
+                        <>
+                          <NavLink
+                            to={`/library/artists/${highlightsData.longestRelease.artistId}`}
+                          >
+                            {highlightsData.longestRelease.artistName}
+                          </NavLink>
+                          {" · "}
+                          {formatCount(highlightsData.longestRelease.trackCount)} Tracks
+                          · {highlightsData.longestRelease.originalYear}
+                        </>
+                      ) : undefined
+                    }
+                  />
+
+                  <HighlightCard
+                    icon={<IconMusic size={15} />}
+                    label="Longest Track"
+                    stat={
+                      highlightsData.longestTrack
+                        ? formatDuration(highlightsData.longestTrack.durationMs)
+                        : undefined
+                    }
+                    title={highlightsData.longestTrack?.trackTitle}
+                    to={
+                      highlightsData.longestTrack
+                        ? `/library/tracks/${highlightsData.longestTrack.trackId}`
+                        : undefined
+                    }
+                    subtitle={
+                      highlightsData.longestTrack ? (
+                        <>
+                          {highlightsData.longestTrack.artistId &&
+                          highlightsData.longestTrack.artistName ? (
+                            <NavLink
+                              to={`/library/artists/${highlightsData.longestTrack.artistId}`}
+                            >
+                              {highlightsData.longestTrack.artistName}
+                            </NavLink>
+                          ) : null}
+                          {highlightsData.longestTrack.artistName &&
+                          highlightsData.longestTrack.releaseTitle
+                            ? " · "
+                            : null}
+                          {highlightsData.longestTrack.releaseId &&
+                          highlightsData.longestTrack.releaseTitle ? (
+                            <NavLink
+                              to={`/library/releases/${highlightsData.longestTrack.releaseId}`}
+                            >
+                              {highlightsData.longestTrack.releaseTitle}
+                            </NavLink>
+                          ) : null}
+                        </>
+                      ) : undefined
+                    }
+                  />
+
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 8,
+                      padding: "12px 14px",
+                      borderRadius: 10,
+                      border: "1px solid var(--border)",
+                      background: "var(--surface-raised, rgba(255, 255, 255, 0.02))",
+                      minWidth: 0,
+                    }}
+                  >
+                    <span
+                      className="small subtle"
+                      style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                    >
+                      <IconCalendar size={15} />
+                      Catalog span
+                    </span>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 4,
+                        minWidth: 0,
+                      }}
+                    >
+                      {highlightsData.oldestRelease ? (
+                        <div
+                          className="small"
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          <span className="subtle">
+                            Oldest ({highlightsData.oldestRelease.originalYear}):{" "}
+                          </span>
+                          <NavLink
+                            to={`/library/releases/${highlightsData.oldestRelease.releaseId}`}
+                            className="row-strong"
+                          >
+                            {highlightsData.oldestRelease.releaseTitle}
+                          </NavLink>
+                          <span className="subtle">
+                            {" · "}
+                            {highlightsData.oldestRelease.artistName}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="small subtle">Oldest: —</span>
+                      )}
+                      {highlightsData.newestRelease ? (
+                        <div
+                          className="small"
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          <span className="subtle">
+                            Newest ({highlightsData.newestRelease.originalYear}):{" "}
+                          </span>
+                          <NavLink
+                            to={`/library/releases/${highlightsData.newestRelease.releaseId}`}
+                            className="row-strong"
+                          >
+                            {highlightsData.newestRelease.releaseTitle}
+                          </NavLink>
+                          <span className="subtle">
+                            {" · "}
+                            {highlightsData.newestRelease.artistName}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="small subtle">Newest: —</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <HighlightCard
+                    icon={<IconPlayerPlay size={15} />}
+                    label="Most played Artist"
+                    stat={
+                      highlightsData.mostPlayedArtist
+                        ? `${formatCount(highlightsData.mostPlayedArtist.playCount)} plays`
+                        : undefined
+                    }
+                    title={highlightsData.mostPlayedArtist?.artistName}
+                    to={
+                      highlightsData.mostPlayedArtist
+                        ? `/library/artists/${highlightsData.mostPlayedArtist.artistId}`
+                        : undefined
+                    }
+                    emptyLabel="No qualified plays yet"
+                  />
+
+                  <HighlightCard
+                    icon={<IconPlayerPlay size={15} />}
+                    label="Most played Release"
+                    stat={
+                      highlightsData.mostPlayedRelease
+                        ? `${formatCount(highlightsData.mostPlayedRelease.playCount)} plays`
+                        : undefined
+                    }
+                    title={highlightsData.mostPlayedRelease?.releaseTitle}
+                    to={
+                      highlightsData.mostPlayedRelease
+                        ? `/library/releases/${highlightsData.mostPlayedRelease.releaseId}`
+                        : undefined
+                    }
+                    subtitle={
+                      highlightsData.mostPlayedRelease ? (
+                        <>
+                          <NavLink
+                            to={`/library/artists/${highlightsData.mostPlayedRelease.artistId}`}
+                          >
+                            {highlightsData.mostPlayedRelease.artistName}
+                          </NavLink>
+                          {" · "}
+                          {highlightsData.mostPlayedRelease.originalYear}
+                        </>
+                      ) : undefined
+                    }
+                    emptyLabel="No qualified plays yet"
+                  />
+
+                  <HighlightCard
+                    icon={<IconPlayerPlay size={15} />}
+                    label="Most played Track"
+                    stat={
+                      highlightsData.mostPlayedTrack
+                        ? `${formatCount(highlightsData.mostPlayedTrack.playCount)} plays`
+                        : undefined
+                    }
+                    title={highlightsData.mostPlayedTrack?.trackTitle}
+                    to={
+                      highlightsData.mostPlayedTrack
+                        ? `/library/tracks/${highlightsData.mostPlayedTrack.trackId}`
+                        : undefined
+                    }
+                    subtitle={
+                      highlightsData.mostPlayedTrack ? (
+                        <>
+                          {highlightsData.mostPlayedTrack.artistId &&
+                          highlightsData.mostPlayedTrack.artistName ? (
+                            <NavLink
+                              to={`/library/artists/${highlightsData.mostPlayedTrack.artistId}`}
+                            >
+                              {highlightsData.mostPlayedTrack.artistName}
+                            </NavLink>
+                          ) : null}
+                          {highlightsData.mostPlayedTrack.artistName &&
+                          highlightsData.mostPlayedTrack.releaseTitle
+                            ? " · "
+                            : null}
+                          {highlightsData.mostPlayedTrack.releaseId &&
+                          highlightsData.mostPlayedTrack.releaseTitle ? (
+                            <NavLink
+                              to={`/library/releases/${highlightsData.mostPlayedTrack.releaseId}`}
+                            >
+                              {highlightsData.mostPlayedTrack.releaseTitle}
+                            </NavLink>
+                          ) : null}
+                        </>
+                      ) : undefined
+                    }
+                    emptyLabel="No qualified plays yet"
+                  />
+                </div>
+              ) : (
+                <p className="small subtle">Loading library highlights…</p>
+              )}
+            </Panel>
 
             <div className="grid2">
               <Panel

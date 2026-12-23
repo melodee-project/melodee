@@ -1395,6 +1395,7 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
             axum::routing::delete(providers::reset),
         )
         .route("/api/v1/admin/reports/catalog", get(reports::catalog))
+        .route("/api/v1/admin/reports/highlights", get(reports::highlights))
         .route(
             "/api/v1/admin/reports/completeness",
             get(reports::completeness),

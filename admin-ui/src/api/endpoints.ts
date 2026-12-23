@@ -122,6 +122,7 @@ import type {
   NowPlayingList,
   CatalogStats,
   ReportCatalog,
+  ReportHighlights,
   ReportCompletenessPage,
   ReportIngestion,
   ReportMissingArtistArtwork,
@@ -1233,6 +1234,9 @@ export const getReportCatalog = (signal?: AbortSignal): Promise<ReportCatalog> =
     signal,
   );
 
+export const getReportHighlights = (signal?: AbortSignal): Promise<ReportHighlights> =>
+  getJson("adminReportHighlights", "/api/v1/admin/reports/highlights", signal);
+
 export const getReportCompleteness = (
   signal?: AbortSignal,
 ): Promise<ReportCompletenessPage> =>
@@ -1747,6 +1751,7 @@ export type {
   NowPlayingList,
   CatalogStats,
   ReportCatalog,
+  ReportHighlights,
   ReportCompletenessPage,
   ReportIngestion,
   ReportMissingArtistArtwork,

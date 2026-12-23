@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added a **Library records & highlights** section to **Reports → Statistics**
+  backed by `GET /api/v1/admin/reports/highlights`: Artist with most Releases,
+  Artist with most Tracks, Release with most Tracks, Longest Release, Longest
+  Track, Oldest & Newest Release, Most Played Artist, Most Played Release, and
+  Most Played Track (all clickable to jump straight to their detail page).
 - Tightened `AudiobookClassifier` so `"part"` only matches numbered audiobook
   segments (`Part01`, `Part 01`) instead of falsely excluding music EPs with
   Roman-numeral track titles (e.g. `01 - Part I: Realization`).

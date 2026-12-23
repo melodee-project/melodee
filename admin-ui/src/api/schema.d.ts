@@ -978,6 +978,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/reports/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library records and listening highlights
+         * @description Returns notable catalog records and listening highlights (artist with most releases/tracks, release with most tracks, longest release/track, oldest/newest release, and most played artist/release/track). Requires admin_reports capability or reporting.read scope.
+         */
+        get: operations["adminReportHighlights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reports/catalog": {
         parameters: {
             query?: never;
@@ -5475,6 +5495,61 @@ export interface components {
             host: string;
             consecutiveFailures: number;
             openedUntilMs?: number | null;
+        };
+        ArtistHighlight: {
+            /** Format: uuid */
+            artistId: string;
+            artistName: string;
+            /** Format: int64 */
+            releaseCount: number;
+            /** Format: int64 */
+            trackCount: number;
+            /** Format: int64 */
+            playCount: number;
+        };
+        ReleaseHighlight: {
+            /** Format: uuid */
+            releaseId: string;
+            releaseTitle: string;
+            /** Format: uuid */
+            artistId: string;
+            artistName: string;
+            originalYear: number;
+            /** Format: int64 */
+            trackCount: number;
+            /** Format: int64 */
+            totalDurationMs: number;
+            /** Format: int64 */
+            playCount: number;
+        };
+        TrackHighlight: {
+            /** Format: uuid */
+            trackId: string;
+            trackTitle: string;
+            /** Format: uuid */
+            releaseId?: string | null;
+            releaseTitle?: string | null;
+            /** Format: uuid */
+            artistId?: string | null;
+            artistName?: string | null;
+            /** Format: int64 */
+            durationMs: number;
+            /** Format: int64 */
+            playCount: number;
+        };
+        ReportHighlights: {
+            artistMostReleases?: components["schemas"]["ArtistHighlight"] | null;
+            artistMostTracks?: components["schemas"]["ArtistHighlight"] | null;
+            releaseMostTracks?: components["schemas"]["ReleaseHighlight"] | null;
+            longestRelease?: components["schemas"]["ReleaseHighlight"] | null;
+            longestTrack?: components["schemas"]["TrackHighlight"] | null;
+            oldestRelease?: components["schemas"]["ReleaseHighlight"] | null;
+            newestRelease?: components["schemas"]["ReleaseHighlight"] | null;
+            mostPlayedArtist?: components["schemas"]["ArtistHighlight"] | null;
+            mostPlayedRelease?: components["schemas"]["ReleaseHighlight"] | null;
+            mostPlayedTrack?: components["schemas"]["TrackHighlight"] | null;
+            /** Format: date-time */
+            generatedAt: string;
         };
         ReportCatalog: {
             artists: number;
@@ -12817,6 +12892,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    adminReportHighlights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Library highlights report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportHighlights"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };

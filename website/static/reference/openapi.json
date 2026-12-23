@@ -1396,6 +1396,62 @@
           }
         }
       },
+      "ArtistHighlight": {
+        "type": "object",
+        "required": ["artistId", "artistName", "releaseCount", "trackCount", "playCount"],
+        "properties": {
+          "artistId": { "type": "string", "format": "uuid" },
+          "artistName": { "type": "string" },
+          "releaseCount": { "type": "integer", "format": "int64" },
+          "trackCount": { "type": "integer", "format": "int64" },
+          "playCount": { "type": "integer", "format": "int64" }
+        }
+      },
+      "ReleaseHighlight": {
+        "type": "object",
+        "required": ["releaseId", "releaseTitle", "artistId", "artistName", "originalYear", "trackCount", "totalDurationMs", "playCount"],
+        "properties": {
+          "releaseId": { "type": "string", "format": "uuid" },
+          "releaseTitle": { "type": "string" },
+          "artistId": { "type": "string", "format": "uuid" },
+          "artistName": { "type": "string" },
+          "originalYear": { "type": "integer" },
+          "trackCount": { "type": "integer", "format": "int64" },
+          "totalDurationMs": { "type": "integer", "format": "int64" },
+          "playCount": { "type": "integer", "format": "int64" }
+        }
+      },
+      "TrackHighlight": {
+        "type": "object",
+        "required": ["trackId", "trackTitle", "durationMs", "playCount"],
+        "properties": {
+          "trackId": { "type": "string", "format": "uuid" },
+          "trackTitle": { "type": "string" },
+          "releaseId": { "type": "string", "format": "uuid", "nullable": true },
+          "releaseTitle": { "type": "string", "nullable": true },
+          "artistId": { "type": "string", "format": "uuid", "nullable": true },
+          "artistName": { "type": "string", "nullable": true },
+          "durationMs": { "type": "integer", "format": "int64" },
+          "playCount": { "type": "integer", "format": "int64" }
+        }
+      },
+      "ReportHighlights": {
+        "type": "object",
+        "required": ["generatedAt"],
+        "properties": {
+          "artistMostReleases": { "allOf": [{ "$ref": "#/components/schemas/ArtistHighlight" }], "nullable": true },
+          "artistMostTracks": { "allOf": [{ "$ref": "#/components/schemas/ArtistHighlight" }], "nullable": true },
+          "releaseMostTracks": { "allOf": [{ "$ref": "#/components/schemas/ReleaseHighlight" }], "nullable": true },
+          "longestRelease": { "allOf": [{ "$ref": "#/components/schemas/ReleaseHighlight" }], "nullable": true },
+          "longestTrack": { "allOf": [{ "$ref": "#/components/schemas/TrackHighlight" }], "nullable": true },
+          "oldestRelease": { "allOf": [{ "$ref": "#/components/schemas/ReleaseHighlight" }], "nullable": true },
+          "newestRelease": { "allOf": [{ "$ref": "#/components/schemas/ReleaseHighlight" }], "nullable": true },
+          "mostPlayedArtist": { "allOf": [{ "$ref": "#/components/schemas/ArtistHighlight" }], "nullable": true },
+          "mostPlayedRelease": { "allOf": [{ "$ref": "#/components/schemas/ReleaseHighlight" }], "nullable": true },
+          "mostPlayedTrack": { "allOf": [{ "$ref": "#/components/schemas/TrackHighlight" }], "nullable": true },
+          "generatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
       "ReportCatalog": {
         "type": "object",
         "required": [
@@ -20470,6 +20526,58 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/LegacyExport"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/highlights": {
+      "get": {
+        "operationId": "adminReportHighlights",
+        "summary": "Library records and listening highlights",
+        "description": "Returns notable catalog records and listening highlights (artist with most releases/tracks, release with most tracks, longest release/track, oldest/newest release, and most played artist/release/track). Requires admin_reports capability or reporting.read scope.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "cookieSession": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-melodee-capability": "admin_reports",
+        "x-melodee-admin-scope": "reporting.read",
+        "responses": {
+          "200": {
+            "description": "Library highlights report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportHighlights"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }

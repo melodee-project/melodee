@@ -10,6 +10,11 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Added `GET /api/v1/admin/reports/highlights` (`adminReportHighlights`,
+  `admin_reports` / `reporting.read`) returning catalog records (Artist with
+  most Releases/Tracks, Release with most Tracks, Longest Release/Track,
+  Oldest/Newest Release) and qualified-play leaders (Most Played Artist,
+  Release, and Track; `ADR-0014`, `ADR-0016`).
 - Tightened `AudiobookClassifier::is_excluded_directory` so `part` matches only
   digit-numbered audiobook parts (`-part01`, `part 01`) and does not falsely
   exclude music releases with Roman-numeral `Part I`..`Part V` track titles.
