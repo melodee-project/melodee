@@ -8,6 +8,14 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Changed
+
+- Changed `MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS` to default to `0`
+  (unlimited) for non-Brave artwork providers; setting a positive integer
+  (`1`–`100000`) still enforces a per-provider daily cap, and
+  `MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS=0` continues to disable paid Brave
+  requests by default.
+
 ## 1.18.0
 
 ### Added

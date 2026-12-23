@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   automatic multi-arch GHCR image publication in `publish-images.yml` on `v*`
   tag pushes.
 
+### Changed
+
+- Changed `MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS` to default to `0`
+  (unlimited) for free artwork providers and forwarded it in `compose.yaml` /
+  `.env.example` so overnight artwork discovery no longer blocks interactive
+  **Find all missing covers** runs at 1,000 requests/day (`MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS=0`
+  still disables paid Brave calls by default).
+
 ## [1.18.0] - 2026-12-22
 
 ### Added

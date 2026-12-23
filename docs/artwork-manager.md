@@ -138,7 +138,7 @@ never wait on a provider.
 | `MELODEE_ARTWORK_FANART_API_KEY` | fanart.tv API key. Missing credential is reported separately from no-match. |
 | `MELODEE_ARTWORK_THEAUDIODB_API_KEY` | TheAudioDB API key. |
 | `MELODEE_ARTWORK_BRAVE_API_KEY` | Brave Image Search credential for explicit review-only alternatives; a configured request allowance is required. |
-| `MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS` | Shared daily request allowance per provider (default 1000; 0 disables automatic remote work). |
+| `MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS` | Shared daily request cap per provider (default `0` = unlimited; positive integer up to `100000` enforces a per-provider daily cap). |
 | `MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS` | Brave-specific daily request cap (default 0 = no paid calls). |
 | `MELODEE_ARTWORK_BRAVE_COST_MICROS` | Configured per-request cost used by the spending counter and optional spend cap. |
 | `MELODEE_ARTWORK_PROVIDER_MAX_SPEND_MICROS` | Daily per-provider spending cap in micros (default 0 = unlimited). Once the next request would exceed it, further provider requests defer. |

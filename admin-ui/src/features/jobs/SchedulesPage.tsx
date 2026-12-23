@@ -415,8 +415,11 @@ export function SchedulesPage() {
         ) : artworkProviders.data ? (
           <div className="stack-sm">
             <p className="small">
-              Daily requests {artworkProviders.data.dailyRequests} · Brave requests{" "}
-              {artworkProviders.data.braveDailyRequests} · nightly cap{" "}
+              Daily requests{" "}
+              {artworkProviders.data.dailyRequests === 0
+                ? "unlimited"
+                : artworkProviders.data.dailyRequests}{" "}
+              · Brave requests {artworkProviders.data.braveDailyRequests} · nightly cap{" "}
               {artworkProviders.data.nightlyOwners} owners at{" "}
               {Math.floor(artworkProviders.data.nightlyMinute / 60)
                 .toString()

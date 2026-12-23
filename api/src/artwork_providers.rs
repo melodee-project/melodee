@@ -36,7 +36,7 @@ pub const ENV_FANART_KEY: &str = "MELODEE_ARTWORK_FANART_API_KEY";
 pub const ENV_AUDIODB_KEY: &str = "MELODEE_ARTWORK_THEAUDIODB_API_KEY";
 /// Brave Image Search API key (review-only, explicit opt-in).
 pub const ENV_BRAVE_KEY: &str = "MELODEE_ARTWORK_BRAVE_API_KEY";
-/// Shared daily remote request cap per provider.
+/// Shared daily remote request cap per provider (`0` = unlimited).
 pub const ENV_DAILY_REQUESTS: &str = "MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS";
 /// Brave-specific daily request cap (zero disables paid calls).
 pub const ENV_BRAVE_DAILY_REQUESTS: &str = "MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS";
@@ -271,7 +271,7 @@ impl Default for ArtworkRemoteSettings {
             fanart_key: None,
             audiodb_key: None,
             brave_key: None,
-            daily_requests: 1_000,
+            daily_requests: 0,
             brave_daily_requests: 0,
             brave_cost_micros: 0,
             max_spend_micros: 0,
@@ -357,7 +357,7 @@ impl ArtworkRemoteSettings {
         settings.fanart_key = secret(ENV_FANART_KEY);
         settings.audiodb_key = secret(ENV_AUDIODB_KEY);
         settings.brave_key = secret(ENV_BRAVE_KEY);
-        settings.daily_requests = parse_i64(vars, ENV_DAILY_REQUESTS, 1_000, 0, 100_000)?;
+        settings.daily_requests = parse_i64(vars, ENV_DAILY_REQUESTS, 0, 0, 100_000)?;
         settings.brave_daily_requests = parse_i64(vars, ENV_BRAVE_DAILY_REQUESTS, 0, 0, 100_000)?;
         settings.brave_cost_micros = parse_i64(vars, ENV_BRAVE_COST_MICROS, 0, 0, 1_000_000_000)?;
         settings.max_spend_micros = parse_i64(vars, ENV_MAX_SPEND_MICROS, 0, 0, 1_000_000_000_000)?;
@@ -683,7 +683,7 @@ impl ArtworkRemoteSettings {
     fn provider_ready(&self, provider: &str) -> bool {
         self.mode(provider) != ProviderMode::Disabled
             && !self.missing_credential(provider)
-            && self.provider_budget(provider).0 > 0
+            && (provider != "brave" || self.brave_daily_requests > 0)
     }
 
     /// Sanitized provider status for the administration surface.
@@ -716,12 +716,8 @@ impl ArtworkRemoteSettings {
                         "disabled"
                     } else if missing_credential {
                         "missing_credential"
-                    } else if allowance == 0 {
-                        if id == "brave" {
-                            "no_paid_allowance"
-                        } else {
-                            "no_allowance"
-                        }
+                    } else if id == "brave" && allowance == 0 {
+                        "no_paid_allowance"
                     } else {
                         "ready"
                     },
@@ -4196,14 +4192,14 @@ mod tests {
         assert_eq!(status[2].id, "musicbrainz");
         assert!(status[1].ready);
         assert_eq!(status[1].mode, ProviderMode::ReviewRequired);
-        let no_allowance = ArtworkRemoteSettings {
+        let unlimited = ArtworkRemoteSettings {
             providers: vec![("cover_art_archive".to_owned(), ProviderMode::Automatic)],
             daily_requests: 0,
             ..ArtworkRemoteSettings::default()
         };
-        let status = no_allowance.status();
-        assert!(!status[0].ready);
-        assert_eq!(status[0].reason, "no_allowance");
+        let status = unlimited.status();
+        assert!(status[0].ready);
+        assert_eq!(status[0].reason, "ready");
     }
 
     #[test]

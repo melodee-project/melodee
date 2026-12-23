@@ -2345,7 +2345,7 @@ pub async fn consume_provider_budget(
     cost_micros: i64,
     max_spend_micros: i64,
 ) -> Result<bool, StoreError> {
-    if daily_limit <= 0 {
+    if daily_limit < 0 || (provider == "brave" && daily_limit == 0) {
         return Ok(false);
     }
     let mut tx = pool.begin().await?;
@@ -2357,7 +2357,7 @@ pub async fn consume_provider_budget(
     .fetch_optional(&mut *tx)
     .await?
     .unwrap_or((0, 0));
-    if i64::from(requests) >= daily_limit
+    if (daily_limit > 0 && i64::from(requests) >= daily_limit)
         || (max_spend_micros > 0 && spend.saturating_add(cost_micros.max(0)) > max_spend_micros)
     {
         tx.rollback().await?;
