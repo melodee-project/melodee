@@ -8590,8 +8590,11 @@
             "type": "string",
             "enum": [
               "studio",
+              "ep",
+              "single",
               "live",
               "compilation",
+              "remix",
               "soundtrack",
               "original_cast",
               "classical",
@@ -12096,8 +12099,11 @@
             "type": "string",
             "enum": [
               "studio",
+              "ep",
+              "single",
               "live",
               "compilation",
+              "remix",
               "soundtrack",
               "original_cast",
               "classical",

@@ -190,6 +190,7 @@ export function humanizeToken(value: string | null | undefined): string {
   if (!value) return DASH;
   const spaced = value.replace(/[._-]+/g, " ").trim();
   if (spaced.length === 0) return DASH;
+  if (spaced.toLowerCase() === "ep") return "EP";
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 

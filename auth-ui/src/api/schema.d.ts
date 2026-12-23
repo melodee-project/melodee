@@ -7383,7 +7383,7 @@ export interface components {
             /** Format: uuid */
             mainArtistId?: string;
             /** @enum {string} */
-            classification?: "studio" | "live" | "compilation" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
+            classification?: "studio" | "ep" | "single" | "live" | "compilation" | "remix" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
             /** @enum {string} */
             kind?: "real" | "virtual";
             musicbrainzReleaseId?: string;
@@ -8347,7 +8347,7 @@ export interface components {
             /** Format: uuid */
             mainArtistId?: string;
             /** @enum {string} */
-            classification?: "studio" | "live" | "compilation" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
+            classification?: "studio" | "ep" | "single" | "live" | "compilation" | "remix" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
         };
         TagProjection: {
             title?: string | null;

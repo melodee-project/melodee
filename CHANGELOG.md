@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added `ep`, `single`, and `remix` as supported Release classifications across
+  the schema, API, OpenAPI contract, ingestion/MusicBrainz mirror mapping, and
+  Admin UI.
 - Added drag-and-drop Release merging on the Artist detail Releases grid:
   dragging one Release card onto another highlights the target and opens the
   Release merge preview dialog pre-populated with both Releases.

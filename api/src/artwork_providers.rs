@@ -1479,8 +1479,11 @@ fn classification_compatible(
     let has_secondary = |needle: &str| secondary.iter().any(|value| value == needle);
     match local {
         "studio" => matches!(primary.as_str(), "album" | "ep" | "single" | ""),
+        "ep" => primary == "ep",
+        "single" => primary == "single",
         "live" => primary == "live" || has_secondary("live"),
         "compilation" => primary == "compilation" || has_secondary("compilation"),
+        "remix" => primary == "remix" || has_secondary("remix"),
         "soundtrack" => primary == "soundtrack" || has_secondary("soundtrack"),
         "other" => true,
         _ => false,

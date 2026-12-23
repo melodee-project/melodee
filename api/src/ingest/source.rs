@@ -2477,6 +2477,8 @@ pub fn release_classification_for_type(value: Option<&str>) -> ReleaseClassifica
     let lower = value.trim().to_ascii_lowercase();
     if lower.contains("live") {
         ReleaseClassification::Live
+    } else if lower.contains("remix") {
+        ReleaseClassification::Remix
     } else if lower.contains("compil") || lower.contains("greatest hits") {
         ReleaseClassification::Compilation
     } else if lower.contains("soundtrack") || lower == "ost" {
@@ -2487,14 +2489,15 @@ pub fn release_classification_for_type(value: Option<&str>) -> ReleaseClassifica
         ReleaseClassification::Classical
     } else if lower.contains("spoken") || lower.contains("audiobook") {
         ReleaseClassification::SpokenWord
+    } else if lower == "ep" || lower.contains("extended play") {
+        ReleaseClassification::Ep
+    } else if lower.contains("single") || lower.contains("maxi") {
+        ReleaseClassification::Single
     } else if lower.contains("studio")
         || lower.contains("album")
-        || lower == "ep"
-        || lower.contains("single")
         || lower == "lp"
         || lower == "cd"
         || lower == "cds"
-        || lower.contains("maxi")
     {
         ReleaseClassification::Studio
     } else {
@@ -4303,6 +4306,18 @@ mod release_classification_tests {
         assert_eq!(
             release_classification_for_type(Some("Album")),
             ReleaseClassification::Studio
+        );
+        assert_eq!(
+            release_classification_for_type(Some("EP")),
+            ReleaseClassification::Ep
+        );
+        assert_eq!(
+            release_classification_for_type(Some("Single")),
+            ReleaseClassification::Single
+        );
+        assert_eq!(
+            release_classification_for_type(Some("Remix")),
+            ReleaseClassification::Remix
         );
         assert_eq!(
             release_classification_for_type(Some("Live")),

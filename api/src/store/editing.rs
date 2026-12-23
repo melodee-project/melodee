@@ -53,10 +53,13 @@ pub const ARTIST_KINDS: [&str; 7] = [
 pub const RELEASE_KINDS: [&str; 2] = ["real", "virtual"];
 
 /// Release classification spellings.
-pub const RELEASE_CLASSIFICATIONS: [&str; 8] = [
+pub const RELEASE_CLASSIFICATIONS: [&str; 11] = [
     "studio",
+    "ep",
+    "single",
     "live",
     "compilation",
+    "remix",
     "soundtrack",
     "original_cast",
     "classical",

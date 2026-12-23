@@ -10,6 +10,10 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Added `ep`, `single`, and `remix` to `ReleaseClassification`
+  (`0122_release_classification_ep_single_remix.sql`), OpenAPI `classification`
+  enums, ingest type-hint mapping, artwork provider matching, and MusicBrainz
+  mirror classification mapping (`ADR-0016`).
 - Added nullable `outcome_detail` column (`0121_artwork_target_outcome_detail.sql`)
   and additive `outcomeDetail` field on `ArtworkSearchTarget` (`GET /api/v1/admin/artwork-searches/{id}`)
   along with structured `tracing::info!` rejection logs so operators see the
