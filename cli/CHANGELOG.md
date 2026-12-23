@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## 2026.12.12 — MusicBrainz mirror, server logs, and contract 1.18.0 (2026-12-22)
+
+### Changed
+
+- Re-pinned the vendored OpenAPI contract to `1.18.0` (`274` paths, `336`
+  operations, `165` administrative operations) and updated `melodee admin
+  coverage` for the additive MusicBrainz mirror (`ADR-0104`) and unified server
+  log (`GET /api/v1/admin/logs`) operations (`ADR-0016`).
+- Updated `zip` dependency to `9.10.0`.
+
 ## 2026.12.11 — artwork manager and configurable artwork size (2026-12-22)
 
 ### Added

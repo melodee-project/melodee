@@ -1,7 +1,7 @@
 {
   "name": "melodee-auth-ui",
   "private": true,
-  "version": "2026.12.2",
+  "version": "2026.12.3",
   "type": "module",
   "engines": {
     "node": ">=22.23.1 <23",

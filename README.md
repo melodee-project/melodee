@@ -10,17 +10,17 @@ place. Install one product, not four source repositories. The distribution suppl
 a single-host Docker Compose deployment, configuration, administration tools,
 documentation and system qualification.
 
-> **Current distribution: 1.17.0.**
-> `1.17.0` is the current product and contract version, a MINOR additive release
-> over the published `1.16.0` contract (tag `v1.16.0`): purpose-aware artwork
-> discovery and replacement with durable searches, provider adapters, review-only
-> alternatives and independent local ART-09 recovery (ADR-0100), plus a
-> configurable per-server maximum artwork source-image size (ADR-0101). It also
-> corrects artwork cache revalidation and ambiguous legacy-sidecar decoding.
-> `versions.lock.json` pins all six images by immutable digest; the 1.17.0
-> component images are published to GHCR and pinned by registry-confirmed
-> multi-arch index digest. Manifest status remains `candidate` (not
-> production-qualified). See [status](design/STATUS.md) and
+> **Current distribution: 1.18.0.**
+> `1.18.0` is the current product and contract version, a MINOR additive release
+> over the published `1.17.0` contract (tag `v1.17.0`): optional local
+> MusicBrainz PostgreSQL mirror and Release/Artist lookup workflows (ADR-0104),
+> explicit native playback presence, seeded random Track pagination and opt-in
+> playlist list dynamic counts (ADR-0105), unified server log viewer
+> (**System → View Logs**), configurable pagination defaults, redirected manual
+> artwork URL fetching (ADR-0103), and streamlined catalog curation
+> authorization (ADR-0102). `versions.lock.json` status remains `candidate`
+> (not production-qualified); `1.18.0` component images are pending separate
+> owner-authorized publication. See [status](design/STATUS.md) and
 > [qualification evidence](design/evidence/qualification/) for the qualification
 > state. The established C# implementation remains at
 > [melodee-net](https://github.com/melodee-project/melodee-net).

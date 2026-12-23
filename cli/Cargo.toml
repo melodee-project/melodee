@@ -1,6 +1,6 @@
 [package]
 name = "melodee-cli"
-version = "2026.12.11"
+version = "2026.12.12"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"

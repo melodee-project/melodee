@@ -1,30 +1,32 @@
-# Downstream contract handoff — native API 1.17.0
+# Downstream contract handoff — native API 1.18.0
 
-## Current contract (1.17.0 release baseline)
+## Current contract (1.18.0 release baseline)
 
-- **Contract:** OpenAPI 3.1.0, version `1.17.0`, URL major `1`
+- **Contract:** OpenAPI 3.1.0, version `1.18.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf
-- **Artifact bytes:** 1,001,077
-- **Surface:** 267 paths / 328 operations / 159 administrative operations /
-  444 schemas
-- **Source development revision:** `59a5cf7` (the revision embedded in the
+- **SHA-256:** 46cd07dcd63431fba34b412c2fdc867dfb03f42d928f3538e9607839cb936fe3
+- **Artifact bytes:** 1,032,807
+- **Surface:** 274 paths / 336 operations / 165 administrative operations /
+  458 schemas
+- **Source development revision:** `3456267` (the revision embedded in the
   artifact's provenance; the release commit is created later by the repository
   server)
-- **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.17.0`,
-  `ETag: "openapi-1.17.0"`
-- **Status:** the **1.17.0 release baseline** is a MINOR additive contract over
-  the published 1.16.0 baseline: purpose-aware artwork discovery and replacement
-  with durable searches, provider adapters, conditional publication, review-only
-  alternatives and local ART-09 recovery (ADR-0100), plus a configurable
-  per-server maximum artwork source-image size (ADR-0101). The diff over v1.16.0
-  records 19 added operations, 35 added schemas and additive fields; nothing was
-  removed or redefined. The previous 1.16.0 release carried the sidecar metadata
-  engine/offline diagnostics (ADR-0097), Release aliases and native-search counts
-  (ADR-0098), and the read-only File Inspector (ADR-0099). Production
+- **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.18.0`,
+  `ETag: "openapi-1.18.0"`
+- **Status:** the **1.18.0 release baseline** is a MINOR additive contract over
+  the published 1.17.0 baseline: optional local MusicBrainz PostgreSQL mirror
+  and Release/Artist lookup operations (ADR-0104), explicit native playback
+  presence, seeded random Track pagination and opt-in playlist list dynamic
+  counts (ADR-0105), unified server log viewer (`GET /api/v1/admin/logs`),
+  configurable server pagination defaults, redirected manual artwork URL
+  fetching (ADR-0103), and streamlined catalog curation authorization
+  (ADR-0102). The diff over v1.17.0 records 8 added operations, 14 added schemas
+  and additive fields; nothing was removed or redefined. Production
   qualification remains separate.
-- **ADRs:** governed by ADR-0100 and ADR-0101, refining ADR-0016, ADR-0049 and
-  ADR-0096; the contract is additive under `/api/v1` per ADR-0016.
+- **ADRs:** governed by ADR-0102, ADR-0103, ADR-0104 and ADR-0105, refining
+  ADR-0016, ADR-0038, ADR-0071, ADR-0072, ADR-0074, ADR-0082, ADR-0086,
+  ADR-0087, ADR-0096 and ADR-0100; the contract is additive under `/api/v1` per
+  ADR-0016.
 
 The preceding 1.11.1 PATCH release carried ingest review-recording and
 stale-review fixes plus release-metadata tooling. The preceding 1.11.0 MINOR
@@ -97,9 +99,9 @@ Both baselines remain unpublished history, not the current pin.
 
 ## 1. Read this before changing a version pin
 
-Clients must adopt the current `1.17.0` release contract explicitly:
+Clients must adopt the current `1.18.0` release contract explicitly:
 
-1. Adopt the current artifact explicitly by digest/version (the 1.17.0 release
+1. Adopt the current artifact explicitly by digest/version (the 1.18.0 release
    contract; adopt a preserved historical baseline only when reproducing that
    review).
 2. Not choose the numerically highest OpenAPI version when several are visible.
@@ -110,7 +112,7 @@ Clients must adopt the current `1.17.0` release contract explicitly:
    artifact is correct; an open-ended bypass is not.
 
 The served contract reports the same value in `info.version`, the
-`X-Melodee-API-Version` response header and the `"openapi-1.17.0"` ETag. The URL
+`X-Melodee-API-Version` response header and the `"openapi-1.18.0"` ETag. The URL
 major remains `/api/v1`, so the URL alone cannot distinguish a development-era
 pin from the current baseline.
 
@@ -120,15 +122,15 @@ pin from the current baseline.
 |---|---|
 | Repository | `melodee-project/melodee` |
 | Path | `api/openapi/v1/openapi.json` |
-| Source development revision | `59a5cf7` (the revision embedded in the artifact) |
+| Source development revision | `3456267` (the revision embedded in the artifact) |
 | Baseline provenance | Working tree based on that revision; the release commit is created by the repository server |
-| Contract version | `1.17.0` |
+| Contract version | `1.18.0` |
 | URL major | `1` |
-| SHA-256 | 816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf |
-| Artifact bytes | 1,001,077 |
-| Surface | 267 paths / 328 operations / 159 administrative / 444 schemas |
-| Previous published contract | `1.16.0`, SHA-256 `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360` (tag `v1.16.0`) |
-| Release tag | `v1.17.0` |
+| SHA-256 | 46cd07dcd63431fba34b412c2fdc867dfb03f42d928f3538e9607839cb936fe3 |
+| Artifact bytes | 1,032,807 |
+| Surface | 274 paths / 336 operations / 165 administrative / 458 schemas |
+| Previous published contract | `1.17.0`, SHA-256 `62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362` (tag `v1.17.0`) |
+| Release tag | `v1.18.0` |
 
 The release artifact is the authoritative file at tag `v1.17.0`; it is not the
 previous published `v1.16.0` artifact. Acquire it byte-for-byte from that tagged
