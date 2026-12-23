@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added `python3 scripts/system.py update --candidate` for one-command
+  production updates with mandatory pre-update `db-backup` + `pg_restore -l`
+  archive verification, automatic `.env` image pin syncing from
+  `versions.lock.json`, image pull, and compose restart.
+- Added `python3 scripts/release.py plan|cut` to automate independent SemVer
+  (API) and CalVer (Admin UI, Auth UI, CLI) release preparation, and enabled
+  automatic multi-arch GHCR image publication in `publish-images.yml` on `v*`
+  tag pushes.
+
 ## [1.18.0] - 2026-12-22
 
 ### Added
