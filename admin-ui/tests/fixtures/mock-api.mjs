@@ -107,19 +107,57 @@ function pageOf(items, limit, cursor) {
   return nextCursor ? { items: slice, nextCursor } : { items: slice };
 }
 
-function sortRecords(items, sort, direction, keys) {
-  if (!sort) return items;
-  const keyMap = new Map(Object.entries(keys));
-  const extract = keyMap.get(sort);
-  if (typeof extract !== "function") return items;
+function compareValues(leftValue, rightValue, direction) {
   const factor = direction === "desc" ? -1 : 1;
-  return [...items].sort((left, right) => {
-    const leftValue = extract(left);
-    const rightValue = extract(right);
-    if (leftValue < rightValue) return -factor;
-    if (leftValue > rightValue) return factor;
-    return 0;
-  });
+  if (leftValue < rightValue) return -factor;
+  if (leftValue > rightValue) return factor;
+  return 0;
+}
+
+function sortArtists(items, sort, direction) {
+  switch (sort) {
+    case "artist":
+      return [...items].sort((left, right) =>
+        compareValues(left.name.toLowerCase(), right.name.toLowerCase(), direction),
+      );
+    case "created":
+      return [...items].sort((left, right) =>
+        compareValues(left.createdAtMillis, right.createdAtMillis, direction),
+      );
+    default:
+      return items;
+  }
+}
+
+function sortReleases(items, sort, direction) {
+  switch (sort) {
+    case "mainArtist":
+      return [...items].sort((left, right) =>
+        compareValues(
+          left.mainArtist.name.toLowerCase(),
+          right.mainArtist.name.toLowerCase(),
+          direction,
+        ),
+      );
+    case "release":
+      return [...items].sort((left, right) =>
+        compareValues(left.title.toLowerCase(), right.title.toLowerCase(), direction),
+      );
+    case "originalYear":
+      return [...items].sort((left, right) =>
+        compareValues(left.originalYear, right.originalYear, direction),
+      );
+    case "created":
+      return [...items].sort((left, right) =>
+        compareValues(left.createdAtMillis, right.createdAtMillis, direction),
+      );
+    case "updated":
+      return [...items].sort((left, right) =>
+        compareValues(left.updatedAtMillis, right.updatedAtMillis, direction),
+      );
+    default:
+      return items;
+  }
 }
 
 function safeMockRedirect(raw) {
@@ -687,14 +725,10 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (method === "GET" && pathname === "/api/v1/artists") {
-      const artists = sortRecords(
+      const artists = sortArtists(
         data.artists,
         url.searchParams.get("sort"),
         url.searchParams.get("direction"),
-        {
-          artist: (artist) => artist.name.toLowerCase(),
-          created: (artist) => artist.createdAtMillis,
-        },
       );
       respond(
         200,
@@ -753,17 +787,10 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (method === "GET" && pathname === "/api/v1/releases") {
-      const releases = sortRecords(
+      const releases = sortReleases(
         data.releases,
         url.searchParams.get("sort"),
         url.searchParams.get("direction"),
-        {
-          mainArtist: (release) => release.mainArtist.name.toLowerCase(),
-          release: (release) => release.title.toLowerCase(),
-          originalYear: (release) => release.originalYear,
-          created: (release) => release.createdAtMillis,
-          updated: (release) => release.updatedAtMillis,
-        },
       );
       respond(
         200,
