@@ -32,6 +32,7 @@ const publicJwk = {
 };
 
 const codes = new Map();
+const pendingRequests = new Map();
 
 function b64url(value) {
   return Buffer.from(value).toString("base64url");
@@ -133,15 +134,7 @@ function authorizePage(params) {
   return { params };
 }
 
-function authorizedHtml(params) {
-  const hidden = ["client_id", "redirect_uri", "state", "nonce", "code_challenge"]
-    .map(
-      (name) =>
-        `<input type="hidden" name="${name}" value="${escapeHtml(
-          params.get(name) ?? "",
-        )}">`,
-    )
-    .join("");
+function authorizedHtml(requestId) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -151,7 +144,7 @@ function authorizedHtml(params) {
 <h1>Controlled Google fixture</h1>
 <p class="note">Disposable test identity provider. This page is not Google and is never served in production.</p>
 <form method="post" action="/complete">
-${hidden}
+<input type="hidden" name="request_id" value="${requestId}">
 <label>Sign in as
 <select name="sub">
 <option value="fixture-listener">Fixture Listener</option>
@@ -175,6 +168,14 @@ async function handle(req, res) {
   if (req.method === "GET" && url.pathname === "/authorize") {
     const parsed = authorizePage(url.searchParams);
     if (parsed.error) return json(res, 400, { error: parsed.error });
+    const requestId = randomBytes(16).toString("hex");
+    pendingRequests.set(requestId, {
+      clientId: parsed.params.get("client_id") ?? "",
+      redirectUri: parsed.params.get("redirect_uri") ?? "",
+      state: parsed.params.get("state") ?? "",
+      nonce: parsed.params.get("nonce") ?? "",
+      codeChallenge: parsed.params.get("code_challenge") ?? "",
+    });
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
@@ -183,12 +184,17 @@ async function handle(req, res) {
       "Content-Security-Policy":
         "default-src 'none'; style-src 'unsafe-inline'; form-action *; frame-ancestors 'none'",
     });
-    return res.end(authorizedHtml(parsed.params));
+    return res.end(authorizedHtml(requestId));
   }
   if (req.method === "POST" && url.pathname === "/complete") {
     const body = await parseBody(req);
-    const redirectUri = body.get("redirect_uri") ?? "";
-    const state = body.get("state") ?? "";
+    const pending = pendingRequests.get(body.get("request_id") ?? "");
+    if (pending) pendingRequests.delete(body.get("request_id") ?? "");
+    const redirectUri = pending?.redirectUri ?? body.get("redirect_uri") ?? "";
+    const state = pending?.state ?? body.get("state") ?? "";
+    const clientId = pending?.clientId ?? body.get("client_id") ?? "";
+    const nonce = pending?.nonce ?? body.get("nonce") ?? "";
+    const codeChallenge = pending?.codeChallenge ?? body.get("code_challenge") ?? "";
     if (!redirectUri.startsWith("https://") && !redirectUri.startsWith("http://")) {
       return json(res, 400, { error: "invalid redirect_uri" });
     }
@@ -200,11 +206,11 @@ async function handle(req, res) {
     }
     const code = randomBytes(24).toString("hex");
     codes.set(code, {
-      clientId: body.get("client_id") ?? "",
+      clientId,
       redirectUri,
-      nonce: body.get("nonce") ?? "",
+      nonce,
+      codeChallenge,
       sub: body.get("sub") === "fixture-other" ? "fixture-other" : "fixture-listener",
-      codeChallenge: body.get("code_challenge") ?? "",
       expiresAt: Date.now() + CODE_TTL_MS,
     });
     return redirect(

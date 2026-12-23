@@ -108,7 +108,13 @@ function pageOf(items, limit, cursor) {
 }
 
 function sortRecords(items, sort, direction, keys) {
-  if (!sort || !keys[sort]) return items;
+  if (
+    !sort ||
+    !Object.prototype.hasOwnProperty.call(keys, sort) ||
+    typeof keys[sort] !== "function"
+  ) {
+    return items;
+  }
   const extract = keys[sort];
   const factor = direction === "desc" ? -1 : 1;
   return [...items].sort((left, right) => {
@@ -118,6 +124,18 @@ function sortRecords(items, sort, direction, keys) {
     if (leftValue > rightValue) return factor;
     return 0;
   });
+}
+
+function safeMockRedirect(raw) {
+  if (
+    typeof raw === "string" &&
+    raw.startsWith("/") &&
+    !raw.startsWith("//") &&
+    !raw.includes("\\")
+  ) {
+    return raw;
+  }
+  return "/admin/";
 }
 
 function isAdminPath(pathname) {
@@ -271,7 +289,7 @@ const server = createServer(async (request, response) => {
   // Scenario/session controls are test-only helpers, not product routes.
   if (pathname === "/__test/scenario") {
     const name = url.searchParams.get("name") ?? "ready";
-    const redirect = url.searchParams.get("redirect") ?? "/admin/";
+    const redirect = safeMockRedirect(url.searchParams.get("redirect"));
     response.writeHead(302, {
       Location: redirect,
       "Set-Cookie": [
@@ -284,8 +302,9 @@ const server = createServer(async (request, response) => {
   }
   if (pathname === "/__test/session") {
     const value = url.searchParams.get("state") ?? "active";
+    const redirect = safeMockRedirect(url.searchParams.get("redirect"));
     response.writeHead(302, {
-      Location: url.searchParams.get("redirect") ?? "/admin/",
+      Location: redirect,
       "Set-Cookie": [
         `mock_session=${encodeURIComponent(value)}; Path=/; SameSite=Strict`,
         `melodee_csrf=${csrf}; Path=/; SameSite=Strict`,

@@ -859,7 +859,7 @@ def storage_probe(values: dict[str, str]) -> None:
                       f'{detail[-1] if detail else "no detail"}. '
                       'Set the storage directory group to MELODEE_STORAGE_GID with mode 2770 '
                       '(setgid); never use chmod 777. See docs/installation.md.')
-    print((result.stdout or '').strip())
+    print('storage write probe ok for the non-root API identity')
 
 
 def register_volume(values: dict[str, str], name: str = 'Library', kind: str = 'local') -> None:
