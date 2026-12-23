@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { Modal, TextInput } from "@mantine/core";
 import {
+  IconAlertTriangle,
+  IconCheck,
   IconDisc,
+  IconExternalLink,
+  IconInfoCircle,
   IconLayoutGrid,
   IconPhotoOff,
   IconSearch,
@@ -20,15 +25,18 @@ import {
   listOwnerArtworks,
   previewArtworkSearch,
   submitArtworkSearch,
+  updateArtist,
 } from "../../api/endpoints";
 import { ApiError } from "../../api/errors";
 import { humanizeToken } from "../../shared/format";
+import { usePaginationConfig } from "../../shared/pagination";
 import { useApiResource } from "../../shared/useApiResource";
 import { Button } from "../../design-system/Button";
 import { EmptyState, MutationError } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
-import { Panel } from "../../design-system/layout";
+import { Notice, Panel } from "../../design-system/layout";
 import { ArtworkThumbnail } from "./ArtworkThumbnail";
+import { musicbrainzSearchUrl, parseMusicBrainzId } from "./providerIds";
 
 type ReleaseView = "grid" | "table";
 export type ArtworkFilter = "all" | "missing";
@@ -143,20 +151,30 @@ function currentPrimaryArtwork(
 
 export function ArtistReleasesPanel({
   artistId = "",
+  artistName = "",
+  artistRevision,
+  artistMusicbrainzId = null,
   releases,
   releaseCount,
   cursor,
   nextCursor,
+  pageSize,
+  onPageSizeChange,
   onCursorChange,
   filter,
   onFilterChange,
   onReload = () => undefined,
 }: {
   artistId?: string;
+  artistName?: string;
+  artistRevision?: number;
+  artistMusicbrainzId?: string | null;
   releases: Release[];
   releaseCount: number;
   cursor: string | null;
   nextCursor: string | null;
+  pageSize?: number;
+  onPageSizeChange?: (size: number) => void;
   onCursorChange: (cursor: string | null) => void;
   filter?: ArtworkFilter;
   onFilterChange?: (filter: ArtworkFilter) => void;
@@ -173,6 +191,12 @@ export function ArtistReleasesPanel({
   const activeId = artistId ? searchParams.get("artworkBatch") : null;
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<ApiError | null>(null);
+  const [identityDialogOpen, setIdentityDialogOpen] = useState(false);
+  const [identityInput, setIdentityInput] = useState(artistMusicbrainzId ?? "");
+  const [identityAttempted, setIdentityAttempted] = useState(false);
+  const [identitySaving, setIdentitySaving] = useState(false);
+  const [identityError, setIdentityError] = useState<ApiError | null>(null);
+  const promptedIdentityBatch = useRef<string | null>(null);
 
   const summary = useApiResource(
     (signal) => getArtistArtworkSummary(artistId, "front", signal),
@@ -202,6 +226,63 @@ export function ArtistReleasesPanel({
     // brings server-side pagination and cover state back in sync.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, status]);
+
+  const activeNeedsIdentity = Boolean(
+    activeBatch &&
+    isTerminal(activeBatch.status) &&
+    activeBatch.targets.some(
+      (target) => target.outcomeCode === "artwork.identity.required",
+    ),
+  );
+  const canProvideArtistIdentity = Boolean(
+    artistId && typeof artistRevision === "number" && !artistMusicbrainzId,
+  );
+
+  useEffect(() => {
+    if (
+      !activeBatch ||
+      !activeNeedsIdentity ||
+      !canProvideArtistIdentity ||
+      promptedIdentityBatch.current === activeBatch.id
+    ) {
+      return;
+    }
+    promptedIdentityBatch.current = activeBatch.id;
+    setIdentityInput(artistMusicbrainzId ?? "");
+    setIdentityAttempted(false);
+    setIdentityError(null);
+    setIdentityDialogOpen(true);
+  }, [activeBatch, activeNeedsIdentity, canProvideArtistIdentity, artistMusicbrainzId]);
+
+  async function saveIdentityAndRetry() {
+    setIdentityAttempted(true);
+    const parsed = parseMusicBrainzId(identityInput);
+    if (!parsed || !artistId || typeof artistRevision !== "number") return;
+    setIdentitySaving(true);
+    setIdentityError(null);
+    try {
+      await updateArtist(artistId, {
+        revision: artistRevision,
+        musicbrainzId: parsed,
+      });
+      setIdentityDialogOpen(false);
+      onReload();
+      await findAllMissing();
+    } catch (caught) {
+      setIdentityError(
+        caught instanceof ApiError
+          ? caught
+          : new ApiError({
+              kind: "contract",
+              status: 0,
+              code: "unexpected_error",
+              cause: caught,
+            }),
+      );
+    } finally {
+      setIdentitySaving(false);
+    }
+  }
 
   const effectiveFilter = filter ?? localFilter;
   const pageMissingKnown =
@@ -499,6 +580,12 @@ export function ArtistReleasesPanel({
     [selected, toggle],
   );
 
+  const { defaultPageSize, pageSizeOptions } = usePaginationConfig();
+  const activePageSize = pageSize ?? defaultPageSize;
+  const sizeOptions = pageSizeOptions.includes(activePageSize)
+    ? pageSizeOptions
+    : [...pageSizeOptions, activePageSize].sort((a, b) => a - b);
+
   return (
     <Panel
       className="release-panel"
@@ -666,53 +753,168 @@ export function ArtistReleasesPanel({
           </div>
         ) : null}
         {actionError ? <MutationError error={actionError} /> : null}
-        {activeBatch ? (
-          <div className="stack-sm" role="status" aria-live="polite">
-            <p className="small">
-              <strong>Artwork search:</strong> {activeBatch.status} · processed{" "}
-              {activeBatch.processed}/{activeBatch.totalTargets} · filled{" "}
-              {activeBatch.filled} · replaced {activeBatch.replaced} · unchanged{" "}
-              {activeBatch.unchanged} · skipped {activeBatch.skipped} · needs review{" "}
-              {activeBatch.needsReview} · failed {activeBatch.failed}
-            </p>
-            {activeBatch.targets.length > 0 ? (
-              <details>
-                <summary className="small">
-                  Per-Release results ({activeBatch.targets.length})
-                </summary>
-                <ul className="stack-sm" style={{ listStyle: "none", padding: 0 }}>
-                  {activeBatch.targets.map((target) => {
-                    const release = releases.find((item) => item.id === target.ownerId);
-                    return (
-                      <li key={target.id} className="small">
-                        {release?.title ?? target.ownerId} · {target.state}
-                        {target.outcomeCode ? ` · ${target.outcomeCode}` : ""}
-                        {target.provider ? ` · ${target.provider}` : ""}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </details>
-            ) : null}
-            {activeBatch.status === "pending" || activeBatch.status === "running" ? (
-              <Button compact pending={busy} onClick={() => void cancelActive()}>
-                Cancel outstanding work
-              </Button>
-            ) : (
-              <Button
-                compact
-                variant="ghost"
-                onClick={() => {
-                  const next = new URLSearchParams(searchParams);
-                  next.delete("artworkBatch");
-                  setSearchParams(next, { replace: true });
-                }}
-              >
-                Dismiss result
-              </Button>
-            )}
-          </div>
+        {activeId && active.status === "error" && active.error ? (
+          <MutationError error={active.error} />
         ) : null}
+        {activeId && !activeBatch && active.status === "loading" ? (
+          <Notice
+            tone="info"
+            icon={<IconInfoCircle size={16} aria-hidden="true" />}
+            title="Artwork search queued"
+          >
+            Checking artwork search progress…
+          </Notice>
+        ) : null}
+        {activeBatch
+          ? (() => {
+              const disabledProviders = activeBatch.targets.some(
+                (target) => target.outcomeCode === "artwork.provider.disabled",
+              );
+              const notReadyProviders = activeBatch.targets.some(
+                (target) => target.outcomeCode === "artwork.provider.not_ready",
+              );
+              const missingIdentity = activeBatch.targets.some(
+                (target) => target.outcomeCode === "artwork.identity.required",
+              );
+              const tone =
+                activeBatch.status === "failed" ||
+                activeBatch.failed > 0 ||
+                disabledProviders ||
+                notReadyProviders ||
+                (isTerminal(activeBatch.status) &&
+                  activeBatch.filled === 0 &&
+                  activeBatch.replaced === 0 &&
+                  activeBatch.needsReview > 0)
+                  ? "warning"
+                  : isTerminal(activeBatch.status) &&
+                      (activeBatch.filled > 0 || activeBatch.replaced > 0)
+                    ? "success"
+                    : "info";
+              return (
+                <div role="status" aria-live="polite">
+                  <Notice
+                    tone={tone}
+                    icon={
+                      tone === "warning" ? (
+                        <IconAlertTriangle size={16} aria-hidden="true" />
+                      ) : (
+                        <IconInfoCircle size={16} aria-hidden="true" />
+                      )
+                    }
+                    title={`Artwork search: ${activeBatch.status}`}
+                  >
+                    <div className="stack-sm">
+                      <p className="small">
+                        <strong>Artwork search:</strong> {activeBatch.status} ·
+                        processed {activeBatch.processed}/{activeBatch.totalTargets} ·
+                        filled {activeBatch.filled} · replaced {activeBatch.replaced} ·
+                        unchanged {activeBatch.unchanged} · skipped{" "}
+                        {activeBatch.skipped} · needs review {activeBatch.needsReview} ·
+                        failed {activeBatch.failed}
+                      </p>
+                      {disabledProviders ? (
+                        <p className="small">
+                          No external artwork providers are enabled on this server (
+                          <code>artwork.provider.disabled</code>). Configure{" "}
+                          <code>MELODEE_ARTWORK_PROVIDERS</code> in{" "}
+                          <code>config/api.env</code> and inspect provider status under{" "}
+                          <Link to="/operations/schedules">
+                            Ingest / Jobs → Schedules
+                          </Link>
+                          .
+                        </p>
+                      ) : null}
+                      {notReadyProviders ? (
+                        <p className="small">
+                          Configured artwork providers are not ready for automatic
+                          search (<code>artwork.provider.not_ready</code>). Check
+                          credentials and readiness under{" "}
+                          <Link to="/operations/schedules">
+                            Ingest / Jobs → Schedules
+                          </Link>
+                          .
+                        </p>
+                      ) : null}
+                      {missingIdentity ? (
+                        <div className="stack-sm">
+                          <p className="small">
+                            Artwork providers need a verified MusicBrainz identifier
+                            before they can match covers (
+                            <code>artwork.identity.required</code>).
+                            {canProvideArtistIdentity
+                              ? " Provide this Artist’s MusicBrainz ID to retry automatically."
+                              : " Open a Release to add its MusicBrainz Release ID or upload a cover directly."}
+                          </p>
+                          {canProvideArtistIdentity ? (
+                            <div className="button-row">
+                              <Button
+                                compact
+                                variant="primary"
+                                onClick={() => {
+                                  setIdentityInput(artistMusicbrainzId ?? "");
+                                  setIdentityAttempted(false);
+                                  setIdentityError(null);
+                                  setIdentityDialogOpen(true);
+                                }}
+                              >
+                                Provide MusicBrainz ID & retry
+                              </Button>
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      {activeBatch.targets.length > 0 ? (
+                        <details>
+                          <summary className="small">
+                            Per-Release results ({activeBatch.targets.length})
+                          </summary>
+                          <ul
+                            className="stack-sm"
+                            style={{ listStyle: "none", padding: 0 }}
+                          >
+                            {activeBatch.targets.map((target) => {
+                              const release = releases.find(
+                                (item) => item.id === target.ownerId,
+                              );
+                              return (
+                                <li key={target.id} className="small">
+                                  {release?.title ?? target.ownerId} · {target.state}
+                                  {target.outcomeCode ? ` · ${target.outcomeCode}` : ""}
+                                  {target.provider ? ` · ${target.provider}` : ""}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </details>
+                      ) : null}
+                      {activeBatch.status === "pending" ||
+                      activeBatch.status === "running" ? (
+                        <Button
+                          compact
+                          pending={busy}
+                          onClick={() => void cancelActive()}
+                        >
+                          Cancel outstanding work
+                        </Button>
+                      ) : (
+                        <Button
+                          compact
+                          variant="ghost"
+                          onClick={() => {
+                            const next = new URLSearchParams(searchParams);
+                            next.delete("artworkBatch");
+                            setSearchParams(next, { replace: true });
+                          }}
+                        >
+                          Dismiss result
+                        </Button>
+                      )}
+                    </div>
+                  </Notice>
+                </div>
+              );
+            })()
+          : null}
       </div>
       {view === "grid" ? (
         visible.length === 0 ? (
@@ -775,6 +977,30 @@ export function ArtistReleasesPanel({
                 ? `Showing ${releases.length} of ${releaseCount} Releases`
                 : `${releases.length} Releases`}
           </span>
+          {onPageSizeChange ? (
+            <label className="row-between" style={{ gap: 6 }}>
+              <span>Rows</span>
+              <select
+                aria-label="Releases per page"
+                value={activePageSize}
+                onChange={(event) => onPageSizeChange(Number(event.target.value))}
+                style={{
+                  minHeight: 28,
+                  background: "var(--surface)",
+                  color: "var(--text)",
+                  border: "1px solid var(--border-control)",
+                  borderRadius: 6,
+                  padding: "2px 6px",
+                }}
+              >
+                {sizeOptions.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           {cursor !== null ? (
             <Button compact onClick={() => onCursorChange(null)}>
               First page
@@ -787,6 +1013,72 @@ export function ArtistReleasesPanel({
           ) : null}
         </span>
       </div>
+      <Modal
+        opened={identityDialogOpen}
+        onClose={() => {
+          if (!identitySaving) setIdentityDialogOpen(false);
+        }}
+        title="Artist MusicBrainz ID required"
+        size="md"
+        closeOnClickOutside={!identitySaving}
+        closeOnEscape={!identitySaving}
+        closeButtonProps={{ "aria-label": "Close MusicBrainz ID dialog" }}
+      >
+        <div className="stack-sm">
+          <p className="small">
+            External artwork providers need a MusicBrainz Artist ID for{" "}
+            <strong>{artistName || "this Artist"}</strong> before they can look up
+            missing release covers. Paste the UUID or MusicBrainz artist URL below to
+            save it and retry automatically.
+          </p>
+          <div className="field">
+            <label htmlFor="artist-missing-mbid">
+              MusicBrainz Artist ID <span className="field-required">*</span>
+            </label>
+            <TextInput
+              id="artist-missing-mbid"
+              value={identityInput}
+              placeholder="UUID or https://musicbrainz.org/artist/…"
+              aria-required="true"
+              error={
+                identityAttempted && !parseMusicBrainzId(identityInput)
+                  ? "Enter a valid MusicBrainz UUID or paste a MusicBrainz artist URL."
+                  : undefined
+              }
+              onChange={(event) => setIdentityInput(event.currentTarget.value)}
+              disabled={identitySaving}
+            />
+            <small>
+              <a
+                href={musicbrainzSearchUrl("artist", artistName || "artist")}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Search MusicBrainz for {artistName || "this Artist"}{" "}
+                <IconExternalLink size={12} aria-hidden />
+              </a>
+            </small>
+          </div>
+          {identityError ? <MutationError error={identityError} /> : null}
+          <div className="button-row">
+            <Button
+              variant="primary"
+              icon={<IconCheck size={15} />}
+              pending={identitySaving}
+              onClick={() => void saveIdentityAndRetry()}
+            >
+              Save ID & find covers
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={identitySaving}
+              onClick={() => setIdentityDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </Panel>
   );
 }

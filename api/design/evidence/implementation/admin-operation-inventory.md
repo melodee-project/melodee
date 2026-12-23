@@ -1,15 +1,15 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.17.0** by `scripts/admin_inventory.py`.
-Total: **159** administrative operations.
+Total: **165** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 34 |
-| `catalog.admin.write` | 59 |
+| `catalog.admin.read` | 36 |
+| `catalog.admin.write` | 60 |
 | `interactive-only` | 32 |
-| `operations.read` | 9 |
-| `operations.write` | 11 |
+| `operations.read` | 11 |
+| `operations.write` | 12 |
 | `providers.read` | 1 |
 | `providers.write` | 1 |
 | `reporting.read` | 12 |
@@ -106,11 +106,16 @@ Total: **159** administrative operations.
 | `adminLegacyPreview` | POST | `/api/v1/admin/legacy/preview` | `catalog.admin.write` | `admin_catalog` |
 | `adminLegacyReconcile` | POST | `/api/v1/admin/legacy/reconcile` | `catalog.admin.write` | `admin_catalog` |
 | `adminLegacyTrackFields` | GET | `/api/v1/admin/legacy/track-fields` | `catalog.admin.read` | `admin_catalog` |
+| `adminListLogs` | GET | `/api/v1/admin/logs` | `operations.read` | `admin_jobs` |
 | `adminRecordMatchDecision` | POST | `/api/v1/admin/match-decisions` | `catalog.admin.write` | `admin_catalog` |
 | `adminListMerges` | GET | `/api/v1/admin/merges` | `catalog.admin.read` | `admin_catalog` |
 | `adminGetMerge` | GET | `/api/v1/admin/merges/{merge_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminSplitMerge` | POST | `/api/v1/admin/merges/{merge_id}/split` | `catalog.admin.write` | `admin_catalog` |
 | `getMetrics` | GET | `/api/v1/admin/metrics` | `operations.read` | `admin_jobs` |
+| `adminSearchMusicbrainzArtists` | GET | `/api/v1/admin/musicbrainz/artists` | `catalog.admin.read` | `admin_catalog` |
+| `adminListMusicbrainzArtistReleases` | GET | `/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases` | `catalog.admin.read` | `admin_catalog` |
+| `adminMusicbrainzStatus` | GET | `/api/v1/admin/musicbrainz/status` | `operations.read` | `admin_catalog` |
+| `adminTriggerMusicbrainzSync` | POST | `/api/v1/admin/musicbrainz/sync` | `operations.write` | `admin_jobs` |
 | `adminListNotifications` | GET | `/api/v1/admin/notifications` | `operations.read` | `admin_jobs` |
 | `adminTestNotification` | POST | `/api/v1/admin/notifications/test` | `operations.write` | `admin_jobs` |
 | `adminNowPlaying` | GET | `/api/v1/admin/now-playing` | `reporting.read` | `admin_reports` |
@@ -133,6 +138,7 @@ Total: **159** administrative operations.
 | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminMergeRelease` | POST | `/api/v1/admin/releases/{release_id}/merge` | `catalog.admin.write` | `admin_catalog` |
 | `adminPreviewReleaseMerge` | POST | `/api/v1/admin/releases/{release_id}/merge/preview` | `catalog.admin.write` | `admin_catalog` |
+| `adminLinkReleaseMusicbrainz` | POST | `/api/v1/admin/releases/{release_id}/musicbrainz` | `catalog.admin.write` | `admin_catalog` |
 | `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin_reports` |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin_reports` |
 | `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin_reports` |

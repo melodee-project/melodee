@@ -262,6 +262,51 @@
       "authorization": "Owner instruction in the 2026-12-22 session: 'Add a configuration to be able to configure the maximum artwork size. This value is currently hard coded to 10MB in several places and we want to be able to configure this per Melodee server. Default this value to 50MB.' The owner confirmed the exact reciprocal-link hash pairs for ADR-0049 and ADR-0096 in the ADR authorization review.",
       "date": "2026-12-22",
       "reason": "Owner-directed ADR-0101 amends the fixed 10 MiB artwork-fetch response bound in ADR-0096 with the configurable maximum (default 50 MiB). The only change to ADR-0096 is the required reciprocal amended_by link to ADR-0101; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0072",
+      "baseline_sha256": "cbed9f8badddb6101b55237cdd4b6a503c61af88c4df4500684377192b922a3f",
+      "current_sha256": "89e3965a984d9027466690ad74a9ac584ac096861b21019fbcc21de45790d3ff",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-22 session selecting option 2: remove recent-auth step-up from all catalog curation/merge operations while keeping step-up for account, security and storage-admin actions.",
+      "date": "2026-12-22",
+      "reason": "Owner-directed ADR-0102 amends ADR-0072-C05 to remove five-minute recent-auth step-up from review bulk-delete. The only change to ADR-0072 is the required reciprocal amended_by link to ADR-0102; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0074",
+      "baseline_sha256": "bf79d872bd922c117fc16c4dfbe32c0550d6e6dac3002da867544c8eda2fbcdd",
+      "current_sha256": "535927570eead538ffd999d23a2aa530909057a5931f21c749d7d3e71b65d66f",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-22 session selecting option 2: remove recent-auth step-up from all catalog curation/merge operations while keeping step-up for account, security and storage-admin actions.",
+      "date": "2026-12-22",
+      "reason": "Owner-directed ADR-0102 amends ADR-0074-C09 to remove five-minute recent-auth step-up from Artist merge. The only change to ADR-0074 is the required reciprocal amended_by link to ADR-0102; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0086",
+      "baseline_sha256": "b070179d1c37c5a123375e3afc2ff4e8d8d4c5b0c2a6fb410f2b47c98cb76739",
+      "current_sha256": "0530c67b20509e675e3224c7430485d45a12077fd151635a2de72638fdb310f2",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-22 session selecting option 2: remove recent-auth step-up from all catalog curation/merge operations while keeping step-up for account, security and storage-admin actions.",
+      "date": "2026-12-22",
+      "reason": "Owner-directed ADR-0102 amends ADR-0086-C04 to remove five-minute recent-auth step-up from standalone Release merge. The only change to ADR-0086 is the required reciprocal amended_by link to ADR-0102; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0087",
+      "baseline_sha256": "9af7592630394fedf1cff43779da0b18e304111e401a6f4532c01058b40db0d4",
+      "current_sha256": "38f78dfa77bc91d06d926a93918b763069d0125ca9943b71a035e96fbb44110e",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-22 session selecting option 2: remove recent-auth step-up from all catalog curation/merge operations while keeping step-up for account, security and storage-admin actions.",
+      "date": "2026-12-22",
+      "reason": "Owner-directed ADR-0102 amends ADR-0087 to remove five-minute recent-auth step-up from featured-artist Release repair. The only change to ADR-0087 is the required reciprocal amended_by link to ADR-0102; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0096",
+      "baseline_sha256": "51f33db4d6692978d6509eae69aec1206149241cd2cf3ff4a0eddeeafb472a61",
+      "current_sha256": "528fec01aefdb3df7dc22ee881fbbcf191a45d08374131acbb9f31b76afbf09f",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-22 session to fix manual artwork URL fetching for redirecting Cover Art Archive URLs (e.g. https://coverartarchive.org/release-group/.../front).",
+      "date": "2026-12-22",
+      "reason": "Owner-directed ADR-0103 amends ADR-0096 to allow up to five hop-revalidated HTTPS redirects on manual artwork URL fetches. The only change to ADR-0096 is the required reciprocal amended_by link to ADR-0103; decision prose is unchanged."
     }
   ]
 }

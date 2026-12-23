@@ -32,6 +32,7 @@ import type {
   AdminInvitationCreated,
   AdminAccount,
   AdminAccountPage,
+  AdminLogsPage,
   ArtworkResponse,
   ArtworkSearchBatch,
   ArtworkSearchDetail,
@@ -90,6 +91,13 @@ import type {
   MergeResult,
   MoveJobResult,
   MoveResult,
+  MusicbrainzArtistList,
+  MusicbrainzLinkReleaseRequest,
+  MusicbrainzLinkReleaseResult,
+  MusicbrainzMirrorStatus,
+  MusicbrainzReleaseList,
+  MusicbrainzSyncRequest,
+  MusicbrainzSyncStarted,
   NotificationDelivery,
   NotificationInbox,
   NotificationMarked,
@@ -1655,6 +1663,7 @@ export type {
   AccountSession,
   AdminAccount,
   AdminAccountPage,
+  AdminLogsPage,
   ArtworkResponse,
   Assessment,
   AuthCapabilities,
@@ -1691,6 +1700,13 @@ export type {
   MergeResult,
   MoveJobResult,
   MoveResult,
+  MusicbrainzArtistList,
+  MusicbrainzLinkReleaseRequest,
+  MusicbrainzLinkReleaseResult,
+  MusicbrainzMirrorStatus,
+  MusicbrainzReleaseList,
+  MusicbrainzSyncRequest,
+  MusicbrainzSyncStarted,
   NotificationDelivery,
   NotificationInbox,
   NotificationMarked,
@@ -1836,6 +1852,8 @@ export const updateArtist = (
     displayName?: string;
     sortName?: string | null;
     kind?: string;
+    musicbrainzId?: string;
+    wikidataId?: string;
   },
 ): Promise<EditResult> =>
   putJson("adminUpdateArtist", `/api/v1/admin/artists/${enc(artistId)}`, body);
@@ -1849,6 +1867,8 @@ export const updateRelease = (
     mainArtistId?: string;
     classification?: string;
     kind?: string;
+    musicbrainzReleaseId?: string;
+    musicbrainzReleaseGroupId?: string;
   },
 ): Promise<EditResult> =>
   putJson("adminUpdateRelease", `/api/v1/admin/releases/${enc(releaseId)}`, body);
@@ -2363,3 +2383,73 @@ export const inspectSidecar = (
     signal,
   );
 };
+
+// Local MusicBrainz PostgreSQL mirror (ADR-0104).
+
+export const getMusicbrainzStatus = (
+  signal?: AbortSignal,
+): Promise<MusicbrainzMirrorStatus> =>
+  getJson("adminMusicbrainzStatus", "/api/v1/admin/musicbrainz/status", signal);
+
+export const triggerMusicbrainzSync = (
+  body?: MusicbrainzSyncRequest,
+): Promise<MusicbrainzSyncStarted> =>
+  postJson("adminTriggerMusicbrainzSync", "/api/v1/admin/musicbrainz/sync", body ?? {});
+
+export const searchMusicbrainzArtists = (
+  q: string,
+  limit = 25,
+  signal?: AbortSignal,
+): Promise<MusicbrainzArtistList> => {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  return getJson(
+    "adminSearchMusicbrainzArtists",
+    `/api/v1/admin/musicbrainz/artists?${params.toString()}`,
+    signal,
+  );
+};
+
+export const listMusicbrainzArtistReleases = (
+  artistMbid: string,
+  limit = 100,
+  signal?: AbortSignal,
+): Promise<MusicbrainzReleaseList> => {
+  const params = new URLSearchParams({ limit: String(limit) });
+  return getJson(
+    "adminListMusicbrainzArtistReleases",
+    `/api/v1/admin/musicbrainz/artists/${enc(artistMbid)}/releases?${params.toString()}`,
+    signal,
+  );
+};
+
+export const linkReleaseMusicbrainz = (
+  releaseId: string,
+  body: MusicbrainzLinkReleaseRequest,
+): Promise<MusicbrainzLinkReleaseResult> =>
+  postJson(
+    "adminLinkReleaseMusicbrainz",
+    `/api/v1/admin/releases/${enc(releaseId)}/musicbrainz`,
+    body,
+  );
+
+export const listAdminLogs = (
+  params: {
+    q?: string;
+    level?: string;
+    target?: string;
+    cursor?: string;
+    limit?: number;
+  } = {},
+  signal?: AbortSignal,
+): Promise<AdminLogsPage> =>
+  getJson(
+    "adminListLogs",
+    `/api/v1/admin/logs${query({
+      q: params.q,
+      level: params.level,
+      target: params.target,
+      cursor: params.cursor,
+      limit: params.limit,
+    })}`,
+    signal,
+  );

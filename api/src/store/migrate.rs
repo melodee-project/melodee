@@ -583,6 +583,16 @@ const MIGRATIONS: &[Migration] = &[
         description: "artwork_provider_attempts",
         sql: include_str!("../../migrations/0118_artwork_provider_attempts.sql"),
     },
+    Migration {
+        version: 119,
+        description: "musicbrainz_sync_job",
+        sql: include_str!("../../migrations/0119_musicbrainz_sync_job.sql"),
+    },
+    Migration {
+        version: 120,
+        description: "playback_presence_occurrence",
+        sql: include_str!("../../migrations/0120_playback_presence_occurrence.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

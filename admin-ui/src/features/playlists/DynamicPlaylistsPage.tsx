@@ -155,7 +155,7 @@ function PlaylistBadges({ definition }: { definition: DynamicPlaylistDefinition 
 
 export function DynamicPlaylistsPage() {
   usePageTitle("Dynamic Playlists");
-  const nav = useListNavigation(25);
+  const nav = useListNavigation();
   const mobile = useMediaQuery("(max-width: 720px)");
   const tab = tabFrom(nav.params.get("tab"));
   const filters = useMemo(() => parseFilters(nav.params), [nav.params]);

@@ -1533,11 +1533,17 @@ pub async fn artist_releases_filtered(
                 WHERE public_id = $1) \
            OR EXISTS (SELECT 1 FROM release_credit c WHERE c.release_id = r.id \
                         AND c.artist_id = (SELECT id FROM artist WHERE public_id = $1))) \
-           AND ($2::uuid IS NULL OR r.id > (SELECT id FROM release WHERE public_id = $2)) \
+           AND ($2::uuid IS NULL OR EXISTS ( \
+                SELECT 1 FROM release cur \
+                 WHERE cur.public_id = $2 \
+                   AND (r.original_year < cur.original_year \
+                        OR (r.original_year = cur.original_year AND r.title_key > cur.title_key) \
+                        OR (r.original_year = cur.original_year AND r.title_key = cur.title_key AND r.id > cur.id)) \
+               )) \
            AND (NOT $4::bool OR NOT EXISTS (SELECT 1 FROM artwork w \
                 WHERE w.owner_kind = 'release' AND w.owner_public_id = r.public_id \
                   AND w.role = 'primary' AND w.purpose = 'front' AND w.retired_at IS NULL)) \
-         ORDER BY r.id LIMIT $3",
+         ORDER BY r.original_year DESC, r.title_key ASC, r.id ASC LIMIT $3",
     )
     .bind(artist_public)
     .bind(after)

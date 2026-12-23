@@ -26,7 +26,8 @@ status_reference: "Owner instruction in the 2026-12-12 session: all ADRs are app
 supersedes: []
 superseded_by: []
 amends: []
-amended_by: []
+amended_by:
+  - ADR-0102
 refines:
   - ADR-0048
   - ADR-0053

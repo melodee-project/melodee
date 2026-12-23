@@ -1018,14 +1018,39 @@ pub async fn audio_stream(
             "native API is not configured",
         );
     };
-    let Some(_identity) = authenticate(&api, &headers, &params).await else {
+    let Some(identity) = authenticate(&api, &headers, &params).await else {
         return unauthorized();
     };
     let Some(id) = parse32(&item_id) else {
         return fail(StatusCode::NOT_FOUND, "item not found");
     };
-    match crate::http::api::stream::serve_track(&api, id, None, headers).await {
-        Ok(response) => response,
+    match crate::http::api::stream::serve_track(&api, id, None, headers.clone()).await {
+        Ok(response) => {
+            if response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED {
+                let range = crate::http::api::stream::parse_content_range(response.headers());
+                let device_key = format!("jellyfin:{}", identity.credential.to_hyphenated());
+                let device_label = compat::credential_label(api.pool(), identity.credential)
+                    .await
+                    .ok()
+                    .flatten();
+                let client_name = headers
+                    .get(axum::http::header::USER_AGENT)
+                    .and_then(|value| value.to_str().ok())
+                    .map(|value| value.chars().take(200).collect::<String>());
+                crate::http::api::stream::record_stream_presence(
+                    api.pool(),
+                    identity.account,
+                    &device_key,
+                    device_label.as_deref(),
+                    client_name.as_deref(),
+                    "jellyfin",
+                    id,
+                    range,
+                )
+                .await;
+            }
+            response
+        }
         Err(_) => fail(StatusCode::NOT_FOUND, "item is not playable"),
     }
 }
@@ -1279,6 +1304,8 @@ async fn playback_progress(
                 client_name: client_name.as_deref(),
                 protocol: "jellyfin",
                 track: PublicId::<kind::Track>::from_uuid(item_id),
+                playback_id: None,
+                played_ms: None,
                 position_ms,
                 started_at: Timestamp::from_millis(started_at),
                 last_seen_at: Timestamp::from_millis(now_ms),

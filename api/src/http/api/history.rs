@@ -9,7 +9,7 @@ use axum::extract::{Extension, Query, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, MAX_PAGE_SIZE, system_now_ms};
+use super::{ApiError, Authenticated, default_page_size, max_page_size, system_now_ms};
 use crate::http::AppState;
 use crate::store::{history, query, reports};
 
@@ -247,11 +247,12 @@ pub async fn history_page(
 ) -> Result<Json<HistoryPage>, ApiError> {
     let api = api(&state)?;
     let (from, to) = resolve_range(query.from_millis, query.to_millis)?;
-    let limit = query.limit.unwrap_or(25);
-    if limit == 0 || limit > MAX_PAGE_SIZE {
+    let max_size = max_page_size();
+    let limit = query.limit.unwrap_or_else(default_page_size);
+    if limit == 0 || limit > max_size {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be 1-{MAX_PAGE_SIZE}"),
+            format!("limit must be 1-{max_size}"),
         ));
     }
     let after = match query.cursor.as_deref() {
@@ -302,11 +303,12 @@ pub async fn recent(
     Query(query): Query<RecentQuery>,
 ) -> Result<Json<RecentPage>, ApiError> {
     let api = api(&state)?;
-    let limit = query.limit.unwrap_or(25);
-    if limit == 0 || limit > MAX_PAGE_SIZE {
+    let max_size = max_page_size();
+    let limit = query.limit.unwrap_or_else(default_page_size);
+    if limit == 0 || limit > max_size {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be 1-{MAX_PAGE_SIZE}"),
+            format!("limit must be 1-{max_size}"),
         ));
     }
     let items = history::recent(api.pool(), &authenticated.account_public(), limit)
@@ -349,11 +351,12 @@ pub async fn listening_stats(
 ) -> Result<Json<ListeningStatsDto>, ApiError> {
     let api = api(&state)?;
     let (from, to) = resolve_range(query.from_millis, query.to_millis)?;
+    let max_size = max_page_size();
     let limit = query.limit.unwrap_or(10);
-    if limit == 0 || limit > MAX_PAGE_SIZE {
+    if limit == 0 || limit > max_size {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be 1-{MAX_PAGE_SIZE}"),
+            format!("limit must be 1-{max_size}"),
         ));
     }
     let timezone = query.timezone.unwrap_or_else(|| "UTC".to_owned());

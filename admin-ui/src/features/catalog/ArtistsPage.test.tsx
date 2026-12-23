@@ -43,7 +43,7 @@ describe("Artists page", () => {
       await screen.findByRole("link", { name: "Newest Artist" }),
     ).toBeInTheDocument();
     expect(listArtists).toHaveBeenCalledWith(
-      50,
+      25,
       null,
       expect.anything(),
       "created",
@@ -69,7 +69,7 @@ describe("Artists page", () => {
     await user.selectOptions(screen.getByLabelText("Sort Artists"), "artist");
     await waitFor(() =>
       expect(listArtists).toHaveBeenLastCalledWith(
-        50,
+        25,
         null,
         expect.anything(),
         "artist",
@@ -83,7 +83,7 @@ describe("Artists page", () => {
     );
     await waitFor(() =>
       expect(listArtists).toHaveBeenLastCalledWith(
-        50,
+        25,
         null,
         expect.anything(),
         "artist",

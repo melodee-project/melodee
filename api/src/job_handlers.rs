@@ -172,6 +172,13 @@ impl JobHandler for CleanupHandler {
                     return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
                 }
             };
+        let presence_tombstones =
+            match crate::store::now_playing::cleanup_tombstones(context.pool(), now_ms).await {
+                Ok(count) => count,
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            };
         // ADR-0083: an open review whose source path no longer exists can never be
         // resolved by an operator, so it is closed with an audit trail instead of
         // accumulating in the queue forever.
@@ -194,6 +201,7 @@ impl JobHandler for CleanupHandler {
             .saturating_add(evaluations)
             .saturating_add(definition_plans)
             .saturating_add(ceremonies)
+            .saturating_add(presence_tombstones)
             .saturating_add(retention);
         let _ = context
             .progress("retention_cleanup", Some(100), Some(removed))
@@ -1396,6 +1404,17 @@ impl JobHandler for IngestHandler {
         }
         if recovery.transient > 0 {
             return HandlerOutcome::TransientFailure("ingest.artwork.transient".to_owned());
+        }
+        if let Some(enrichment) =
+            enrich_source_from_musicbrainz_mirror(context.pool(), &mut source).await
+        {
+            let _ = context
+                .audit(
+                    "ingest.musicbrainz_mirror_enriched",
+                    source_path,
+                    &enrichment,
+                )
+                .await;
         }
         let input_result = source.to_release_input(
             operation,
@@ -3956,6 +3975,27 @@ impl ArtworkSearchHandler {
                 Some(&fence),
             )
             .await;
+            match &outcome {
+                Ok(report) => {
+                    tracing::info!(
+                        batch = %batch.public_id.hyphenated(),
+                        owner_kind = %target.owner_kind,
+                        owner_id = %target.owner_public_id.hyphenated(),
+                        purpose = %target.purpose,
+                        outcome = ?report,
+                        "artwork search target completed"
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        batch = %batch.public_id.hyphenated(),
+                        owner_kind = %target.owner_kind,
+                        owner_id = %target.owner_public_id.hyphenated(),
+                        error = %error,
+                        "artwork search target failed to record"
+                    );
+                }
+            }
             if outcome.is_err() {
                 return HandlerOutcome::TransientFailure("artwork.target.record".to_owned());
             }
@@ -4544,6 +4584,345 @@ impl JobHandler for ReviewReconcileHandler {
     }
 }
 
+/// Synchronize the local `MusicBrainz` PostgreSQL mirror (`JobKind::MusicbrainzSync`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MusicbrainzSyncHandler;
+
+impl MusicbrainzSyncHandler {
+    /// Build the handler.
+    #[must_use]
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MusicbrainzSyncArgs {
+    snapshot: Option<String>,
+    #[serde(default)]
+    force: bool,
+}
+
+impl JobHandler for MusicbrainzSyncHandler {
+    #[allow(clippy::too_many_lines)] // explicit sequential download -> import -> cleanup lifecycle
+    async fn handle(&self, context: &JobContext) -> HandlerOutcome {
+        let settings = crate::musicbrainz_mirror::MusicbrainzMirrorSettings::from_env();
+        let Some(db_url) = settings.database_url.as_ref() else {
+            return HandlerOutcome::PermanentFailure("musicbrainz.mirror.unconfigured".to_owned());
+        };
+        let args: MusicbrainzSyncArgs =
+            match crate::store::jobs::argument(context.pool(), context.internal_id).await {
+                Ok(Some(raw)) => serde_json::from_str(&raw).unwrap_or_default(),
+                Ok(None) => MusicbrainzSyncArgs::default(),
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            };
+
+        let _ = context
+            .progress("musicbrainz_connect", Some(2), Some(0))
+            .await;
+        let mb_pool = match crate::musicbrainz_mirror::connect_pool(db_url).await {
+            Ok(pool) => pool,
+            Err(error) => {
+                tracing::warn!(error = %error, "musicbrainz mirror connect failed");
+                return HandlerOutcome::TransientFailure("musicbrainz.mirror.connect".to_owned());
+            }
+        };
+
+        let snapshot_id = match crate::musicbrainz_mirror::download::resolve_snapshot(
+            &settings.base_url,
+            args.snapshot.as_deref(),
+        )
+        .await
+        {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                tracing::warn!(error = %error, "musicbrainz LATEST resolution failed");
+                return HandlerOutcome::TransientFailure(
+                    "musicbrainz.mirror.resolve_snapshot".to_owned(),
+                );
+            }
+        };
+
+        if !args.force {
+            let current =
+                crate::musicbrainz_mirror::status_from_pool(&mb_pool, settings.keep_archives).await;
+            if current.ready && current.snapshot.as_deref() == Some(snapshot_id.as_str()) {
+                let _ = context
+                    .progress("musicbrainz_up_to_date", Some(100), Some(0))
+                    .await;
+                let _ = context
+                    .audit("musicbrainz.sync.skipped", &snapshot_id, "already_imported")
+                    .await;
+                return HandlerOutcome::Succeeded;
+            }
+        }
+
+        if context.is_cancelled() {
+            return HandlerOutcome::Cancelled;
+        }
+        let _ = context
+            .progress("musicbrainz_download", Some(5), Some(0))
+            .await;
+        let cancel_token = context.cancel_token();
+        let archives = match crate::musicbrainz_mirror::download::ensure_snapshot_archives(
+            &settings.base_url,
+            &settings.archive_dir,
+            &snapshot_id,
+            || cancel_token.is_cancelled(),
+        )
+        .await
+        {
+            Ok(paths) => paths,
+            Err(error) => {
+                if context.is_cancelled() {
+                    return HandlerOutcome::Cancelled;
+                }
+                tracing::warn!(error = %error, snapshot = %snapshot_id, "musicbrainz download failed");
+                return HandlerOutcome::TransientFailure("musicbrainz.mirror.download".to_owned());
+            }
+        };
+
+        if context.is_cancelled() {
+            return HandlerOutcome::Cancelled;
+        }
+        let _ = context
+            .progress("musicbrainz_import", Some(25), Some(0))
+            .await;
+        let summary = match crate::musicbrainz_mirror::import::import_snapshot_to_postgres(
+            &mb_pool,
+            &archives,
+            |phase, percent| {
+                tracing::info!(
+                    phase = phase,
+                    percent = percent,
+                    "musicbrainz import progress"
+                );
+            },
+        )
+        .await
+        {
+            Ok(summary) => summary,
+            Err(error) => {
+                if context.is_cancelled() {
+                    return HandlerOutcome::Cancelled;
+                }
+                tracing::warn!(error = %error, snapshot = %snapshot_id, "musicbrainz import failed");
+                return HandlerOutcome::TransientFailure("musicbrainz.mirror.import".to_owned());
+            }
+        };
+
+        let count_for = |key: &str| summary.counts.get(key).copied().unwrap_or(0);
+        if !settings.keep_archives {
+            let _ = context
+                .progress(
+                    "musicbrainz_cleanup",
+                    Some(98),
+                    Some(u64::try_from(count_for("track").max(0)).unwrap_or(0)),
+                )
+                .await;
+            crate::musicbrainz_mirror::download::cleanup_snapshot_archives(&archives);
+        }
+
+        let cleared_ambiguous =
+            sqlx::query("DELETE FROM artwork_identity_resolution WHERE status = 'ambiguous'")
+                .execute(context.pool())
+                .await
+                .map_or(0, |result| result.rows_affected());
+        if cleared_ambiguous > 0 {
+            tracing::info!(
+                snapshot = %snapshot_id,
+                cleared_ambiguous = cleared_ambiguous,
+                "invalidated stale ambiguous artwork identity cache rows after MusicBrainz mirror import"
+            );
+        }
+
+        let _ = context
+            .progress(
+                "musicbrainz_complete",
+                Some(100),
+                Some(u64::try_from(count_for("artist").max(0)).unwrap_or(0)),
+            )
+            .await;
+        let _ = context
+            .audit(
+                "musicbrainz.sync.completed",
+                &snapshot_id,
+                &format!(
+                    "artists={} releases={} release_groups={} tracks={} release_covers={} rg_covers={} wikidata={} keep_archives={}",
+                    count_for("artist"),
+                    count_for("release"),
+                    count_for("release_group"),
+                    count_for("track"),
+                    count_for("release_cover"),
+                    count_for("release_group_cover"),
+                    count_for("artist_wikidata"),
+                    settings.keep_archives
+                ),
+            )
+            .await;
+        HandlerOutcome::Succeeded
+    }
+}
+
+fn is_placeholder_track_title(title: &str) -> bool {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    if trimmed.chars().all(|ch| ch.is_ascii_digit()) {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    for prefix in ["track ", "track_", "track-", "audio track ", "untitled"] {
+        if let Some(rest) = lower.strip_prefix(prefix)
+            && (rest.trim().is_empty() || rest.trim().chars().all(|ch| ch.is_ascii_digit()))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Enrich missing or placeholder release/track metadata from the local
+/// `MusicBrainz` mirror when the main artist already exists in the catalog
+/// with an accepted `musicbrainz` identifier (`ADR-0104`).
+///
+/// Never overwrites explicit non-placeholder embedded tags or active conflicts.
+#[allow(clippy::too_many_lines)]
+async fn enrich_source_from_musicbrainz_mirror(
+    pool: &sqlx::PgPool,
+    source: &mut crate::ingest::source::SourceRelease,
+) -> Option<String> {
+    if source.various_artists || source.conflicts.contains(&"main_artist") {
+        return None;
+    }
+    let artist_name = source
+        .metadata_document
+        .release
+        .artist
+        .as_deref()
+        .or(source.main_artist.as_deref())?
+        .trim();
+    if artist_name.is_empty() {
+        return None;
+    }
+    let release_title = source
+        .metadata_document
+        .release
+        .title
+        .as_deref()
+        .or(source.title.as_deref())?
+        .trim()
+        .to_owned();
+    if release_title.is_empty() {
+        return None;
+    }
+    let mb_pool = crate::musicbrainz_mirror::shared_pool().await?;
+    let normalized = crate::musicbrainz_mirror::normalize_text(artist_name);
+    let artist_mbid: Option<String> = sqlx::query_scalar(
+        "SELECT e.external_id \
+         FROM artist a \
+         JOIN artist_external_identifier e ON e.artist_id = a.id \
+         WHERE e.provider = 'musicbrainz' AND e.status = 'accepted' \
+           AND (lower(a.canonical_name) = lower($1) OR a.canonical_key = $2) \
+         ORDER BY a.id \
+         LIMIT 1",
+    )
+    .bind(artist_name)
+    .bind(&normalized)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+    let artist_mbid = artist_mbid?;
+    let matched = crate::musicbrainz_mirror::query::resolve_release_for_artist_mbid(
+        &mb_pool,
+        &artist_mbid,
+        &release_title,
+        source.tracks.len(),
+        source
+            .metadata_document
+            .release
+            .year
+            .and_then(|year| i16::try_from(year).ok()),
+    )
+    .await
+    .ok()
+    .flatten()?;
+
+    let mut filled_fields: Vec<&'static str> = Vec::new();
+    if source.title.is_none() && !source.conflicts.contains(&"release_title") {
+        source.title = Some(matched.title.clone());
+        source.metadata_document.release.title = Some(matched.title.clone());
+        filled_fields.push("release_title");
+    }
+    if source.metadata_document.release.year.is_none()
+        && !source.conflicts.contains(&"release_year")
+        && let Some(year) = matched.year.and_then(|year| u16::try_from(year).ok())
+    {
+        source.metadata_document.release.year = Some(year);
+        filled_fields.push("release_year");
+    }
+    if source.metadata_document.release.release_type.is_none()
+        && let Some(classification) = matched.classification.as_deref()
+    {
+        source.metadata_document.release.release_type = Some(classification.to_owned());
+        filled_fields.push("release_type");
+    }
+
+    let mut filled_tracks = 0usize;
+    if !matched.tracks.is_empty() {
+        for track in &mut source.tracks {
+            let needs_title = match track.title.as_deref() {
+                None => true,
+                Some(existing) => is_placeholder_track_title(existing),
+            };
+            if !needs_title || track.conflicts.contains(&"track_title") {
+                continue;
+            }
+            let disc_no = track
+                .disc
+                .map_or(1i16, |disc| i16::try_from(disc.get()).unwrap_or(1));
+            let Some(pos) = track.position.and_then(|pos| i16::try_from(pos.get()).ok()) else {
+                continue;
+            };
+            if let Some(mb_track) = matched
+                .tracks
+                .iter()
+                .find(|candidate| candidate.disc_number == disc_no && candidate.position == pos)
+            {
+                track.title = Some(mb_track.title.clone());
+                if let Some(doc_track) = source
+                    .metadata_document
+                    .tracks
+                    .iter_mut()
+                    .find(|doc| doc.file.as_deref() == Some(track.relative_path.as_str()))
+                {
+                    doc_track.title = Some(mb_track.title.clone());
+                }
+                filled_tracks += 1;
+            }
+        }
+    }
+
+    if filled_fields.is_empty() && filled_tracks == 0 {
+        return None;
+    }
+    Some(format!(
+        "artist_mbid={artist_mbid} release_mbid={} group_mbid={} fields={} tracks={filled_tracks}",
+        matched.release_mbid,
+        matched.release_group_mbid,
+        if filled_fields.is_empty() {
+            "none".to_owned()
+        } else {
+            filled_fields.join(",")
+        }
+    ))
+}
+
 impl JobHandler for LibraryHandlers {
     async fn handle(&self, context: &JobContext) -> HandlerOutcome {
         match context.kind {
@@ -4579,6 +4958,7 @@ impl JobHandler for LibraryHandlers {
                     .handle(context)
                     .await
             }
+            JobKind::MusicbrainzSync => MusicbrainzSyncHandler::new().handle(context).await,
         }
     }
 }

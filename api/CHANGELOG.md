@@ -8,6 +8,137 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Added
+
+- Added `GET /api/v1/admin/logs` (`admin_jobs` / `operations.read`) backed by a
+  bounded in-memory tracing ring buffer (`MELODEE_LOG_BUFFER_CAPACITY`, default
+  `10000`, max `100000`, sensitive field redaction, newest-first sequence cursor
+  pagination and `q`/`level`/`target` filters; `ADR-0016`, `ADR-0073`).
+- Added `MELODEE_DEFAULT_PAGE_SIZE` (default `25`) and `MELODEE_MAX_PAGE_SIZE`
+  (default `100`, max `1000`) startup configuration, advertised via additive
+  `defaultPageSize` and dynamic `maxPageSize` on `GET /api/v1/capabilities`,
+  projected in `GET /api/v1/admin/configuration`, and enforced across all
+  paginated API endpoints (`ADR-0016`, `ADR-0073`).
+- Raised `GET /api/v1/admin/musicbrainz/artists/{artist_mbid}/releases` maximum
+  `limit` from `200` to `2000` (default `500`) so prolific artists' older
+  discographies are not truncated (`ADR-0104`, `ADR-0016`).
+- Added `POST /api/v1/admin/releases/{release_id}/musicbrainz` and additive
+  `mainArtistMusicbrainzId` on `ReleaseDetail` (`ADR-0104`, `ADR-0016`): links
+  a selected MusicBrainz Release/Release Group from the local mirror, creates a
+  `musicbrainz` Release alias when the MusicBrainz title differs from the Release
+  title, fills missing release year/classification and placeholder track titles
+  (respecting locks), and fetches the Cover Art Archive front cover via
+  `fetch_for_provider` (supporting `*.archive.org` CDN redirects) when the
+  Release has no active artwork.
+- Native playlist list dynamic counts (`ADR-0105`, refining ADR-0038):
+  `GET /api/v1/playlists` accepts `includeDynamicCounts=true` and returns
+  optional `resultCount`/`hasMoreMatches` for policy-backed dynamic definitions.
+  The bounded summary query now keeps the first `max_tracks` rows by ordinal,
+  proves more matches with the extra row in the same parameterized UNION ALL
+  query, and still allocates no evaluation session. Static and policy-less rows
+  omit both fields; a summary timeout or actor failure also omits counts rather
+  than making the playlist page unavailable. Capability `playlistListCounts`
+  advertises the contract.
+- Seeded random Track pagination (`ADR-0105`, refining ADR-0082):
+  `GET /api/v1/tracks/random` accepts optional `seed` and `cursor`. Seeded mode
+  orders the eligible set by `md5(seed || public_id), public_id`, returns an
+  opaque `nextCursor` when more rows remain, and binds continuation to the
+  account, seed and normalized filters. The no-seed mode remains the existing
+  one-shot random selection; capability `seededRandomPaging` advertises the
+  additive mode.
+- Explicit native playback presence (`ADR-0105`, refining ADR-0071):
+  - Migration `0120_playback_presence_occurrence.sql` adds optional
+    `playback_id`/`played_ms` to `playback_presence` and a ten-minute
+    `playback_presence_tombstone` table.
+  - New `PUT /api/v1/playback/presence` (trackId, playbackId, positionMs,
+    playedMs, state) and `DELETE /api/v1/playback/presence?trackId=...&playbackId=...`
+    operations return `204` for applied and ignored stale operations. A new
+    playbackId replaces the current occurrence; current progress keeps the
+    greatest cumulative played time; stale occurrences are ignored via
+    tombstones; completion/skip/stop clears and tombstones the occurrence.
+  - Native streams accept `X-Melodee-Presence: explicit` to opt out of
+    stream-derived presence. `GET /api/v1/admin/now-playing` optionally exposes
+    `playedMs` and policy/duration-based `scrobbleThresholdReached`; capability
+    `nativePlaybackPresence` advertises the feature. Presence never creates a
+    `listening_event`; `POST /api/v1/plays` remains the terminal play fact.
+  - The retention cleanup job prunes expired presence tombstones.
+- Optional local MusicBrainz PostgreSQL mirror (`ADR-0104`, refining
+  `ADR-0100`):
+  - Migration `0119_musicbrainz_sync_job.sql` registering the
+    `musicbrainz_sync` job kind, per-type control and schedule entry.
+  - Streaming `tar` + `bzip2` → PostgreSQL `COPY` importer
+    (`musicbrainz_mirror`) with SHA-256 verification, atomic `mb_staging` →
+    `mb_live` schema swap, and automatic archive cleanup by default
+    (`MELODEE_MUSICBRAINZ_KEEP_ARCHIVES=false`).
+  - Four additive `/api/v1/admin/musicbrainz/*` endpoints (`status`, `sync`,
+    `artists`, `artists/{artist_mbid}/releases`) with capability and automation
+    scope classification.
+  - Local-first Release/Release-Group/Wikidata resolution in
+    `artwork_providers` and non-destructive ingestion metadata enrichment in
+    `IngestHandler` when the catalog Artist already has an accepted
+    `musicbrainz` identifier.
+- Additive optional provider identifier fields on `/api/v1` Artist and Release
+  detail and edit operations (`musicbrainzId` and `wikidataId` on
+  `ArtistDetail` / `ArtistEditRequest`; `musicbrainzReleaseId` and
+  `musicbrainzReleaseGroupId` on `ReleaseDetail` / `ReleaseEditRequest`),
+  reading and updating accepted rows in `artist_external_identifier` and
+  `release_external_identifier` inside the revision-checked edit transaction
+  (ADR-0016, ADR-0100).
+
+### Changed
+
+- `PageTrack.nextCursor` is now documented as an opaque endpoint-specific string
+  instead of a UUID. Seeded random continuations are account/seed/filter-bound
+  composite tokens; existing page cursors remain accepted unchanged.
+- `GET /api/v1/artists/{artist_id}` now orders `releases` by `original_year DESC,
+  title_key ASC, id ASC` (most recent release first, oldest last) with matching
+  keyset cursor pagination.
+- `requires_recent_auth` now gates only account (`/api/v1/admin/accounts*`) and
+  storage-administration (`/api/v1/admin/storage/*`) mutations (alongside
+  existing handler-level checks on self-service security endpoints); catalog
+  curation, merge, review, lock, alias and artwork mutations require an
+  authenticated session with the governing capability without five-minute
+  step-up (ADR-0102, amending ADR-0072, ADR-0074, ADR-0086 and ADR-0087).
+
+### Fixed
+
+- Fixed Cover Art Archive candidate parsing in `artwork_providers` (`ADR-0100`):
+  accept numeric JSON `id` values alongside strings and upgrade
+  `http://coverartarchive.org/` and `http://archive.org/` candidate URLs to
+  HTTPS, plus log candidate download failures at `WARN` level.
+- Hardened local MusicBrainz mirror artwork resolution and observability
+  (ADR-0104): `match_dump_entry` now strips `cover_art_archive.` prefixes in
+  CAA archives; `resolve_release_for_artist_mbid` falls back to title-only
+  matching when all candidates share a single Release Group;
+  `resolve_release_identities` bypasses stale non-local `ambiguous` cache rows
+  when `mb_live` is ready; `MusicbrainzSyncHandler` clears stale `ambiguous`
+  rows from `artwork_identity_resolution` after import; and `artwork_providers`
+  / `ArtworkSearchHandler` log structured per-target resolution and outcome
+  details.
+- Hardened Now Playing presence inference across Native API, OpenSubsonic and
+  Jellyfin stream paths (ADR-0071): `304 Not Modified` stream responses and
+  OpenSubsonic `/rest/stream` / Jellyfin `/Audio/{item_id}/stream` now refresh
+  `playback_presence`; tiny 1–2 byte `Content-Range` probes are ignored;
+  mid-track range requests estimate `position_ms` from `start / total * duration_ms`
+  and preserve `started_at` on active same-Track updates; native interactive
+  sessions key by stable `family_id`; `POST /api/v1/plays` clears presence for
+  the matching Track on `completed`/`skipped`/`interrupted`; and `now_playing::list`
+  filters `state = 'playing'` in SQL before applying `LIMIT`.
+- `musicbrainz_json` now uses a MusicBrainz-compliant `User-Agent` with project
+  URL and retries short `503`/`429` rate-limit responses (`Retry-After` ≤ 5 s)
+  up to 3 times inline; `fetch_json` no longer trips the host circuit breaker
+  on `503` responses carrying an explicit `Retry-After` header (ADR-0100).
+- `provider_artwork::fetch` now follows up to five HTTP redirects while
+  revalidating scheme, credentials, optional host allowlist, public-IP DNS
+  resolution and pinned sockets on every hop so redirecting public artwork URLs
+  such as Cover Art Archive `/front` succeed safely (ADR-0103, amending
+  ADR-0096).
+- `resolve_release_identities` now corroborates a missing Artist MBID through
+  `resolve_artist_identities` (still requiring 2+ distinct Releases) before
+  resolving a Release on MusicBrainz, and `resolve_release_match` accepts
+  multiple identical-tracklist pressings belonging to the same MusicBrainz
+  Release Group and Artist MBID instead of marking them ambiguous (ADR-0100).
+
 ## 1.17.0 — Artwork manager, provider discovery and configurable artwork size (2026-12-22)
 
 ### Added

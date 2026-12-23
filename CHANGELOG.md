@@ -11,6 +11,129 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added **System → View Logs** in the Admin UI (`GET /api/v1/admin/logs`,
+  requires `admin_jobs`) providing a searchable, level/component-filterable,
+  paginated view of unified Melodee server logs from a bounded in-memory tracing
+  ring buffer (`MELODEE_LOG_BUFFER_CAPACITY`, default `10000`, secrets
+  redacted; never stored in PostgreSQL per D36, `ADR-0016`, `ADR-0073`).
+- Made API and Admin UI pagination sizes configurable via
+  `MELODEE_DEFAULT_PAGE_SIZE` (default `25`) and `MELODEE_MAX_PAGE_SIZE`
+  (default `100`, up to `1000`), advertised through `/api/v1/capabilities`
+  (`defaultPageSize`, `maxPageSize`) and applied across all Admin UI list views,
+  including Artist Detail releases (`ADR-0016`, `ADR-0073`).
+- Added a **Find MusicBrainz Release** button and dialog on Release detail pages
+  (disabled until the main Artist has a MusicBrainz ID) that pre-filters by the
+  Release title (normalizing smart quotes/apostrophes and dashes), lists up to
+  2,000 of the Artist's releases from the local `melodee_musicbrainz` mirror,
+  saves the selected MusicBrainz Release and Release Group IDs, records the
+  MusicBrainz title as a `musicbrainz` Release alias when it differs from the
+  Release title, fills missing Release/Track metadata, and automatically fetches
+  the cover from Cover Art Archive (following `*.archive.org` CDN redirects) when
+  the Release has no artwork (`ADR-0104`, `ADR-0016`).
+- Native playlist lists can opt in to bounded dynamic count summaries with
+  `includeDynamicCounts`, adding optional `resultCount` and `hasMoreMatches`
+  fields that reuse the per-request bounded summary path without creating
+  evaluation sessions; static and policy-less rows omit both fields, and a
+  summary failure omits counts instead of failing the list. The new
+  `playlistListCounts` capability advertises the opt-in contract.
+- `GET /api/v1/tracks/random` now accepts `seed` and `cursor` for deterministic
+  seeded pagination with a filter/account-bound `nextCursor`; the existing
+  no-seed selection remains one-shot with no cursor. The new
+  `seededRandomPaging` capability advertises seeded paging.
+- Explicit native playback presence is available through `PUT` and `DELETE
+  /api/v1/playback/presence`. Clients supply a per-occurrence `playbackId` and
+  cumulative `playedMs`; new occurrences replace the device's row, delayed
+  operations for replaced or cleared occurrences are ignored through bounded
+  tombstones, and completion/skip/stop clears the live row. Presence
+  never creates a `listening_event` and `POST /api/v1/plays` remains the terminal
+  play fact. Admin Now Playing shows optional listened time and scrobble-threshold
+  status, the `nativePlaybackPresence` capability advertises the contract, and
+  native streams can opt out of inference with `X-Melodee-Presence: explicit`
+  (`ADR-0105`, refining ADR-0071, ADR-0038 and ADR-0082).
+- Optional local MusicBrainz PostgreSQL mirror (`ADR-0104`, refining
+  `ADR-0100`): operators can configure `MELODEE_MUSICBRAINZ_DATABASE_URL` to
+  point at a separate logical PostgreSQL database (such as
+  `melodee_musicbrainz`, excluded from Melodee catalog backups), sync
+  MetaBrainz full-export and Cover Art Archive dumps via the new
+  `musicbrainz_sync` background job with atomic `mb_staging` → `mb_live` swaps
+  and automatic post-import archive deletion (`MELODEE_MUSICBRAINZ_KEEP_ARCHIVES=false`),
+  monitor stats and trigger reimports from the new **API & Integrations →
+  MusicBrainz Database** Admin UI page, look up and save Artist MBIDs via the
+  new **Find MusicBrainz ID** dialog on Artist detail pages, and use the local
+  mirror first for artwork identity resolution, Wikidata QID lookup, and
+  ingestion metadata enrichment when an Artist already has an accepted
+  MusicBrainz ID.
+- Artist and Release detail pages now expose top-level **Edit artist** and
+  **Edit release** buttons opening revision-checked edit dialogs that cover all
+  editable canonical fields plus artwork provider identifiers (`musicbrainzId`
+  and `wikidataId` on Artists; `musicbrainzReleaseId` and
+  `musicbrainzReleaseGroupId` on Releases), accepting either bare IDs or pasted
+  MusicBrainz/Wikidata URLs (ADR-0100, ADR-0016).
+- When an Artist artwork search completes with `artwork.identity.required` and
+  no MusicBrainz Artist ID is stored yet, Admin UI opens a guided dialog to
+  supply the Artist's MusicBrainz ID and immediately re-run the missing-cover
+  search (ADR-0100).
+
+### Changed
+
+- Artist detail Releases (`GET /api/v1/artists/{artist_id}`) are now sorted by
+  `originalYear` descending (most recent first, oldest last), with deterministic
+  title/id tie-breaking and matching keyset pagination.
+- Removed the five-minute recent-authentication step-up requirement from
+  administrative catalog curation, merge, review, lock, alias and artwork
+  mutations so already-authenticated administrators with the governing
+  capability are not prompted to re-authenticate during catalog work; account,
+  security and storage-administration mutations retain step-up (ADR-0102,
+  amending ADR-0072, ADR-0074, ADR-0086 and ADR-0087).
+
+### Fixed
+
+- Fixed Cover Art Archive candidate parsing (`ADR-0100`): accept integer `id`
+  fields returned by the live Cover Art Archive JSON API (previously dropped as
+  non-strings) and upgrade `http://coverartarchive.org/` / `http://archive.org/`
+  image URLs to HTTPS before downloading.
+- Improved local MusicBrainz mirror artwork resolution and diagnostics
+  (ADR-0104): stripped the `cover_art_archive.` prefix when importing Cover Art
+  Archive dump tables, added single-Release-Group title fallback when exact
+  track counts differ, bypassed stale non-local `ambiguous` identity cache rows
+  when `mb_live` is ready, cleared stale `ambiguous` rows after each sync, and
+  added structured per-target `INFO` logging to `artwork_search`.
+- Fixed flaky **Now Playing** presence inference across Native API, OpenSubsonic
+  and Jellyfin clients (ADR-0071): cached `304 Not Modified` stream validations
+  and OpenSubsonic/Jellyfin stream requests now refresh presence; tiny 1–2 byte
+  metadata probes (`bytes 0-1`) are ignored; mid-stream `Range` chunks estimate
+  playback position proportionally and preserve `started_at` instead of resetting
+  the clock; interactive sessions key by stable `family_id` so token rotation
+  does not create duplicate rows; and `POST /api/v1/plays` clears presence when
+  the currently playing Track finishes, skips, or is interrupted.
+- Added inline bounded retry (up to 3 retries for `Retry-After` ≤ 5 s) and
+  stopped tripping the host circuit breaker on MusicBrainz `503` rate-limit
+  responses with `Retry-After`, plus updated the MusicBrainz `User-Agent` to
+  include the project URL so **Find all missing covers** completes reliably
+  under MusicBrainz's global rate limiter (ADR-0100).
+- Manual artwork URL fetching (**Upload / URL → Fetch Artwork**) now follows
+  up to five HTTP redirects while revalidating HTTPS, URL credentials, the
+  optional host allowlist, public-IP DNS resolution and pinned sockets on every
+  hop, allowing Cover Art Archive `/front` and CDN-redirected artwork URLs to
+  fetch cleanly (ADR-0103, amending ADR-0096).
+- Improved MusicBrainz Release identity resolution so multi-release Artists
+  without a manually accepted `musicbrainz` ID automatically corroborate their
+  Artist MBID from 2+ Releases before resolving a Release, and multiple
+  identical-tracklist pressings in the same Release Group and Artist MBID
+  resolve cleanly instead of being discarded as ambiguous (ADR-0100).
+- Allowlisted and validated the ADR-0100 artwork provider configuration
+  variables (`MELODEE_ARTWORK_PROVIDERS`, provider API keys, budgets,
+  concurrency, nightly schedule and quality-floor settings) in
+  `scripts/system.py` and documented them in `config/api.env.example`, so
+  operators can enable external artwork providers in `config/api.env` without
+  failing deployment validation.
+- Surfaced clear status notices in Admin UI's Artist Releases panel when an
+  artwork search completes with disabled or unready providers
+  (`artwork.provider.disabled` / `artwork.provider.not_ready`), and rendered
+  polling errors instead of hiding them silently (ADR-0100).
+
 ## [1.17.0] - 2026-12-22
 
 ### Added

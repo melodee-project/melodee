@@ -553,7 +553,33 @@ class SystemTests(unittest.TestCase):
     def test_provider_allowlist_accepts_supported_and_rejects_unsafe_values(self):
         values = self.values
         system.validate_provider_file(Path('/nonexistent'), values, probe={
+            'MELODEE_ARTWORK_PROVIDERS': (
+                'musicbrainz:automatic,cover_art_archive:automatic,'
+                'cover_art_archive_group:automatic,fanart:automatic,'
+                'theaudiodb:review_required,wikimedia:automatic,'
+                'wikidata:automatic,brave:review_required'
+            ),
+            'MELODEE_ARTWORK_FANART_API_KEY': 'fanart-test-key',
+            'MELODEE_ARTWORK_THEAUDIODB_API_KEY': 'audiodb-test-key',
+            'MELODEE_ARTWORK_BRAVE_API_KEY': 'brave-test-key',
+            'MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS': '1000',
+            'MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS': '50',
+            'MELODEE_ARTWORK_BRAVE_COST_MICROS': '5000',
+            'MELODEE_ARTWORK_PROVIDER_MAX_SPEND_MICROS': '250000',
+            'MELODEE_ARTWORK_MAX_CANDIDATES': '3',
+            'MELODEE_ARTWORK_PROVIDER_TIMEOUT_SECS': '15',
+            'MELODEE_ARTWORK_PROVIDER_CONCURRENCY': '2',
+            'MELODEE_ARTWORK_NIGHTLY_OWNERS': '1000',
+            'MELODEE_ARTWORK_NIGHTLY_MINUTE': '180',
+            'MELODEE_ARTWORK_NIGHTLY_MAX_MINUTES': '120',
+            'MELODEE_ARTWORK_ARTIST_COALESCE_SECONDS': '30',
+            'MELODEE_ARTWORK_REMOTE_RELEASE_MIN_WIDTH': '600',
+            'MELODEE_ARTWORK_REMOTE_RELEASE_ASPECT_PERCENT': '118',
             'MELODEE_ARTWORK_PROVIDER_HOSTS': 'musicbrainz.org,coverartarchive.org',
+            'MELODEE_MUSICBRAINZ_DATABASE_URL': 'postgres://melodee_app:pass@pgsql.home.arpa:5432/melodee_musicbrainz',
+            'MELODEE_MUSICBRAINZ_BASE_URL': 'https://data.metabrainz.org/pub/musicbrainz/data/fullexport/',
+            'MELODEE_MUSICBRAINZ_KEEP_ARCHIVES': 'false',
+            'MELODEE_MUSICBRAINZ_ARCHIVE_DIR': '/var/lib/melodee/musicbrainz-cache',
             'MELODEE_WEBAUTHN_ALLOWED_AAGUIDS': 'fbfc3007-154e-4ecc-8c0b-6e020557d7bd'.replace('-', ''),
             'MELODEE_AUTH_BROWSER_RETURN_URL': 'https://music.example.test/admin/',
             'MELODEE_TELEGRAM_BOT_TOKEN': '123456:abcdefghijklmnopqrstuvwxyzABCDE',
@@ -568,7 +594,19 @@ class SystemTests(unittest.TestCase):
             'MELODEE_ARTWORK_PROVIDER_HOSTS': '',
         })
         for bad in (
+            {'MELODEE_ARTWORK_PROVIDERS': ''},
+            {'MELODEE_ARTWORK_PROVIDERS': 'unknown_provider:automatic'},
+            {'MELODEE_ARTWORK_PROVIDERS': 'cover_art_archive:invalid_mode'},
+            {'MELODEE_ARTWORK_PROVIDERS': 'brave:automatic'},
+            {'MELODEE_ARTWORK_PROVIDERS': 'cover_art_archive'},
+            {'MELODEE_ARTWORK_MAX_CANDIDATES': '0'},
+            {'MELODEE_ARTWORK_MAX_CANDIDATES': '11'},
+            {'MELODEE_ARTWORK_NIGHTLY_MINUTE': '1440'},
+            {'MELODEE_ARTWORK_REMOTE_RELEASE_ASPECT_PERCENT': '50'},
+            {'MELODEE_ARTWORK_MAX_BYTES': '52428800'},
             {'MELODEE_ARTWORK_PROVIDER_HOSTS': 'https://evil.example/path'},
+            {'MELODEE_MUSICBRAINZ_DATABASE_URL': 'mysql://bad/db'},
+            {'MELODEE_MUSICBRAINZ_KEEP_ARCHIVES': 'maybe'},
             {'MELODEE_ARTWORK_PROVIDER_HOSTS': 'good.example,bad host'},
             {'MELODEE_WEBAUTHN_ALLOWED_AAGUIDS': 'not-a-guid'},
             {'MELODEE_AUTH_BROWSER_RETURN_URL': 'https://evil.example/callback'},

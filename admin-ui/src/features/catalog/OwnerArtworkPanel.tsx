@@ -30,6 +30,7 @@ import type {
   OwnerArtwork,
 } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
+import { usePaginationConfig } from "../../shared/pagination";
 import { toInlineImage } from "../../shared/inlineImage";
 import { MutationError } from "../../design-system/AsyncBoundary";
 import { Button } from "../../design-system/Button";
@@ -169,9 +170,11 @@ export function OwnerArtworkPanel({
   ownerId: string;
   reloadToken?: number;
 }) {
+  const { defaultPageSize } = usePaginationConfig();
   const inventory = useApiResource(
-    (signal) => listOwnerArtworks({ ownerKind, ownerId }, 50, null, signal),
-    `owner-artwork-panel:${ownerKind}:${ownerId}:${reloadToken}`,
+    (signal) =>
+      listOwnerArtworks({ ownerKind, ownerId }, defaultPageSize, null, signal),
+    `owner-artwork-panel:${ownerKind}:${ownerId}:${defaultPageSize}:${reloadToken}`,
   );
   const items = inventory.data?.items ?? [];
   const currentPrimary = useApiResource(
@@ -186,8 +189,13 @@ export function OwnerArtworkPanel({
     (signal) =>
       ownerKind === "track"
         ? Promise.resolve({ items: [], nextCursor: null })
-        : listOwnerArtworks({ ownerKind, ownerId, role: "primary" }, 50, null, signal),
-    `owner-artwork-primary-history:${ownerKind}:${ownerId}:${reloadToken}`,
+        : listOwnerArtworks(
+            { ownerKind, ownerId, role: "primary" },
+            defaultPageSize,
+            null,
+            signal,
+          ),
+    `owner-artwork-primary-history:${ownerKind}:${ownerId}:${defaultPageSize}:${reloadToken}`,
   );
   const identity = useApiResource(
     (signal) =>

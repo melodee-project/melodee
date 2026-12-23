@@ -197,6 +197,7 @@ export function humanizeToken(value: string | null | undefined): string {
  * name distinct from their storage token. */
 export function jobKindLabel(value: string | null | undefined): string {
   if (value === "artwork_search") return "Find missing artwork";
+  if (value === "musicbrainz_sync") return "MusicBrainz database sync";
   return humanizeToken(value);
 }
 

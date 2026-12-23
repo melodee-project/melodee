@@ -132,6 +132,22 @@ pub async fn record(
     .await
     .map_err(ApiError::from_store)?;
     let recorded = matches!(outcome, RecordOutcome::Recorded(_));
+    // Clear live Now Playing presence when this device reports finishing,
+    // skipping, or interrupting the Track currently marked as playing (never
+    // clearing if the device has already started streaming the next Track).
+    if matches!(
+        completion,
+        CompletionStatus::Completed | CompletionStatus::Skipped | CompletionStatus::Interrupted
+    ) && let Some(device_key) = super::stream::native_device_key(&authenticated)
+    {
+        let _ = crate::store::now_playing::clear_if_track(
+            api.pool(),
+            authenticated.account.public_id().as_uuid(),
+            &device_key,
+            track_id,
+        )
+        .await;
+    }
     Ok((
         if recorded {
             StatusCode::CREATED

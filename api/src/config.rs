@@ -27,6 +27,22 @@ pub const ENV_HTTP_BIND: &str = "MELODEE_HTTP_BIND";
 pub const ENV_LOG_FILTER: &str = "MELODEE_LOG_FILTER";
 /// Environment variable selecting the log output format.
 pub const ENV_LOG_FORMAT: &str = "MELODEE_LOG_FORMAT";
+/// Environment variable selecting the in-memory log ring-buffer capacity (100-100000).
+pub const ENV_LOG_BUFFER_CAPACITY: &str = "MELODEE_LOG_BUFFER_CAPACITY";
+/// Default in-memory log ring-buffer capacity.
+pub const DEFAULT_LOG_BUFFER_CAPACITY: usize = 10_000;
+/// Maximum in-memory log ring-buffer capacity.
+pub const MAX_LOG_BUFFER_CAPACITY: usize = 100_000;
+/// Environment variable selecting the default API pagination size (1-1000).
+pub const ENV_DEFAULT_PAGE_SIZE: &str = "MELODEE_DEFAULT_PAGE_SIZE";
+/// Environment variable selecting the maximum API pagination size (1-1000).
+pub const ENV_MAX_PAGE_SIZE: &str = "MELODEE_MAX_PAGE_SIZE";
+/// Default API pagination size when `MELODEE_DEFAULT_PAGE_SIZE` is unset.
+pub const DEFAULT_API_PAGE_SIZE: u32 = 25;
+/// Default maximum API pagination size when `MELODEE_MAX_PAGE_SIZE` is unset.
+pub const DEFAULT_API_MAX_PAGE_SIZE: u32 = 100;
+/// Absolute ceiling for configured pagination sizes.
+pub const HARD_MAX_PAGE_SIZE: u32 = 1_000;
 /// Optional PostgreSQL connection string. When present, the secured native API is
 /// enabled over that database and its registered storage volumes.
 pub const ENV_DATABASE_URL: &str = "MELODEE_DATABASE_URL";
@@ -198,6 +214,10 @@ pub struct Settings {
     pub trusted_proxies: Vec<TrustedProxy>,
     /// Artwork discovery providers (disabled by default).
     pub artwork_remote: crate::artwork_providers::ArtworkRemoteSettings,
+    /// Default pagination page size for API list endpoints.
+    pub default_page_size: u32,
+    /// Maximum pagination page size for API list endpoints.
+    pub max_page_size: u32,
 }
 
 impl Settings {
@@ -311,6 +331,18 @@ impl Settings {
         self.artwork_remote.max_artwork_bytes
     }
 
+    /// Default pagination page size.
+    #[must_use]
+    pub fn default_page_size(&self) -> u32 {
+        self.default_page_size
+    }
+
+    /// Maximum pagination page size.
+    #[must_use]
+    pub fn max_page_size(&self) -> u32 {
+        self.max_page_size
+    }
+
     /// Read settings from the process environment, applying documented defaults.
     ///
     /// # Errors
@@ -356,6 +388,8 @@ impl Settings {
 
         let db_max_connections = parse_db_max_connections(&vars)?;
         let job_max_slots = parse_job_max_slots(&vars)?;
+        let log_buffer_capacity = parse_log_buffer_capacity(&vars)?;
+        let (default_page_size, max_page_size) = parse_pagination(&vars)?;
         let auto_ingest_delete_videos = parse_auto_ingest_delete_videos(&vars)?;
         let spoken_word_delete =
             parse_optional_bool(&vars, ENV_SPOKEN_WORD_DELETE, DEFAULT_SPOKEN_WORD_DELETE)?;
@@ -450,6 +484,7 @@ impl Settings {
             log: LogSettings {
                 filter: LogFilter::parse(&filter)?,
                 format: LogFormat::parse(&format)?,
+                buffer_capacity: log_buffer_capacity,
             },
             database,
             db_max_connections,
@@ -469,8 +504,84 @@ impl Settings {
             auth_browser_return_url,
             trusted_proxies,
             artwork_remote,
+            default_page_size,
+            max_page_size,
         })
     }
+}
+
+fn parse_log_buffer_capacity(
+    vars: &std::collections::BTreeMap<String, String>,
+) -> Result<usize, ConfigError> {
+    let Some(raw) = vars.get(ENV_LOG_BUFFER_CAPACITY).map(|value| value.trim()) else {
+        return Ok(DEFAULT_LOG_BUFFER_CAPACITY);
+    };
+    if raw.is_empty() {
+        return Ok(DEFAULT_LOG_BUFFER_CAPACITY);
+    }
+    let parsed: usize = raw.parse().map_err(|_| ConfigError::InvalidCapacity {
+        variable: ENV_LOG_BUFFER_CAPACITY,
+        reason: format!(
+            "expected an integer between 100 and {MAX_LOG_BUFFER_CAPACITY}, got {raw:?}"
+        ),
+    })?;
+    if !(100..=MAX_LOG_BUFFER_CAPACITY).contains(&parsed) {
+        return Err(ConfigError::InvalidCapacity {
+            variable: ENV_LOG_BUFFER_CAPACITY,
+            reason: format!("must be between 100 and {MAX_LOG_BUFFER_CAPACITY}, got {parsed}"),
+        });
+    }
+    Ok(parsed)
+}
+
+fn parse_pagination(
+    vars: &std::collections::BTreeMap<String, String>,
+) -> Result<(u32, u32), ConfigError> {
+    let default_page_size = match vars.get(ENV_DEFAULT_PAGE_SIZE).map(|value| value.trim()) {
+        None | Some("") => DEFAULT_API_PAGE_SIZE,
+        Some(raw) => {
+            let parsed: u32 = raw.parse().map_err(|_| ConfigError::InvalidCapacity {
+                variable: ENV_DEFAULT_PAGE_SIZE,
+                reason: format!(
+                    "expected an integer between 1 and {HARD_MAX_PAGE_SIZE}, got {raw:?}"
+                ),
+            })?;
+            if !(1..=HARD_MAX_PAGE_SIZE).contains(&parsed) {
+                return Err(ConfigError::InvalidCapacity {
+                    variable: ENV_DEFAULT_PAGE_SIZE,
+                    reason: format!("must be between 1 and {HARD_MAX_PAGE_SIZE}, got {parsed}"),
+                });
+            }
+            parsed
+        }
+    };
+    let max_page_size = match vars.get(ENV_MAX_PAGE_SIZE).map(|value| value.trim()) {
+        None | Some("") => DEFAULT_API_MAX_PAGE_SIZE.max(default_page_size),
+        Some(raw) => {
+            let parsed: u32 = raw.parse().map_err(|_| ConfigError::InvalidCapacity {
+                variable: ENV_MAX_PAGE_SIZE,
+                reason: format!(
+                    "expected an integer between 1 and {HARD_MAX_PAGE_SIZE}, got {raw:?}"
+                ),
+            })?;
+            if !(1..=HARD_MAX_PAGE_SIZE).contains(&parsed) {
+                return Err(ConfigError::InvalidCapacity {
+                    variable: ENV_MAX_PAGE_SIZE,
+                    reason: format!("must be between 1 and {HARD_MAX_PAGE_SIZE}, got {parsed}"),
+                });
+            }
+            parsed
+        }
+    };
+    if default_page_size > max_page_size {
+        return Err(ConfigError::InvalidCapacity {
+            variable: ENV_DEFAULT_PAGE_SIZE,
+            reason: format!(
+                "default page size ({default_page_size}) cannot exceed max page size ({max_page_size})"
+            ),
+        });
+    }
+    Ok((default_page_size, max_page_size))
 }
 
 /// The `scheme://authority` origin of an absolute URL.
@@ -538,6 +649,7 @@ impl HttpSettings {
 pub struct LogSettings {
     filter: LogFilter,
     format: LogFormat,
+    buffer_capacity: usize,
 }
 
 impl LogSettings {
@@ -551,6 +663,12 @@ impl LogSettings {
     #[must_use]
     pub fn format(&self) -> LogFormat {
         self.format
+    }
+
+    /// Maximum number of recent log events retained in memory for the admin log view.
+    #[must_use]
+    pub fn buffer_capacity(&self) -> usize {
+        self.buffer_capacity
     }
 }
 

@@ -98,9 +98,6 @@ pub struct RevokedSessionsDto {
     pub revoked: u64,
 }
 
-const DEFAULT_LIMIT: u32 = 25;
-const MAX_LIMIT: u32 = 100;
-
 /// `GET /api/v1/admin/accounts`
 pub async fn list(
     State(state): State<AppState>,
@@ -108,11 +105,12 @@ pub async fn list(
     Query(query): Query<ListQuery>,
 ) -> Result<Json<AccountPage>, ApiError> {
     let api = require_capability(&state, &authenticated, "admin_accounts").await?;
-    let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
-    if limit == 0 || limit > MAX_LIMIT {
+    let max_limit = super::max_page_size();
+    let limit = query.limit.unwrap_or_else(super::default_page_size);
+    if limit == 0 || limit > max_limit {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be 1-{MAX_LIMIT}"),
+            format!("limit must be 1-{max_limit}"),
         ));
     }
     if query

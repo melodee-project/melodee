@@ -70,7 +70,7 @@ const COLUMNS: ReadonlyArray<Column<MergeJournalEntry>> = [
 
 export function MergeHistoryPage() {
   usePageTitle("Corrections · Merge history");
-  const navigation = useListNavigation(25);
+  const navigation = useListNavigation();
   const capabilities = useCapabilities();
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
   const [selectedId, setSelectedId] = useState<string | null>(null);

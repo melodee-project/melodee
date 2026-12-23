@@ -54,11 +54,15 @@ pub enum JobKind {
     /// (ADR-0100). The handler owns provider requests and conditional artwork
     /// publication; the job is only the durable admission and lease boundary.
     ArtworkSearch,
+    /// Download and atomically import a `MetaBrainz` full-export + Cover Art
+    /// Archive snapshot into the optional separate `MusicBrainz` PostgreSQL
+    /// mirror database (ADR-0104).
+    MusicbrainzSync,
 }
 
 impl JobKind {
     /// Every kind, for limit defaults and parity tests.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Ingest,
         Self::AutoIngest,
         Self::Probe,
@@ -72,6 +76,7 @@ impl JobKind {
         Self::DropJanitor,
         Self::ReviewReconcile,
         Self::ArtworkSearch,
+        Self::MusicbrainzSync,
     ];
 
     /// Stable name.
@@ -91,6 +96,7 @@ impl JobKind {
             Self::DropJanitor => "drop_janitor",
             Self::ReviewReconcile => "review_reconcile",
             Self::ArtworkSearch => "artwork_search",
+            Self::MusicbrainzSync => "musicbrainz_sync",
         }
     }
 }

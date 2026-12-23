@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::{Semaphore, mpsc};
 
-use super::{ApiError, Authenticated, MAX_PAGE_SIZE, path_id, system_now_ms};
+use super::{ApiError, Authenticated, max_page_size, path_id, system_now_ms};
 use crate::http::AppState;
 use crate::store::operations;
 use crate::store::portability::{
@@ -375,11 +375,12 @@ pub(crate) fn instance_id(public_base: &str) -> String {
 }
 
 fn page_limit(limit: Option<u32>, default: u32) -> Result<u32, ApiError> {
-    let limit = limit.unwrap_or(default);
-    if limit == 0 || limit > MAX_PAGE_SIZE {
+    let max_size = max_page_size();
+    let limit = limit.unwrap_or(default.min(max_size));
+    if limit == 0 || limit > max_size {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be 1-{MAX_PAGE_SIZE}"),
+            format!("limit must be 1-{max_size}"),
         ));
     }
     Ok(limit)

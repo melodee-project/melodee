@@ -265,14 +265,25 @@ artist report. Retired revisions and additional gallery imagery do not satisfy
 the requirement. Ingest-time artwork attachment is described in ADR-0066; a
 report row means the serving path would return the placeholder.
 
-**Now Playing** is an inference, not a play history and not an audit feed. A
-session is shown while an account/device's last reported position plus the
-remaining verified Track duration plus the server `graceMillis` window has not
-elapsed. A Track without a verified duration stays visible for the grace window
-after its last observation. Paused and expired sessions are not returned; the
-server never creates a `listening_event` from this operational presence. The
-page refreshes every 15 seconds only while the document is visible, and account
-and device identity are shown only on this `admin_reports`-gated route.
+**Now Playing** is bounded operational presence, not a play history and not an
+audit feed. A session is shown while an account/device's last reported position
+plus the remaining verified Track duration plus the server `graceMillis` window
+has not elapsed. A Track without a verified duration stays visible for the grace
+window after its last observation. Paused and expired sessions are not returned;
+the server never creates a `listening_event` from this operational presence.
+
+A native client may also manage presence explicitly with `PUT`/`DELETE
+/api/v1/playback/presence`: progress is bound to the current account/device
+occurrence, a new playback id replaces the row, and a short-lived tombstone
+ignores delayed operations for a replaced or cleared occurrence. An explicit
+client sends `X-Melodee-Presence: explicit` on stream requests when it manages
+presence itself. When listened milliseconds and a verified duration are known,
+the page shows a scrobble-threshold badge computed from the current playback
+policy; it reports the threshold as unavailable or not reported otherwise.
+Completion, skip or stop clears the live session; the terminal
+`POST /api/v1/plays` record remains the history fact with its completion state.
+The page refreshes every 15 seconds only while the document is visible, and
+account and device identity are shown only on this `admin_reports`-gated route.
 
 Supported snapshot kinds are catalog, storage, quality, jobs and providers.
 Ingestion snapshot capture is not offered. Snapshots are immutable point-in-time

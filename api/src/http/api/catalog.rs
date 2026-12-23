@@ -12,7 +12,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::listener::ListenerStateDto;
-use super::{ApiError, Authenticated, ListResponse, MAX_PAGE_SIZE, MAX_SEARCH_CHARS, path_id};
+use super::{
+    ApiError, Authenticated, ListResponse, MAX_SEARCH_CHARS, default_page_size, max_page_size,
+    path_id,
+};
 use crate::http::AppState;
 use crate::store::query;
 use crate::store::query::{ArtistSort, ReleaseSort, TrackSort};
@@ -206,6 +209,15 @@ pub struct ReleaseDetailDto {
     pub runtime_known_track_count: i64,
     /// Listener state for the authenticated account.
     pub listener_state: ListenerStateDto,
+    /// Accepted `MusicBrainz` Release UUID, when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub musicbrainz_release_id: Option<String>,
+    /// Accepted `MusicBrainz` Release Group UUID, when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub musicbrainz_release_group_id: Option<String>,
+    /// Accepted `MusicBrainz` Artist UUID of the Release's main Artist, when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_artist_musicbrainz_id: Option<String>,
 }
 
 /// Preferred asset descriptor.
@@ -354,6 +366,12 @@ pub struct ArtistDetailDto {
     pub track_credit_count: i64,
     /// Listener state for the authenticated account.
     pub listener_state: ListenerStateDto,
+    /// Accepted `MusicBrainz` Artist UUID, when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub musicbrainz_id: Option<String>,
+    /// Accepted Wikidata QID, when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wikidata_id: Option<String>,
 }
 
 /// Complete per-type search match totals, independent of page size.
@@ -409,11 +427,12 @@ struct CatalogCursorPayload {
 }
 
 fn catalog_limit(limit: Option<u32>) -> Result<i64, ApiError> {
-    let limit = limit.unwrap_or(super::DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+    let max_size = max_page_size();
+    let limit = limit.unwrap_or_else(default_page_size);
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_page",
-            format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+            format!("limit must be between 1 and {max_size}"),
         ));
     }
     Ok(i64::from(limit))
@@ -698,6 +717,15 @@ pub async fn release_detail(
                 .try_fold(0_i64, i64::checked_add)
         })
         .flatten();
+    let external_ids = crate::store::editing::accepted_release_external_ids(api.pool(), id)
+        .await
+        .map_err(ApiError::from_store)?;
+    let artist_external_ids = crate::store::editing::accepted_artist_external_ids(
+        api.pool(),
+        detail.release.main_artist_id,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
     Ok(Json(ReleaseDetailDto {
         release: ReleaseDto::from(detail.release),
         tracks: detail
@@ -728,6 +756,9 @@ pub async fn release_detail(
         runtime_ms,
         runtime_known_track_count,
         listener_state: listener_state.into(),
+        musicbrainz_release_id: external_ids.musicbrainz_release_id,
+        musicbrainz_release_group_id: external_ids.musicbrainz_release_group_id,
+        main_artist_musicbrainz_id: artist_external_ids.musicbrainz_id,
     }))
 }
 
@@ -827,11 +858,12 @@ pub async fn list_tracks(
     Query(query): Query<TrackListQuery>,
 ) -> Result<Json<ListResponse<TrackDto>>, ApiError> {
     let api = api(&state)?;
-    let limit = query.limit.unwrap_or(super::DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+    let max_size = max_page_size();
+    let limit = query.limit.unwrap_or_else(default_page_size);
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_page",
-            format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+            format!("limit must be between 1 and {max_size}"),
         ));
     }
     for (name, value) in [
@@ -1005,6 +1037,10 @@ pub struct RandomTracksQuery {
     pub exclude_disliked_releases: Option<String>,
     /// Whether to exclude a Track when any credited Artist is disliked.
     pub exclude_disliked_artists: Option<String>,
+    /// Stable seed for deterministic seeded pagination (opt-in).
+    pub seed: Option<String>,
+    /// Opaque continuation token from a prior seeded response.
+    pub cursor: Option<String>,
 }
 
 fn parse_random_bool(
@@ -1094,10 +1130,90 @@ fn parse_random_year(value: Option<&str>, field: &'static str) -> Result<Option<
         .transpose()
 }
 
+/// Opaque seeded-random continuation payload.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct RandomCursorPayload {
+    v: u8,
+    fingerprint: String,
+    key: String,
+    id: String,
+}
+
+fn random_cursor_fingerprint(
+    account: &str,
+    seed: &str,
+    filter: &listener::RandomTrackFilter<'_>,
+) -> String {
+    let genre = filter
+        .genre
+        .map_or_else(String::new, crate::genres::normalize_key);
+    let rating_source = match filter.rating_source {
+        listener::RandomRatingSource::Mine => "mine",
+        listener::RandomRatingSource::Community => "community",
+    };
+    let joined = format!(
+        "account={account}\u{1f}seed={seed}\u{1f}genre={genre}\u{1f}from={}\u{1f}to={}\u{1f}exclude={}\u{1f}favorite={}\u{1f}minRating={}\u{1f}ratingSource={rating_source}\u{1f}minCommunity={}\u{1f}excludeReleases={}\u{1f}excludeArtists={}",
+        filter
+            .from_year
+            .map_or_else(String::new, |value| value.to_string()),
+        filter
+            .to_year
+            .map_or_else(String::new, |value| value.to_string()),
+        filter.exclude_disliked,
+        filter.favorite_only,
+        filter
+            .min_rating
+            .map_or_else(String::new, |value| value.to_string()),
+        filter.min_community_rating_count,
+        filter.exclude_disliked_releases,
+        filter.exclude_disliked_artists,
+    );
+    let digest = Sha256::digest(joined.as_bytes());
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
+fn encode_random_cursor(payload: &RandomCursorPayload) -> Result<String, ApiError> {
+    let json = serde_json::to_vec(payload)
+        .map_err(|_| ApiError::internal("random cursor could not be encoded"))?;
+    Ok(URL_SAFE_NO_PAD.encode(json))
+}
+
+fn decode_random_cursor(value: &str) -> Result<RandomCursorPayload, ApiError> {
+    let bytes = URL_SAFE_NO_PAD
+        .decode(value.as_bytes())
+        .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
+    if bytes.len() > 4_096 {
+        return Err(ApiError::bad_request(
+            "invalid_cursor",
+            "cursor is too large",
+        ));
+    }
+    let payload: RandomCursorPayload = serde_json::from_slice(&bytes)
+        .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
+    if payload.v != 1
+        || payload.fingerprint.len() != 64
+        || payload.key.len() != 32
+        || sqlx::types::Uuid::parse_str(&payload.id).is_err()
+    {
+        return Err(ApiError::bad_request(
+            "invalid_cursor",
+            "cursor is not valid",
+        ));
+    }
+    Ok(payload)
+}
+
 /// `GET /api/v1/tracks/random`
 ///
-/// Returns up to `limit` distinct Tracks eligible for automatic playback, in
-/// uniformly random order. The endpoint is not paged; `items` may be empty.
+/// Without `seed`, returns up to `limit` distinct eligible Tracks in uniformly
+/// random order and is not paged (`nextCursor` is absent). With `seed`, returns a
+/// deterministic hash order and an opaque `nextCursor`; `cursor` continues that
+/// sequence only when the account, seed and filters match. `items` may be empty.
 #[allow(clippy::too_many_lines)] // one explicit validation block for every filter
 pub async fn random_tracks(
     State(state): State<AppState>,
@@ -1105,19 +1221,20 @@ pub async fn random_tracks(
     Query(query): Query<RandomTracksQuery>,
 ) -> Result<Response, ApiError> {
     let api = api(&state)?;
+    let max_size = max_page_size();
     let limit = match query.limit.as_deref() {
-        None => 50,
+        None => 50_u32.min(max_size),
         Some(raw) => raw.parse::<u32>().map_err(|_| {
             ApiError::bad_request(
                 "invalid_limit",
-                "limit must be an integer between 1 and 100",
+                format!("limit must be an integer between 1 and {max_size}"),
             )
         })?,
     };
-    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+            format!("limit must be between 1 and {max_size}"),
         ));
     }
     if let Some(genre) = query.genre.as_deref() {
@@ -1171,30 +1288,106 @@ pub async fn random_tracks(
         "excludeDislikedArtists",
         "invalid_exclude_disliked_artists",
     )?;
-    let ids = listener::random_tracks(
-        api.pool(),
-        authenticated.account.public_id().as_uuid(),
-        &listener::RandomTrackFilter {
-            limit,
-            genre: query.genre.as_deref(),
-            from_year,
-            to_year,
-            exclude_disliked,
-            favorite_only,
-            min_rating,
-            rating_source,
-            min_community_rating_count,
-            exclude_disliked_releases,
-            exclude_disliked_artists,
-        },
-    )
-    .await
-    .map_err(|error| match error {
-        crate::store::StoreError::InvalidInput(message) => {
-            ApiError::bad_request("invalid_genre", message)
+    let seed = match query.seed.as_deref() {
+        None => None,
+        Some(value) if value.trim().is_empty() || value.chars().count() > MAX_SEARCH_CHARS => {
+            return Err(ApiError::bad_request(
+                "invalid_seed",
+                format!("seed must be 1-{MAX_SEARCH_CHARS} characters"),
+            ));
         }
-        other => ApiError::from_store(other),
-    })?;
+        Some(value) => Some(value),
+    };
+    if query.cursor.is_some() && seed.is_none() {
+        return Err(ApiError::bad_request(
+            "invalid_cursor",
+            "cursor requires seed",
+        ));
+    }
+    let filter = listener::RandomTrackFilter {
+        limit,
+        genre: query.genre.as_deref(),
+        from_year,
+        to_year,
+        exclude_disliked,
+        favorite_only,
+        min_rating,
+        rating_source,
+        min_community_rating_count,
+        exclude_disliked_releases,
+        exclude_disliked_artists,
+    };
+    let (ids, next_cursor) = if let Some(seed) = seed {
+        let fingerprint = random_cursor_fingerprint(&authenticated.account_public(), seed, &filter);
+        let after = match query.cursor.as_deref() {
+            None => None,
+            Some(value) => {
+                let payload = decode_random_cursor(value)?;
+                if payload.fingerprint != fingerprint {
+                    return Err(ApiError::bad_request(
+                        "invalid_cursor",
+                        "cursor does not match this account, seed and filters",
+                    ));
+                }
+                let public_id = sqlx::types::Uuid::parse_str(&payload.id)
+                    .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
+                Some((payload, public_id))
+            }
+        };
+        let after = after
+            .as_ref()
+            .map(|(payload, public_id)| listener::RandomTrackAfter {
+                public_id: *public_id,
+                sort_key: &payload.key,
+            });
+        let mut rows = listener::seeded_random_tracks(
+            api.pool(),
+            authenticated.account.public_id().as_uuid(),
+            &filter,
+            seed,
+            after,
+        )
+        .await
+        .map_err(|error| match error {
+            crate::store::StoreError::InvalidInput(message) => {
+                ApiError::bad_request("invalid_genre", message)
+            }
+            other => ApiError::from_store(other),
+        })?;
+        let has_more = rows.len() > usize::try_from(limit).unwrap_or(usize::MAX);
+        rows.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+        let next_cursor = if has_more {
+            let Some(last) = rows.last() else {
+                return Err(ApiError::internal("seeded random page was empty"));
+            };
+            Some(encode_random_cursor(&RandomCursorPayload {
+                v: 1,
+                fingerprint,
+                key: last.sort_key.clone(),
+                id: last.public_id.to_string(),
+            })?)
+        } else {
+            None
+        };
+        (
+            rows.into_iter().map(|row| row.public_id).collect(),
+            next_cursor,
+        )
+    } else {
+        let ids = listener::random_tracks(
+            api.pool(),
+            authenticated.account.public_id().as_uuid(),
+            &filter,
+        )
+        .await
+        .map_err(|error| match error {
+            crate::store::StoreError::InvalidInput(message) => {
+                ApiError::bad_request("invalid_genre", message)
+            }
+            other => ApiError::from_store(other),
+        })?;
+        (ids, None)
+    };
     let mut items: Vec<query::TrackRow> =
         query::tracks_for_ids(api.pool(), authenticated.account_key, &ids)
             .await
@@ -1203,14 +1396,7 @@ pub async fn random_tracks(
         .await
         .map_err(ApiError::from_store)?;
     let items = items.into_iter().map(TrackDto::from).collect();
-    let mut response = (
-        StatusCode::OK,
-        Json(ListResponse {
-            items,
-            next_cursor: None,
-        }),
-    )
-        .into_response();
+    let mut response = (StatusCode::OK, Json(ListResponse { items, next_cursor })).into_response();
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -1362,6 +1548,9 @@ pub async fn artist_detail(
         None
     };
     let items: Vec<ReleaseDto> = releases.into_iter().map(ReleaseDto::from).collect();
+    let external_ids = crate::store::editing::accepted_artist_external_ids(api.pool(), id)
+        .await
+        .map_err(ApiError::from_store)?;
     Ok(Json(ArtistDetailDto {
         id: detail.public_id.to_hyphenated(),
         name: detail.display_name,
@@ -1380,6 +1569,8 @@ pub async fn artist_detail(
         release_count: detail.release_count,
         track_credit_count: detail.track_credit_count,
         listener_state: listener_state.into(),
+        musicbrainz_id: external_ids.musicbrainz_id,
+        wikidata_id: external_ids.wikidata_id,
     }))
 }
 
@@ -1479,11 +1670,12 @@ pub async fn search(
             "q has no usable search key",
         ));
     };
-    let limit = query.limit.unwrap_or(super::DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+    let max_size = max_page_size();
+    let limit = query.limit.unwrap_or_else(default_page_size);
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_page",
-            format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+            format!("limit must be between 1 and {max_size}"),
         ));
     }
     let filter = query.kind.as_deref().unwrap_or("all");

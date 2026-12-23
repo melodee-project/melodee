@@ -207,82 +207,110 @@ pub(crate) fn validate_url(
 /// is non-empty, only those hosts are accepted; an explicitly allowlisted
 /// loopback host may use loopback HTTP for controlled tests. The caller sets
 /// the source-image byte bound through `max_bytes`.
+/// Maximum redirect hops followed by manual artwork URL fetching (ADR-0103).
+const MAX_MANUAL_REDIRECTS: u8 = 5;
+
+/// Fetch an artwork image from a public HTTPS URL (or an allowlisted host),
+/// following up to [`MAX_MANUAL_REDIRECTS`] redirects while revalidating
+/// scheme, credentials, optional allowlist, public-IP DNS resolution and
+/// pinned sockets on every hop.
 ///
 /// # Errors
-/// Returns [`ProviderArtworkError`] for disallowed URLs, transport/status
-/// failure, unsupported content or an oversized body.
-#[allow(clippy::too_many_lines)] // URL/address/body policy sequence is explicit
+/// Returns [`ProviderArtworkError`] for disallowed URLs, disallowed redirects,
+/// transport/status failure, unsupported content or an oversized body.
+#[allow(clippy::too_many_lines)] // URL/redirect/address/body policy sequence is explicit
 pub async fn fetch(
     url: &str,
     allowed_hosts: &[String],
     max_bytes: usize,
 ) -> Result<(Vec<u8>, String), ProviderArtworkError> {
-    let parsed = Url::parse(url).map_err(|_| ProviderArtworkError::Invalid("malformed URL"))?;
-    let (host, port, allowlisted) = validate_url(&parsed, allowed_hosts)?;
-    let lookup_name = host
-        .strip_prefix('[')
-        .and_then(|value| value.strip_suffix(']'))
-        .unwrap_or(host.as_str());
-    let resolved: Vec<std::net::SocketAddr> = tokio::net::lookup_host((lookup_name, port))
-        .await
-        .map_err(|error| ProviderArtworkError::Fetch(error.to_string()))?
-        .collect();
-    if resolved.is_empty() {
-        return Err(ProviderArtworkError::Fetch(
-            "provider host did not resolve".to_owned(),
-        ));
-    }
-    let loopback_allowed = allowlisted && loopback(&host);
-    for address in &resolved {
-        if !loopback_allowed && !public_address(address.ip()) {
-            return Err(ProviderArtworkError::Invalid(
-                "provider host resolves to a non-public address",
+    let mut current =
+        Url::parse(url).map_err(|_| ProviderArtworkError::Invalid("malformed URL"))?;
+    let mut hops = 0_u8;
+    let mut response = loop {
+        let (host, port, allowlisted) = validate_url(&current, allowed_hosts)?;
+        let lookup_name = host
+            .strip_prefix('[')
+            .and_then(|value| value.strip_suffix(']'))
+            .unwrap_or(host.as_str());
+        let resolved: Vec<std::net::SocketAddr> = tokio::net::lookup_host((lookup_name, port))
+            .await
+            .map_err(|error| ProviderArtworkError::Fetch(error.to_string()))?
+            .collect();
+        if resolved.is_empty() {
+            return Err(ProviderArtworkError::Fetch(
+                "provider host did not resolve".to_owned(),
             ));
         }
-    }
-    let mut builder = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent("melodee-artwork/1");
-    if lookup_name.parse::<std::net::IpAddr>().is_err()
-        && let Some(first) = resolved.first()
-    {
-        builder = builder.resolve(&host, *first);
-    }
-    let client = builder
-        .build()
-        .map_err(|error| ProviderArtworkError::Fetch(error.to_string()))?;
-    let mut attempt = 0_u32;
-    let mut response = loop {
-        let result = client.get(parsed.clone()).send().await;
-        match result {
-            Ok(response)
-                if response.status().is_success()
-                    || !matches!(response.status().as_u16(), 429 | 500..=599) =>
-            {
-                break response;
-            }
-            Ok(response) if attempt < 2 => {
-                let delay = retry_delay(&response, attempt);
-                attempt += 1;
-                tokio::time::sleep(delay).await;
-            }
-            Ok(response) => {
-                return Err(ProviderArtworkError::Fetch(format!(
-                    "provider returned status {}",
-                    response.status()
-                )));
-            }
-            Err(error) if attempt < 2 => {
-                attempt += 1;
-                tokio::time::sleep(std::time::Duration::from_millis(100 * u64::from(attempt)))
-                    .await;
-                let _ = error;
-            }
-            Err(error) => {
-                return Err(ProviderArtworkError::Fetch(error.to_string()));
+        let loopback_allowed = allowlisted && loopback(&host);
+        for address in &resolved {
+            if !loopback_allowed && !public_address(address.ip()) {
+                return Err(ProviderArtworkError::Invalid(
+                    "provider host resolves to a non-public address",
+                ));
             }
         }
+        let mut builder = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent("melodee-artwork/1");
+        if lookup_name.parse::<std::net::IpAddr>().is_err()
+            && let Some(first) = resolved.first()
+        {
+            builder = builder.resolve(&host, *first);
+        }
+        let client = builder
+            .build()
+            .map_err(|error| ProviderArtworkError::Fetch(error.to_string()))?;
+        let mut attempt = 0_u32;
+        let hop_response = loop {
+            let result = client.get(current.clone()).send().await;
+            match result {
+                Ok(response)
+                    if response.status().is_success()
+                        || response.status().is_redirection()
+                        || !matches!(response.status().as_u16(), 429 | 500..=599) =>
+                {
+                    break response;
+                }
+                Ok(response) if attempt < 2 => {
+                    let delay = retry_delay(&response, attempt);
+                    attempt += 1;
+                    tokio::time::sleep(delay).await;
+                }
+                Ok(response) => {
+                    return Err(ProviderArtworkError::Fetch(format!(
+                        "provider returned status {}",
+                        response.status()
+                    )));
+                }
+                Err(error) if attempt < 2 => {
+                    attempt += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(100 * u64::from(attempt)))
+                        .await;
+                    let _ = error;
+                }
+                Err(error) => {
+                    return Err(ProviderArtworkError::Fetch(error.to_string()));
+                }
+            }
+        };
+        if hop_response.status().is_redirection() {
+            if hops >= MAX_MANUAL_REDIRECTS {
+                return Err(ProviderArtworkError::Redirect("too many redirect hops"));
+            }
+            let location = hop_response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|value| value.to_str().ok())
+                .ok_or(ProviderArtworkError::Redirect("missing redirect location"))?;
+            current = current
+                .join(location)
+                .map_err(|_| ProviderArtworkError::Redirect("malformed redirect location"))?;
+            hops += 1;
+            continue;
+        }
+        break hop_response;
     };
     if !response.status().is_success() {
         return Err(ProviderArtworkError::Fetch(format!(
@@ -680,10 +708,17 @@ mod tests {
             matches!(manual_style, Err(ProviderArtworkError::Redirect(_))),
             "manual-style policy must not follow redirects: {manual_style:?}"
         );
-        let manual = fetch(&start, &hosts, 1024).await;
+        let (manual_bytes, manual_type) = fetch(&start, &hosts, 1024)
+            .await
+            .expect("manual URL fetch follows revalidated redirects (ADR-0103)");
+        assert_eq!(manual_bytes, b"image");
+        assert_eq!(manual_type, "image/png");
+
+        let only_loopback = vec!["127.0.0.1".to_owned()];
+        let manual_rejected = fetch(&bad, &only_loopback, 1024).await;
         assert!(
-            manual.is_err(),
-            "existing manual URL fetch stays no-redirect"
+            matches!(manual_rejected, Err(ProviderArtworkError::Invalid(_))),
+            "manual URL fetch must revalidate redirect destination against allowlist: {manual_rejected:?}"
         );
         server.abort();
     }

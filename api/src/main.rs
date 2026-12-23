@@ -53,6 +53,8 @@ async fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    http::api::configure_pagination(settings.default_page_size(), settings.max_page_size());
+
     let state = match build_state(&settings).await {
         Ok(state) => state,
         Err(reason) => {
@@ -68,6 +70,9 @@ async fn main() -> ExitCode {
         bind = %settings.http.bind(),
         log_format = %settings.log.format(),
         log_filter = %settings.log.filter(),
+        log_buffer_capacity = settings.log.buffer_capacity(),
+        default_page_size = settings.default_page_size(),
+        max_page_size = settings.max_page_size(),
         native_api = state.has_api(),
         "starting melodee-api"
     );

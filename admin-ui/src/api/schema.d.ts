@@ -132,7 +132,7 @@ export interface paths {
         };
         /**
          * Random eligible Tracks
-         * @description Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.
+         * @description Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. Without seed this mode is not paged and nextCursor is absent. With seed, ordering is deterministic and each response carries an opaque nextCursor when more matches exist; repeat the seed and all filters with that cursor to continue.
          */
         get: operations["randomTracks"];
         put?: never;
@@ -186,7 +186,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Stream immutable preferred asset */
+        /**
+         * Stream immutable preferred asset
+         * @description An authenticated native stream refreshes bounded Now Playing presence unless the client sends X-Melodee-Presence: explicit. Serving bytes never creates a play.
+         */
         get: operations["streamTrack"];
         put?: never;
         post?: never;
@@ -1818,6 +1821,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/musicbrainz/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect local MusicBrainz PostgreSQL mirror status and statistics */
+        get: operations["adminMusicbrainzStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/musicbrainz/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueue an on-demand local MusicBrainz mirror import job */
+        post: operations["adminTriggerMusicbrainzSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/musicbrainz/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search artists in the local MusicBrainz PostgreSQL mirror */
+        get: operations["adminSearchMusicbrainzArtists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List releases for an artist MBID from the local MusicBrainz PostgreSQL mirror */
+        get: operations["adminListMusicbrainzArtistReleases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/jobs": {
         parameters: {
             query?: never;
@@ -2299,6 +2370,30 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set explicit native playback presence
+         * @description Records or advances the current occurrence for the authenticated account/device. A new playbackId replaces the current row and tombstones the previous one; a delayed PUT for a tombstoned occurrence is ignored. Applied and ignored writes both return 204. This never creates a listening play; POST /api/v1/plays remains the terminal play fact.
+         */
+        put: operations["setPlaybackPresence"];
+        post?: never;
+        /**
+         * Clear explicit native playback presence
+         * @description Clears the current occurrence only when both trackId and playbackId match. A delayed or mismatched DELETE is ignored and still returns 204. This never creates a listening play.
+         */
+        delete: operations["clearPlaybackPresence"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3358,6 +3453,23 @@ export interface paths {
          * @description Deletes the Artist and its Owned rows. When deleteReleases is true, every Release whose main Artist is this Artist is deleted first. The reserved system Artist cannot be deleted.
          */
         delete: operations["deleteAdminArtist"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/releases/{release_id}/musicbrainz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link a MusicBrainz release, fill missing metadata, and fetch cover art if absent */
+        post: operations["adminLinkReleaseMusicbrainz"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4925,6 +5037,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Query unified in-memory Melodee application logs
+         * @description Returns searchable, newest-first paginated log entries from the bounded in-memory tracing ring buffer. Requires admin_jobs.
+         */
+        get: operations["adminListLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4951,6 +5083,8 @@ export interface components {
             apiVersion: string;
             serverVersion: string;
             authentication: string[];
+            /** @description Server-configured default page size for list endpoints (MELODEE_DEFAULT_PAGE_SIZE). */
+            defaultPageSize?: number;
             maxPageSize: number;
             /**
              * Format: int64
@@ -4973,6 +5107,12 @@ export interface components {
             favoritesReleases?: boolean;
             /** @description GET /api/v1/profile/avatar is available for the authenticated account. */
             accountAvatar?: boolean;
+            /** @description A playlist list may request bounded dynamic resultCount/hasMoreMatches without creating an evaluation session. */
+            playlistListCounts?: boolean;
+            /** @description The random Track mix accepts seed and cursor for deterministic paged ordering. */
+            seededRandomPaging?: boolean;
+            /** @description Explicit native PUT/DELETE playback presence and the stream X-Melodee-Presence opt-out are available. */
+            nativePlaybackPresence?: boolean;
         };
         ArtistFavorite: {
             /** Format: uuid */
@@ -5188,6 +5328,12 @@ export interface components {
             /** Format: int64 */
             runtimeKnownTrackCount: number;
             aliases: components["schemas"]["ReleaseAlias"][];
+            /** Format: uuid */
+            musicbrainzReleaseId?: string | null;
+            /** Format: uuid */
+            musicbrainzReleaseGroupId?: string | null;
+            /** Format: uuid */
+            mainArtistMusicbrainzId?: string | null;
         };
         Favorite: {
             /** Format: uuid */
@@ -5270,7 +5416,7 @@ export interface components {
         };
         PageTrack: {
             items: components["schemas"]["Track"][];
-            /** Format: uuid */
+            /** @description Opaque continuation cursor; pass it back unchanged. The encoding is endpoint-specific. */
             nextCursor?: string;
         };
         Session: {
@@ -5821,6 +5967,105 @@ export interface components {
             volume: string;
             sourcePath: string;
             outputPath: string;
+        };
+        MusicbrainzMirrorCounts: {
+            /** Format: int64 */
+            artists: number;
+            /** Format: int64 */
+            releases: number;
+            /** Format: int64 */
+            releaseGroups: number;
+            /** Format: int64 */
+            tracks: number;
+            /** Format: int64 */
+            releaseCovers: number;
+            /** Format: int64 */
+            releaseGroupCovers: number;
+            /** Format: int64 */
+            artistWikidata: number;
+        };
+        MusicbrainzActiveSyncJob: {
+            /** Format: uuid */
+            jobId: string;
+            state: string;
+            phase?: string | null;
+            percent?: number | null;
+            /** Format: int64 */
+            itemsDone?: number | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MusicbrainzMirrorStatus: {
+            configured: boolean;
+            ready: boolean;
+            snapshotId?: string | null;
+            /** Format: date-time */
+            importedAt?: string | null;
+            keepArchives: boolean;
+            counts?: components["schemas"]["MusicbrainzMirrorCounts"] | null;
+            message?: string | null;
+            activeJob?: components["schemas"]["MusicbrainzActiveSyncJob"] | null;
+        };
+        MusicbrainzSyncRequest: {
+            snapshot?: string | null;
+            force?: boolean;
+        };
+        MusicbrainzSyncStarted: {
+            /** Format: uuid */
+            jobId: string;
+            state: string;
+            alreadyActive: boolean;
+        };
+        MusicbrainzArtist: {
+            /** Format: uuid */
+            mbid: string;
+            name: string;
+            sortName: string;
+            disambiguation: string;
+            /** Format: int64 */
+            releaseGroupCount: number;
+            wikidataId?: string | null;
+        };
+        MusicbrainzArtistList: {
+            items: components["schemas"]["MusicbrainzArtist"][];
+        };
+        MusicbrainzRelease: {
+            /** Format: uuid */
+            releaseMbid: string;
+            /** Format: uuid */
+            releaseGroupMbid: string;
+            title: string;
+            date?: string | null;
+            year?: number | null;
+            primaryType?: string | null;
+            /** Format: int64 */
+            trackCount: number;
+            hasCover: boolean;
+            coverUrl?: string | null;
+        };
+        MusicbrainzReleaseList: {
+            items: components["schemas"]["MusicbrainzRelease"][];
+        };
+        MusicbrainzLinkReleaseRequest: {
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            releaseMbid: string;
+            /** Format: uuid */
+            releaseGroupMbid?: string | null;
+        };
+        MusicbrainzLinkReleaseResult: {
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            releaseMbid: string;
+            /** Format: uuid */
+            releaseGroupMbid?: string | null;
+            updatedFields: string[];
+            /** Format: int32 */
+            updatedTracks: number;
+            coverFetched: boolean;
+            coverMessage?: string | null;
         };
         /** @enum {string} */
         AutomationScope: "catalog.read" | "catalog.favorite.write" | "playback.report" | "reporting.read" | "operations.read" | "operations.write" | "catalog.admin.read" | "catalog.admin.write" | "providers.read" | "providers.write" | "listener.read" | "listener.write";
@@ -6405,6 +6650,13 @@ export interface components {
             revision: number;
             /** Format: int64 */
             entryCount: number;
+            /**
+             * Format: int64
+             * @description Only present when includeDynamicCounts is true and this is a policy-backed dynamic playlist; omitted otherwise. The count is bounded by the result policy.
+             */
+            resultCount?: number;
+            /** @description Only present with resultCount; true when at least one eligible match lies beyond the result policy cap. */
+            hasMoreMatches?: boolean;
             /** Format: int64 */
             updatedAtMillis: number;
             owned: boolean;
@@ -7109,6 +7361,9 @@ export interface components {
             /** Format: int64 */
             trackCreditCount: number;
             listenerState?: components["schemas"]["ListenerState"];
+            /** Format: uuid */
+            musicbrainzId?: string | null;
+            wikidataId?: string | null;
         };
         ArtistEditRequest: {
             /** Format: int64 */
@@ -7117,6 +7372,8 @@ export interface components {
             sortName?: string;
             /** @enum {string} */
             kind?: "person" | "group" | "ensemble" | "orchestra" | "choir" | "organization" | "system";
+            musicbrainzId?: string;
+            wikidataId?: string;
         };
         ReleaseEditRequest: {
             /** Format: int64 */
@@ -7129,6 +7386,8 @@ export interface components {
             classification?: "studio" | "live" | "compilation" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
             /** @enum {string} */
             kind?: "real" | "virtual";
+            musicbrainzReleaseId?: string;
+            musicbrainzReleaseGroupId?: string;
         };
         TrackEditRequest: {
             /** Format: int64 */
@@ -7761,6 +8020,24 @@ export interface components {
             /** Format: int64 */
             count: number;
         };
+        PlaybackPresenceUpdate: {
+            /** Format: uuid */
+            trackId: string;
+            /**
+             * Format: uuid
+             * @description Client-generated occurrence identity for this Track. Replaying a replaced or cleared occurrence is ignored.
+             */
+            playbackId: string;
+            /** Format: int64 */
+            positionMs: number;
+            /**
+             * Format: int64
+             * @description Cumulative listened milliseconds for this occurrence. Repeating a playbackId keeps the greatest reported value.
+             */
+            playedMs: number;
+            /** @enum {string} */
+            state: "playing" | "paused";
+        };
         NowPlayingItem: {
             accountId: string;
             accountDisplayName: string;
@@ -7783,6 +8060,13 @@ export interface components {
             durationMillis: number;
             /** Format: int64 */
             expectedEndAtMillis: number;
+            /**
+             * Format: int64
+             * @description Cumulative listened milliseconds reported by an explicit native occurrence. Omitted for stream-inferred presence.
+             */
+            playedMs?: number;
+            /** @description Whether the server's current playback policy scrobble thresholds are met. Omitted when playedMs is unavailable or the Track has no verified duration. */
+            scrobbleThresholdReached?: boolean;
             /** @enum {string} */
             state: "playing" | "paused";
         };
@@ -9098,6 +9382,32 @@ export interface components {
             deferred: number;
             cached: number;
         };
+        AdminLogEntry: {
+            /** Format: int64 */
+            seq: number;
+            /** Format: int64 */
+            timestampMillis: number;
+            /** @enum {string} */
+            level: "ERROR" | "WARN" | "INFO" | "DEBUG" | "TRACE";
+            target: string;
+            message: string;
+            fields: {
+                [key: string]: string;
+            };
+        };
+        AdminLogsPage: {
+            items: components["schemas"]["AdminLogEntry"][];
+            nextCursor?: string;
+            /** Format: int64 */
+            totalMatched: number;
+            /** Format: int64 */
+            bufferCount: number;
+            /** Format: int64 */
+            bufferCapacity: number;
+            logFilter: string;
+            /** Format: int64 */
+            generatedAtMillis: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -9404,6 +9714,10 @@ export interface operations {
             query?: {
                 /** @description Maximum number of Tracks to return. */
                 limit?: number;
+                /** @description Opt in to deterministic seeded ordering. Supplying seed together with cursor continues the same sequence. */
+                seed?: string;
+                /** @description Opaque nextCursor from a prior seeded response. It must be sent with the same seed, account and filters; it is not valid in the unseeded mode. */
+                cursor?: string;
                 /** @description Canonical genre name; exact match. */
                 genre?: string;
                 /** @description Earliest Release original year (inclusive). */
@@ -9653,6 +9967,8 @@ export interface operations {
             header?: {
                 Range?: string;
                 "If-None-Match"?: string;
+                /** @description Set to explicit when the client manages playback presence itself; native stream presence inference is skipped. */
+                "X-Melodee-Presence"?: "explicit";
             };
             path: {
                 track_id: string;
@@ -15203,6 +15519,195 @@ export interface operations {
             };
         };
     };
+    adminMusicbrainzStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mirror status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicbrainzMirrorStatus"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Capability/scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminTriggerMusicbrainzSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MusicbrainzSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Sync job queued or already active */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicbrainzSyncStarted"];
+                };
+            };
+            /** @description Invalid argument */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Capability/scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MusicBrainz mirror is not configured */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminSearchMusicbrainzArtists: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching artists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicbrainzArtistList"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Capability/scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Local MusicBrainz mirror unavailable or not ready */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminListMusicbrainzArtistReleases: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                artist_mbid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Artist releases */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicbrainzReleaseList"];
+                };
+            };
+            /** @description Invalid artist MBID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Capability/scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Local MusicBrainz mirror unavailable or not ready */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     adminListJobs: {
         parameters: {
             query?: {
@@ -16809,6 +17314,132 @@ export interface operations {
             };
         };
     };
+    setPlaybackPresence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackPresenceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Presence applied or ignored as a stale occurrence */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stable error envelope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Track not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid presence fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    clearPlaybackPresence: {
+        parameters: {
+            query: {
+                /** @description Canonical Track public id of the occurrence. */
+                trackId: string;
+                /** @description Current occurrence identity. */
+                playbackId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Presence cleared or ignored as stale/mismatched */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stable error envelope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid presence fields */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     setTrackGenres: {
         parameters: {
             query?: never;
@@ -17014,6 +17645,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string;
+                /** @description Opt in to bounded resultCount and hasMoreMatches for policy-backed dynamic playlists. No evaluation session is created. */
+                includeDynamicCounts?: boolean;
             };
             header?: never;
             path?: never;
@@ -20951,6 +21584,67 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+        };
+    };
+    adminLinkReleaseMusicbrainz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MusicbrainzLinkReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Release linked and enriched */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicbrainzLinkReleaseResult"];
+                };
+            };
+            /** @description Invalid argument */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Capability/scope required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Release not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revision conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -27276,6 +27970,73 @@ export interface operations {
                 };
             };
             /** @description Native API unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminListLogs: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring search across message, target, level, and structured fields. */
+                q?: string;
+                /** @description Optional severity level filter. */
+                level?: "error" | "warn" | "info" | "debug" | "trace";
+                /** @description Optional module/target substring filter. */
+                target?: string;
+                /** @description Sequence cursor from the previous page. */
+                cursor?: string;
+                /** @description Page size (1..=maxPageSize, defaults to server defaultPageSize). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching log entries ordered newest-first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLogsPage"];
+                };
+            };
+            /** @description Invalid query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Service unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

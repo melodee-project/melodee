@@ -7,12 +7,15 @@
 //!
 //! The route is administrative (`admin_reports`) because it exposes account and
 //! device identity across the instance. Protocol adapters receive a caller-scoped
-//! view from the store instead.
+//! view from the store instead. Explicit native presence adds listened time and a
+//! policy/threshold projection; completed and skipped occurrences are cleared and
+//! remain only in the terminal play history.
 
 use axum::Json;
 use axum::extract::{Extension, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use melodee_domain::reporting::PlaybackPolicy;
 use serde::{Deserialize, Serialize};
 
 use super::{ApiError, Authenticated, require_capability};
@@ -65,6 +68,15 @@ pub struct NowPlayingItemDto {
     pub duration_millis: i64,
     /// Instant after which the session is no longer likely playing.
     pub expected_end_at_millis: i64,
+    /// Cumulative listened milliseconds reported by an explicit client.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub played_ms: Option<i64>,
+    /// Whether the current playback policy's scrobble thresholds have been met.
+    ///
+    /// Omitted when listened time was not explicitly reported, and also when an
+    /// explicit occurrence has no verified Track duration to apply the fraction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scrobble_threshold_reached: Option<bool>,
     /// `playing` or `paused` (paused rows are not returned).
     pub state: String,
 }
@@ -81,8 +93,27 @@ pub struct NowPlayingListDto {
     pub items: Vec<NowPlayingItemDto>,
 }
 
-fn item_dto(item: PresenceItem, grace_ms: i64) -> NowPlayingItemDto {
+fn threshold_reached(
+    played_ms: Option<i64>,
+    duration_ms: i64,
+    policy: &PlaybackPolicy,
+) -> Option<bool> {
+    let played_ms = played_ms?;
+    if duration_ms <= 0 {
+        return None;
+    }
+    let played = u64::try_from(played_ms).unwrap_or(0);
+    let duration = u64::try_from(duration_ms).unwrap_or(0);
+    Some(
+        played >= policy.minimum_played_ms
+            && u128::from(played) * 10_000
+                >= u128::from(duration) * u128::from(policy.minimum_fraction_basis_points),
+    )
+}
+
+fn item_dto(item: PresenceItem, grace_ms: i64, policy: &PlaybackPolicy) -> NowPlayingItemDto {
     let expected_end_at_millis = now_playing::expected_end_ms(&item, grace_ms);
+    let scrobble_threshold_reached = threshold_reached(item.played_ms, item.duration_ms, policy);
     NowPlayingItemDto {
         account_id: item.account.to_hyphenated(),
         account_display_name: item.account_display_name,
@@ -99,6 +130,8 @@ fn item_dto(item: PresenceItem, grace_ms: i64) -> NowPlayingItemDto {
         position_millis: item.position_ms,
         duration_millis: item.duration_ms,
         expected_end_at_millis,
+        played_ms: item.played_ms,
+        scrobble_threshold_reached,
         state: item.state,
     }
 }
@@ -119,6 +152,7 @@ pub async fn admin_list(
     }
     let now_ms = i64::try_from(super::system_now_ms()).unwrap_or(i64::MAX);
     let grace_ms = now_playing::LIKELY_PLAYING_GRACE_MS;
+    let policy = api.policy();
     let items = now_playing::list(api.pool(), None, now_ms, grace_ms, limit)
         .await
         .map_err(ApiError::from_store)?;
@@ -127,7 +161,7 @@ pub async fn admin_list(
         grace_millis: grace_ms,
         items: items
             .into_iter()
-            .map(|item| item_dto(item, grace_ms))
+            .map(|item| item_dto(item, grace_ms, &policy))
             .collect(),
     });
     let mut response = (StatusCode::OK, body).into_response();

@@ -41,6 +41,8 @@ OPTIONAL_SETTINGS = {'MELODEE_STORAGE_GID', 'MELODEE_APP_DB_PASSWORD', 'MELODEE_
                      'MELODEE_DB_TLS_CA_PATH', 'MELODEE_EDGE_MODE', 'MELODEE_EDGE_PORT',
                      'MELODEE_API_UID', 'MELODEE_API_GID',
                      'MELODEE_JOB_MAX_SLOTS', 'MELODEE_ARTWORK_MAX_BYTES',
+                     'MELODEE_LOG_FILTER', 'MELODEE_LOG_BUFFER_CAPACITY',
+                     'MELODEE_DEFAULT_PAGE_SIZE', 'MELODEE_MAX_PAGE_SIZE',
                      'MELODEE_AUTO_INGEST_DELETE_VIDEOS',
                      'MELODEE_DEVICE_CLIENT_IDS',
                      'MELODEE_DROP_JANITOR_ENFORCE', 'MELODEE_DROP_JANITOR_SETTLE_SECS',
@@ -74,6 +76,25 @@ CLIENT_IMAGE_RE = re.compile(r'[a-z0-9][a-z0-9._/-]*@sha256:[a-f0-9]{64}\Z')
 # Compose mounts as the API service environment. Every key is allowlisted and
 # value-checked here; core runtime settings and the disposable test credential
 # are never accepted from that file.
+ARTWORK_PROVIDER_IDS = frozenset({
+    'cover_art_archive',
+    'cover_art_archive_group',
+    'fanart',
+    'theaudiodb',
+    'wikimedia',
+    'wikidata',
+    'brave',
+    'musicbrainz',
+})
+ARTWORK_PROVIDER_MODES = frozenset({
+    'disabled',
+    'off',
+    'automatic',
+    'auto',
+    'review',
+    'review_required',
+    'review-required',
+})
 PROVIDER_VALIDATORS = {
     'MELODEE_SMTP_HOST': 'host',
     'MELODEE_SMTP_PORT': 'port',
@@ -91,7 +112,41 @@ PROVIDER_VALIDATORS = {
     'MELODEE_TELEGRAM_MAX_PER_MINUTE': 'rate',
     'MELODEE_TELEGRAM_API_BASE': 'https_url',
     'MELODEE_AUTH_BROWSER_RETURN_URL': 'browser_return',
+    'MELODEE_ARTWORK_PROVIDERS': 'artwork_providers',
+    'MELODEE_ARTWORK_FANART_API_KEY': 'text',
+    'MELODEE_ARTWORK_THEAUDIODB_API_KEY': 'text',
+    'MELODEE_ARTWORK_BRAVE_API_KEY': 'text',
+    'MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS': ('int', 0, 100_000),
+    'MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS': ('int', 0, 100_000),
+    'MELODEE_ARTWORK_BRAVE_COST_MICROS': ('int', 0, 1_000_000_000),
+    'MELODEE_ARTWORK_PROVIDER_MAX_SPEND_MICROS': ('int', 0, 1_000_000_000_000),
+    'MELODEE_ARTWORK_MAX_CANDIDATES': ('int', 1, 10),
+    'MELODEE_ARTWORK_PROVIDER_TIMEOUT_SECS': ('int', 1, 60),
+    'MELODEE_ARTWORK_PROVIDER_CONCURRENCY': ('int', 1, 32),
+    'MELODEE_ARTWORK_NIGHTLY_OWNERS': ('int', 1, 10_000),
+    'MELODEE_ARTWORK_NIGHTLY_MINUTE': ('int', 0, 1_439),
+    'MELODEE_ARTWORK_NIGHTLY_MAX_MINUTES': ('int', 1, 120),
+    'MELODEE_ARTWORK_ARTIST_COALESCE_SECONDS': ('int', 0, 3_600),
+    'MELODEE_ARTWORK_LOCAL_MIN_WIDTH': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_LOCAL_MIN_HEIGHT': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_REMOTE_RELEASE_MIN_WIDTH': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_REMOTE_RELEASE_MIN_HEIGHT': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_REMOTE_RELEASE_ASPECT_PERCENT': ('int', 100, 1_000),
+    'MELODEE_ARTWORK_REMOTE_RELEASE_PREFERRED_WIDTH': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_REMOTE_RELEASE_PREFERRED_HEIGHT': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_MIN_WIDTH': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_MIN_HEIGHT': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_ASPECT_PERCENT': ('int', 100, 1_000),
+    'MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_PREFERRED_WIDTH': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_REMOTE_ARTIST_PORTRAIT_PREFERRED_HEIGHT': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_MIN_WIDTH': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_MIN_HEIGHT': ('int', 1, 100_000),
+    'MELODEE_ARTWORK_REMOTE_ARTIST_LOGO_ASPECT_PERCENT': ('int', 100, 1_000),
     'MELODEE_ARTWORK_PROVIDER_HOSTS': 'host_list',
+    'MELODEE_MUSICBRAINZ_DATABASE_URL': 'postgres_url',
+    'MELODEE_MUSICBRAINZ_BASE_URL': 'https_url',
+    'MELODEE_MUSICBRAINZ_KEEP_ARCHIVES': 'bool',
+    'MELODEE_MUSICBRAINZ_ARCHIVE_DIR': 'text',
     'MELODEE_WEBAUTHN_ALLOWED_AAGUIDS': 'aaguid_list',
 }
 HOSTNAME_RE = re.compile(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
@@ -397,8 +452,43 @@ def _plain_url(value: str) -> bool:
     return bool(re.fullmatch(r'https?://[A-Za-z0-9._~:/?#\[\]-]+', value))
 
 
-def _validate_provider_value(key: str, value: str, values: dict[str, str], kind: str) -> None:
-    if kind == 'text':
+def _validate_provider_value(key: str, value: str, values: dict[str, str], kind: str | tuple[str, int, int]) -> None:
+    if isinstance(kind, tuple) and kind[0] == 'int':
+        _, lo, hi = kind
+        if not value.isdigit() or not lo <= int(value) <= hi:
+            raise Failure(f'config/api.env: {key} must be an integer {lo}..{hi}.')
+    elif kind == 'artwork_providers':
+        raw = value.strip()
+        entries = [item.strip() for item in raw.split(',') if item.strip()]
+        if not raw or not entries:
+            raise Failure(f'config/api.env: {key} must be a non-empty comma-separated list of provider:mode entries.')
+        for entry in entries:
+            if ':' in entry:
+                provider_id, mode = entry.split(':', 1)
+            elif '=' in entry:
+                provider_id, mode = entry.split('=', 1)
+            else:
+                raise Failure(f'config/api.env: {key} entries must have provider:mode form.')
+            provider_id = provider_id.strip().lower()
+            mode = mode.strip().lower()
+            if provider_id not in ARTWORK_PROVIDER_IDS:
+                raise Failure(f'config/api.env: {key} contains an unknown artwork provider id.')
+            if mode not in ARTWORK_PROVIDER_MODES:
+                raise Failure(f'config/api.env: {key} contains an invalid artwork provider mode.')
+            if provider_id == 'brave' and mode in {'automatic', 'auto'}:
+                raise Failure(f'config/api.env: {key} cannot set brave to automatic mode (review_required only).')
+    elif kind == 'bool':
+        if value.lower() not in {'true', 'false'}:
+            raise Failure(f'config/api.env: {key} must be true or false.')
+    elif kind == 'postgres_url':
+        if (
+            not value
+            or len(value) > 2048
+            or any(ch in value for ch in ' \t\r\n\0')
+            or not (value.startswith('postgres://') or value.startswith('postgresql://'))
+        ):
+            raise Failure(f'config/api.env: {key} must be a valid postgres:// or postgresql:// URL.')
+    elif kind == 'text':
         if not value or len(value) > 2048 or any(ch in value for ch in '\r\n\0'):
             raise Failure(f'config/api.env: {key} is empty or malformed.')
     elif kind == 'host':

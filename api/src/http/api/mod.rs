@@ -53,10 +53,12 @@ mod history;
 mod identities;
 mod listener;
 mod logout;
+mod logs;
 mod magic_links;
 mod mail_diagnostics;
 mod merges;
 mod mql;
+mod musicbrainz;
 mod notifications;
 mod now_playing;
 pub mod openapi;
@@ -64,6 +66,7 @@ mod operations;
 mod owner_artworks;
 mod passkeys;
 mod pins;
+mod playback_presence;
 mod playlist_definitions;
 mod playlist_evaluations;
 mod playlist_import;
@@ -118,12 +121,37 @@ pub const API_VERSION: &str = "v1";
 /// published `OpenAPI` artifact and with [`super::require_auth`].
 pub const AUTHENTICATION_METHODS: [&str; 2] = ["bearer", "cookie"];
 
-/// Default page size.
+/// Default page size (fallback when unconfigured).
 pub const DEFAULT_PAGE_SIZE: u32 = 25;
-/// Maximum page size.
+/// Maximum page size (fallback when unconfigured).
 pub const MAX_PAGE_SIZE: u32 = 100;
 /// Maximum search query length in characters.
 pub const MAX_SEARCH_CHARS: usize = 200;
+
+static CONFIGURED_DEFAULT_PAGE_SIZE: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(DEFAULT_PAGE_SIZE);
+static CONFIGURED_MAX_PAGE_SIZE: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(MAX_PAGE_SIZE);
+
+/// Apply process-wide pagination limits validated at startup.
+pub fn configure_pagination(default_size: u32, max_size: u32) {
+    let clamped_max = max_size.clamp(1, crate::config::HARD_MAX_PAGE_SIZE);
+    let clamped_default = default_size.clamp(1, clamped_max);
+    CONFIGURED_MAX_PAGE_SIZE.store(clamped_max, std::sync::atomic::Ordering::Relaxed);
+    CONFIGURED_DEFAULT_PAGE_SIZE.store(clamped_default, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Effective default page size for API list endpoints.
+#[must_use]
+pub fn default_page_size() -> u32 {
+    CONFIGURED_DEFAULT_PAGE_SIZE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Effective maximum page size for API list endpoints.
+#[must_use]
+pub fn max_page_size() -> u32 {
+    CONFIGURED_MAX_PAGE_SIZE.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// Verified storage volume handles available to the API.
 ///
@@ -762,6 +790,10 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
         )
         .route("/api/v1/playback/autoplay", get(listener::autoplay))
         .route(
+            "/api/v1/playback/presence",
+            put(playback_presence::set).delete(playback_presence::clear),
+        )
+        .route(
             "/api/v1/auth/compatibility-credentials",
             get(compat_credentials::list).post(compat_credentials::create),
         )
@@ -1027,6 +1059,7 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
             get(configuration::configuration),
         )
         .route("/api/v1/admin/doctor", get(doctor::doctor))
+        .route("/api/v1/admin/logs", get(logs::list))
         .route("/api/v1/admin/now-playing", get(now_playing::admin_list))
         .route("/api/v1/admin/accounts", get(admin_accounts::list))
         .route(
@@ -1093,6 +1126,19 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
         .route(
             "/api/v1/admin/jobs/normalize",
             post(operations::enqueue_normalize),
+        )
+        .route("/api/v1/admin/musicbrainz/status", get(musicbrainz::status))
+        .route(
+            "/api/v1/admin/musicbrainz/sync",
+            post(musicbrainz::trigger_sync),
+        )
+        .route(
+            "/api/v1/admin/musicbrainz/artists",
+            get(musicbrainz::search_artists),
+        )
+        .route(
+            "/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases",
+            get(musicbrainz::list_artist_releases),
         )
         .route(
             "/api/v1/admin/notifications",
@@ -1168,6 +1214,10 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
         .route(
             "/api/v1/admin/releases/{release_id}",
             put(editing::update_release).delete(deletion::delete_release),
+        )
+        .route(
+            "/api/v1/admin/releases/{release_id}/musicbrainz",
+            post(musicbrainz::link_release),
         )
         .route(
             "/api/v1/admin/releases/{release_id}/aliases",
@@ -1904,8 +1954,22 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         // operations administration must not imply report-store authority.
         return (method == "GET").then_some("reporting.read");
     }
-    if path == "/api/v1/admin/configuration" || path == "/api/v1/admin/doctor" {
+    if path == "/api/v1/admin/configuration"
+        || path == "/api/v1/admin/doctor"
+        || path == "/api/v1/admin/logs"
+    {
         return (method == "GET").then_some("operations.read");
+    }
+    if path == "/api/v1/admin/musicbrainz/status" {
+        return (method == "GET").then_some("operations.read");
+    }
+    if path == "/api/v1/admin/musicbrainz/sync" {
+        return (method == "POST").then_some("operations.write");
+    }
+    if path == "/api/v1/admin/musicbrainz/artists"
+        || path.starts_with("/api/v1/admin/musicbrainz/artists/")
+    {
+        return (method == "GET").then_some("catalog.admin.read");
     }
     if path == "/api/v1/admin/providers/circuits"
         || path.starts_with("/api/v1/admin/providers/circuits/")
@@ -2074,6 +2138,9 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
     {
         return (method == "GET").then_some("listener.read");
     }
+    if path == "/api/v1/playback/presence" {
+        return matches!(method, "PUT" | "DELETE").then_some("listener.write");
+    }
     if path == "/api/v1/mql/fields"
         || path == "/api/v1/mql/validate"
         || path == "/api/v1/mql/execute"
@@ -2150,11 +2217,21 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
         || path == "/api/v1/admin/metrics"
         || path == "/api/v1/admin/configuration"
         || path == "/api/v1/admin/doctor"
+        || path == "/api/v1/admin/logs"
     {
         return Some("admin_jobs");
     }
     if path == "/api/v1/admin/now-playing" || path.starts_with("/api/v1/admin/reports/") {
         return Some("admin_reports");
+    }
+    if path == "/api/v1/admin/musicbrainz/sync" {
+        return Some("admin_jobs");
+    }
+    if path == "/api/v1/admin/musicbrainz/status"
+        || path == "/api/v1/admin/musicbrainz/artists"
+        || path.starts_with("/api/v1/admin/musicbrainz/artists/")
+    {
+        return Some("admin_catalog");
     }
     if path.starts_with("/api/v1/admin/providers/") {
         return Some("admin_providers");
@@ -2196,6 +2273,11 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
 
 /// Destructive/sensitive operations that require a recent interactive proof.
 ///
+/// Per ADR-0102, recent-authentication step-up applies to account and
+/// storage-administration mutations (alongside handler-level checks on
+/// self-service security endpoints); catalog curation, merge, review, lock,
+/// alias and artwork mutations rely on the governing capability instead.
+///
 /// Automation credentials never satisfy this requirement. The middleware check
 /// runs before body extraction, so it is independent of whether a supplied body
 /// would validate.
@@ -2204,55 +2286,7 @@ pub fn requires_recent_auth(method: &str, path: &str) -> bool {
     if method == "GET" || method == "HEAD" {
         return false;
     }
-    // These POST operations are non-mutating previews of a later step-up-protected
-    // merge. They expose only catalogue data the capability holder can already read.
-    if (path.starts_with("/api/v1/admin/artists/") || path.starts_with("/api/v1/admin/releases/"))
-        && path.ends_with("/merge/preview")
-    {
-        return false;
-    }
-    if path.starts_with("/api/v1/admin/accounts")
-        || path.starts_with("/api/v1/admin/storage/")
-        || path == "/api/v1/admin/reviews/bulk-delete"
-    {
-        return true;
-    }
-    if path == "/api/v1/admin/merges"
-        || path.starts_with("/api/v1/admin/merges/")
-        || path.starts_with("/api/v1/admin/match-decisions")
-        || path.starts_with("/api/v1/admin/editing")
-        || path.starts_with("/api/v1/admin/corrections/")
-        || path.starts_with("/api/v1/admin/quality/reassess")
-        || path.starts_with("/api/v1/admin/legacy/reconcile")
-        || path.starts_with("/api/v1/admin/providers/circuits")
-        || path == "/api/v1/admin/artworks/prune"
-        || path == "/api/v1/admin/artworks/prune-cache"
-        || path.ends_with("/restore")
-        || path.ends_with("/lock")
-        || (path.starts_with("/api/v1/admin/artwork-alternatives/") && path.ends_with("/select"))
-    {
-        return true;
-    }
-    let mutation_suffixes = [
-        "/merge",
-        "/split",
-        "/classification",
-        "/aliases",
-        "/locks",
-        "/asset-lock",
-        "/preferred",
-        "/credits",
-        "/genres",
-        "/feature-repair",
-        "/resolve",
-    ];
-    (path.starts_with("/api/v1/admin/tracks/")
-        || path.starts_with("/api/v1/admin/releases/")
-        || path.starts_with("/api/v1/admin/artists/")
-        || path.starts_with("/api/v1/admin/reviews/"))
-        && mutation_suffixes
-            .iter()
-            .any(|suffix| path.ends_with(suffix) || path.contains(&format!("{suffix}/")))
+    path.starts_with("/api/v1/admin/accounts") || path.starts_with("/api/v1/admin/storage/")
 }
 
 /// Administrative operations explicitly classified as interactive-only.
@@ -2619,11 +2653,12 @@ impl PageQuery {
     /// # Errors
     /// Returns a 400 error for a zero/excess limit or a malformed cursor.
     pub fn parse(&self) -> Result<Page, ApiError> {
-        let limit = self.limit.unwrap_or(DEFAULT_PAGE_SIZE);
-        if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+        let max_size = max_page_size();
+        let limit = self.limit.unwrap_or_else(default_page_size);
+        if !(1..=max_size).contains(&limit) {
             return Err(ApiError::bad_request(
                 "invalid_page",
-                format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+                format!("limit must be between 1 and {max_size}"),
             ));
         }
         let after = self
@@ -2684,6 +2719,8 @@ pub struct Capabilities {
     /// session cookie, whose mutations also require the CSRF header. Public
     /// routes are unauthenticated and are not listed here.
     pub authentication: Vec<&'static str>,
+    /// Default page size.
+    pub default_page_size: u32,
     /// Maximum page size.
     pub max_page_size: u32,
     /// Maximum source image bytes accepted for artwork upload and fetch.
@@ -2703,6 +2740,12 @@ pub struct Capabilities {
     pub favorites_releases: bool,
     /// `GET /api/v1/profile/avatar` is available for the authenticated account.
     pub account_avatar: bool,
+    /// A playlist list may opt in to bounded dynamic count fields.
+    pub playlist_list_counts: bool,
+    /// Seeded random Track requests accept stable seed/cursor pagination.
+    pub seeded_random_paging: bool,
+    /// Explicit native PUT/DELETE playback presence and stream opt-out exist.
+    pub native_playback_presence: bool,
     /// Playback policy revision.
     pub play_policy_revision: u16,
     /// Minimum reported playback duration under the current policy.
@@ -2875,7 +2918,8 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
         api_version: API_VERSION,
         server_version: state.build().version(),
         authentication: AUTHENTICATION_METHODS.to_vec(),
-        max_page_size: MAX_PAGE_SIZE,
+        default_page_size: default_page_size(),
+        max_page_size: max_page_size(),
         max_artwork_bytes: api.max_artwork_bytes(),
         range_streaming: true,
         stream_validator: "sha256",
@@ -2884,6 +2928,9 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
         community_ratings: true,
         favorites_releases: true,
         account_avatar: true,
+        playlist_list_counts: true,
+        seeded_random_paging: true,
+        native_playback_presence: true,
         play_policy_revision: policy.revision,
         play_minimum_played_ms: policy.minimum_played_ms,
         play_minimum_fraction_basis_points: policy.minimum_fraction_basis_points,
@@ -2899,7 +2946,7 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
                 "rating_desc",
             ],
             max_tracks: 1_000,
-            max_page_size: 100,
+            max_page_size: max_page_size(),
             evaluation_ttl_seconds: 900,
         }),
     }))
@@ -3031,18 +3078,39 @@ mod recent_auth_tests {
     }
 
     #[test]
-    fn merge_and_repair_writes_still_require_step_up() {
-        assert!(requires_recent_auth(
+    fn catalog_curation_and_merge_writes_do_not_require_step_up() {
+        assert!(!requires_recent_auth(
             "POST",
             "/api/v1/admin/artists/00000000-0000-0000-0000-000000000001/merge"
         ));
-        assert!(requires_recent_auth(
+        assert!(!requires_recent_auth(
             "POST",
             "/api/v1/admin/releases/00000000-0000-0000-0000-000000000001/merge"
         ));
-        assert!(requires_recent_auth(
+        assert!(!requires_recent_auth(
             "POST",
             "/api/v1/admin/releases/00000000-0000-0000-0000-000000000001/feature-repair"
+        ));
+        assert!(!requires_recent_auth(
+            "POST",
+            "/api/v1/admin/reviews/bulk-delete"
+        ));
+    }
+
+    #[test]
+    fn account_and_storage_admin_writes_still_require_step_up() {
+        assert!(requires_recent_auth(
+            "POST",
+            "/api/v1/admin/accounts/invite"
+        ));
+        assert!(requires_recent_auth(
+            "POST",
+            "/api/v1/admin/storage/volumes"
+        ));
+        assert!(!requires_recent_auth("GET", "/api/v1/admin/accounts"));
+        assert!(!requires_recent_auth(
+            "GET",
+            "/api/v1/admin/storage/volumes"
         ));
     }
 }

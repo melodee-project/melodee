@@ -53,6 +53,7 @@ pub mod media;
 pub mod metadata;
 pub mod metrics;
 pub mod mql;
+pub mod musicbrainz_mirror;
 pub mod notify;
 pub mod playlist;
 pub mod provider_artwork;

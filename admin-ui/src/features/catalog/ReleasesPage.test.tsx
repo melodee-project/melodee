@@ -61,7 +61,7 @@ describe("Releases page", () => {
       await screen.findByRole("link", { name: "Most Recent" }),
     ).toBeInTheDocument();
     expect(listReleases).toHaveBeenCalledWith(
-      50,
+      25,
       null,
       expect.anything(),
       "updated",
@@ -92,7 +92,7 @@ describe("Releases page", () => {
       await screen.findByRole("link", { name: "Most Recent" }),
     ).toBeInTheDocument();
     expect(listReleases).toHaveBeenLastCalledWith(
-      50,
+      25,
       null,
       expect.anything(),
       "originalYear",
@@ -102,7 +102,7 @@ describe("Releases page", () => {
     await user.selectOptions(screen.getByLabelText("Sort Releases"), "mainArtist");
     await waitFor(() =>
       expect(listReleases).toHaveBeenLastCalledWith(
-        50,
+        25,
         null,
         expect.anything(),
         "mainArtist",
@@ -116,7 +116,7 @@ describe("Releases page", () => {
     );
     await waitFor(() =>
       expect(listReleases).toHaveBeenLastCalledWith(
-        50,
+        25,
         null,
         expect.anything(),
         "mainArtist",

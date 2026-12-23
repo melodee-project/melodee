@@ -11,7 +11,7 @@ use melodee_domain::public_id::kind;
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, MAX_PAGE_SIZE, path_id, system_now_ms};
+use super::{ApiError, Authenticated, default_page_size, max_page_size, path_id, system_now_ms};
 use crate::http::AppState;
 use crate::notify::{self, Subscription, SubscriptionError};
 
@@ -130,11 +130,12 @@ pub async fn inbox(
 ) -> Result<Json<InboxPage>, ApiError> {
     require_interactive(&authenticated)?;
     let api = api(&state)?;
-    let limit = query.limit.unwrap_or(25);
-    if limit == 0 || limit > MAX_PAGE_SIZE {
+    let max_size = max_page_size();
+    let limit = query.limit.unwrap_or_else(default_page_size);
+    if limit == 0 || limit > max_size {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be 1-{MAX_PAGE_SIZE}"),
+            format!("limit must be 1-{max_size}"),
         ));
     }
     let items = notify::inbox(

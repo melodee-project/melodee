@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-
-const PAGE_SIZES = [10, 25, 50, 100] as const;
+import { usePaginationConfig } from "./pagination";
 
 export type ListNavigation = {
   params: URLSearchParams;
@@ -25,12 +24,19 @@ export type ListNavigation = {
  * the in-memory Previous stack, so a filter change can never reuse a cursor from
  * the previous result set. Only non-sensitive list state is placed in the URL.
  */
-export function useListNavigation(defaultLimit = 50): ListNavigation {
+export function useListNavigation(defaultLimit?: number): ListNavigation {
+  const { defaultPageSize, maxPageSize } = usePaginationConfig();
+  const effectiveDefault = Math.min(
+    Math.max(1, defaultLimit ?? defaultPageSize),
+    maxPageSize,
+  );
   const [params, setParams] = useSearchParams();
-  const rawLimit = Number(params.get("limit") ?? defaultLimit);
-  const limit = (PAGE_SIZES as readonly number[]).includes(rawLimit)
-    ? rawLimit
-    : defaultLimit;
+  const rawLimitParam = params.get("limit");
+  const rawLimit = rawLimitParam !== null ? Number(rawLimitParam) : Number.NaN;
+  const limit =
+    Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= maxPageSize
+      ? rawLimit
+      : effectiveDefault;
   const cursor = params.get("cursor");
   const [stack, setStack] = useState<Array<string | null>>([]);
   // Two controls changed in the same tick must build on each other, not on the

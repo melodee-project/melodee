@@ -249,3 +249,18 @@ export type ArtistFavorite = Schemas["ArtistFavorite"];
 export type ReleaseFavorite = Schemas["ReleaseFavorite"];
 export type ArtistListenerState = Schemas["ArtistListenerState"];
 export type ReleaseListenerState = Schemas["ReleaseListenerState"];
+
+// Local MusicBrainz PostgreSQL mirror (ADR-0104).
+export type MusicbrainzMirrorCounts = Schemas["MusicbrainzMirrorCounts"];
+export type MusicbrainzActiveSyncJob = Schemas["MusicbrainzActiveSyncJob"];
+export type MusicbrainzMirrorStatus = Schemas["MusicbrainzMirrorStatus"];
+export type MusicbrainzSyncRequest = Schemas["MusicbrainzSyncRequest"];
+export type MusicbrainzSyncStarted = Schemas["MusicbrainzSyncStarted"];
+export type MusicbrainzArtist = Schemas["MusicbrainzArtist"];
+export type MusicbrainzArtistList = Schemas["MusicbrainzArtistList"];
+export type MusicbrainzRelease = Schemas["MusicbrainzRelease"];
+export type MusicbrainzReleaseList = Schemas["MusicbrainzReleaseList"];
+export type MusicbrainzLinkReleaseRequest = Schemas["MusicbrainzLinkReleaseRequest"];
+export type MusicbrainzLinkReleaseResult = Schemas["MusicbrainzLinkReleaseResult"];
+export type AdminLogEntry = Schemas["AdminLogEntry"];
+export type AdminLogsPage = Schemas["AdminLogsPage"];

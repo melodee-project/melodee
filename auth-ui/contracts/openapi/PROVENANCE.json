@@ -12,13 +12,13 @@
   "contractVersion": "1.17.0",
   "contractStatus": "candidate",
   "apiMajor": "1",
-  "artifactSha256": "62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362",
-  "artifactBytes": 1001077,
+  "artifactSha256": "816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf",
+  "artifactBytes": 1032787,
   "surface": {
-    "paths": 267,
-    "operations": 328,
-    "schemas": 444,
-    "administrativeOperations": 159
+    "paths": 274,
+    "operations": 336,
+    "schemas": 458,
+    "administrativeOperations": 165
   },
   "generatedTypes": "src/api/schema.d.ts",
   "generator": "openapi-typescript 7.13.0",

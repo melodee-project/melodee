@@ -4,7 +4,7 @@
 
 - **Contract:** OpenAPI 3.1.0, version `1.17.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362
+- **SHA-256:** 816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf
 - **Artifact bytes:** 1,001,077
 - **Surface:** 267 paths / 328 operations / 159 administrative operations /
   444 schemas
@@ -124,7 +124,7 @@ pin from the current baseline.
 | Baseline provenance | Working tree based on that revision; the release commit is created by the repository server |
 | Contract version | `1.17.0` |
 | URL major | `1` |
-| SHA-256 | 62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362 |
+| SHA-256 | 816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf |
 | Artifact bytes | 1,001,077 |
 | Surface | 267 paths / 328 operations / 159 administrative / 444 schemas |
 | Previous published contract | `1.16.0`, SHA-256 `a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360` (tag `v1.16.0`) |
@@ -137,7 +137,7 @@ commit (or from the commit that contains this handoff):
 ```bash
 git show v1.17.0:api/openapi/v1/openapi.json > contracts/openapi/v1/openapi.json
 sha256sum contracts/openapi/v1/openapi.json
-# 62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362
+# 816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf
 ```
 
 The source development revision is the baseline embedded in the artifact; the
@@ -315,7 +315,7 @@ they are repeated because all five clients must re-verify them against the curre
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362 and its
+   816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf and its
    `info.version` is `1.17.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.

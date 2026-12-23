@@ -1028,7 +1028,10 @@ async fn fetch_json(
                 &error,
                 provider_artwork::ProviderArtworkError::Fetch(_)
                     | provider_artwork::ProviderArtworkError::Status(500..=599)
-                    | provider_artwork::ProviderArtworkError::StatusWithRetry(500..=599, _)
+            ) || matches!(
+                &error,
+                provider_artwork::ProviderArtworkError::StatusWithRetry(status, _)
+                    if (500..=599).contains(status) && *status != 503
             ) {
                 let _ = provider_circuit::record_failure(pool, &host, now).await;
             }
@@ -1360,10 +1363,11 @@ pub async fn save_source_release_identity(
     Ok(true)
 }
 
-type LocalReleaseRow = (i64, i64, String, String, i16, String, Option<String>);
+type LocalReleaseRow = (i64, i64, Uuid, String, String, i16, String, Option<String>);
 
 #[derive(Debug, Clone)]
 struct LocalReleaseMetadata {
+    artist_public_id: Uuid,
     title: String,
     artist: String,
     year: i16,
@@ -1515,7 +1519,7 @@ async fn local_release_metadata(
     owner_public: Uuid,
 ) -> Result<Option<LocalReleaseMetadata>, crate::store::StoreError> {
     let row: Option<LocalReleaseRow> = sqlx::query_as(
-        "SELECT r.id, a.id, r.title, a.display_name, r.original_year, r.classification, \
+        "SELECT r.id, a.id, a.public_id, r.title, a.display_name, r.original_year, r.classification, \
                 (SELECT e.value FROM artist_external_identifier e \
                  WHERE e.artist_id = a.id AND e.namespace = 'musicbrainz' \
                    AND e.status = 'accepted' LIMIT 1) \
@@ -1525,7 +1529,16 @@ async fn local_release_metadata(
     .bind(owner_public)
     .fetch_optional(pool)
     .await?;
-    let Some((release_id, artist_id, title, artist, year, classification, artist_mbid)) = row
+    let Some((
+        release_id,
+        artist_id,
+        artist_public_id,
+        title,
+        artist,
+        year,
+        classification,
+        artist_mbid,
+    )) = row
     else {
         return Ok(None);
     };
@@ -1540,6 +1553,7 @@ async fn local_release_metadata(
     .fetch_all(pool)
     .await?;
     Ok(Some(LocalReleaseMetadata {
+        artist_public_id,
         title,
         artist,
         year,
@@ -1571,40 +1585,56 @@ async fn musicbrainz_json(
     settings: &ArtworkRemoteSettings,
     url: &str,
 ) -> Result<Value, ProviderOutcome> {
-    if !crate::store::artwork_search::consume_provider_budget(
-        pool,
-        "musicbrainz",
-        settings.daily_requests,
-        0,
-        settings.max_spend_micros,
-    )
-    .await
-    .unwrap_or(false)
-    {
-        return Err(ProviderOutcome::Deferred {
-            code: "provider.budget_exhausted",
-            retry_after_ms: 300_000,
-        });
-    }
-    let scheduled_ms = crate::store::artwork_search::reserve_provider_slot(pool, "musicbrainz")
+    const MAX_RATE_LIMIT_RETRIES: u8 = 3;
+    const MAX_INLINE_RETRY_MS: i64 = 5_000;
+    let user_agent = concat!(
+        "Melodee/",
+        env!("CARGO_PKG_VERSION"),
+        " ( https://github.com/melodee-project/melodee )"
+    );
+    let mut attempt = 0_u8;
+    loop {
+        if !crate::store::artwork_search::consume_provider_budget(
+            pool,
+            "musicbrainz",
+            settings.daily_requests,
+            0,
+            settings.max_spend_micros,
+        )
         .await
-        .map_err(|_| ProviderOutcome::Failed("provider.throttle_read"))?;
-    let now_ms = unix_now_ms();
-    if scheduled_ms > now_ms {
-        tokio::time::sleep(Duration::from_millis(
-            u64::try_from(scheduled_ms - now_ms).unwrap_or(0),
-        ))
-        .await;
+        .unwrap_or(false)
+        {
+            return Err(ProviderOutcome::Deferred {
+                code: "provider.budget_exhausted",
+                retry_after_ms: 300_000,
+            });
+        }
+        let scheduled_ms = crate::store::artwork_search::reserve_provider_slot(pool, "musicbrainz")
+            .await
+            .map_err(|_| ProviderOutcome::Failed("provider.throttle_read"))?;
+        let now_ms = unix_now_ms();
+        if scheduled_ms > now_ms {
+            tokio::time::sleep(Duration::from_millis(
+                u64::try_from(scheduled_ms - now_ms).unwrap_or(0),
+            ))
+            .await;
+        }
+        match fetch_json(pool, settings, url, user_agent, &[], false).await {
+            Ok(value) => return Ok(value),
+            Err(ProviderOutcome::Deferred {
+                code: "provider.unavailable" | "provider.rate_limited",
+                retry_after_ms,
+            }) if attempt < MAX_RATE_LIMIT_RETRIES && retry_after_ms <= MAX_INLINE_RETRY_MS => {
+                attempt += 1;
+                let backoff_ms = retry_after_ms.max(1_100 * i64::from(attempt));
+                tokio::time::sleep(Duration::from_millis(
+                    u64::try_from(backoff_ms).unwrap_or(1_100),
+                ))
+                .await;
+            }
+            Err(other) => return Err(other),
+        }
     }
-    fetch_json(
-        pool,
-        settings,
-        url,
-        "Melodee-Artwork/1.0 (artwork discovery; contact: operator)",
-        &[],
-        false,
-    )
-    .await
 }
 
 fn mb_release_candidates(json: &Value, local: &LocalReleaseMetadata) -> Vec<MbReleaseCandidate> {
@@ -1732,7 +1762,7 @@ async fn resolve_release_match(
     );
     let json = musicbrainz_json(pool, settings, &url).await?;
     let candidates = mb_release_candidates(&json, local);
-    if candidates.is_empty() || candidates.len() > 3 {
+    if candidates.is_empty() || candidates.len() > 5 {
         return Ok(None);
     }
     let mut matches = Vec::new();
@@ -1754,14 +1784,35 @@ async fn resolve_release_match(
     }
     if matches.len() > 1 {
         let year = local.year.to_string();
-        matches.retain(|item| {
-            item.candidate
-                .date
-                .as_deref()
-                .is_some_and(|date| date.starts_with(&year))
-        });
-        if matches.len() == 1 {
-            return Ok(matches.pop());
+        let year_matches: Vec<MbReleaseMatch> = matches
+            .iter()
+            .filter(|item| {
+                item.candidate
+                    .date
+                    .as_deref()
+                    .is_some_and(|date| date.starts_with(&year))
+            })
+            .cloned()
+            .collect();
+        if year_matches.len() == 1 {
+            return Ok(year_matches.into_iter().next());
+        }
+        let pool_to_check = if year_matches.is_empty() {
+            matches
+        } else {
+            year_matches
+        };
+        if let Some(first) = pool_to_check.first()
+            && let (Some(group_mbid), Some(artist_mbid)) = (
+                first.candidate.group_mbid.as_deref(),
+                first.candidate.artist_mbid.as_deref(),
+            )
+            && pool_to_check.iter().all(|item| {
+                item.candidate.group_mbid.as_deref() == Some(group_mbid)
+                    && item.candidate.artist_mbid.as_deref() == Some(artist_mbid)
+            })
+        {
+            return Ok(pool_to_check.into_iter().next());
         }
     }
     Ok(None)
@@ -1844,6 +1895,12 @@ async fn wikidata_qid(
     artist_mbid: &str,
     allow_review: bool,
 ) -> Option<String> {
+    if let Some(mb_pool) = crate::musicbrainz_mirror::shared_pool().await
+        && let Ok(Some(qid)) =
+            crate::musicbrainz_mirror::query::artist_wikidata_qid(&mb_pool, artist_mbid).await
+    {
+        return Some(qid);
+    }
     let mode = settings.wikidata_query_mode();
     if mode == ProviderMode::Disabled || (mode == ProviderMode::ReviewRequired && !allow_review) {
         return None;
@@ -1935,20 +1992,138 @@ async fn resolve_release_identities(
     settings: &ArtworkRemoteSettings,
     owner_public: Uuid,
 ) -> (Option<IdentityOverrides>, Option<i64>) {
-    let Some(local) = local_release_metadata(pool, owner_public)
+    let Some(mut local) = local_release_metadata(pool, owner_public)
         .await
         .ok()
         .flatten()
     else {
         return (None, None);
     };
+    if local.artist_mbid.is_none() {
+        let (artist_identity, artist_deferred) =
+            resolve_artist_identities(pool, settings, local.artist_public_id, false).await;
+        if let Some(retry_after_ms) = artist_deferred {
+            return (None, Some(retry_after_ms));
+        }
+        if let Some(mbid) = artist_identity.and_then(|identity| identity.artist_mbid) {
+            local.artist_mbid = Some(mbid);
+        }
+    }
     let fingerprint = release_identity_fingerprint(&local);
     let source_identity =
         cached_source_identity(pool, OwnerKind::Release, owner_public, &fingerprint).await;
+    let mb_pool = crate::musicbrainz_mirror::shared_pool().await;
     if let Some(cached) =
         cached_resolution(pool, OwnerKind::Release, owner_public, &fingerprint).await
     {
-        return (cached, None);
+        let stale_non_local_ambiguous = mb_pool.is_some()
+            && local.artist_mbid.is_some()
+            && cached.as_ref().is_none_or(|identity| {
+                identity.release_mbid.is_none()
+                    && identity.release_group_mbid.is_none()
+                    && !identity
+                        .evidence
+                        .as_deref()
+                        .is_some_and(|ev| ev.starts_with("musicbrainz-local-release:"))
+            });
+        if stale_non_local_ambiguous {
+            tracing::info!(
+                release_id = %owner_public.hyphenated(),
+                title = %local.title,
+                artist = %local.artist,
+                "bypassing stale non-local ambiguous identity cache to query local MusicBrainz mirror"
+            );
+        } else {
+            tracing::info!(
+                release_id = %owner_public.hyphenated(),
+                title = %local.title,
+                artist = %local.artist,
+                release_mbid = cached.as_ref().and_then(|id| id.release_mbid.as_deref()).unwrap_or("none"),
+                group_mbid = cached.as_ref().and_then(|id| id.release_group_mbid.as_deref()).unwrap_or("none"),
+                evidence = cached.as_ref().and_then(|id| id.evidence.as_deref()).unwrap_or("none"),
+                "artwork release identity resolved from cache"
+            );
+            return (cached, None);
+        }
+    }
+    if let Some(artist_mbid) = local.artist_mbid.as_deref()
+        && let Some(mb_pool) = mb_pool.as_ref()
+    {
+        match crate::musicbrainz_mirror::query::resolve_release_for_artist_mbid(
+            mb_pool,
+            artist_mbid,
+            &local.title,
+            local.tracks.len(),
+            Some(local.year),
+        )
+        .await
+        {
+            Ok(Some(local_match))
+                if !identity_rejected(
+                    pool,
+                    "musicbrainz",
+                    &local_match.release_mbid,
+                    "release",
+                    owner_public,
+                )
+                .await
+                .unwrap_or(false) =>
+            {
+                let evidence = format!(
+                    "musicbrainz-local-release:corroborated title={:?} artist={:?} year={} tracks={} mbid={} group={}",
+                    local_match.title,
+                    local.artist,
+                    local.year,
+                    local.tracks.len(),
+                    local_match.release_mbid,
+                    local_match.release_group_mbid
+                );
+                tracing::info!(
+                    release_id = %owner_public.hyphenated(),
+                    title = %local.title,
+                    artist_mbid = artist_mbid,
+                    release_mbid = %local_match.release_mbid,
+                    group_mbid = %local_match.release_group_mbid,
+                    "artwork release identity matched in local MusicBrainz mirror"
+                );
+                let identity = IdentityOverrides {
+                    artist_mbid: Some(artist_mbid.to_owned()),
+                    release_mbid: Some(local_match.release_mbid),
+                    release_group_mbid: Some(local_match.release_group_mbid),
+                    wikidata_qid: None,
+                    evidence: Some(evidence.clone()),
+                };
+                save_resolution(
+                    pool,
+                    OwnerKind::Release,
+                    owner_public,
+                    &fingerprint,
+                    &identity,
+                    "proposed",
+                    &evidence,
+                )
+                .await;
+                return (Some(identity), None);
+            }
+            Ok(_) => {
+                tracing::info!(
+                    release_id = %owner_public.hyphenated(),
+                    title = %local.title,
+                    artist_mbid = artist_mbid,
+                    tracks = local.tracks.len(),
+                    year = local.year,
+                    "local MusicBrainz mirror had no unambiguous match; falling back to remote resolver"
+                );
+            }
+            Err(error) => {
+                tracing::warn!(
+                    release_id = %owner_public.hyphenated(),
+                    title = %local.title,
+                    error = %error,
+                    "local MusicBrainz mirror query failed; falling back to remote resolver"
+                );
+            }
+        }
     }
     let match_row = match resolve_release_match(pool, settings, &local, true).await {
         Ok(Some(value)) => value,
@@ -2068,13 +2243,23 @@ async fn resolve_missing_release_group(
     owner_public: Uuid,
     accepted_release_mbid: &str,
 ) -> (Option<IdentityOverrides>, Option<i64>) {
-    let Some(local) = local_release_metadata(pool, owner_public)
+    let Some(mut local) = local_release_metadata(pool, owner_public)
         .await
         .ok()
         .flatten()
     else {
         return (None, None);
     };
+    if local.artist_mbid.is_none() {
+        let (artist_identity, artist_deferred) =
+            resolve_artist_identities(pool, settings, local.artist_public_id, false).await;
+        if let Some(retry_after_ms) = artist_deferred {
+            return (None, Some(retry_after_ms));
+        }
+        if let Some(mbid) = artist_identity.and_then(|identity| identity.artist_mbid) {
+            local.artist_mbid = Some(mbid);
+        }
+    }
     let fingerprint = release_identity_fingerprint(&local);
     if let Some(Some(identity)) =
         cached_resolution(pool, OwnerKind::Release, owner_public, &fingerprint).await
@@ -2203,6 +2388,7 @@ async fn resolve_artist_identities(
                     .await
                     .unwrap_or_default();
             local_releases.push(LocalReleaseMetadata {
+                artist_public_id: owner_public,
                 title,
                 artist: artist_name.clone(),
                 year,
@@ -2452,6 +2638,7 @@ async fn cached_artist_identity(pool: &PgPool, owner_public: Uuid) -> Option<Ide
                     .await
                     .ok()?;
             local_releases.push(LocalReleaseMetadata {
+                artist_public_id: owner_public,
                 title,
                 artist: artist_name.clone(),
                 year,
@@ -2701,10 +2888,27 @@ async fn search_one_provider(
                 if !is_front {
                     continue;
                 }
-                let Some(image_url) = value_str(image, "/image") else {
+                let Some(raw_image_url) = value_str(image, "/image") else {
                     continue;
                 };
-                let Some(image_id) = value_str(image, "/id") else {
+                // Cover Art Archive JSON returns `http://coverartarchive.org/...`
+                // URLs; upgrade known CAA/IA origins to HTTPS for safe fetching.
+                let image_url =
+                    if let Some(rest) = raw_image_url.strip_prefix("http://coverartarchive.org/") {
+                        format!("https://coverartarchive.org/{rest}")
+                    } else if let Some(rest) = raw_image_url.strip_prefix("http://archive.org/") {
+                        format!("https://archive.org/{rest}")
+                    } else {
+                        raw_image_url.to_owned()
+                    };
+                // Cover Art Archive returns `id` as a JSON integer (or string in
+                // some fixtures); accept both so valid front covers are not dropped.
+                let Some(image_id) = image.get("id").and_then(|val| {
+                    val.as_str()
+                        .map(str::to_owned)
+                        .or_else(|| val.as_i64().map(|n| n.to_string()))
+                        .or_else(|| val.as_u64().map(|n| n.to_string()))
+                }) else {
                     continue;
                 };
                 let expected =
@@ -2719,8 +2923,8 @@ async fn search_one_provider(
                         });
                 candidates.push(ProviderCandidate {
                     provider: provider.to_owned(),
-                    url: image_url.to_owned(),
-                    provider_image_id: Some(image_id.to_owned()),
+                    url: image_url,
+                    provider_image_id: Some(image_id),
                     entity_kind: if provider == "cover_art_archive" {
                         "release"
                     } else {
@@ -3449,7 +3653,11 @@ pub async fn download_candidate(
         max_bytes: settings.max_artwork_bytes,
         content_type_prefix: "image/",
         allow_redirects: true,
-        redirect_hosts: vec!["*.archive.org".to_owned(), "archive.org".to_owned()],
+        redirect_hosts: vec![
+            "coverartarchive.org".to_owned(),
+            "*.archive.org".to_owned(),
+            "archive.org".to_owned(),
+        ],
     };
     let host = Url::parse(&candidate.url)
         .ok()
@@ -3481,6 +3689,12 @@ pub async fn download_candidate(
                 value
             }
             Err(error) => {
+                tracing::warn!(
+                    provider = %candidate.provider,
+                    url = %candidate.url,
+                    error = %error,
+                    "artwork candidate download failed"
+                );
                 if matches!(
                     &error,
                     provider_artwork::ProviderArtworkError::Fetch(_)
