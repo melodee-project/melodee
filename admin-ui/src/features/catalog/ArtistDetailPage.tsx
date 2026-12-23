@@ -434,15 +434,6 @@ export function ArtistDetailPage() {
   const activeRelationships = (relationships.data?.items ?? []).filter(
     (rel) => rel.verificationStatus !== "rejected",
   );
-  const memberOfRelationships = activeRelationships.filter(
-    (rel) => rel.relationshipType === "member_of" && rel.direction === "outgoing",
-  );
-  const memberRelationships = activeRelationships.filter(
-    (rel) => rel.relationshipType === "member_of" && rel.direction === "incoming",
-  );
-  const otherRelationships = activeRelationships.filter(
-    (rel) => rel.relationshipType !== "member_of",
-  );
   usePageTitle(artist.data ? `Artist · ${artist.data.name}` : "Artist detail");
 
   return (
@@ -610,65 +601,7 @@ export function ArtistDetailPage() {
                           term: "Participation",
                           value: `${artist.data.releaseCount} Releases · ${artist.data.trackCreditCount} Track credits`,
                         },
-                        ...(memberOfRelationships.length > 0
-                          ? [
-                              {
-                                term: "Member of",
-                                value: (
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      flexWrap: "wrap",
-                                      gap: "0.5rem",
-                                    }}
-                                  >
-                                    {memberOfRelationships.map((rel) => (
-                                      <ArtistCard
-                                        key={rel.id}
-                                        artist={{
-                                          id: rel.relatedArtistId,
-                                          name: rel.relatedArtistName,
-                                        }}
-                                        to={`/library/artists/${rel.relatedArtistId}`}
-                                        eyebrow={
-                                          rel.ended ? "Former member of" : "Member of"
-                                        }
-                                      />
-                                    ))}
-                                  </div>
-                                ),
-                              },
-                            ]
-                          : []),
-                        ...(memberRelationships.length > 0
-                          ? [
-                              {
-                                term: "Members",
-                                value: (
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      flexWrap: "wrap",
-                                      gap: "0.5rem",
-                                    }}
-                                  >
-                                    {memberRelationships.map((rel) => (
-                                      <ArtistCard
-                                        key={rel.id}
-                                        artist={{
-                                          id: rel.relatedArtistId,
-                                          name: rel.relatedArtistName,
-                                        }}
-                                        to={`/library/artists/${rel.relatedArtistId}`}
-                                        eyebrow={rel.ended ? "Former member" : "Member"}
-                                      />
-                                    ))}
-                                  </div>
-                                ),
-                              },
-                            ]
-                          : []),
-                        ...(otherRelationships.length > 0
+                        ...(activeRelationships.length > 0
                           ? [
                               {
                                 term: "Relationships",
@@ -680,17 +613,29 @@ export function ArtistDetailPage() {
                                       gap: "0.5rem",
                                     }}
                                   >
-                                    {otherRelationships.map((rel) => (
-                                      <ArtistCard
-                                        key={rel.id}
-                                        artist={{
-                                          id: rel.relatedArtistId,
-                                          name: rel.relatedArtistName,
-                                        }}
-                                        to={`/library/artists/${rel.relatedArtistId}`}
-                                        eyebrow={rel.label}
-                                      />
-                                    ))}
+                                    {activeRelationships.map((rel) => {
+                                      const eyebrow =
+                                        rel.relationshipType === "member_of"
+                                          ? rel.direction === "outgoing"
+                                            ? rel.ended
+                                              ? "Former member of"
+                                              : "Member of"
+                                            : rel.ended
+                                              ? "Former member"
+                                              : "Member"
+                                          : rel.label;
+                                      return (
+                                        <ArtistCard
+                                          key={rel.id}
+                                          artist={{
+                                            id: rel.relatedArtistId,
+                                            name: rel.relatedArtistName,
+                                          }}
+                                          to={`/library/artists/${rel.relatedArtistId}`}
+                                          eyebrow={eyebrow}
+                                        />
+                                      );
+                                    })}
                                   </div>
                                 ),
                               },
