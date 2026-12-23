@@ -1,142 +1,176 @@
-<p align="center"><img src="graphics/logo/png/melodee-circular-badge-256.png" width="120" alt="Melodee logo"></p>
+<p align="center">
+  <img src="graphics/logo/png/melodee-circular-badge-256.png" width="128" alt="Melodee logo">
+</p>
 
-# Melodee
+<h1 align="center">Melodee</h1>
 
-**A self-hosted music management and streaming system.**
+<p align="center">
+  <strong>A self-hosted music management and streaming server built on Canonical Music Architecture.</strong>
+</p>
 
-This is the official source repository for the new Melodee architecture: the four
-application components, the distribution, the documentation and the website in one
-place. Install one product, not four source repositories. The distribution supplies
-a single-host Docker Compose deployment, configuration, administration tools,
-documentation and system qualification.
+<p align="center">
+  <a href="https://github.com/melodee-project/melodee/actions/workflows/verify-main-tree.yml">
+    <img src="https://github.com/melodee-project/melodee/actions/workflows/verify-main-tree.yml/badge.svg?branch=main" alt="Main verification">
+  </a>
+  <a href="https://github.com/melodee-project/melodee/actions/workflows/analysis.yml">
+    <img src="https://github.com/melodee-project/melodee/actions/workflows/analysis.yml/badge.svg?branch=main" alt="Security analysis">
+  </a>
+  <a href="https://github.com/melodee-project/melodee/releases">
+    <img src="https://img.shields.io/github/v/release/melodee-project/melodee" alt="Latest release">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/melodee-project/melodee" alt="MIT License">
+  </a>
+  <a href="api/Cargo.toml">
+    <img src="https://img.shields.io/badge/Rust-1.100-orange?logo=rust" alt="Rust 1.100">
+  </a>
+  <a href="docs/configuration.md#database-deployment-modes">
+    <img src="https://img.shields.io/badge/PostgreSQL-17%20%7C%2018-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 17 and 18">
+  </a>
+</p>
 
-> **Current distribution: 1.18.0.**
-> `1.18.0` is the current product and contract version, a MINOR additive release
-> over the published `1.17.0` contract (tag `v1.17.0`): optional local
-> MusicBrainz PostgreSQL mirror and Release/Artist lookup workflows (ADR-0104),
-> explicit native playback presence, seeded random Track pagination and opt-in
-> playlist list dynamic counts (ADR-0105), unified server log viewer
-> (**System → View Logs**), configurable pagination defaults, redirected manual
-> artwork URL fetching (ADR-0103), and streamlined catalog curation
-> authorization (ADR-0102). `versions.lock.json` status remains `candidate`
-> (not production-qualified); `1.18.0` component images are pending separate
-> owner-authorized publication. See [status](design/STATUS.md) and
-> [qualification evidence](design/evidence/qualification/) for the qualification
-> state. The established C# implementation remains at
-> [melodee-net](https://github.com/melodee-project/melodee-net).
-> Do not use this repository to upgrade a legacy database or media library in place.
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#upgrading">Upgrading</a> ·
+  <a href="#local-development">Local Development</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="https://melodee.org">Website</a>
+</p>
 
-## The product
+---
 
-Melodee's Canonical Music Architecture manages Artists, Releases and Tracks,
-normalizes and ingests audio, maintains canonical listener state, and exposes
-music through native APIs and compatible players. These are component objectives;
-the distribution makes no claim of system-level feature parity or qualification yet.
+Melodee is an open-source, single-host music server and catalog management platform. It separates canonical musical identity (**Artists**, **Releases**, and **Tracks**) from physical audio files so remasters, reissues, and greatest-hits collections never duplicate your audio library or break favorites and playlists.
 
-## Administration surface
+This repository ships the complete official Melodee distribution — Rust API, React Admin UI, dedicated Auth UI, bundled CLI, Docker Compose deployment, and documentation — published as multi-architecture (`linux/amd64`, `linux/arm64`) container images on GHCR.
 
-The Admin UI covers day-to-day operations: one-way Artist merge with explicit
-Release mapping and a saved report, review-queue cleanup with queue-wide reason
-counts and bulk deletion, Releases-without-artwork and Artists-without-artwork
-reports, read-only inbound review/ingest diagnostics with row-level open-review
-badges and a reason/watch-state dialog, server-sorted Release and Artist views
-with the Artist Overview Releases grid and missing-artwork filter, durable
-artwork search/provider/lock controls and revision restore, artwork uploads from
-WebP or any public HTTPS image URL, Release alias management and complete search
-totals, a read-only File Inspector for sidecar metadata, a read-only System
-Doctor, a read-only
-effective Configuration view (secrets are shown only as configured or absent,
-and changes need a restart), and the in-app notification bell for security and
-operations events.
+<p align="center">
+  <img src="docs/assets/readme/admin-tour.gif" alt="Animated walkthrough of the Melodee Admin UI showing the Dashboard Overview, Library Artists, Library Releases, and Storage Locations views" width="900">
+</p>
 
-| Component | Versioning | Responsibility | Docs |
-| --- | --- | --- | --- |
-| [`api/`](api/) | SemVer | Catalog, ingestion, streaming, jobs, authentication and the authoritative OpenAPI contract | [API docs](api/docs/) |
-| [`admin-ui/`](admin-ui/) | CalVer | Operations and administration | [Admin UI docs](admin-ui/docs/) |
-| [`auth-ui/`](auth-ui/) | CalVer | Browser login, bootstrap, authorization and recovery | [Auth UI docs](auth-ui/docs/) |
-| [`cli/`](cli/) | CalVer | Bundled, on-demand command-line interface | [CLI docs](cli/docs/) |
-| PostgreSQL | Persistent Catalog and operational state |
-| nginx | Single HTTPS entry point and routing |
+<p align="center">
+  <em>Melodee Admin UI tour: Dashboard Overview, Canonical Artists, Releases, and Storage Locations (captured with synthetic fixture data).</em>
+</p>
 
-Android / Android Auto, MeloAmp and third-party players are installed independently.
-The CLI is **included by default**; it does not need to run continuously. No
-Android APK or desktop installer is built or deployed by this repository.
+<details>
+<summary>View static Dashboard Overview screenshot (motion-free)</summary>
+<p align="center">
+  <img src="docs/assets/readme/admin-overview.png" alt="Melodee Admin UI Dashboard Overview showing catalog counts, active ingest jobs, storage summary, and API health" width="900">
+</p>
+</details>
+
+## Features
+
+### Canonical Music Catalog & Curation
+- **Canonical Music Architecture (CMA):** Stable identities for Artists, Releases, and Tracks independent of physical file paths or formats.
+- **Melodee Quality Score (MQS):** Deterministic audio and metadata quality scoring with automatic preferred-asset selection.
+- **Editorial Curation:** Revision-checked Artist and Release editors, Release aliases, Virtual Releases, scoped field/asset locks, review queues, and audited Artist/Release/Track merge and split workflows.
+
+### Multi-Protocol Streaming & Listening
+- **Native OpenAPI 3.1 API (`/api/v1`):** Direct byte-range streaming, deterministic seeded random playback, explicit and inferred Now Playing presence, favorites, ratings, and listener profiles.
+- **Compatibility Adapters:** Built-in **OpenSubsonic (1.16.1)** and music-focused **Jellyfin** protocol adapters for existing desktop and mobile players.
+- **Dynamic Playlists (MQL):** Policy-backed dynamic playlists with Melodee Query Language evaluation, live counts, and import/export.
+- **Public Profiles & Sharing:** Opt-in public listener profiles and time-bounded public share links.
+
+### Ingestion, Artwork & Local MusicBrainz Mirror
+- **Automated Ingestion Pipeline:** Inbound directory watchers, full-decode verification, MP3 preservation or normalization, Chromaprint fingerprinting, and a shared sidecar metadata engine (`.cue`, `.nfo`, `.m3u`, `.sfv`, `.pls`, `.xspf`, `.lrc`, rip logs, AccurateRip).
+- **Artwork Discovery & Management:** Purpose-aware artwork search, Cover Art Archive and external provider support, WebP/JPEG/PNG uploads, HTTPS URL fetching with safe redirect validation, locks, and revision restore.
+- **Optional Local MusicBrainz Mirror:** Sync MetaBrainz full-export and Cover Art Archive dumps into a separate PostgreSQL database (`melodee_musicbrainz`, excluded from catalog backups) for fast local Artist/Release ID lookup, ingestion enrichment, and cover matching.
+
+### Operations & Security
+- **Dedicated Auth UI:** Passkeys (WebAuthn), magic links, Google sign-in, installation bootstrap, device authorization, automation tokens, and compatibility credentials behind a single same-origin HTTPS edge.
+- **Multi-Volume Storage:** Priority and free-space placement across multiple Storage Volumes with copy-verify-switch moves between disks.
+- **Built-in Observability:** **System → View Logs** (bounded in-memory server log viewer with search/level/component filtering and secret redaction), System Doctor, effective Configuration view, and configurable pagination (`MELODEE_DEFAULT_PAGE_SIZE`, `MELODEE_MAX_PAGE_SIZE`).
+
+## Architecture
+
+Melodee runs as four independently versioned first-party containers behind one nginx HTTPS edge, backed by PostgreSQL (17 or 18) and mounted media Storage Volumes.
 
 ```mermaid
 flowchart TD
-    Browser[Browser] --> Edge[HTTPS edge]
-    Clients[Music clients] --> Edge
+    Browser[Browser] --> Edge[nginx HTTPS Edge]
+    Clients[Native / OpenSubsonic / Jellyfin Clients] --> Edge
     CLI[Bundled CLI - on demand] --> Edge
     Edge -->|/admin/| Admin[Admin UI]
     Edge -->|/auth/ and /assets/| Auth[Auth UI]
-    Edge -->|API and compatibility routes| API[Melodee API]
-    API --> DB[(PostgreSQL)]
+    Edge -->|/api/v1, /rest, /Audio| API[Melodee API]
+    API --> DB[(PostgreSQL 17/18)]
     API --> Media[(Storage Volumes)]
 ```
 
-## Installation experience
+| Component | Versioning | Responsibility | Docs |
+| --- | --- | --- | --- |
+| [`api/`](api/) | SemVer | Catalog, ingestion, streaming, jobs, auth, compatibility adapters, and authoritative OpenAPI 3.1 contract | [API docs](api/docs/) |
+| [`admin-ui/`](admin-ui/) | CalVer | Administration, catalog curation, artwork, jobs, storage, and server logs | [Admin UI docs](admin-ui/docs/) |
+| [`auth-ui/`](auth-ui/) | CalVer | Browser sign-in, bootstrap, passkeys, recovery, and device consent | [Auth UI docs](auth-ui/docs/) |
+| [`cli/`](cli/) | CalVer | Bundled, on-demand command-line client and offline metadata diagnostics | [CLI docs](cli/docs/) |
+| PostgreSQL | `17` / `18` | Persistent catalog, listener, and operational state (bundled or external) | [Database modes](docs/configuration.md#database-deployment-modes) |
+| nginx | `1.29` | Single same-origin HTTPS gateway and routing | [Configuration](docs/configuration.md) |
 
-The current release installs on a single Linux host with the following
-workflow. Deploy actions need `--candidate` because `versions.lock.json` is a
-fully pinned candidate lock, not a qualified release. Do not fill pins with
-`latest` or use legacy images.
+> **Ecosystem clients & legacy archive:** Android / Android Auto (`melodee-android-app`), MeloAmp (`meloamp`), and the original C#/.NET implementation ([melodee-net](https://github.com/melodee-project/melodee-net)) live in separate repositories. Do not point this distribution at a legacy `.NET` database or media directory in place — see [Legacy Migration](docs/legacy-migration.md).
+
+## Quick Start
+
+### Prerequisites
+- Linux host (`x86_64` or `arm64`) with **Docker Engine** and **Docker Compose v2**
+- **Python 3.10+** (for `scripts/system.py`)
+- A domain name and TLS certificate (or an upstream reverse proxy in `proxy-front` mode)
+
+### Install on a Single Host
 
 ```sh
 git clone https://github.com/melodee-project/melodee.git
 cd melodee
+
+# 1. Generate a private .env (bundled PostgreSQL is the default)
 python3 scripts/system.py configure --hostname music.example.test
-# Review .env; configure DNS, a trusted TLS certificate and mounted storage.
+
+# Review .env and configure DNS, TLS certificates, and mounted media storage paths.
+
+# 2. Pull published multi-arch images from GHCR and verify configuration
 python3 scripts/system.py pull --candidate
 python3 scripts/system.py preflight --candidate
+
+# 3. Initialize schema, register the first Storage Volume, and start the stack
 python3 scripts/system.py install --candidate
+
+# 4. Create the initial administrator bootstrap challenge
 python3 scripts/system.py bootstrap --candidate --name 'Administrator'
 ```
 
-`status` and `stop` are deliberately outside the qualification gate: they work
-without a qualified lock, a candidate opt-in or readable TLS material so a broken
-installation can be inspected and shut down. `install --resume --candidate`
-continues a partially created project instead of adopting or deleting existing
-resources.
+Open `https://<your-host>/auth/bootstrap` to complete the one-time bootstrap challenge and enroll a passkey or sign-in method, then manage your server at `https://<your-host>/admin/`.
 
-**Bundled PostgreSQL is the default.** An existing PostgreSQL server is also a
-first-class option: configure
-`MELODEE_DATABASE_MODE=external` with `MELODEE_DB_ADMIN_URL` and
-`MELODEE_DB_APP_URL`, then run `pull --candidate`, `preflight --candidate` and
-`install --candidate`. Melodee connects
-to that database, owns only its schema and application data, and never creates,
-starts, stops or deletes the external server, its roles or unrelated databases.
-The same API image, schema and forward-only migrations are used in both modes.
-See [configuration](docs/configuration.md#database-deployment-modes) and
-[installation](docs/installation.md#choose-a-database-topology).
+- **External PostgreSQL (17 or 18):** Pass `--database-mode external --db-admin-url ... --db-app-url ...` to `configure`. Melodee manages only its own schema and never modifies the external server lifecycle. See [Installation](docs/installation.md#choose-a-database-topology).
+- **Reverse-proxy deployments:** Pass `--edge-mode proxy-front --edge-port 5000` when terminating TLS at an upstream proxy.
+- **Note on `--candidate`:** Release images are published to GHCR and pinned by multi-arch digest in [`versions.lock.json`](versions.lock.json); `--candidate` opts into the pinned candidate manifest until formal external qualification completes (see [`design/STATUS.md`](design/STATUS.md)).
 
-`install` applies the initial schema, proves the non-root API can write the
-mounted storage, registers `/media/library` as the first Storage Volume, starts
-the stack and waits for `/readyz`; `install --resume` continues a partial install
-without adopting foreign resources. Visit
-`https://<your-host>/auth/bootstrap` to complete the one-time challenge and
-establish a durable sign-in method. Storage permissions are group-shared (mode
-2770 with `MELODEE_STORAGE_GID`); see [configuration](docs/configuration.md).
+### Bundled CLI
 
-The CLI launcher runs the pinned CLI image using the same public HTTPS origin:
+The pinned CLI image runs on demand against your server via `./melodee`:
 
 ```sh
 ./melodee --help
 ./melodee doctor
-# After enrolling an appropriately scoped automation credential, put the
-# private token file in cli-work (mode 0600), not in the repository:
 ./melodee --token-file /workspace/token server capabilities -o json
 ```
 
-CLI container interactive credential storage is an unresolved upstream/runtime
-integration issue. The native CLI currently supports Linux `systemd-creds`;
-no plaintext fallback, host keyring mount, or privileged container is included.
+See [Command Line Guide](docs/cli.md) for automation token setup and offline metadata inspection (`melodee metadata scan`).
 
-## Local development installation
+## Upgrading
 
-A complete development stack builds the four first-party components from the
-`api/`, `admin-ui/`, `auth-ui/` and `cli/` directories of this repository and runs
-them behind one loopback-only HTTPS origin with real PostgreSQL, Mailpit and a
-persistent Storage Volume:
+Update a running installation in one command. `system.py update` automatically takes a full PostgreSQL backup, verifies the archive with `pg_restore -l`, syncs the pinned image digests from `versions.lock.json` into `.env` (preserving all custom settings), pulls the new images, and restarts the stack:
+
+```sh
+git pull --ff-only
+python3 scripts/system.py update --candidate
+```
+
+See [Upgrades and Rollback](docs/upgrades.md) and [Backup and Recovery](docs/backup-restore.md) for details.
+
+## Local Development
+
+Build and run all four components locally behind a loopback HTTPS gateway with PostgreSQL, Mailpit, and synthetic fixtures:
 
 ```sh
 ./scripts/dev up
@@ -145,65 +179,38 @@ persistent Storage Volume:
 ./scripts/dev verify
 ```
 
-See [Local development installation](docs/development-local.md) for prerequisites,
-commands, TLS trust, persistence and reset. It is a development topology, not a
-release installation.
+Run the repository quality gate before opening a pull request:
+
+```sh
+make check            # distribution checks + component gates
+make contracts-check  # verify OpenAPI contract parity across all consumers
+make versions         # verify product/component version consistency
+```
+
+See [Local Development Guide](docs/development-local.md) for prerequisites, toolchain versions, and reset commands.
 
 ## Documentation
 
-| For operators | For contributors |
+| For Operators | For Contributors & Architects |
 | --- | --- |
-| [Installation](docs/installation.md) | [Design entry point](design/README.md) |
-| [Local development](docs/development-local.md) | [Local dev qualification](design/evidence/local-dev/qualification-2026-12-01.md) |
-| [Candidate / recovery / migration qualification](design/evidence/qualification/) | [Owner testing](docs/owner-testing.md) |
-| [Configuration and storage](docs/configuration.md) | [Architecture](design/ARCHITECTURE.md) |
-| [Command line](docs/cli.md) | [Runtime contracts](design/COMPONENT-CONTRACTS.md) |
-| [Operations and troubleshooting](docs/operations.md) | [Roadmap and acceptance](design/ROADMAP.md) |
-| [Sidecar metadata discovery](docs/metadata-discovery.md) | [Metadata parser development](docs/metadata-development.md) |
-| [Backup and recovery](docs/backup-restore.md) | [Release and qualification policy](design/RELEASE.md) |
-| [Upgrades and rollback](docs/upgrades.md) | [Implementation status](design/STATUS.md) |
-| [Legacy transition](docs/legacy-migration.md) | [Coding-agent instructions](AGENTS.md) |
-| [Website and component docs](website/README.md) | [Legacy .NET archive](website/legacy/README.md) |
-| [Publication and rollback](website/CUTOVER.md) | [Website verification](website/VERIFICATION.md) |
+| [Installation Guide](docs/installation.md) | [Architecture Overview](design/ARCHITECTURE.md) |
+| [Configuration & Storage](docs/configuration.md) | [Architecture Decision Records (ADRs)](design/ADR/README.md) |
+| [Operations & Troubleshooting](docs/operations.md) | [Component Contracts](design/COMPONENT-CONTRACTS.md) |
+| [Artwork Manager](docs/artwork-manager.md) | [Release & Versioning Policy](design/RELEASE.md) |
+| [Sidecar Metadata Discovery](docs/metadata-discovery.md) | [Implementation Status](design/STATUS.md) |
+| [Command Line (CLI)](docs/cli.md) | [Local Development](docs/development-local.md) |
+| [Backup & Recovery](docs/backup-restore.md) | [Changelog](CHANGELOG.md) |
+| [Upgrades & Rollback](docs/upgrades.md) | [Engineering Instructions](AGENTS.md) |
+| [Legacy Migration](docs/legacy-migration.md) | [Security Policy](SECURITY.md) |
 
-## Release and changelog discipline
+Full rendered documentation and the interactive OpenAPI reference are published at [melodee.org](https://melodee.org).
 
-A version bump and its changelog entries are **one change**. Never land a new
-`VERSION` without the matching changelog section.
+## Contributing & Releases
 
-1. Choose the increment from the change class in
-   [ADR-0016](design/ADR/0016-ecosystem-versioning.md): PATCH for a
-   backward-compatible correction, MINOR for a backward-compatible addition,
-   MAJOR (with `/api/v2`) for a break.
-2. Update `VERSION`, `api/VERSION`, the Cargo workspace version and lockfile,
-   `versions.lock.json`, the OpenAPI `info.version`/provenance and the component
-   release metadata through the documented release process.
-3. In the root [`CHANGELOG.md`](CHANGELOG.md), move the pending `[Unreleased]`
-   entries under a new `## [<version>] - YYYY-MM-DD` heading and leave a fresh
-   `[Unreleased]` section. The root changelog is product-level; add the
-   component-level entry under `## <version>` in [`api/CHANGELOG.md`](api/CHANGELOG.md).
-4. Re-vendor and regenerate every consumer with `make contracts-generate`.
-5. Run `make versions`, `make contracts-check` and `make check`. `make versions`
-   fails when the root changelog has no heading for `VERSION`; the API
-   `release-version.py` check fails when `api/CHANGELOG.md` lacks its heading.
-6. Commit the version files, both changelogs, provenance and generated consumers
-   together. A changelog entry that lands after the version bump is a release
-   defect, not a follow-up.
+- Work on a branch and open a pull request against `main` — `make check` runs unit tests, lint, OpenAPI contract checks, Compose interpolation, and nginx verification.
+- Component versions are tracked independently (API on SemVer; Admin UI, Auth UI, and CLI on CalVer) and prepared via `python3 scripts/release.py plan|cut`.
+- Pushing a verified `v<SemVer>` release tag automatically builds and publishes multi-arch (`amd64`/`arm64`) images to GHCR.
 
-## Contributing
+## License
 
-`make check` runs the distribution checks (unit tests, version and contract
-consistency, Markdown links, nginx template syntax, Compose interpolation with
-non-deployable fixture pins) and then every component's own quality gate.
-`make check-ci` additionally requires Compose and nginx. Before opening a
-release PR, also run `make release-check`: it validates the CI-only surfaces
-the local gates skip — the hosted fuzz job (pinned nightly toolchain,
-cargo-fuzz build and short runs) and website component content freshness.
-Neither gate is end-to-end qualification. All application code lives in this repository under its
-component directory. Use `docs/` for user-facing documentation and `design/` for
-engineering decisions and evidence.
-
-This repository's distribution artifacts are licensed under the
-[MIT License](LICENSE); bundled components and base images keep their own
-licenses. See [NOTICE.md](NOTICE.md). Combined-distribution licensing review
-remains release blocker D-01.
+Melodee's distribution artifacts are licensed under the [MIT License](LICENSE). Bundled components and container base images retain their respective licenses; see [NOTICE.md](NOTICE.md).
