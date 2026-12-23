@@ -257,7 +257,7 @@ async function waitForCertificate() {
     const current = pages(NEW_REPO);
     const certificate = current?.https_certificate;
     log(`certificate=${certificate?.state ?? 'none'} https_enforced=${current?.https_enforced} cname=${current?.cname ?? 'null'}`);
-    if (certificate?.state === 'approved' && (certificate.domains ?? []).includes(DOMAIN)) return current;
+    if (certificate?.state === 'approved' && Array.isArray(certificate.domains) && certificate.domains.some(d => d === DOMAIN)) return current;
     await sleep(POLL_MS);
   }
   fail(`certificate was not approved within ${HEALTH_TIMEOUT_MS / 60000} minutes`);

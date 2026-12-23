@@ -108,14 +108,10 @@ function pageOf(items, limit, cursor) {
 }
 
 function sortRecords(items, sort, direction, keys) {
-  if (
-    !sort ||
-    !Object.prototype.hasOwnProperty.call(keys, sort) ||
-    typeof keys[sort] !== "function"
-  ) {
-    return items;
-  }
-  const extract = keys[sort];
+  if (!sort) return items;
+  const keyMap = new Map(Object.entries(keys));
+  const extract = keyMap.get(sort);
+  if (typeof extract !== "function") return items;
   const factor = direction === "desc" ? -1 : 1;
   return [...items].sort((left, right) => {
     const leftValue = extract(left);
@@ -127,15 +123,18 @@ function sortRecords(items, sort, direction, keys) {
 }
 
 function safeMockRedirect(raw) {
-  if (
-    typeof raw === "string" &&
-    raw.startsWith("/") &&
-    !raw.startsWith("//") &&
-    !raw.includes("\\")
-  ) {
-    return raw;
+  if (typeof raw !== "string") return "/admin/";
+  try {
+    const base = "https://melodee.test";
+    const parsed = new URL(raw, base);
+    if (parsed.origin !== base) return "/admin/";
+    if (!parsed.pathname.startsWith("/") || parsed.pathname.startsWith("//")) {
+      return "/admin/";
+    }
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return "/admin/";
   }
-  return "/admin/";
 }
 
 function isAdminPath(pathname) {
