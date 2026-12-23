@@ -3,151 +3,103 @@ updates:
   - package-ecosystem: cargo
     directory: /api
     schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 3
+      interval: monthly
+    open-pull-requests-limit: 1
     commit-message:
       prefix: deps(api)
     groups:
-      api-minor-patch:
+      api-deps:
         patterns:
-          - "*"
-        update-types:
-          - minor
-          - patch
-
-  - package-ecosystem: cargo
-    directory: /cli
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 3
-    commit-message:
-      prefix: deps(cli)
-    groups:
-      cli-minor-patch:
-        patterns:
-          - "*"
-        update-types:
-          - minor
-          - patch
-
-  - package-ecosystem: npm
-    directory: /admin-ui
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 4
-    commit-message:
-      prefix: deps(admin-ui)
-    groups:
-      mantine:
-        patterns:
-          - "@mantine/*"
-        update-types:
-          - minor
-          - patch
-      admin-ui-tooling:
-        patterns:
-          - "eslint*"
-          - "@eslint/*"
-          - "typescript-eslint"
-          - "vitest"
-          - "@vitest/*"
-          - "jsdom"
-          - "@testing-library/*"
-          - "playwright"
-          - "@playwright/*"
-          - "@types/*"
-          - "prettier"
-        update-types:
-          - minor
-          - patch
-      admin-ui-minor-patch:
-        patterns:
-          - "*"
-        update-types:
-          - minor
-          - patch
-
-  - package-ecosystem: npm
-    directory: /auth-ui
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 4
-    commit-message:
-      prefix: deps(auth-ui)
-    groups:
-      mantine:
-        patterns:
-          - "@mantine/*"
-        update-types:
-          - minor
-          - patch
-      auth-ui-tooling:
-        patterns:
-          - "eslint*"
-          - "@eslint/*"
-          - "typescript-eslint"
-          - "vitest"
-          - "@vitest/*"
-          - "jsdom"
-          - "@testing-library/*"
-          - "playwright"
-          - "@playwright/*"
-          - "@types/*"
-          - "prettier"
-        update-types:
-          - minor
-          - patch
-      auth-ui-minor-patch:
-        patterns:
-          - "*"
-        update-types:
-          - minor
-          - patch
-
-  - package-ecosystem: npm
-    directory: /website
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 3
-    commit-message:
-      prefix: deps(website)
-    groups:
-      docusaurus:
-        patterns:
-          - "@docusaurus/*"
-          - "@easyops-cn/docusaurus-search-local"
-          - "@mdx-js/react"
-          - "prism-react-renderer"
-          - "react"
-          - "react-dom"
-        update-types:
-          - minor
-          - patch
-      website-tooling:
-        patterns:
-          - "playwright"
-          - "@playwright/*"
           - "*"
         update-types:
           - minor
           - patch
     ignore:
-      # Docusaurus majors need an owner-reviewed migration, not an automatic bump.
-      - dependency-name: "@docusaurus/*"
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: cargo
+    directory: /cli
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: deps(cli)
+    groups:
+      cli-deps:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: npm
+    directory: /admin-ui
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: deps(admin-ui)
+    groups:
+      admin-ui-deps:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: npm
+    directory: /auth-ui
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: deps(auth-ui)
+    groups:
+      auth-ui-deps:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: deps(website)
+    groups:
+      website-deps:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: "*"
         update-types:
           - version-update:semver-major
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 3
+      interval: monthly
+    open-pull-requests-limit: 1
     commit-message:
       prefix: deps(actions)
     groups:
