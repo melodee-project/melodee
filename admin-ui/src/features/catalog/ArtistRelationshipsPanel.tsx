@@ -72,9 +72,11 @@ function verificationTone(status: string): "success" | "danger" | "warning" {
 export function ArtistRelationshipsPanel({
   artistId,
   catalogDenied,
+  onChanged,
 }: {
   artistId: string;
   catalogDenied: boolean;
+  onChanged?: () => void;
 }) {
   const { notify } = useToast();
   const resource = useApiResource(
@@ -177,6 +179,7 @@ export function ArtistRelationshipsPanel({
       setNotes("");
       setEvidenceSummary("");
       resource.reload();
+      onChanged?.();
     }
   };
 
@@ -343,6 +346,7 @@ export function ArtistRelationshipsPanel({
                                     message: `${rel.label} ${rel.relatedArtistName}`,
                                   });
                                   resource.reload();
+                                  onChanged?.();
                                 }
                               }}
                             >
@@ -366,6 +370,7 @@ export function ArtistRelationshipsPanel({
                                     message: `${rel.label} ${rel.relatedArtistName}`,
                                   });
                                   resource.reload();
+                                  onChanged?.();
                                 }
                               }}
                             >
@@ -386,6 +391,7 @@ export function ArtistRelationshipsPanel({
                                     "Removed link only; neither Artist's releases, artwork, metadata, or listener state were modified.",
                                 });
                                 resource.reload();
+                                onChanged?.();
                               }
                             }}
                           >

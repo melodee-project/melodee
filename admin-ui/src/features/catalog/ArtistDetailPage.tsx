@@ -13,6 +13,7 @@ import {
   IconUser,
 } from "@tabler/icons-react";
 import {
+  adminListArtistRelationships,
   createArtistAlias,
   getArtist,
   getArtistLocks,
@@ -44,6 +45,7 @@ import { Button, LinkButton } from "../../design-system/Button";
 import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
 import { ArtistReleasesPanel } from "./ArtistReleasesPanel";
 import { ArtistRelationshipsPanel } from "./ArtistRelationshipsPanel";
+import { ArtistCard } from "./CatalogCards";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { ArtistMergeDialog } from "./ArtistMergeDialog";
 import { ArtistCurationDialog } from "./ArtistCurationDialog";
@@ -424,6 +426,23 @@ export function ArtistDetailPage() {
     (signal) => getArtistLocks(artistId, signal),
     `artist-locks:${artistId}`,
   );
+  const relationships = useApiResource(
+    (signal) => adminListArtistRelationships(artistId, signal),
+    `artist-relationships:${artistId}`,
+    { enabled: Boolean(artistId) && !catalogDenied },
+  );
+  const activeRelationships = (relationships.data?.items ?? []).filter(
+    (rel) => rel.verificationStatus !== "rejected",
+  );
+  const memberOfRelationships = activeRelationships.filter(
+    (rel) => rel.relationshipType === "member_of" && rel.direction === "outgoing",
+  );
+  const memberRelationships = activeRelationships.filter(
+    (rel) => rel.relationshipType === "member_of" && rel.direction === "incoming",
+  );
+  const otherRelationships = activeRelationships.filter(
+    (rel) => rel.relationshipType !== "member_of",
+  );
   usePageTitle(artist.data ? `Artist · ${artist.data.name}` : "Artist detail");
 
   return (
@@ -591,6 +610,92 @@ export function ArtistDetailPage() {
                           term: "Participation",
                           value: `${artist.data.releaseCount} Releases · ${artist.data.trackCreditCount} Track credits`,
                         },
+                        ...(memberOfRelationships.length > 0
+                          ? [
+                              {
+                                term: "Member of",
+                                value: (
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      flexWrap: "wrap",
+                                      gap: "0.5rem",
+                                    }}
+                                  >
+                                    {memberOfRelationships.map((rel) => (
+                                      <ArtistCard
+                                        key={rel.id}
+                                        artist={{
+                                          id: rel.relatedArtistId,
+                                          name: rel.relatedArtistName,
+                                        }}
+                                        to={`/library/artists/${rel.relatedArtistId}`}
+                                        eyebrow={
+                                          rel.ended ? "Former member of" : "Member of"
+                                        }
+                                      />
+                                    ))}
+                                  </div>
+                                ),
+                              },
+                            ]
+                          : []),
+                        ...(memberRelationships.length > 0
+                          ? [
+                              {
+                                term: "Members",
+                                value: (
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      flexWrap: "wrap",
+                                      gap: "0.5rem",
+                                    }}
+                                  >
+                                    {memberRelationships.map((rel) => (
+                                      <ArtistCard
+                                        key={rel.id}
+                                        artist={{
+                                          id: rel.relatedArtistId,
+                                          name: rel.relatedArtistName,
+                                        }}
+                                        to={`/library/artists/${rel.relatedArtistId}`}
+                                        eyebrow={rel.ended ? "Former member" : "Member"}
+                                      />
+                                    ))}
+                                  </div>
+                                ),
+                              },
+                            ]
+                          : []),
+                        ...(otherRelationships.length > 0
+                          ? [
+                              {
+                                term: "Relationships",
+                                value: (
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      flexWrap: "wrap",
+                                      gap: "0.5rem",
+                                    }}
+                                  >
+                                    {otherRelationships.map((rel) => (
+                                      <ArtistCard
+                                        key={rel.id}
+                                        artist={{
+                                          id: rel.relatedArtistId,
+                                          name: rel.relatedArtistName,
+                                        }}
+                                        to={`/library/artists/${rel.relatedArtistId}`}
+                                        eyebrow={rel.label}
+                                      />
+                                    ))}
+                                  </div>
+                                ),
+                              },
+                            ]
+                          : []),
                       ]}
                     />
                   </Panel>
@@ -802,6 +907,7 @@ export function ArtistDetailPage() {
                   <ArtistRelationshipsPanel
                     artistId={artistId}
                     catalogDenied={catalogDenied}
+                    onChanged={relationships.reload}
                   />
                 </Tabs.Panel>
               </Tabs>

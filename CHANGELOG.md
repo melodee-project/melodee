@@ -31,8 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still disables paid Brave calls by default).
 - Moved Artist **Relationships** from a narrow Curation side panel into its own
   full-width **Relationships** tab under **Curation**, added a **Search related
-  Artist** modal dialog with selectable search results, and made **Evidence
-  summary** optional when creating an Artist relationship (`ADR-0016`).
+  Artist** modal dialog with selectable search results, made **Evidence
+  summary** optional when creating an Artist relationship, and displayed
+  **Member of** / **Members** / related Artist cards inside the Overview
+  **Identity** panel whenever relationships exist (`ADR-0016`).
 
 ### Fixed
 
