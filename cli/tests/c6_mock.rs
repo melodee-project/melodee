@@ -32,11 +32,27 @@ fn request_text(requests: &[Vec<u8>], index: usize) -> String {
 fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
-    assert_eq!(value["contract"], "1.18.0");
-    assert_eq!(value["operation_count"], 336);
-    assert_eq!(value["admin_operation_count"], 165);
+    let provenance: Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/contracts/openapi/PROVENANCE.json"
+        ))
+        .expect("vendored provenance"),
+    )
+    .expect("valid provenance json");
+    assert_eq!(value["contract"], provenance["contractVersion"]);
+    assert_eq!(value["operation_count"], provenance["surface"]["operations"]);
+    assert_eq!(
+        value["admin_operation_count"],
+        provenance["surface"]["administrativeOperations"]
+    );
     let rows = value["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 165);
+    assert_eq!(
+        rows.len() as u64,
+        provenance["surface"]["administrativeOperations"]
+            .as_u64()
+            .unwrap()
+    );
     for row in rows {
         let command = row["cli_command"].as_str().unwrap();
         assert!(

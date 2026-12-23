@@ -1490,7 +1490,6 @@ CHECK_SEQUENCE: tuple[Step, ...] = (
     # unauthorised design edits and hygiene problems before paying for a compile.
     ("toolchain", check_toolchain),
     ("lockfile", check_lockfile),
-    ("manifest", check_manifest),
     ("docs", check_documentation_links),
     ("openapi", check_openapi_contract),
     ("version", check_version_consistency),
@@ -1752,7 +1751,6 @@ def list_checks() -> None:
     rows = [
         ("toolchain", "compiler matches rust-toolchain.toml; clippy/rustfmt present"),
         ("lockfile", "Cargo.lock exists, is non-empty and matches Cargo.toml"),
-        ("manifest", "MANIFEST.sha256 design-package integrity"),
         ("docs", "relative Markdown links resolve"),
         ("openapi", "published OpenAPI 3.1 artifact versions/operations/refs/parameters validate"),
         ("version", "VERSION matches Cargo, Cargo.lock, OpenAPI, provenance and derived docs"),

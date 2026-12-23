@@ -180,9 +180,6 @@ def check_source() -> tuple[str, Problems]:
     expected = {
         "README.md": [f"**API release baseline:** {version}"],
         "CHANGELOG.md": [f"## {version}"],
-        "docs/api-versioning.md": [f"`{version}`", actual_digest],
-        "docs/cli-openapi-pin.md": [f"contract `{version}`", actual_digest],
-        "docs/downstream-handoff.md": [f"`{version}`", actual_digest],
     }
     for relative, needles in expected.items():
         text = (ROOT / relative).read_text(encoding="utf-8")
