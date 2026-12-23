@@ -7,6 +7,7 @@ import {
   IconEdit,
   IconPhoto,
   IconPlus,
+  IconSearch,
   IconShieldCheck,
   IconTrash,
   IconUser,
@@ -20,6 +21,7 @@ import {
 } from "../../api/endpoints";
 import type { ArtistDetail, Lock } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
+import { usePaginationConfig } from "../../shared/pagination";
 import { useMutation } from "../../shared/useMutation";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
@@ -44,6 +46,8 @@ import { ArtistReleasesPanel } from "./ArtistReleasesPanel";
 import { ArtistRelationshipsPanel } from "./ArtistRelationshipsPanel";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { ArtistMergeDialog } from "./ArtistMergeDialog";
+import { ArtistCurationDialog } from "./ArtistCurationDialog";
+import { FindMusicbrainzIdDialog } from "./FindMusicbrainzIdDialog";
 import { humanizeToken } from "../../shared/format";
 
 function AliasForm({ artistId, onSaved }: { artistId: string; onSaved: () => void }) {
@@ -396,16 +400,22 @@ function ArtistEditForm({
 export function ArtistDetailPage() {
   const { artistId = "" } = useParams();
   const navigate = useNavigate();
+  const { defaultPageSize, maxPageSize } = usePaginationConfig();
   const [cursor, setCursor] = useState<string | null>(null);
+  const [limitOverride, setLimitOverride] = useState<number | null>(null);
+  const pageSize = Math.min(limitOverride ?? defaultPageSize, maxPageSize);
+  const [artworkFilter, setArtworkFilter] = useState<"all" | "missing">("all");
   const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [findingMbid, setFindingMbid] = useState(false);
   const [merging, setMerging] = useState(false);
   const [tab, setTab] = useState<"overview" | "curation">("overview");
   const { notify } = useToast();
   const capabilities = useCapabilities();
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
   const artist = useApiResource(
-    (signal) => getArtist(artistId, 25, cursor, signal),
-    `artist:${artistId}:${cursor ?? ""}`,
+    (signal) => getArtist(artistId, pageSize, cursor, artworkFilter, signal),
+    `artist:${artistId}:${pageSize}:${cursor ?? ""}:${artworkFilter}`,
   );
   const locks = useApiResource(
     (signal) => getArtistLocks(artistId, signal),
@@ -422,6 +432,21 @@ export function ArtistDetailPage() {
         actions={
           <>
             <LinkButton to="/library/artists">Back to Artists</LinkButton>
+            <Button
+              icon={<IconEdit size={15} />}
+              disabled={catalogDenied || !artist.data}
+              onClick={() => setEditing(true)}
+            >
+              Edit artist
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<IconSearch size={15} />}
+              disabled={catalogDenied || !artist.data}
+              onClick={() => setFindingMbid(true)}
+            >
+              Find MusicBrainz ID
+            </Button>
             <LinkButton to={`/library/artwork/artist/${artistId}`}>Artwork</LinkButton>
             <LinkButton to={`/corrections/locks/artist/${artistId}`}>Locks</LinkButton>
             <Button
@@ -444,6 +469,29 @@ export function ArtistDetailPage() {
         }
       />
 
+      {artist.data ? (
+        <ArtistCurationDialog
+          key={`${artist.data.revision}:${artist.data.musicbrainzId ?? ""}:${artist.data.wikidataId ?? ""}`}
+          opened={editing}
+          artist={artist.data}
+          disabledReason={
+            catalogDenied
+              ? "The server reports that this account lacks admin_catalog."
+              : undefined
+          }
+          onClose={() => setEditing(false)}
+          onSaved={artist.reload}
+        />
+      ) : null}
+      {artist.data ? (
+        <FindMusicbrainzIdDialog
+          key={`${artist.data.id}:${artist.data.revision}:${findingMbid ? "open" : "closed"}`}
+          opened={findingMbid}
+          artist={artist.data}
+          onClose={() => setFindingMbid(false)}
+          onSaved={artist.reload}
+        />
+      ) : null}
       {artist.data ? (
         <ArtistMergeDialog
           opened={merging}
@@ -507,6 +555,36 @@ export function ArtistDetailPage() {
                         },
                         { term: "Revision", value: artist.data.revision },
                         {
+                          term: "MusicBrainz ID",
+                          value: artist.data.musicbrainzId ? (
+                            <a
+                              className="mono"
+                              href={`https://musicbrainz.org/artist/${artist.data.musicbrainzId}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {artist.data.musicbrainzId}
+                            </a>
+                          ) : (
+                            "Not set"
+                          ),
+                        },
+                        {
+                          term: "Wikidata QID",
+                          value: artist.data.wikidataId ? (
+                            <a
+                              className="mono"
+                              href={`https://www.wikidata.org/wiki/${artist.data.wikidataId}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {artist.data.wikidataId}
+                            </a>
+                          ) : (
+                            "Not set"
+                          ),
+                        },
+                        {
                           term: "Participation",
                           value: `${artist.data.releaseCount} Releases · ${artist.data.trackCreditCount} Track credits`,
                         },
@@ -515,15 +593,47 @@ export function ArtistDetailPage() {
                   </Panel>
 
                   <ArtistReleasesPanel
+                    key={artistId}
+                    artistId={artistId}
+                    artistName={artist.data.name}
+                    artistRevision={artist.data.revision}
+                    artistMusicbrainzId={artist.data.musicbrainzId ?? null}
                     releases={artist.data.releases.items}
                     releaseCount={artist.data.releaseCount}
                     cursor={cursor}
                     nextCursor={artist.data.releases.nextCursor ?? null}
+                    pageSize={pageSize}
+                    onPageSizeChange={(nextLimit) => {
+                      setLimitOverride(nextLimit);
+                      setCursor(null);
+                    }}
+                    filter={artworkFilter}
+                    onFilterChange={(next) => {
+                      setArtworkFilter(next);
+                      setCursor(null);
+                    }}
                     onCursorChange={setCursor}
+                    onReload={artist.reload}
                   />
                 </div>
 
                 <aside className="stack" aria-label="Artist context">
+                  <Panel
+                    title="Artwork"
+                    icon={<IconPhoto size={17} />}
+                    actions={
+                      <LinkButton to={`/library/artwork/artist/${artistId}`}>
+                        Manage
+                      </LinkButton>
+                    }
+                  >
+                    <OwnerArtworkPanel
+                      key={`artist:${artistId}`}
+                      ownerKind="artist"
+                      ownerId={artistId}
+                    />
+                  </Panel>
+
                   <EntityListenerPanel kind="artist" id={artistId} compact />
 
                   <Panel
@@ -653,18 +763,6 @@ export function ArtistDetailPage() {
                   </Panel>
                 </div>
                 <div className="stack">
-                  <Panel
-                    title="Artwork"
-                    icon={<IconPhoto size={17} />}
-                    actions={
-                      <LinkButton to={`/library/artwork/artist/${artistId}`}>
-                        Manage
-                      </LinkButton>
-                    }
-                  >
-                    <OwnerArtworkPanel ownerKind="artist" ownerId={artistId} />
-                  </Panel>
-
                   <ArtistRelationshipsPanel
                     artistId={artistId}
                     catalogDenied={catalogDenied}

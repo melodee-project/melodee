@@ -1,15 +1,15 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.16.0** by `scripts/admin_inventory.py`.
-Total: **140** administrative operations.
+Generated from OpenAPI **1.17.0** by `scripts/admin_inventory.py`.
+Total: **165** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 25 |
-| `catalog.admin.write` | 49 |
+| `catalog.admin.read` | 36 |
+| `catalog.admin.write` | 60 |
 | `interactive-only` | 32 |
-| `operations.read` | 9 |
-| `operations.write` | 11 |
+| `operations.read` | 11 |
+| `operations.write` | 12 |
 | `providers.read` | 1 |
 | `providers.write` | 1 |
 | `reporting.read` | 12 |
@@ -38,6 +38,7 @@ Total: **140** administrative operations.
 | `deleteAdminArtist` | DELETE | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateArtist` | PUT | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminCreateArtistAlias` | POST | `/api/v1/admin/artists/{artist_id}/aliases` | `catalog.admin.write` | `admin_catalog` |
+| `adminArtistArtworkSummary` | GET | `/api/v1/admin/artists/{artist_id}/artwork-summary` | `catalog.admin.read` | `admin_catalog` |
 | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | `catalog.admin.read` | `admin_catalog` |
 | `adminReleaseArtistLock` | DELETE | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetArtistLock` | PUT | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
@@ -45,12 +46,30 @@ Total: **140** administrative operations.
 | `adminPreviewArtistMerge` | POST | `/api/v1/admin/artists/{artist_id}/merge/preview` | `catalog.admin.write` | `admin_catalog` |
 | `adminListArtistRelationships` | GET | `/api/v1/admin/artists/{artist_id}/relationships` | `catalog.admin.read` | `admin_catalog` |
 | `adminCreateArtistRelationship` | POST | `/api/v1/admin/artists/{artist_id}/relationships` | `catalog.admin.write` | `admin_catalog` |
+| `adminSearchArtworkAlternatives` | POST | `/api/v1/admin/artwork-alternatives` | `catalog.admin.write` | `admin_catalog` |
+| `adminPreviewArtworkAlternative` | GET | `/api/v1/admin/artwork-alternatives/{candidate_id}/preview` | `catalog.admin.read` | `admin_catalog` |
+| `adminSelectArtworkAlternative` | POST | `/api/v1/admin/artwork-alternatives/{candidate_id}/select` | `catalog.admin.write` | `admin_catalog` |
+| `adminGetArtworkAlternativeRequest` | GET | `/api/v1/admin/artwork-alternatives/{request_id}` | `catalog.admin.read` | `admin_catalog` |
+| `adminListArtworkProviders` | GET | `/api/v1/admin/artwork-providers` | `catalog.admin.read` | `admin_catalog` |
+| `adminListArtworkSearches` | GET | `/api/v1/admin/artwork-searches` | `catalog.admin.read` | `admin_catalog` |
+| `adminSubmitArtworkSearch` | POST | `/api/v1/admin/artwork-searches` | `catalog.admin.write` | `admin_catalog` |
+| `adminPreviewNightlyArtwork` | GET | `/api/v1/admin/artwork-searches/nightly-preview` | `catalog.admin.read` | `admin_catalog` |
+| `adminRunNightlyArtwork` | POST | `/api/v1/admin/artwork-searches/nightly-run` | `catalog.admin.write` | `admin_catalog` |
+| `adminPreviewArtworkSearch` | POST | `/api/v1/admin/artwork-searches/preview` | `catalog.admin.write` | `admin_catalog` |
+| `adminGetArtworkSearch` | GET | `/api/v1/admin/artwork-searches/{search_id}` | `catalog.admin.read` | `admin_catalog` |
+| `adminCancelArtworkSearch` | POST | `/api/v1/admin/artwork-searches/{search_id}/cancel` | `catalog.admin.write` | `admin_catalog` |
 | `adminListOwnerArtworks` | GET | `/api/v1/admin/artworks` | `catalog.admin.read` | `admin_catalog` |
 | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | `catalog.admin.write` | `admin_catalog` |
 | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | `catalog.admin.write` | `admin_catalog` |
 | `adminGetOwnerArtwork` | GET | `/api/v1/admin/artworks/{artwork_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminUploadArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}` | `catalog.admin.write` | `admin_catalog` |
+| `adminListArtworkExclusions` | GET | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions` | `catalog.admin.read` | `admin_catalog` |
+| `adminRevokeArtworkExclusion` | DELETE | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions/{exclusion_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminFetchProviderArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` | `catalog.admin.write` | `admin_catalog` |
+| `adminGetArtworkIdentity` | GET | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/identity` | `catalog.admin.read` | `admin_catalog` |
+| `adminUnlockArtworkPurpose` | DELETE | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/lock` | `catalog.admin.write` | `admin_catalog` |
+| `adminLockArtworkPurpose` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/lock` | `catalog.admin.write` | `admin_catalog` |
+| `adminRestoreArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore` | `catalog.admin.write` | `admin_catalog` |
 | `getAuthMailDiagnostics` | GET | `/api/v1/admin/auth/mail-diagnostics` | `interactive-only` | `admin_accounts` |
 | `adminGetConfiguration` | GET | `/api/v1/admin/configuration` | `operations.read` | `admin_jobs` |
 | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | `catalog.admin.read` | `admin_catalog` |
@@ -87,11 +106,16 @@ Total: **140** administrative operations.
 | `adminLegacyPreview` | POST | `/api/v1/admin/legacy/preview` | `catalog.admin.write` | `admin_catalog` |
 | `adminLegacyReconcile` | POST | `/api/v1/admin/legacy/reconcile` | `catalog.admin.write` | `admin_catalog` |
 | `adminLegacyTrackFields` | GET | `/api/v1/admin/legacy/track-fields` | `catalog.admin.read` | `admin_catalog` |
+| `adminListLogs` | GET | `/api/v1/admin/logs` | `operations.read` | `admin_jobs` |
 | `adminRecordMatchDecision` | POST | `/api/v1/admin/match-decisions` | `catalog.admin.write` | `admin_catalog` |
 | `adminListMerges` | GET | `/api/v1/admin/merges` | `catalog.admin.read` | `admin_catalog` |
 | `adminGetMerge` | GET | `/api/v1/admin/merges/{merge_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminSplitMerge` | POST | `/api/v1/admin/merges/{merge_id}/split` | `catalog.admin.write` | `admin_catalog` |
 | `getMetrics` | GET | `/api/v1/admin/metrics` | `operations.read` | `admin_jobs` |
+| `adminSearchMusicbrainzArtists` | GET | `/api/v1/admin/musicbrainz/artists` | `catalog.admin.read` | `admin_catalog` |
+| `adminListMusicbrainzArtistReleases` | GET | `/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases` | `catalog.admin.read` | `admin_catalog` |
+| `adminMusicbrainzStatus` | GET | `/api/v1/admin/musicbrainz/status` | `operations.read` | `admin_catalog` |
+| `adminTriggerMusicbrainzSync` | POST | `/api/v1/admin/musicbrainz/sync` | `operations.write` | `admin_jobs` |
 | `adminListNotifications` | GET | `/api/v1/admin/notifications` | `operations.read` | `admin_jobs` |
 | `adminTestNotification` | POST | `/api/v1/admin/notifications/test` | `operations.write` | `admin_jobs` |
 | `adminNowPlaying` | GET | `/api/v1/admin/now-playing` | `reporting.read` | `admin_reports` |
@@ -114,6 +138,7 @@ Total: **140** administrative operations.
 | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminMergeRelease` | POST | `/api/v1/admin/releases/{release_id}/merge` | `catalog.admin.write` | `admin_catalog` |
 | `adminPreviewReleaseMerge` | POST | `/api/v1/admin/releases/{release_id}/merge/preview` | `catalog.admin.write` | `admin_catalog` |
+| `adminLinkReleaseMusicbrainz` | POST | `/api/v1/admin/releases/{release_id}/musicbrainz` | `catalog.admin.write` | `admin_catalog` |
 | `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin_reports` |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin_reports` |
 | `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin_reports` |

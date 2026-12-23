@@ -895,6 +895,32 @@
       }
     },
     {
+      "path": "03-examples/nfo/kodi-mixed-tracklist.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 190,
+      "sha256": "9dd5c9ccefed06bccc5d58417d59a782f7500dec9ee6cab88fd89f733d684c23",
+      "target": "SUCCESS",
+      "check": "XML album header followed by a plain numbered tracklist yields release metadata and Tracks.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
       "path": "03-examples/nfo/kodi-style.nfo",
       "origin": "synthetic",
       "encoding": "utf-8",
@@ -902,6 +928,66 @@
       "sha256": "76beae7270cb83493e9a029dbf9ce9d826515ac80cd13f7d003a96b910308307",
       "target": "EXTENSION",
       "check": "Nested Track titles must not override the album title.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/nfo/quirky-tracklist.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 475,
+      "sha256": "e6f089593087375be917b0d2ac8e9a1be9853d6077c064d1dac80b3495d53eb6",
+      "target": "SUCCESS",
+      "check": "Bracketed/parenthesized/dash durations, bracketed positions and pipe separators normalize to clean Track titles and numbers.",
+      "expect": {
+        "release": {
+          "artist": "Example Artist",
+          "title": "Example Album",
+          "year": 2001
+        },
+        "tracks": [
+          {
+            "number": 1,
+            "title": "Opening Track"
+          },
+          {
+            "number": 2,
+            "title": "Second Track"
+          },
+          {
+            "number": 3,
+            "title": "Third Track"
+          },
+          {
+            "number": 4,
+            "title": "Fourth Track"
+          }
+        ]
+      }
+    },
+    {
+      "path": "03-examples/nfo/quirky-xml-tracks.nfo",
+      "origin": "synthetic",
+      "encoding": "utf-8",
+      "bytes": 318,
+      "sha256": "356cded8e977798dcb5eb809cc78f29913dd5b85b7e12ee1077e3a3efffd5d91",
+      "target": "SUCCESS",
+      "check": "Nested XML Track elements yield Tracks and trailing bracketed/parenthesized durations are stripped from their titles.",
       "expect": {
         "release": {
           "artist": "Example Artist",

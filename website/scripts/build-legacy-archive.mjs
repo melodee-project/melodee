@@ -199,8 +199,16 @@ function rewriteHtml(html, relative, pageUrl) {
     .replaceAll('https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/js/bootstrap.min.js', `${prefix}assets/vendor/bootstrap-4.1.3.min.js`)
     .replaceAll('https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js', `${prefix}assets/vendor/mermaid-10.9.8.min.js`);
   output = output.replace(/<script\b[^>]*src="([^"]*assets\/vendor\/[^"]*)"[^>]*><\/script>/gi, (match, src) => `<script src="${src}"></script>`);
-  output = output.replace(/<script[^>]+google-analytics[^>]*><\/script>\s*/gi, '');
-  output = output.replace(/<script[^>]*analytics\.js[^>]*><\/script>\s*/gi, '');
+  for (const pattern of [
+    /<script[^>]+google-analytics[^>]*><\/script>\s*/gi,
+    /<script[^>]*analytics\.js[^>]*><\/script>\s*/gi,
+  ]) {
+    let previous;
+    do {
+      previous = output;
+      output = output.replace(pattern, '');
+    } while (output !== previous);
+  }
   output = rewriteAttributes(output, prefix);
   if (relative === 'search/index.html') {
     output = output.replace(/("url"\s*:\s*")\s*(?:https?:\/\/melodee\.org)?\/([^"]*)(")/g, (match, start, tail, end) => `${start}${prefix}${tail}${end}`);

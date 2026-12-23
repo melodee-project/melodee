@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { Button } from "./Button";
+import { usePaginationConfig } from "../shared/pagination";
 
 export type CursorState = {
   cursor: string | null;
@@ -64,6 +65,10 @@ export function CursorFooter({
   totalKnown?: number | null;
   coverage?: string;
 }) {
+  const { pageSizeOptions } = usePaginationConfig();
+  const options = pageSizeOptions.includes(pageSize)
+    ? pageSizeOptions
+    : [...pageSizeOptions, pageSize].sort((a, b) => a - b);
   return (
     <>
       <div className="pager">
@@ -96,7 +101,7 @@ export function CursorFooter({
               padding: "2px 6px",
             }}
           >
-            {[10, 25, 50, 100].map((size) => (
+            {options.map((size) => (
               <option key={size} value={size}>
                 {size}
               </option>

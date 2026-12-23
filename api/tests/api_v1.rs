@@ -213,7 +213,7 @@ impl Harness {
         Self::create_with_options(tag, track_seconds, count, delivery, None).await
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_lines)] // explicit branch order and input breadth
     async fn create_with_google(
         tag: &str,
         track_seconds: u32,
@@ -228,6 +228,21 @@ impl Harness {
             None,
             Some(google),
             vec!["127.0.0.1".to_owned()],
+            None,
+        )
+        .await
+    }
+
+    async fn create_with_artwork_limit(tag: &str, max_artwork_bytes: usize) -> Self {
+        Self::create_full(
+            tag,
+            1,
+            1,
+            None,
+            None,
+            None,
+            vec!["127.0.0.1".to_owned()],
+            Some(max_artwork_bytes),
         )
         .await
     }
@@ -247,15 +262,26 @@ impl Harness {
             allowed_aaguids,
             None,
             vec!["127.0.0.1".to_owned()],
+            None,
         )
         .await
     }
 
     async fn create_without_provider_allowlist(tag: &str, track_seconds: u32, count: u16) -> Self {
-        Self::create_full(tag, track_seconds, count, None, None, None, Vec::new()).await
+        Self::create_full(
+            tag,
+            track_seconds,
+            count,
+            None,
+            None,
+            None,
+            Vec::new(),
+            None,
+        )
+        .await
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // explicit fixture matrix
     async fn create_full(
         tag: &str,
         track_seconds: u32,
@@ -264,6 +290,7 @@ impl Harness {
         allowed_aaguids: Option<Vec<String>>,
         google: Option<melodee_api::config::GoogleSettings>,
         provider_artwork_hosts: Vec<String>,
+        max_artwork_bytes: Option<usize>,
     ) -> Self {
         let db = TestDb::create().await;
         let space = Space::create(&db, tag).await;
@@ -390,6 +417,9 @@ impl Harness {
             allowed_aaguids: allowed_aaguids.unwrap_or_default(),
         });
         api = api.with_provider_artwork_hosts(&provider_artwork_hosts);
+        if let Some(max_artwork_bytes) = max_artwork_bytes {
+            api = api.with_max_artwork_bytes(max_artwork_bytes);
+        }
         let api = Arc::new(api);
         let token_a = api
             .issue_session(account_a, "test", 3_600_000, 86_400_000)
@@ -637,7 +667,7 @@ async fn unauthenticated_and_invalid_tokens_are_rejected_with_correlation_ids() 
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn browse_search_detail_and_paging_are_bounded() {
     let harness = Harness::create("browse", 1, 3).await;
     let token = harness.token_a.as_str();
@@ -789,6 +819,7 @@ async fn browse_search_detail_and_paging_are_bounded() {
     );
     assert_eq!(capabilities["rangeStreaming"], true);
     assert_eq!(capabilities["streamValidator"], "sha256");
+    assert_eq!(capabilities["maxArtworkBytes"], 52_428_800);
     assert!(capabilities["playPolicyRevision"].as_u64().unwrap_or(0) > 0);
 
     harness.cleanup().await;
@@ -852,7 +883,7 @@ async fn favorites_are_account_scoped_and_idempotent() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn stream_serves_verified_bytes_ranges_and_conditional_reads() {
     let harness = Harness::create("stream", 1, 1).await;
     let track = &harness.track_ids[0];
@@ -1136,7 +1167,7 @@ async fn play_events_are_qualified_idempotent_and_only_explicit() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn now_playing_uses_scrobble_presence_for_all_accounts_and_devices() {
     let harness = Harness::create("now-playing", 35, 1).await;
     let track = harness.track_ids[0].to_hyphenated();
@@ -1314,7 +1345,7 @@ async fn now_playing_uses_scrobble_presence_for_all_accounts_and_devices() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn profile_is_self_or_admin_scoped_and_reports_activity_and_devices() {
     let harness = Harness::create("profile", 35, 1).await;
     let track = harness.track_ids[0].to_hyphenated();
@@ -2186,7 +2217,7 @@ async fn startup_volume_loader_opens_mounted_volumes_and_skips_missing_mounts() 
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn admin_job_controls_schedules_and_capability_are_enforced() {
     use melodee_api::store::operations;
 
@@ -2451,7 +2482,7 @@ async fn admin_job_controls_schedules_and_capability_are_enforced() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn admin_catalog_reviews_locks_merge_and_classification_are_capability_gated() {
     use melodee_api::store::reporting as reporting_store;
     use melodee_api::store::review as review_store;
@@ -2997,12 +3028,521 @@ async fn native_stream_records_now_playing_presence_without_a_play_fact() {
         .expect("native presence row");
     assert_eq!(item["protocol"].as_str(), Some("native_api"), "{item}");
     assert_eq!(item["state"].as_str(), Some("playing"), "{item}");
-    // Streaming never creates a listening play fact.
+    // Streaming never creates a listening play fact. Inferred presence carries
+    // no played time or threshold projection.
+    assert!(item.get("playedMs").is_none(), "{item}");
+    assert!(item.get("scrobbleThresholdReached").is_none(), "{item}");
     let plays: i64 = sqlx::query_scalar("SELECT count(*) FROM listening_event")
         .fetch_one(&harness.db.pool)
         .await
         .expect("listening events");
     assert_eq!(plays, 0);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn native_stream_presence_opt_out_skips_inference() {
+    let harness = Harness::create("native-presence-opt-out", 60, 1).await;
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, _, bytes) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/tracks/{track}/stream"),
+            Some(&harness.token_a),
+            None,
+            &[
+                ("range", "bytes=0-1023"),
+                ("x-melodee-presence", "explicit"),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_ne!(bytes.len(), 0);
+    assert_eq!(harness.count("playback_presence").await, 0);
+    assert_eq!(harness.count("listening_event").await, 0);
+    harness.cleanup().await;
+}
+
+async fn put_presence(
+    harness: &Harness,
+    track: &str,
+    playback: &str,
+    position_ms: u64,
+    played_ms: u64,
+    state: &str,
+) -> StatusCode {
+    harness
+        .json(
+            "PUT",
+            "/api/v1/playback/presence",
+            Some(&harness.token_a),
+            Some(json!({
+                "trackId": track,
+                "playbackId": playback,
+                "positionMs": position_ms,
+                "playedMs": played_ms,
+                "state": state,
+            })),
+        )
+        .await
+        .0
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one explicit occurrence/stale/threshold lifecycle
+async fn explicit_native_presence_enforces_threshold_and_stale_occurrences() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("explicit-presence", 60, 2).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_reports",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let track_one = harness.track_ids[0].to_hyphenated();
+    let track_two = harness.track_ids[1].to_hyphenated();
+    let occurrence_a = PublicId::<kind::StorageVolume>::generate().to_hyphenated();
+    let occurrence_b = PublicId::<kind::StorageVolume>::generate().to_hyphenated();
+    let occurrence_unknown = PublicId::<kind::StorageVolume>::generate().to_hyphenated();
+
+    // Below the 30s/50% thresholds for a 60s Track.
+    assert_eq!(
+        put_presence(
+            &harness,
+            &track_one,
+            &occurrence_a,
+            10_000,
+            10_000,
+            "playing"
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    let item = admin["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["trackId"] == track_one.as_str())
+        .expect("explicit item");
+    assert_eq!(item["protocol"].as_str(), Some("native_api"), "{item}");
+    assert_eq!(item["playedMs"].as_i64(), Some(10_000), "{item}");
+    assert_eq!(item["scrobbleThresholdReached"], false, "{item}");
+
+    // Repeating the occurrence raises cumulative played time but a later lower
+    // value cannot roll it back.
+    assert_eq!(
+        put_presence(
+            &harness,
+            &track_one,
+            &occurrence_a,
+            31_000,
+            31_000,
+            "playing"
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        put_presence(
+            &harness,
+            &track_one,
+            &occurrence_a,
+            32_000,
+            20_000,
+            "playing"
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    let item = admin["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["trackId"] == track_one.as_str())
+        .expect("explicit item");
+    assert_eq!(item["playedMs"].as_i64(), Some(31_000), "{item}");
+    assert_eq!(item["scrobbleThresholdReached"], true, "{item}");
+
+    // A new occurrence replaces the row and tombstones the previous one. A
+    // delayed PUT/DELETE for the old occurrence is ignored.
+    assert_eq!(
+        put_presence(&harness, &track_one, &occurrence_b, 0, 5_000, "playing").await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        put_presence(
+            &harness,
+            &track_one,
+            &occurrence_a,
+            59_000,
+            59_000,
+            "playing"
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/playback/presence?trackId={track_one}&playbackId={occurrence_a}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    let item = admin["items"][0].as_object().expect("item");
+    assert_eq!(
+        item.get("trackId").and_then(Value::as_str),
+        Some(track_one.as_str())
+    );
+    assert_eq!(item.get("playedMs").and_then(Value::as_i64), Some(5_000));
+
+    // The current occurrence can be cleared, after which a delayed PUT for that
+    // occurrence also remains ignored.
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/playback/presence?trackId={track_one}&playbackId={occurrence_b}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        put_presence(&harness, &track_one, &occurrence_b, 0, 59_000, "playing").await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    assert!(
+        admin["items"].as_array().expect("items").is_empty(),
+        "{admin}"
+    );
+
+    // Paused is accepted as presence state but is not returned as likely playing.
+    let occurrence_paused = PublicId::<kind::StorageVolume>::generate().to_hyphenated();
+    assert_eq!(
+        put_presence(&harness, &track_one, &occurrence_paused, 0, 1_000, "paused").await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    assert!(
+        admin["items"].as_array().expect("items").is_empty(),
+        "{admin}"
+    );
+    let (status, error) = harness
+        .json(
+            "PUT",
+            "/api/v1/playback/presence",
+            Some(&harness.token_a),
+            Some(json!({
+                "trackId": track_one,
+                "playbackId": PublicId::<kind::StorageVolume>::generate().to_hyphenated(),
+                "positionMs": 0,
+                "playedMs": 1_000,
+                "state": "stopped",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error["error"]["code"], "invalid_presence");
+
+    // An explicit occurrence with no verified duration keeps playedMs but has no
+    // threshold projection.
+    assert_eq!(
+        put_presence(
+            &harness,
+            &track_two,
+            &occurrence_unknown,
+            0,
+            5_000,
+            "playing"
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    sqlx::query(
+        "UPDATE media_asset SET duration_ms = NULL WHERE id = ( \
+            SELECT preferred_asset_id FROM track WHERE public_id = $1)",
+    )
+    .bind(harness.track_ids[1].as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("unknown duration");
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    let item = &admin["items"][0];
+    assert_eq!(item["playedMs"].as_i64(), Some(5_000), "{item}");
+    assert!(item.get("scrobbleThresholdReached").is_none(), "{item}");
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    validate_against_published(&document, "/api/v1/admin/now-playing", "get", 200, &admin)
+        .expect("published schema");
+
+    // Presence operations are not listening facts.
+    assert_eq!(harness.count("listening_event").await, 0);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn play_completion_clears_explicit_presence_and_remains_the_terminal_fact() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("presence-completion", 60, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_reports",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let track = harness.track_ids[0].to_hyphenated();
+    let occurrence = PublicId::<kind::StorageVolume>::generate().to_hyphenated();
+    assert_eq!(
+        put_presence(&harness, &track, &occurrence, 31_000, 31_000, "playing").await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, play) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": "presence-completion-1",
+                "trackId": track,
+                "playedMs": 31_000,
+                "completion": "completed",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{play}");
+    assert_eq!(play["qualification"], "qualified", "{play}");
+
+    // Completion clears the live occurrence but preserves the terminal play.
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    assert!(
+        admin["items"].as_array().expect("items").is_empty(),
+        "{admin}"
+    );
+    assert_eq!(harness.count("listening_event").await, 1);
+    let completion: String = sqlx::query_scalar("SELECT completion_status FROM listening_event")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("terminal completion");
+    assert_eq!(completion, "completed");
+
+    // The cleared occurrence is tombstoned; a delayed PUT cannot resurrect it.
+    assert_eq!(
+        put_presence(&harness, &track, &occurrence, 0, 59_000, "playing").await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    assert!(
+        admin["items"].as_array().expect("items").is_empty(),
+        "{admin}"
+    );
+    assert_eq!(harness.count("listening_event").await, 1);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one explicit opt-in/count/omission lifecycle
+async fn playlist_list_dynamic_counts_are_opt_in_bounded_and_sessionless() {
+    let harness = Harness::create("playlist-counts", 1, 3).await;
+
+    // Two policy-backed definitions differ only in their cap; a third dynamic
+    // definition deliberately has no policy and a static list is not dynamic.
+    for (title, max_tracks) in [("Dynamic more", 2), ("Dynamic all", 5)] {
+        let (status, created) = harness
+            .json(
+                "POST",
+                "/api/v1/playlists",
+                Some(&harness.token_a),
+                Some(json!({
+                    "title": title,
+                    "kind": "dynamic",
+                    "mqlQuery": "artist.name = 'Api Artist'",
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        let id = created["id"].as_str().expect("id").to_owned();
+        let (status, updated) = harness
+            .json(
+                "PUT",
+                &format!("/api/v1/playlists/{id}"),
+                Some(&harness.token_a),
+                Some(json!({
+                    "revision": 1,
+                    "resultPolicy": {"order": "title_asc", "maxTracks": max_tracks},
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{updated}");
+    }
+    let (status, legacy) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({
+                "title": "Dynamic legacy",
+                "kind": "dynamic",
+                "mqlQuery": "artist.name = 'Api Artist'",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{legacy}");
+    let (status, static_playlist) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({"title": "Static list", "kind": "static"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{static_playlist}");
+
+    // Without the opt-in the new fields are omitted even for dynamic rows.
+    let (status, plain) = harness
+        .json("GET", "/api/v1/playlists", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{plain}");
+    let item = plain["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["title"] == "Dynamic more")
+        .expect("dynamic list");
+    assert!(item.get("resultCount").is_none(), "{item}");
+    assert!(item.get("hasMoreMatches").is_none(), "{item}");
+
+    // With the opt-in, policy-backed dynamic rows carry bounded counts and the
+    // has-more signal; static and policy-less rows omit both fields.
+    let (status, counted) = harness
+        .json(
+            "GET",
+            "/api/v1/playlists?includeDynamicCounts=true",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{counted}");
+    let items = counted["items"].as_array().expect("items");
+    let more = items
+        .iter()
+        .find(|item| item["title"] == "Dynamic more")
+        .expect("capped dynamic");
+    assert_eq!(more["resultCount"], 2, "{more}");
+    assert_eq!(more["hasMoreMatches"], true, "{more}");
+    let all = items
+        .iter()
+        .find(|item| item["title"] == "Dynamic all")
+        .expect("uncapped dynamic");
+    assert_eq!(all["resultCount"], 3, "{all}");
+    assert_eq!(all["hasMoreMatches"], false, "{all}");
+    for title in ["Dynamic legacy", "Static list"] {
+        let row = items
+            .iter()
+            .find(|item| item["title"] == title)
+            .unwrap_or_else(|| panic!("missing {title}"));
+        assert!(row.get("resultCount").is_none(), "{row}");
+        assert!(row.get("hasMoreMatches").is_none(), "{row}");
+    }
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    validate_against_published(&document, "/api/v1/playlists", "get", 200, &counted)
+        .expect("published schema");
+    assert_eq!(
+        harness.count("playlist_evaluation").await,
+        0,
+        "list counts must not allocate an evaluation session"
+    );
+
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/playlists?includeDynamicCounts=maybe",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_include_dynamic_counts");
 
     harness.cleanup().await;
 }
@@ -3608,7 +4148,7 @@ async fn artist_merge_prefers_the_better_same_title_track() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artist_merge_preview_suggests_title_year_and_rejects_invalid_requests() {
     let harness = Harness::create("artist-merge-validation", 1, 1).await;
     grant_catalog_merge(&harness).await;
@@ -3913,7 +4453,7 @@ async fn artist_merge_moves_unmapped_release_and_transfers_artist_state() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn reports_cover_catalog_storage_and_idempotent_ingestion_rollups() {
     use melodee_api::ingest::{self, CaptureContext};
     use melodee_api::store::jobs as jobs_store;
@@ -4514,7 +5054,7 @@ async fn missing_artwork_reports_clear_after_primary_artwork_upload() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=blue:s=600x600:d=1",
+            "color=c=blue:s=600x600:d=1,drawbox=x=0:y=0:w=300:h=300:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&source)
@@ -4608,7 +5148,7 @@ async fn missing_artwork_reports_clear_after_primary_artwork_upload() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn storage_admin_controls_volumes_and_moves_an_asset_with_owner_fencing() {
     use melodee_api::store::operations;
 
@@ -5459,7 +5999,7 @@ async fn automation_authority_never_exceeds_account_capabilities() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn scoped_automation_tokens_are_limited_to_their_scopes_and_revocable() {
     let harness = Harness::create("automation", 1, 1).await;
     let now = std::time::SystemTime::now()
@@ -5737,7 +6277,7 @@ async fn scoped_automation_tokens_are_limited_to_their_scopes_and_revocable() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn magic_link_request_never_enumerates_and_confirms_one_time_sessions() {
     use futures_util::future::ready;
     use melodee_api::auth::AccountId;
@@ -6031,7 +6571,7 @@ async fn magic_link_request_never_enumerates_and_confirms_one_time_sessions() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn contact_enrollment_verifies_before_magic_link_sign_in() {
     use futures_util::future::ready;
     use std::sync::{Arc, Mutex};
@@ -6158,7 +6698,7 @@ async fn contact_enrollment_verifies_before_magic_link_sign_in() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn sessions_are_listed_revocable_and_other_device_logout_keeps_the_caller() {
     use melodee_api::auth::{AccountId, durable};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -6279,7 +6819,7 @@ async fn sessions_are_listed_revocable_and_other_device_logout_keeps_the_caller(
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artwork_upload_precomputes_immutable_square_variants() {
     use melodee_api::store::operations;
     use std::process::Command;
@@ -6302,8 +6842,8 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
     assert_eq!(&placeholder[..2], &[0xFF, 0xD8], "placeholder JPEG magic");
     let placeholder_cache = headers["cache-control"].to_str().expect("cache");
     assert!(
-        placeholder_cache.contains("max-age=300"),
-        "{placeholder_cache}"
+        placeholder_cache.contains("no-cache"),
+        "the stable owner URL must revalidate so a replaced cover is visible: {placeholder_cache}"
     );
     assert!(
         !placeholder_cache.contains("immutable"),
@@ -6442,7 +6982,7 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=red:s=800x600:d=1",
+            "color=c=red:s=800x600:d=1,drawbox=x=0:y=0:w=400:h=300:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&source)
@@ -6476,7 +7016,7 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
     let base = dto["basePath"].as_str().expect("base path").to_owned();
 
     // The stable owner route now resolves to the uploaded 500px derivative.
-    let (status, headers, owner_cover) = harness
+    let (status, headers, revision1_owner_cover) = harness
         .call(
             "GET",
             &format!("/api/v1/artworks/release/{release}"),
@@ -6487,7 +7027,11 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["content-type"], "image/jpeg");
-    assert_eq!(&owner_cover[..2], &[0xFF, 0xD8], "owner JPEG magic");
+    assert_eq!(
+        &revision1_owner_cover[..2],
+        &[0xFF, 0xD8],
+        "owner JPEG magic"
+    );
     assert!(
         !headers["cache-control"]
             .to_str()
@@ -6495,6 +7039,7 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
             .contains("immutable"),
         "new artwork must be observable through the stable owner URL"
     );
+    let revision1_owner_etag = headers["etag"].to_str().expect("etag").to_owned();
 
     let (status, headers, cover) = harness
         .call_raw("GET", &format!("{base}/100"), None, "image/png", Vec::new())
@@ -6548,7 +7093,7 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=blue:s=800x600:d=1",
+            "color=c=blue:s=800x600:d=1,drawbox=x=0:y=0:w=400:h=300:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&replacement_source)
@@ -6574,6 +7119,52 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
     );
     let replacement: Value = serde_json::from_slice(&body).expect("replacement");
     assert_eq!(replacement["revision"], 2);
+    // The replaced cover must be observable through the stable owner URL on the
+    // very next request: revalidation returns the new bytes under a new digest
+    // validator, so a client that loaded the owner URL moments earlier can never
+    // be served a stale cached copy from a freshness window.
+    let (status, headers, replaced_owner_cover) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/release/{release}"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        &replaced_owner_cover[..2],
+        &[0xFF, 0xD8],
+        "owner JPEG magic"
+    );
+    assert_ne!(
+        replaced_owner_cover, revision1_owner_cover,
+        "the replaced cover must be observable through the stable owner URL"
+    );
+    let replaced_owner_etag = headers["etag"].to_str().expect("etag");
+    assert_ne!(
+        replaced_owner_etag, revision1_owner_etag,
+        "the digest validator must change with the cover"
+    );
+    assert!(
+        headers["cache-control"]
+            .to_str()
+            .expect("cache")
+            .contains("no-cache"),
+        "the owner route revalidates instead of serving a stale cached copy"
+    );
+    // A conditional request with the current validator is still a cheap 304.
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/release/{release}"),
+            None,
+            None,
+            &[("if-none-match", replaced_owner_etag)],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
     let (status, _, _) = harness
         .call_raw("GET", &format!("{base}/100"), None, "", Vec::new())
         .await;
@@ -6664,6 +7255,44 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
         .expect("remaining variants");
     assert_eq!(remaining_variants, 3);
 
+    // Restoring the pruned retained original must regenerate derivatives.
+    let (status, restored) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}/restore"),
+            Some(&harness.token_a),
+            Some(json!({
+                "artworkId": dto["id"].as_str().expect("retained artwork"),
+                "expectedArtworkId": replacement["id"].as_str().expect("current artwork"),
+                "expectedRevision": 2,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
+    assert_eq!(restored["revision"], 3);
+    let (status, _, restored_cover) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/release/{release}"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(&restored_cover[..2], &[0xFF, 0xD8]);
+    let restored_variants: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM artwork_variant v JOIN artwork a ON a.id = v.artwork_id          WHERE a.owner_kind = 'release' AND a.owner_public_id = $1 AND a.retired_at IS NULL",
+    )
+    .bind(harness.release_id.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("restored variants");
+    assert_eq!(
+        restored_variants, 3,
+        "restoring a pruned retained revision must regenerate its derivatives"
+    );
+
     // Invalid bytes are rejected before publication.
     let (status, _, _) = harness
         .call_raw(
@@ -6724,7 +7353,7 @@ async fn webp_artwork_uploads_are_accepted_for_release_and_artist() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=green:s=480x360:d=1",
+            "color=c=green:s=480x360:d=1,drawbox=x=0:y=0:w=240:h=180:color=gray:t=fill",
         ])
         .args(["-frames:v", "1", "-c:v", "libwebp"])
         .arg(&source)
@@ -6786,7 +7415,7 @@ async fn webp_artwork_uploads_are_accepted_for_release_and_artist() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn recovery_revokes_existing_sessions_and_issues_one_fresh_session() {
     use futures_util::future::ready;
     use melodee_api::auth::AccountId;
@@ -6997,7 +7626,7 @@ async fn linked_identities_are_listed_and_unlinked_only_with_a_remaining_path() 
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn corrections_export_and_import_are_idempotent_and_conflict_safe() {
     use melodee_api::corrections::CorrectionDocument;
     use melodee_api::store::operations;
@@ -7320,7 +7949,7 @@ fn client_data(kind: &str, challenge: &str) -> (Vec<u8>, String) {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn passkey_registration_and_authentication_finish_verify_end_to_end() {
     use base64::Engine;
 
@@ -7448,7 +8077,7 @@ async fn passkey_registration_and_authentication_finish_verify_end_to_end() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn passkey_step_up_refreshes_recent_authentication_and_credential_metadata() {
     use base64::Engine;
 
@@ -7614,7 +8243,7 @@ async fn auth_capabilities_report_configuration_and_bootstrap_state_publicly() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn installation_bootstrap_is_one_time_and_resumable_only_without_a_sign_in_path() {
     use melodee_api::auth::AccountId;
     use melodee_api::store::bootstrap;
@@ -7848,7 +8477,7 @@ async fn browser_refresh_rotates_the_cookie_without_exposing_a_bearer() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn authentication_boundary_responses_validate_against_published_schemas() {
     use base64::Engine;
     use futures_util::future::ready;
@@ -8151,7 +8780,7 @@ async fn authentication_boundary_responses_validate_against_published_schemas() 
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn administrative_accounts_manage_lifecycle_capabilities_and_sessions() {
     use melodee_api::store::operations;
 
@@ -8418,7 +9047,7 @@ async fn insert_google_sign_in_nonce(harness: &Harness, nonce: &str) {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn native_google_sign_in_validates_nonce_identity_and_account_state() {
     let harness = Harness::create_with_google(
         "google-native",
@@ -8568,7 +9197,7 @@ async fn native_google_sign_in_validates_nonce_identity_and_account_state() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn listener_state_keeps_favorite_rating_dislike_and_genre_exclusions_separate() {
     use melodee_api::store::operations;
 
@@ -8878,7 +9507,7 @@ async fn listener_state_keeps_favorite_rating_dislike_and_genre_exclusions_separ
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn mql_validates_types_with_positions_and_executes_parameterized_queries() {
     use melodee_api::store::operations;
 
@@ -9116,7 +9745,7 @@ async fn mql_validates_types_with_positions_and_executes_parameterized_queries()
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn playlists_support_entries_revisions_modes_import_export_and_merge() {
     use melodee_api::store::operations;
 
@@ -9229,7 +9858,7 @@ async fn playlists_support_entries_revisions_modes_import_export_and_merge() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=blue:s=400x400:d=1",
+            "color=c=blue:s=400x400:d=1,drawbox=x=0:y=0:w=200:h=200:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&cover_source)
@@ -9695,7 +10324,7 @@ async fn playlists_support_entries_revisions_modes_import_export_and_merge() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn listening_history_and_charts_report_only_qualified_account_plays() {
     let harness = Harness::create("history", 40, 2).await;
     let document: Value = serde_json::from_str(
@@ -9927,7 +10556,7 @@ async fn listening_history_and_charts_report_only_qualified_account_plays() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn user_state_portability_previews_applies_and_round_trips() {
     use melodee_api::job_handlers::ImportStateHandler;
     use melodee_api::jobs_runtime;
@@ -10469,7 +11098,7 @@ async fn user_state_portability_previews_applies_and_round_trips() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn portable_dislikes_and_pins_import_export() {
     let harness = Harness::create("portable-pins", 1, 2).await;
     let release_id = harness.release_id.to_hyphenated();
@@ -10602,7 +11231,7 @@ async fn portable_dislikes_and_pins_import_export() {
     harness.cleanup().await;
 }
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn portable_entity_state_imports_exports_and_keeps_unresolved_hints() {
     let harness = Harness::create("portable-entity", 1, 2).await;
     let release_id = harness.release_id.to_hyphenated();
@@ -10773,7 +11402,7 @@ fn assert_detail_listener_state(
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn catalog_details_embed_account_scoped_listener_state() {
     let harness = Harness::create("detail-listener-state", 2, 2).await;
     let document: Value = serde_json::from_str(
@@ -10984,7 +11613,7 @@ async fn catalog_details_embed_account_scoped_listener_state() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artist_and_release_listener_state_is_toggleable_ratable_and_queryable() {
     let harness = Harness::create("entity-state", 2, 2).await;
     let release_id = harness.release_id.to_hyphenated();
@@ -11345,7 +11974,7 @@ async fn artist_and_release_listener_state_is_toggleable_ratable_and_queryable()
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn user_state_import_matches_legacy_evidence_and_is_repeatable() {
     let harness = Harness::create("portability-evidence", 2, 2).await;
     let track = harness.track_ids[0].to_hyphenated();
@@ -11611,7 +12240,7 @@ async fn user_state_import_duration_evidence_accepts_longer_native_tracks() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn s4_vertical_proof_preserves_listener_state_across_releases_import_and_replacement() {
     use melodee_api::store::operations;
 
@@ -12177,7 +12806,7 @@ async fn s4_vertical_proof_preserves_listener_state_across_releases_import_and_r
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn public_shares_are_explicit_bounded_revocable_and_scope_limited() {
     let harness = Harness::create("shares", 1, 2).await;
     let first = harness.track_ids[0].to_hyphenated();
@@ -12892,7 +13521,7 @@ async fn metrics_require_operational_authority_and_expose_only_readiness_facts()
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn notifications_support_subscriptions_inbox_aggregation_and_channel_status() {
     use melodee_api::notify;
     use melodee_api::store::operations;
@@ -13221,7 +13850,7 @@ async fn notifications_support_subscriptions_inbox_aggregation_and_channel_statu
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn opensubsonic_adapter_uses_canonical_services_and_revocable_credentials() {
     let harness = Harness::create("subsonic", 1, 1).await;
     let track = harness.track_ids[0].to_hyphenated();
@@ -13615,7 +14244,7 @@ async fn opensubsonic_adapter_uses_canonical_services_and_revocable_credentials(
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn jellyfin_music_surface_uses_canonical_items_and_revocable_credentials() {
     let harness = Harness::create("jellyfin", 1, 1).await;
     let track = harness.track_ids[0].to_hyphenated();
@@ -14027,7 +14656,131 @@ async fn provider_artwork_fetch_is_enabled_without_an_allowlist_and_rejects_non_
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+async fn configured_artwork_limit_applies_to_catalog_and_avatar_uploads() {
+    use melodee_api::store::operations;
+
+    let limit = 3 * 1024 * 1024;
+    let harness = Harness::create_with_artwork_limit("artwork-upload-limit", limit).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let release = harness.release_id.to_hyphenated();
+
+    let (status, capabilities) = harness
+        .json("GET", "/api/v1/capabilities", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{capabilities}");
+    assert_eq!(capabilities["maxArtworkBytes"], limit as u64);
+
+    let over_limit = vec![0_u8; limit + 1];
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}"),
+            Some(&harness.token_a),
+            "image/png",
+            over_limit.clone(),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "catalog artwork must use the configured route limit"
+    );
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            "/api/v1/profile/avatar",
+            Some(&harness.token_a),
+            "image/png",
+            over_limit,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "the self avatar route must use the configured route limit"
+    );
+
+    // A body above Axum's historical 2 MiB default but below the configured
+    // limit must reach image validation instead of being rejected by the route.
+    let over_old_default = vec![0_u8; 2 * 1024 * 1024 + 512];
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}"),
+            Some(&harness.token_a),
+            "image/png",
+            over_old_default.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            "/api/v1/profile/avatar",
+            Some(&harness.token_a),
+            "image/png",
+            over_old_default,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn provider_artwork_fetch_uses_the_configured_maximum() {
+    use axum::routing::get;
+    use melodee_api::store::operations;
+
+    let harness = Harness::create_with_artwork_limit("provider-artwork-limit", 1024).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let payload = axum::body::Bytes::from(vec![0_u8; 2048]);
+    let app = axum::Router::new().route(
+        "/cover.png",
+        get(move || {
+            let payload = payload.clone();
+            async move { ([(axum::http::header::CONTENT_TYPE, "image/png")], payload) }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+
+    let release = harness.release_id.to_hyphenated();
+    let (status, error) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}/fetch"),
+            Some(&harness.token_a),
+            Some(serde_json::json!({
+                "url": format!("http://127.0.0.1:{}/cover.png", address.port())
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+    assert_eq!(error["error"]["code"], "provider_image_too_large");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn provider_artwork_fetch_is_allowlisted_bounded_and_imported() {
     use axum::routing::get;
     use melodee_api::store::operations;
@@ -14058,7 +14811,7 @@ async fn provider_artwork_fetch_is_allowlisted_bounded_and_imported() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=blue:s=640x480:d=1",
+            "color=c=blue:s=640x480:d=1,drawbox=x=0:y=0:w=320:h=240:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&source)
@@ -14127,7 +14880,7 @@ async fn provider_artwork_fetch_is_allowlisted_bounded_and_imported() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artwork_cache_budget_prunes_retired_variants_and_protects_current() {
     use melodee_api::store::operations;
     use std::process::Command;
@@ -14141,7 +14894,9 @@ async fn artwork_cache_budget_prunes_retired_variants_and_protects_current() {
                 "-f",
                 "lavfi",
                 "-i",
-                &format!("color=c={color}:s=600x600:d=1"),
+                &format!(
+                    "color=c={color}:s=600x600:d=1,drawbox=x=0:y=0:w=300:h=300:color=gray:t=fill"
+                ),
             ])
             .args(["-frames:v", "1"])
             .arg(path)
@@ -14334,7 +15089,7 @@ async fn device_authorization_accepts_the_desktop_client_id() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn device_authorization_issues_one_scoped_cli_credential_after_approval() {
     let harness = Harness::create("device-grant", 1, 1).await;
     let (status, started) = harness
@@ -14798,7 +15553,7 @@ fn assert_public_identifiers(value: &Value) {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn serialized_responses_validate_against_published_openapi_schemas() {
     use sqlx::types::Uuid;
 
@@ -14918,7 +15673,7 @@ async fn serialized_responses_validate_against_published_openapi_schemas() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn explicit_preferred_switch_preserves_identity_and_favorite_without_auto_upgrade() {
     use melodee_api::store::operations;
 
@@ -15020,7 +15775,7 @@ async fn explicit_preferred_switch_preserves_identity_and_favorite_without_auto_
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn queued_storage_move_job_executes_through_the_durable_worker_handler() {
     use melodee_api::job_handlers::MoveHandler;
     use melodee_api::jobs_runtime;
@@ -15294,7 +16049,7 @@ async fn quarantined_asset_is_unplayable_without_deleting_locations_and_can_be_r
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn scheduled_move_payload_runs_through_the_durable_handler() {
     use melodee_api::job_handlers::MoveHandler;
     use melodee_api::jobs_runtime;
@@ -15537,7 +16292,7 @@ async fn probe_job_verifies_digest_and_quarantines_corrupt_bytes() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn c6_admin_and_reporting_responses_validate_against_published_schemas() {
     use melodee_api::store::operations;
 
@@ -15770,7 +16525,7 @@ async fn reconcile_job_runs_bounded_legacy_rows_without_catalog_writes() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn ingest_job_discovers_and_publishes_a_staged_release_end_to_end() {
     use melodee_api::job_handlers::IngestHandler;
     use melodee_api::jobs_runtime;
@@ -17089,7 +17844,7 @@ async fn inbound_review_diagnostics_are_normalized_bounded_and_watcher_aware() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn inbound_operator_actions_retry_ignore_metadata_and_are_capability_gated() {
     use melodee_api::store::operations;
     let harness = Harness::create("inbound-actions", 1, 1).await;
@@ -17254,7 +18009,7 @@ async fn compatibility_credential(harness: &Harness, protocol: &str) -> String {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn compatibility_artist_enumeration_and_identity_lookup_are_complete() {
     let harness = Harness::create("compat-scale", 1, 1).await;
     let subsonic = compatibility_credential(&harness, "subsonic").await;
@@ -17519,7 +18274,7 @@ async fn flush_database_statistics(pool: &PgPool) {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn jellyfin_playlist_detail_batches_reads_and_preserves_repeated_occurrences() {
     let harness = Harness::create("jellyfin-batch", 1, 3).await;
     let jellyfin = compatibility_credential(&harness, "jellyfin").await;
@@ -17638,7 +18393,7 @@ async fn jellyfin_playlist_detail_batches_reads_and_preserves_repeated_occurrenc
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn private_playlist_artwork_requires_owner_or_explicit_share() {
     use melodee_api::store::operations;
 
@@ -17674,7 +18429,7 @@ async fn private_playlist_artwork_requires_owner_or_explicit_share() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=purple:s=400x400:d=1",
+            "color=c=purple:s=400x400:d=1,drawbox=x=0:y=0:w=200:h=200:color=gray:t=fill",
         ])
         .args(["-frames:v", "1"])
         .arg(&cover_path)
@@ -17724,7 +18479,10 @@ async fn private_playlist_artwork_requires_owner_or_explicit_share() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["cache-control"], "private, no-store");
 
-    // A published playlist is readable by anyone and may use public caching.
+    // A published playlist is readable by anyone. Its artworkUrl is the
+    // revisioned variant route, which keeps immutable caching; the privacy
+    // boundary (anonymous read allowed only while published) is what this
+    // asserts.
     let (status, _) = harness
         .json(
             "PUT",
@@ -17828,7 +18586,7 @@ async fn private_playlist_artwork_requires_owner_or_explicit_share() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn compatibility_search_normalizes_case_unicode_and_escapes_literals() {
     let harness = Harness::create("compat-search", 1, 1).await;
     let subsonic = compatibility_credential(&harness, "subsonic").await;
@@ -17996,7 +18754,7 @@ async fn compatibility_search_normalizes_case_unicode_and_escapes_literals() {
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn account_invitations_provision_one_time_enrollment_and_are_capability_gated() {
     let harness = Harness::create("invite", 1, 1).await;
     let token = harness.token_a.as_str();
@@ -18268,7 +19026,7 @@ async fn account_invitations_provision_one_time_enrollment_and_are_capability_ga
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn invitation_reissue_targets_the_existing_never_enrolled_account() {
     let harness = Harness::create("reinvite", 1, 1).await;
     let token = harness.token_a.as_str();
@@ -18493,7 +19251,7 @@ async fn invitation_reissue_targets_the_existing_never_enrolled_account() {
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn canonical_edits_handle_revisions_locks_and_preserve_listener_state() {
     let harness = Harness::create("canonical", 1, 3).await;
     let token = harness.token_a.as_str();
@@ -18828,7 +19586,7 @@ async fn canonical_edits_handle_revisions_locks_and_preserve_listener_state() {
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn track_filters_sort_and_search_continuation_cover_the_full_catalog() {
     let harness = Harness::create("browse-full", 1, 55).await;
     let token = harness.token_a.as_str();
@@ -19006,7 +19764,7 @@ async fn track_filters_sort_and_search_continuation_cover_the_full_catalog() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn artist_and_release_lists_sort_with_timestamps_and_stable_continuation() {
     let harness = Harness::create("catalog-sort", 1, 2).await;
     let token = harness.token_a.as_str();
@@ -19264,7 +20022,7 @@ async fn artist_and_release_lists_sort_with_timestamps_and_stable_continuation()
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn asset_merge_and_owner_artwork_reads_are_authorized_and_bounded() {
     let harness = Harness::create("prod06", 1, 3).await;
     let token = harness.token_a.as_str();
@@ -19423,6 +20181,61 @@ async fn asset_merge_and_owner_artwork_reads_are_authorized_and_bounded() {
     .execute(&harness.db.pool)
     .await
     .expect("artwork fixture");
+    sqlx::query(
+        "INSERT INTO artwork_provenance \
+         (artwork_id, provider, entity_kind, external_id, provider_image_id, \
+          source_reference, attribution, decision_evidence, policy_version, match_confidence) \
+         SELECT id, 'cover_art_archive', 'release', 'fixture-mbid', 'front-1', 'provider', \
+                'Cover Art Archive', 'fixture evidence', 'artwork-policy-v1', 'verified' \
+         FROM artwork WHERE public_id = $1",
+    )
+    .bind(artwork_public.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("provenance fixture");
+    sqlx::query(
+        "INSERT INTO artwork_identity_resolution \
+         (owner_kind, owner_public_id, metadata_fingerprint, provider, status, \
+          release_mbid, evidence, expires_at) \
+         VALUES ('release', $1, 'fixture-fingerprint', 'musicbrainz', 'proposed', \
+                 '55555555-5555-5555-5555-555555555555', 'fixture evidence', \
+                 now() + interval '1 hour')",
+    )
+    .bind(harness.release_id.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("identity evidence fixture");
+    let (status, identity) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks/release/{}/identity",
+                harness.release_id.to_hyphenated()
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{identity}");
+    assert_eq!(identity["resolution"]["provider"], "musicbrainz");
+    assert_eq!(identity["resolution"]["status"], "proposed");
+    assert_eq!(
+        identity["resolution"]["releaseMbid"],
+        "55555555-5555-5555-5555-555555555555"
+    );
+    assert!(identity["resolution"]["expiresAtMillis"].is_number());
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks/release/{}/identity",
+                harness.release_id.to_hyphenated()
+            ),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, inventory) = harness
         .json(
             "GET",
@@ -19436,6 +20249,56 @@ async fn asset_merge_and_owner_artwork_reads_are_authorized_and_bounded() {
         .await;
     assert_eq!(status, StatusCode::OK, "{inventory}");
     assert_eq!(inventory["items"].as_array().expect("items").len(), 1);
+    let (status, primary_role) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks?ownerKind=release&ownerId={}&role=primary",
+                harness.release_id.to_hyphenated()
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{primary_role}");
+    assert_eq!(
+        primary_role["items"]
+            .as_array()
+            .expect("primary role")
+            .len(),
+        1
+    );
+    let (status, additional_role) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks?ownerKind=release&ownerId={}&role=additional",
+                harness.release_id.to_hyphenated()
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{additional_role}");
+    assert_eq!(
+        additional_role["items"]
+            .as_array()
+            .expect("additional role")
+            .len(),
+        0
+    );
+    let (status, invalid_role) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks?ownerKind=release&ownerId={}&role=banana",
+                harness.release_id.to_hyphenated()
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid_role}");
     let item = &inventory["items"][0];
     assert_eq!(item["id"], artwork_public.to_hyphenated());
     assert_eq!(item["ownerKind"], "release");
@@ -19443,6 +20306,21 @@ async fn asset_merge_and_owner_artwork_reads_are_authorized_and_bounded() {
     assert_eq!(item["current"], true);
     assert_eq!(item["derivativeCount"], 0);
     assert_eq!(item["sourceKind"], "upload");
+    let (status, current) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks?ownerKind=release&ownerId={}&current=primary&limit=1",
+                harness.release_id.to_hyphenated()
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{current}");
+    assert_eq!(current["items"].as_array().expect("current items").len(), 1);
+    assert_eq!(current["items"][0]["id"], artwork_public.to_hyphenated());
+    assert_eq!(current["items"][0]["revision"], 1);
     assert!(
         !item["relativePath"]
             .as_str()
@@ -19514,7 +20392,7 @@ async fn asset_merge_and_owner_artwork_reads_are_authorized_and_bounded() {
 // ------------------------------------------------------------------------- //
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn prod_administration_responses_validate_against_published_schemas() {
     let harness = Harness::create("prod-schemas", 1, 2).await;
     let token = harness.token_a.as_str();
@@ -19740,7 +20618,7 @@ async fn prod_administration_responses_validate_against_published_schemas() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn contact_retirement_is_owner_only_recent_and_last_path_safe() {
     use futures_util::future::ready;
     use melodee_api::auth::AccountId;
@@ -19983,7 +20861,7 @@ async fn contact_retirement_is_owner_only_recent_and_last_path_safe() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn mail_diagnostics_are_operator_gated_redacted_and_clear_on_success() {
     use futures_util::future::ready;
     use melodee_api::auth::AccountId;
@@ -20337,7 +21215,7 @@ async fn published_contract_documents_search_and_session_shapes() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn dynamic_playlist_definition_evaluation_and_export_http_contract() {
     let harness = Harness::create("dynamic_playlist", 1, 1).await;
     let token_a = harness.token_a.as_str();
@@ -20997,7 +21875,7 @@ async fn random_tracks_returns_bounded_distinct_playable_eligible_tracks() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
 async fn admin_track_editor_edits_all_metadata_and_writes_id3_tags() {
     use melodee_api::store::operations;
 
@@ -21820,6 +22698,9 @@ async fn track_context_capabilities_and_portable_references_are_additive() {
         "communityRatings",
         "favoritesReleases",
         "accountAvatar",
+        "playlistListCounts",
+        "seededRandomPaging",
+        "nativePlaybackPresence",
     ] {
         assert_eq!(capabilities[flag], true, "{flag}: {capabilities}");
     }
@@ -22088,7 +22969,31 @@ async fn favorite_releases_self_avatar_and_track_artwork_fallback() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["content-type"], "image/jpeg");
     assert_ne!(placeholder, Vec::<u8>::new());
-    let bytes = std::fs::read("assets/artwork/artist.jpg").expect("artwork fixture");
+    let artwork_path = std::env::temp_dir().join(format!(
+        "melodee-api-artwork-{}-{}.jpg",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos())
+    ));
+    let generated = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=orange:s=400x400:d=1,drawbox=x=0:y=0:w=200:h=200:color=gray:t=fill",
+            "-frames:v",
+            "1",
+            artwork_path.to_string_lossy().as_ref(),
+        ])
+        .status()
+        .expect("ffmpeg available");
+    assert!(generated.success(), "generate artwork fixture");
+    let bytes = std::fs::read(&artwork_path).expect("artwork fixture");
+    let _ = std::fs::remove_file(&artwork_path);
     let (status, _, body) = harness
         .call_raw(
             "POST",
@@ -22580,5 +23485,476 @@ async fn search_reports_totals_beyond_the_page_size() {
     assert_eq!(second["tracks"].as_array().expect("tracks").len(), 5);
     assert_eq!(second["counts"]["tracks"], 55);
 
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // explicit branch order and input breadth
+async fn artwork_review_search_runs_in_worker_and_polls_transient_candidates() {
+    use axum::extract::Query;
+    use axum::http::header;
+    use axum::routing::get;
+    use melodee_api::artwork_providers::{ArtworkRemoteSettings, ProviderMode, ProviderSecret};
+    use melodee_api::job_handlers::ArtworkSearchHandler;
+    use melodee_domain::jobs::{JobId, JobKind, ResourceClass};
+    use std::collections::HashMap;
+
+    let harness = Harness::create("review-worker", 1, 1).await;
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-review-worker",
+    )
+    .await
+    .expect("capability");
+    let source = std::env::temp_dir().join(format!(
+        "melodee-review-image-{}-{}.png",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=purple:s=900x900:d=1,drawbox=x=0:y=0:w=450:h=450:color=gray:t=fill",
+        ])
+        .args(["-frames:v", "1"])
+        .arg(&source)
+        .status()
+        .expect("ffmpeg");
+    assert!(generated.success(), "generate review fixture");
+    let image = Arc::new(std::fs::read(&source).expect("image"));
+    let _ = std::fs::remove_file(&source);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener");
+    let address = listener.local_addr().expect("address");
+    let image_route = image.clone();
+    let app = axum::Router::new()
+        .route(
+            "/images/search",
+            get(
+                move |Query(_query): Query<HashMap<String, String>>| async move {
+                    axum::Json(json!({
+                        "results": [{
+                            "title": "Review candidate",
+                            "url": "https://example.invalid/page",
+                            "source": "fixture",
+                            "properties": {
+                                "url": format!("http://127.0.0.1:{}/image.png", address.port())
+                            }
+                        }]
+                    }))
+                },
+            ),
+        )
+        .route(
+            "/image.png",
+            get(move || {
+                let image = image_route.clone();
+                async move {
+                    (
+                        [(header::CONTENT_TYPE, "image/png")],
+                        image.as_ref().clone(),
+                    )
+                }
+            }),
+        );
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let mut settings = ArtworkRemoteSettings {
+        providers: vec![("brave".to_owned(), ProviderMode::ReviewRequired)],
+        brave_key: Some(ProviderSecret::new("fixture-key")),
+        brave_daily_requests: 10,
+        allowed_hosts: vec!["127.0.0.1".to_owned()],
+        ..ArtworkRemoteSettings::default()
+    };
+    settings.base_urls.insert(
+        "brave".to_owned(),
+        format!("http://127.0.0.1:{}/images/search", address.port()),
+    );
+    let job = JobId::generate();
+    let request_id = job.public_id().to_hyphenated();
+    let payload = json!({
+        "review": true,
+        "ownerKind": "release",
+        "ownerId": harness.release_id.as_uuid().hyphenated().to_string(),
+        "purpose": "front",
+    })
+    .to_string();
+    let worker_now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    melodee_api::store::jobs::enqueue_with_argument(
+        &harness.db.pool,
+        job,
+        JobKind::ArtworkSearch,
+        0,
+        &[ResourceClass::Network],
+        worker_now,
+        &payload,
+    )
+    .await
+    .expect("enqueue review job");
+    let report = melodee_api::jobs_runtime::run_once(
+        &harness.db.pool,
+        "review-worker",
+        &ArtworkSearchHandler::with_settings(settings),
+        worker_now,
+        30_000,
+    )
+    .await
+    .expect("runner")
+    .expect("review job claimed");
+    assert_eq!(report.state, "succeeded", "{report:?}");
+    let (status, polled) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/artwork-alternatives/{request_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{polled}");
+    assert_eq!(polled["status"], "completed");
+    assert_eq!(polled["items"].as_array().expect("items").len(), 1);
+    let candidate_id = polled["items"][0]["id"].as_str().expect("candidate id");
+    let (status, headers, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/admin/artwork-alternatives/{candidate_id}/preview"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()),
+        Some("image/jpeg")
+    );
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/artwork-alternatives/{request_id}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn artwork_search_submission_replay_with_idempotency_key_creates_one_batch() {
+    let harness = Harness::create("artwork-idempotent", 1, 1).await;
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-artwork-idempotent",
+    )
+    .await
+    .expect("capability");
+    let body = json!({
+        "scope": "targets",
+        "purpose": "front",
+        "targets": [{
+            "ownerKind": "release",
+            "ownerId": harness.release_id.to_hyphenated(),
+            "intent": "fill"
+        }]
+    });
+    let mut batch_ids = Vec::new();
+    for _ in 0..2 {
+        let (status, _, bytes) = harness
+            .call(
+                "POST",
+                "/api/v1/admin/artwork-searches",
+                Some(&harness.token_a),
+                Some(body.clone()),
+                &[("idempotency-key", "replay-fixture")],
+            )
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        let value: Value = serde_json::from_slice(&bytes).expect("batch json");
+        batch_ids.push(value["id"].as_str().expect("batch id").to_owned());
+    }
+    assert_eq!(batch_ids[0], batch_ids[1]);
+    let jobs: (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM job j JOIN job_argument a ON a.job_id = j.id \
+         WHERE j.kind = 'artwork_search' AND a.payload_json LIKE $1",
+    )
+    .bind(format!("%{}%", batch_ids[0]))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("jobs");
+    assert_eq!(jobs.0, 1, "a replay must not enqueue a second job");
+    let batches: (i64,) =
+        sqlx::query_as("SELECT count(*) FROM artwork_search_batch WHERE requested_by = $1")
+            .bind(format!("account:{}", harness.account_a.to_hyphenated()))
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("batches");
+    assert_eq!(batches.0, 1, "a replay must not create a second batch");
+    sqlx::query("UPDATE job SET state = 'cancelled' WHERE kind = 'artwork_search'")
+        .execute(&harness.db.pool)
+        .await
+        .expect("cancel job");
+    let (status, _, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/admin/artwork-searches",
+            Some(&harness.token_a),
+            Some(body.clone()),
+            &[("idempotency-key", "replay-fixture")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let replay: Value = serde_json::from_slice(&bytes).expect("replay batch json");
+    assert_eq!(
+        replay["id"].as_str(),
+        Some(batch_ids[0].as_str()),
+        "replay must return the same durable batch"
+    );
+    assert_eq!(replay["enumerationComplete"], true);
+    assert_eq!(replay["lookupsComplete"], false);
+    assert_eq!(replay["ownerCounts"][0]["ownerKind"], "release");
+    assert_eq!(replay["ownerCounts"][0]["scanned"], 1);
+    assert_eq!(replay["ownerCounts"][0]["admitted"], 1);
+    assert_eq!(replay["ownerCounts"][0]["remaining"], 1);
+    assert_eq!(replay["providerCounts"][0]["provider"], "local");
+    assert_eq!(replay["providerCounts"][0]["total"], 1);
+    let active_jobs: (i64, i32) = sqlx::query_as(
+        "SELECT count(*), COALESCE(max(j.priority), 0)::integer FROM job j \
+         JOIN job_argument a ON a.job_id = j.id \
+         WHERE j.kind = 'artwork_search' AND j.state IN ('queued', 'running') \
+           AND a.payload_json LIKE $1",
+    )
+    .bind(format!("%{}%", batch_ids[0]))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("active replay job");
+    assert_eq!(
+        active_jobs.0, 1,
+        "replay must re-enqueue a missing active job for the durable batch"
+    );
+    assert_eq!(
+        active_jobs.1, 10,
+        "interactive artwork work must carry the interactive priority"
+    );
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn review_alternative_rejects_owner_purpose_mismatch() {
+    let harness = Harness::create("review-pair", 1, 1).await;
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-review-pair",
+    )
+    .await
+    .expect("capability");
+    let (status, _, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/admin/artwork-alternatives",
+            Some(&harness.token_a),
+            Some(json!({
+                "ownerKind": "release",
+                "ownerId": harness.release_id.to_hyphenated(),
+                "purpose": "artist_logo"
+            })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(
+        text.contains("do not match"),
+        "unexpected validation response: {text}"
+    );
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one explicit seeded-order/cursor binding matrix
+async fn seeded_random_tracks_are_deterministic_filter_bound_and_pageable() {
+    let harness = Harness::create("seeded-random", 1, 5).await;
+    let item_ids = |page: &Value| -> Vec<String> {
+        page["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["id"].as_str().expect("track id").to_owned())
+            .collect()
+    };
+
+    // The default mode stays one-shot and returns no cursor.
+    let (status, unseeded) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=2",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{unseeded}");
+    assert_eq!(item_ids(&unseeded).len(), 2);
+    assert!(unseeded.get("nextCursor").is_none(), "{unseeded}");
+
+    // The same seed repeats the same first page.
+    let seed = "alpha-seed-1";
+    let (status, first) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=2&seed={seed}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let (status, repeated) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=2&seed={seed}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{repeated}");
+    assert_eq!(item_ids(&first), item_ids(&repeated));
+    let cursor_one = first["nextCursor"]
+        .as_str()
+        .expect("first seeded cursor")
+        .to_owned();
+
+    // Keyset continuations cover the remaining sequence without duplicates.
+    let (status, second) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=2&seed={seed}&cursor={cursor_one}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(item_ids(&second).len(), 2, "{second}");
+    let cursor_two = second["nextCursor"]
+        .as_str()
+        .expect("second seeded cursor")
+        .to_owned();
+    let (status, third) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=2&seed={seed}&cursor={cursor_two}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{third}");
+    assert_eq!(item_ids(&third).len(), 1, "{third}");
+    assert!(third.get("nextCursor").is_none(), "{third}");
+    let mut combined = item_ids(&first);
+    combined.extend(item_ids(&second));
+    combined.extend(item_ids(&third));
+    assert_eq!(combined.len(), 5);
+    let unique: std::collections::HashSet<&str> = combined.iter().map(String::as_str).collect();
+    assert_eq!(unique.len(), 5);
+
+    // A single full-page request yields the same deterministic seed order.
+    let (status, full) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=5&seed={seed}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{full}");
+    assert_eq!(item_ids(&full), combined);
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    validate_against_published(&document, "/api/v1/tracks/random", "get", 200, &full)
+        .expect("published seeded schema");
+
+    // Seeded mode applies the same listener-state filters.
+    let first_track = harness.track_ids[0].to_hyphenated();
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{first_track}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, filtered) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=5&seed={seed}&favoriteOnly=true"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{filtered}");
+    assert_eq!(item_ids(&filtered), vec![first_track]);
+
+    // A cursor is bound to the requesting account, seed and normalized filters.
+    for (token, uri) in [
+        (
+            harness.token_a.as_str(),
+            format!(
+                "/api/v1/tracks/random?limit=2&seed={seed}&excludeDisliked=false&cursor={cursor_one}"
+            ),
+        ),
+        (
+            harness.token_a.as_str(),
+            format!("/api/v1/tracks/random?limit=2&seed=beta-seed&cursor={cursor_one}"),
+        ),
+        (
+            harness.token_b.as_str(),
+            format!("/api/v1/tracks/random?limit=2&seed={seed}&cursor={cursor_one}"),
+        ),
+        (
+            harness.token_a.as_str(),
+            format!("/api/v1/tracks/random?limit=2&cursor={cursor_one}"),
+        ),
+    ] {
+        let (status, error) = harness.json("GET", &uri, Some(token), None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {error}");
+        assert_eq!(error["error"]["code"], "invalid_cursor", "{uri}: {error}");
+    }
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?seed=",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_seed");
+    assert_eq!(harness.count("listening_event").await, 0);
     harness.cleanup().await;
 }

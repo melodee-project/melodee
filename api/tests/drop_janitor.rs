@@ -739,7 +739,7 @@ async fn harvest_attaches_artist_artwork_before_reclaim() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=red:s=400x400",
+            "color=c=red:s=400x400:d=1,drawbox=x=0:y=0:w=200:h=200:color=gray:t=fill",
             "-frames:v",
             "1",
         ])
@@ -811,7 +811,7 @@ async fn harvest_attaches_artist_artwork_before_reclaim() {
             "-f",
             "lavfi",
             "-i",
-            "color=c=blue:s=401x401",
+            "color=c=blue:s=401x401:d=1,drawbox=x=0:y=0:w=200:h=200:color=gray:t=fill",
             "-frames:v",
             "1",
         ])

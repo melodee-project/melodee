@@ -83,11 +83,12 @@ pub async fn list_definitions(
             ));
         }
     };
-    let limit = query.limit.unwrap_or(25);
-    if !(1..=super::MAX_PAGE_SIZE).contains(&limit) {
+    let max_size = super::max_page_size();
+    let limit = query.limit.unwrap_or_else(super::default_page_size);
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be 1-{}", super::MAX_PAGE_SIZE),
+            format!("limit must be 1-{max_size}"),
         ));
     }
     let view_name = if view == DefinitionView::Shared {

@@ -231,6 +231,17 @@ reason instead of repeated `source.incomplete` reviews. Excluded sources remain
 outside the music catalog and follow the existing janitor/report policy; no
 blanket deletion is introduced (ADR-0079, ADR-0084, ADR-0094).
 
+## Artwork discovery and replacement
+
+The Admin UI supports finding a missing cover or Artist image, replacing a
+flagged image with a reason, restoring retained revisions, and selecting covers
+across pages in Artist Overview. A bounded **Find missing artwork** schedule is
+installed idempotently and appears under Operations → Schedules; preview is
+metadata-only and Run now creates a bounded manual sweep. Providers are disabled
+by default and never run on ingestion, page-read or playback paths. See
+[Artwork discovery and replacement](artwork-manager.md) for operator setup,
+limits, recovery and rollback.
+
 ## Missing artwork and duration reports
 
 Reports → **Releases without artwork** and Reports → **Artists without an artist

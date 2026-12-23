@@ -1198,6 +1198,8 @@ async fn dispatch(
                         client_name: params.get("c").map(String::as_str),
                         protocol: "opensubsonic",
                         track,
+                        playback_id: None,
+                        played_ms: None,
                         position_ms: 0,
                         started_at: Timestamp::from_millis(started_at),
                         last_seen_at: now(),
@@ -1538,14 +1540,30 @@ async fn dispatch(
             {
                 return Err(Fault::not_found("song"));
             }
-            return crate::http::api::stream::serve_track(
-                api,
-                track.as_uuid(),
-                None,
-                headers.clone(),
-            )
-            .await
-            .map_err(|_| Fault::generic("the track could not be streamed"));
+            let response =
+                crate::http::api::stream::serve_track(api, track.as_uuid(), None, headers.clone())
+                    .await
+                    .map_err(|_| Fault::generic("the track could not be streamed"))?;
+            if response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED {
+                let range = crate::http::api::stream::parse_content_range(response.headers());
+                let device_key = format!("subsonic:{}", identity.credential.to_hyphenated());
+                let device_label = compat::credential_label(pool, identity.credential)
+                    .await
+                    .ok()
+                    .flatten();
+                crate::http::api::stream::record_stream_presence(
+                    pool,
+                    account,
+                    &device_key,
+                    device_label.as_deref(),
+                    params.get("c").map(String::as_str),
+                    "opensubsonic",
+                    track.as_uuid(),
+                    range,
+                )
+                .await;
+            }
+            return Ok(response);
         }
         "getscanstatus" => {
             let count: i64 =

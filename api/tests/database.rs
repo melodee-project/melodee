@@ -181,8 +181,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        102,
-        "one hundred two embedded forward migrations expected (through 0109 release alias)"
+        113,
+        "one hundred thirteen embedded forward migrations expected (through 0120 playback presence occurrence)"
     );
     assert_eq!(applied[85].1, "quality_score_lineage");
     assert_eq!(applied[86].1, "media_asset_source_digest");
@@ -201,6 +201,13 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     assert_eq!(applied[99].1, "inbound_robustness");
     assert_eq!(applied[100].1, "account_public_profile");
     assert_eq!(applied[101].1, "release_alias");
+    assert_eq!(applied[102].1, "artwork_manager");
+    assert_eq!(applied[103].1, "artwork_identity_resolution");
+    assert_eq!(applied[104].1, "artwork_active_lookup");
+    assert_eq!(applied[105].1, "artwork_lookup_waiters");
+    assert_eq!(applied[106].1, "artwork_provider_throttle");
+    assert_eq!(applied[107].1, "artwork_provider_credentials");
+    assert_eq!(applied[108].1, "artwork_running_lookup");
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
     assert_eq!(applied[2].1, "storage_publication");

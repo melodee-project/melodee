@@ -485,25 +485,35 @@ pub fn plan_bounded(
     seed: Option<&str>,
     automatic_exclusions: bool,
 ) -> CompiledQuery {
+    plan_bounded_inner(program, *policy, seed, automatic_exclusions, false)
+}
+
+/// Same bounded plan, with the 1-based order ordinal as a sixth selected column.
+///
+/// List-summary aggregation uses this to separate exactly `max_tracks` retained
+/// rows from the extra row that only proves more matches exist, without changing
+/// the selected duration sum or issuing a second query.
+#[must_use]
+pub fn plan_bounded_with_ordinal(
+    program: &Program,
+    policy: &crate::store::playlists::ResultPolicy,
+    seed: Option<&str>,
+    automatic_exclusions: bool,
+) -> CompiledQuery {
+    plan_bounded_inner(program, *policy, seed, automatic_exclusions, true)
+}
+
+fn plan_bounded_inner(
+    program: &Program,
+    policy: crate::store::playlists::ResultPolicy,
+    seed: Option<&str>,
+    automatic_exclusions: bool,
+    with_ordinal: bool,
+) -> CompiledQuery {
     use crate::store::playlists::ResultOrder;
 
     let mut builder = Builder { params: Vec::new() };
     let predicate = builder.expression(&program.root);
-    let mut sql = format!(
-        "SELECT t.public_id, t.title, pd.duration_ms, t.title_key, t.id \
-         FROM track t \
-         LEFT JOIN media_asset pd ON pd.id = t.preferred_asset_id \
-         WHERE t.retired_at IS NULL AND ({predicate})"
-    );
-    if automatic_exclusions {
-        sql.push_str(
-            " AND NOT EXISTS (SELECT 1 FROM track_dislike td \
-                  WHERE td.track_id = t.id AND td.account_id = $1) \
-              AND NOT EXISTS (SELECT 1 FROM track_genre tg \
-                  JOIN account_genre_exclusion ge ON ge.genre_id = tg.genre_id \
-                  WHERE tg.track_id = t.id AND ge.account_id = $1)",
-        );
-    }
     let order = match policy.order {
         ResultOrder::TitleAsc => "t.title_key ASC, t.id ASC".to_owned(),
         ResultOrder::TitleDesc => "t.title_key DESC, t.id ASC".to_owned(),
@@ -527,6 +537,26 @@ pub fn plan_bounded(
               DESC NULLS LAST, t.title_key ASC, t.id ASC"
             .to_owned(),
     };
+    let mut sql = String::from("SELECT t.public_id, t.title, pd.duration_ms, t.title_key, t.id");
+    if with_ordinal {
+        let _ = write!(sql, ", ROW_NUMBER() OVER (ORDER BY {order}) AS ordinal");
+    }
+    sql.push_str(
+        " FROM track t \
+         LEFT JOIN media_asset pd ON pd.id = t.preferred_asset_id \
+         WHERE t.retired_at IS NULL AND (",
+    );
+    sql.push_str(&predicate);
+    sql.push(')');
+    if automatic_exclusions {
+        sql.push_str(
+            " AND NOT EXISTS (SELECT 1 FROM track_dislike td \
+                  WHERE td.track_id = t.id AND td.account_id = $1) \
+              AND NOT EXISTS (SELECT 1 FROM track_genre tg \
+                  JOIN account_genre_exclusion ge ON ge.genre_id = tg.genre_id \
+                  WHERE tg.track_id = t.id AND ge.account_id = $1)",
+        );
+    }
     let limit_placeholder = builder.placeholder(BindValue::Int(i64::from(policy.max_tracks) + 1));
     let _ = write!(sql, " ORDER BY {order} LIMIT {limit_placeholder}");
     CompiledQuery {

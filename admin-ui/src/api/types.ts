@@ -179,6 +179,28 @@ export type OwnerArtworkDetail = Schemas["OwnerArtworkDetail"];
 export type ArtworkDerivative = Schemas["ArtworkDerivative"];
 export type ArtworkPruneResult = Schemas["ArtworkPruneResult"];
 export type ArtworkCachePruneResult = Schemas["ArtworkCachePruneResult"];
+export type ArtworkSearchBatch = Schemas["ArtworkSearchBatch"];
+export type ArtworkSearchTarget = Schemas["ArtworkSearchTarget"];
+export type ArtworkSearchDetail = Schemas["ArtworkSearchDetail"];
+export type ArtworkSearchList = Schemas["ArtworkSearchList"];
+export type ArtworkSearchPreview = Schemas["ArtworkSearchPreview"];
+export type ArtworkSearchRequest = Schemas["ArtworkSearchRequest"];
+export type ArtworkProviders = Schemas["ArtworkProviders"];
+export type ArtistArtworkSummary = Schemas["ArtistArtworkSummary"];
+export type ArtworkLockResult = Schemas["ArtworkLockResult"];
+export type ArtworkRestoreResult = Schemas["ArtworkRestoreResult"];
+export type ArtworkNightlyPreview = Schemas["ArtworkNightlyPreview"];
+export type ArtworkNightlyRun = Schemas["ArtworkNightlyRun"];
+export type ArtworkExclusion = Schemas["ArtworkExclusion"];
+export type ArtworkExclusionList = Schemas["ArtworkExclusionList"];
+export type ArtworkAlternative = Schemas["ArtworkAlternative"];
+export type ArtworkAlternativesResponse = Schemas["ArtworkAlternativesResponse"];
+export type ArtworkAlternativeSelectRequest =
+  Schemas["ArtworkAlternativeSelectRequest"];
+export type ArtworkAlternativeSelected = Schemas["ArtworkAlternativeSelected"];
+export type ArtworkIdentityResolution = Schemas["ArtworkIdentityResolution"];
+export type ArtworkIdentityState = Schemas["ArtworkIdentityState"];
+export type ArtworkAlternativeRequest = Schemas["ArtworkAlternativeRequest"];
 
 // DP-06/DP-07 — dynamic playlist definitions, evaluation and interchange.
 export type DynamicPlaylistDefinition = Schemas["DynamicPlaylistDefinition"];
@@ -227,3 +249,18 @@ export type ArtistFavorite = Schemas["ArtistFavorite"];
 export type ReleaseFavorite = Schemas["ReleaseFavorite"];
 export type ArtistListenerState = Schemas["ArtistListenerState"];
 export type ReleaseListenerState = Schemas["ReleaseListenerState"];
+
+// Local MusicBrainz PostgreSQL mirror (ADR-0104).
+export type MusicbrainzMirrorCounts = Schemas["MusicbrainzMirrorCounts"];
+export type MusicbrainzActiveSyncJob = Schemas["MusicbrainzActiveSyncJob"];
+export type MusicbrainzMirrorStatus = Schemas["MusicbrainzMirrorStatus"];
+export type MusicbrainzSyncRequest = Schemas["MusicbrainzSyncRequest"];
+export type MusicbrainzSyncStarted = Schemas["MusicbrainzSyncStarted"];
+export type MusicbrainzArtist = Schemas["MusicbrainzArtist"];
+export type MusicbrainzArtistList = Schemas["MusicbrainzArtistList"];
+export type MusicbrainzRelease = Schemas["MusicbrainzRelease"];
+export type MusicbrainzReleaseList = Schemas["MusicbrainzReleaseList"];
+export type MusicbrainzLinkReleaseRequest = Schemas["MusicbrainzLinkReleaseRequest"];
+export type MusicbrainzLinkReleaseResult = Schemas["MusicbrainzLinkReleaseResult"];
+export type AdminLogEntry = Schemas["AdminLogEntry"];
+export type AdminLogsPage = Schemas["AdminLogsPage"];

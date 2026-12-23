@@ -21,8 +21,8 @@ use crate::media::WorkDir;
 use crate::media::tag_write::{self, TagProjection};
 use crate::storage::MediaFormat;
 use crate::store::editing::{
-    self, CreditEdit, EditResult, MembershipPlacementEdit, ReleaseContextEdit, TrackEditResult,
-    TrackMetadataEdit,
+    self, ArtistExternalIds, CreditEdit, EditResult, MembershipPlacementEdit, ReleaseContextEdit,
+    ReleaseExternalIds, TrackEditResult, TrackMetadataEdit,
 };
 use crate::store::editing::{ARTIST_KINDS, CREDIT_ROLES, RELEASE_CLASSIFICATIONS};
 use crate::store::ingest::{AssetFacts, LocationInput};
@@ -81,6 +81,10 @@ pub struct ArtistEditBody {
     pub sort_name: Option<String>,
     /// New Artist kind.
     pub kind: Option<String>,
+    /// Accepted `MusicBrainz` Artist UUID; an empty string clears it.
+    pub musicbrainz_id: Option<String>,
+    /// Accepted Wikidata QID (`Q<digits>`); an empty string clears it.
+    pub wikidata_id: Option<String>,
 }
 
 /// Release edit body.
@@ -99,6 +103,10 @@ pub struct ReleaseEditBody {
     pub classification: Option<String>,
     /// New Release kind (`real` or `virtual`).
     pub kind: Option<String>,
+    /// Accepted `MusicBrainz` Release UUID; an empty string clears it.
+    pub musicbrainz_release_id: Option<String>,
+    /// Accepted `MusicBrainz` Release Group UUID; an empty string clears it.
+    pub musicbrainz_release_group_id: Option<String>,
 }
 
 /// Track edit body.
@@ -216,6 +224,10 @@ pub async fn update_artist(
         body.display_name.as_deref(),
         body.sort_name.as_deref(),
         body.kind.as_deref(),
+        ArtistExternalIds {
+            musicbrainz_id: body.musicbrainz_id.as_deref(),
+            wikidata_id: body.wikidata_id.as_deref(),
+        },
         &authenticated.account_public(),
         "administrative canonical correction",
     )
@@ -253,6 +265,10 @@ pub async fn update_release(
         main_artist,
         body.classification.as_deref(),
         body.kind.as_deref(),
+        ReleaseExternalIds {
+            musicbrainz_release_id: body.musicbrainz_release_id.as_deref(),
+            musicbrainz_release_group_id: body.musicbrainz_release_group_id.as_deref(),
+        },
         &authenticated.account_public(),
         "administrative canonical correction",
     )

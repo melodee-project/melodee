@@ -12,6 +12,7 @@ import {
   formatTime,
   humanizeToken,
   utcTitle,
+  jobKindLabel,
 } from "../../shared/format";
 import {
   PageHeader,
@@ -199,7 +200,7 @@ const COLUMNS: ReadonlyArray<Column<JobInventoryItem>> = [
 export function JobsPage() {
   usePageTitle("Ingest Operations · Jobs");
   const navigate = useNavigate();
-  const navigation = useListNavigation(50);
+  const navigation = useListNavigation();
   const report = useApiResource(
     (signal) => getReportJobs(signal),
     "jobs-report-summary",
@@ -324,7 +325,7 @@ export function JobsPage() {
             value={kind || null}
             placeholder="All kinds"
             clearable
-            data={JOB_KINDS.map((value) => ({ value, label: humanizeToken(value) }))}
+            data={JOB_KINDS.map((value) => ({ value, label: jobKindLabel(value) }))}
             onChange={(value) => navigation.setFilter("kind", value)}
           />
         </div>

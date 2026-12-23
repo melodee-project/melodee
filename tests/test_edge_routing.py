@@ -121,6 +121,7 @@ class EdgeRoutingTest(unittest.TestCase):
         streaming_inc.write_text((ROOT / 'config/nginx/streaming.inc').read_text())
         edge = (ROOT / 'config/nginx/default.conf.template').read_text()
         edge = edge.replace('${MELODEE_HOSTNAME}', HOST)
+        edge = edge.replace('${MELODEE_ARTWORK_MAX_BYTES}', '52428800')
         edge = edge.replace('resolver 127.0.0.11 valid=10s ipv6=off;', '')
         edge = edge.replace('http://api:8080', f'http://127.0.0.1:{self.stubs["api"].port}')
         edge = edge.replace('http://auth-ui:8080', f'http://127.0.0.1:{self.stubs["auth"].port}')

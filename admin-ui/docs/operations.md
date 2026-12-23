@@ -1,6 +1,6 @@
 # Operational notes
 
-These notes are for an operator of the `2026.12.2` administration client. They do
+These notes are for an operator of the `2026.12.11` administration client. They do
 not replace the API runbook and do not authorize production changes.
 
 ## Routine checks

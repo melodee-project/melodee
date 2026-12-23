@@ -268,11 +268,12 @@ pub async fn list_jobs(
     Query(query): Query<JobInventoryQuery>,
 ) -> Result<Json<ListResponse<JobInventoryDto>>, ApiError> {
     let api = require(&state, &authenticated).await?;
-    let limit = query.limit.unwrap_or(50);
-    if !(1..=100).contains(&limit) {
+    let max_size = super::max_page_size();
+    let limit = query.limit.unwrap_or_else(super::default_page_size);
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_page",
-            "limit must be between 1 and 100",
+            format!("limit must be between 1 and {max_size}"),
         ));
     }
     let cursor = query
@@ -1000,11 +1001,12 @@ pub async fn list_notifications(
     Query(query): Query<NotificationQuery>,
 ) -> Result<Json<Vec<NotificationDto>>, ApiError> {
     let api = require(&state, &authenticated).await?;
-    let limit = query.limit.unwrap_or(50);
-    if !(1..=100).contains(&limit) {
+    let max_size = super::max_page_size();
+    let limit = query.limit.unwrap_or_else(super::default_page_size);
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_page",
-            "limit must be between 1 and 100",
+            format!("limit must be between 1 and {max_size}"),
         ));
     }
     let rows = crate::notify::recent(api.pool(), i64::from(limit))

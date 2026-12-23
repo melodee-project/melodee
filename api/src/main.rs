@@ -53,6 +53,8 @@ async fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    http::api::configure_pagination(settings.default_page_size(), settings.max_page_size());
+
     let state = match build_state(&settings).await {
         Ok(state) => state,
         Err(reason) => {
@@ -68,6 +70,9 @@ async fn main() -> ExitCode {
         bind = %settings.http.bind(),
         log_format = %settings.log.format(),
         log_filter = %settings.log.filter(),
+        log_buffer_capacity = settings.log.buffer_capacity(),
+        default_page_size = settings.default_page_size(),
+        max_page_size = settings.max_page_size(),
         native_api = state.has_api(),
         "starting melodee-api"
     );
@@ -82,6 +87,7 @@ async fn main() -> ExitCode {
             settings.auto_ingest_delete_videos(),
             settings.spoken_word_delete(),
             settings.drop_janitor().clone(),
+            settings.artwork_remote().clone(),
         ))
     });
     let notifier = state.api().and_then(|api| {
@@ -312,12 +318,14 @@ async fn worker_loop(
     auto_ingest_delete_videos: bool,
     spoken_word_delete: bool,
     drop_janitor: melodee_api::ingest::janitor::JanitorPolicy,
+    artwork_remote: melodee_api::artwork_providers::ArtworkRemoteSettings,
 ) {
     let handlers = Arc::new(
         LibraryHandlers::new()
             .with_delete_videos(auto_ingest_delete_videos)
             .with_delete_excluded_content(spoken_word_delete)
-            .with_janitor(drop_janitor),
+            .with_janitor(drop_janitor)
+            .with_artwork_settings(artwork_remote),
     );
     if let Err(error) = jobs_runtime::run_worker(
         pool,
@@ -458,6 +466,7 @@ async fn build_state(settings: &Settings) -> Result<AppState, &'static str> {
         info!(rp_id = %webauthn.rp_id, origin = %webauthn.origin, "WebAuthn enabled");
     }
     api = api.with_provider_artwork_hosts(settings.artwork_provider_hosts());
+    api = api.with_max_artwork_bytes(settings.max_artwork_bytes());
     api = api.with_device_client_ids(settings.device_client_ids());
     api = api.with_public_base_url(settings.public_base_url());
     api = api.with_trusted_proxies(settings.trusted_proxies().to_vec());

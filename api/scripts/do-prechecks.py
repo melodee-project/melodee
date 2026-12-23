@@ -126,6 +126,11 @@ EXPECTED_SUITES: tuple[tuple[str, str, str], ...] = (
         "auto-ingest watcher seeding and per-directory scan state",
     ),
     (
+        "artwork_manager",
+        "configured",
+        "artwork discovery, recovery, conditional publication and provider fixtures (ADR-0100)",
+    ),
+    (
         "drop_janitor",
         "configured",
         "drop-janitor classification, receipts and guarded reclaim (ADR-0067)",
@@ -156,6 +161,7 @@ SUITE_REQUIRED_ENV: dict[str, str] = {
     "soak": "MELODEE_TEST_DATABASE_URL",
     "auto_ingest": "MELODEE_TEST_DATABASE_URL",
     "drop_janitor": "MELODEE_TEST_DATABASE_URL",
+    "artwork_manager": "MELODEE_TEST_DATABASE_URL",
 }
 
 # Domain crates must stay free of transport, runtime and database dependencies.

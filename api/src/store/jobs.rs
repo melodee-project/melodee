@@ -720,7 +720,7 @@ pub async fn enqueue_with_argument(
         return Ok(RecordOutcome::AlreadyRecorded(id));
     };
     for resource in resources {
-        sqlx::query("INSERT INTO job_resource (job_id, resource) VALUES ($1, $2)")
+        sqlx::query("INSERT INTO job_resource_requirement (job_id, resource) VALUES ($1, $2)")
             .bind(id)
             .bind(resource.as_str())
             .execute(&mut *transaction)

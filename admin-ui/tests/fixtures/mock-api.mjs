@@ -39,6 +39,20 @@ const state = {
   controls: data.controls.map((control) => ({ ...control })),
 };
 
+const scaleArtistId = "9b571248-0000-4000-8000-000000000200";
+const scaleReleases = Array.from({ length: 61 }, (_, index) => ({
+  id: `69029b6c-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+  title: `Scale Release ${String(index + 1).padStart(2, "0")}`,
+  kind: "real",
+  classification: "studio",
+  originalYear: 2024,
+  revision: 1,
+  hasPrimaryArtwork: index === 0,
+  mainArtist: data.artists[0],
+  createdAtMillis: 1_700_000_000_000 + index,
+  updatedAtMillis: 1_700_000_100_000 + index,
+}));
+
 function parseCookies(header = "") {
   const result = {};
   for (const part of header.split(";")) {
@@ -94,7 +108,13 @@ function pageOf(items, limit, cursor) {
 }
 
 function sortRecords(items, sort, direction, keys) {
-  if (!sort || !keys[sort]) return items;
+  if (
+    !sort ||
+    !Object.prototype.hasOwnProperty.call(keys, sort) ||
+    typeof keys[sort] !== "function"
+  ) {
+    return items;
+  }
   const extract = keys[sort];
   const factor = direction === "desc" ? -1 : 1;
   return [...items].sort((left, right) => {
@@ -104,6 +124,18 @@ function sortRecords(items, sort, direction, keys) {
     if (leftValue > rightValue) return factor;
     return 0;
   });
+}
+
+function safeMockRedirect(raw) {
+  if (
+    typeof raw === "string" &&
+    raw.startsWith("/") &&
+    !raw.startsWith("//") &&
+    !raw.includes("\\")
+  ) {
+    return raw;
+  }
+  return "/admin/";
 }
 
 function isAdminPath(pathname) {
@@ -257,7 +289,7 @@ const server = createServer(async (request, response) => {
   // Scenario/session controls are test-only helpers, not product routes.
   if (pathname === "/__test/scenario") {
     const name = url.searchParams.get("name") ?? "ready";
-    const redirect = url.searchParams.get("redirect") ?? "/admin/";
+    const redirect = safeMockRedirect(url.searchParams.get("redirect"));
     response.writeHead(302, {
       Location: redirect,
       "Set-Cookie": [
@@ -270,8 +302,9 @@ const server = createServer(async (request, response) => {
   }
   if (pathname === "/__test/session") {
     const value = url.searchParams.get("state") ?? "active";
+    const redirect = safeMockRedirect(url.searchParams.get("redirect"));
     response.writeHead(302, {
-      Location: url.searchParams.get("redirect") ?? "/admin/",
+      Location: redirect,
       "Set-Cookie": [
         `mock_session=${encodeURIComponent(value)}; Path=/; SameSite=Strict`,
         `melodee_csrf=${csrf}; Path=/; SameSite=Strict`,
@@ -480,6 +513,7 @@ const server = createServer(async (request, response) => {
         serverVersion: "1.0.1",
         authentication: ["bearer", "cookie"],
         maxPageSize: 100,
+        maxArtworkBytes: 52_428_800,
         rangeStreaming: true,
         streamValidator: "strong",
         playPolicyRevision: 1,
@@ -680,15 +714,25 @@ const server = createServer(async (request, response) => {
       const artist = data.artists.find((item) => item.id === id);
       if (!artist) notFound();
       else {
-        const artistReleases = data.releases.filter(
-          (release) => release.mainArtist.id === artist.id,
+        const artistReleases =
+          scenario === "scale" && artist.id === scaleArtistId
+            ? scaleReleases
+            : data.releases.filter((release) => release.mainArtist.id === artist.id);
+        const filtered =
+          url.searchParams.get("artwork") === "missing"
+            ? artistReleases.filter((release) => release.hasPrimaryArtwork === false)
+            : artistReleases;
+        const page = pageOf(
+          filtered,
+          url.searchParams.get("limit"),
+          url.searchParams.get("cursor"),
         );
         respond(200, {
           ...artist,
           sortName: artist.name,
           revision: 1,
           aliases: [],
-          releases: { items: artistReleases },
+          releases: page,
           releaseCount: artistReleases.length,
           trackCreditCount: 0,
         });
@@ -1031,6 +1075,65 @@ const server = createServer(async (request, response) => {
       }
       review.state = body.state;
       respond(204, null);
+      return;
+    }
+
+    if (method === "GET" && pathname === "/api/v1/admin/artwork-providers") {
+      respond(200, {
+        providers: [
+          {
+            id: "cover_art_archive",
+            mode: "automatic",
+            credentialConfigured: false,
+            ready: true,
+            reason: "ready",
+          },
+          {
+            id: "fanart",
+            mode: "disabled",
+            credentialConfigured: false,
+            ready: false,
+            reason: "disabled",
+          },
+          {
+            id: "brave",
+            mode: "review_required",
+            credentialConfigured: false,
+            ready: false,
+            reason: "credential not configured",
+          },
+        ],
+        dailyRequests: 1000,
+        braveDailyRequests: 0,
+        nightlyOwners: 1000,
+        nightlyMinute: 180,
+        nightlyMaxMinutes: 120,
+        maxCandidates: 3,
+      });
+      return;
+    }
+
+    // ---------------------------------------------------------- artwork summary
+    if (
+      method === "GET" &&
+      /^\/api\/v1\/admin\/artists\/[^/]+\/artwork-summary$/.test(pathname)
+    ) {
+      const artistId = pathname.split("/")[5];
+      const releases =
+        scenario === "scale" && artistId === scaleArtistId
+          ? scaleReleases
+          : data.releases.filter((release) => release.mainArtist?.id === artistId);
+      response.statusCode = 200;
+      respond(200, {
+        releaseCount: empty ? 0 : releases.length,
+        missingCount: empty
+          ? 0
+          : releases.filter((release) => release.hasPrimaryArtwork === false).length,
+        manualCount: 0,
+        lockedCount: 0,
+        artistPortraitMissing: !empty,
+        artistPortraitLocked: false,
+      });
       return;
     }
 

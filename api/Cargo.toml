@@ -6,7 +6,7 @@ resolver = "3"
 # Single authoritative release version for every first-party package. The
 # release-baseline policy is recorded in design/ADR/0016-ecosystem-versioning.md;
 # prechecks compare this value with VERSION, Cargo.lock and the OpenAPI artifact.
-version = "1.16.0"
+version = "1.17.0"
 
 [package]
 name = "melodee-api"
@@ -53,7 +53,11 @@ lettre = { version = "0.11.24", default-features = false, features = ["smtp-tran
 jsonwebtoken = { version = "11.1.0", features = ["aws_lc_rs"] }
 # Mature passkey/WebAuthn ceremonies (S3-01); MIT OR Apache-2.0.
 passkey-auth = "0.3.2"
-reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls", "stream"] }
+# Streaming decompression & TSV extraction for optional local MusicBrainz mirror (ADR-0104).
+bzip2 = { version = "0.6", default-features = false, features = ["bzip2-sys"] }
+tar = "0.4"
+unicode-normalization = "0.1"
 
 # PostgreSQL access for the catalog contracts (S0-02). The repository owns its
 # migration runner (`src/store/migrate.rs`), which embeds the forward migrations
@@ -85,7 +89,7 @@ base64 = "0.23"
 [dev-dependencies]
 ciborium = "0.2"
 ed25519-dalek = "3"
-jsonschema = "0.64"
+jsonschema = "0.66"
 # In-process request execution for integration/contract suites; no sockets.
 tower = { version = "0.5.3", features = ["util"] }
 # JSON assertions for the contract suite (crate also used at runtime by media).

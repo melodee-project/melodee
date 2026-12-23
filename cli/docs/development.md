@@ -29,9 +29,9 @@ tests require no PostgreSQL, production API, real export or credential material.
 ## Contract pinning
 
 The authoritative OpenAPI 3.1 artifact is vendored at
-`contracts/openapi/v1/openapi.json`, pinned to the `1.16.0` contract
-(SHA-256 `a22bf649e500…c39144360`, 911,768 bytes; 250 paths / 309 operations / 140
-administrative operations / 409 schemas) and matching
+`contracts/openapi/v1/openapi.json`, pinned to the `1.17.0` contract
+(SHA-256 `62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362`, 1,001,077 bytes; 267 paths / 328 operations / 159
+administrative operations / 444 schemas) and matching
 `api/openapi/v1/PROVENANCE.json`. The distribution manifest records the release
 state; production qualification remains a separate owner-authorized gate. Do not
 hand-edit it.
@@ -45,9 +45,9 @@ the same version/digest expectations, and its display test keeps
 ../melodee-api --from REV --to REV ...` produces the deterministic structural
 delta used in evidence.
 
-The `1.7.0` candidate supersedes the earlier development-era `1.6.x` pins and the
-`v1.0.0` remediation baseline; the client never selects the numerically highest
-contract version. Public-share pagination uses opaque composite string cursors,
+The `1.17.0` release contract supersedes the earlier development-era `1.6.x`
+pins, the `v1.0.0` remediation baseline and the intervening releases; the client
+never selects the numerically highest contract version. Public-share pagination uses opaque composite string cursors,
 and a metadata open starts a bounded playback-authorization window reported as
 `playbackExpiresAtMillis`. A refresh must update the artifact, both
 expectations, `contracts/openapi/README.md`, `contracts/api-v1.observed.md`, the
@@ -89,7 +89,7 @@ writes `design/evidence/C3-LIVE-REPORT.json`, and cleans up. It requires `ffmpeg
 `ffprobe`, `fpcalc`, PostgreSQL server binaries, `git` and a Cargo registry
 cache/network. A missing prerequisite is a failure, not a skip. Tokens are never
 printed or written to the report. The recorded report used the `v1.0.0`
-baseline; re-qualification against the 1.7.0 pin is pending. See
+baseline; re-qualification against the 1.17.0 pin is pending. See
 [C3 live harness](../design/evidence/C3-LIVE.md).
 
 ## Real schema-1 qualification

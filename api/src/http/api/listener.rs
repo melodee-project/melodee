@@ -332,11 +332,12 @@ pub async fn autoplay(
     Query(query_params): Query<AutoplayQuery>,
 ) -> Result<Json<AutoplayPage>, ApiError> {
     let api = api(&state)?;
-    let limit = query_params.limit.unwrap_or(25);
-    if limit == 0 || limit > super::MAX_PAGE_SIZE {
+    let max_size = super::max_page_size();
+    let limit = query_params.limit.unwrap_or_else(super::default_page_size);
+    if limit == 0 || limit > max_size {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be 1-{}", super::MAX_PAGE_SIZE),
+            format!("limit must be 1-{max_size}"),
         ));
     }
     let seed = query_params.seed.unwrap_or_default();
@@ -507,6 +508,7 @@ impl RatedQuery {
         let page = PageQuery {
             limit: self.limit,
             cursor: self.cursor.clone(),
+            artwork: None,
         }
         .parse()?;
         let min = self.min_rating.unwrap_or(1);

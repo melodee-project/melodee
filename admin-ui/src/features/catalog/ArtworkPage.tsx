@@ -18,7 +18,10 @@ import {
 } from "../../api/endpoints";
 import type { ArtworkResponse, OwnerArtworkDetail } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
+import { usePaginationConfig } from "../../shared/pagination";
 import { useMutation } from "../../shared/useMutation";
+import { useMaxArtworkBytes } from "../../shared/artworkLimit";
+import { formatBinaryBytes } from "../../shared/format";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
 import { toInlineImage } from "../../shared/inlineImage";
@@ -26,12 +29,13 @@ import { useToast } from "../../design-system/Toast";
 import { PageHeader, Panel, Notice, KeyValueList } from "../../design-system/layout";
 import { MutationError } from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
+import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { ApiError } from "../../api/errors";
 import { ArtistCard, ReleaseCard } from "./CatalogCards";
+import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
 
 const OWNER_KINDS = ["artist", "release", "track", "playlist"] as const;
 type OwnerKind = (typeof OWNER_KINDS)[number];
-const MAX_BYTES = 10 * 1024 * 1024;
 
 function isOwnerKind(value: string): value is OwnerKind {
   return (OWNER_KINDS as readonly string[]).includes(value);
@@ -158,15 +162,23 @@ function OwnerArtworkInventory({
   reloadToken: number;
   onCurrent: (artwork: ArtworkResponse) => void;
 }) {
+  const { defaultPageSize } = usePaginationConfig();
   const supported =
     ownerKind === "artist" || ownerKind === "release" || ownerKind === "track";
   const [selected, setSelected] = useState<string | null>(null);
   const inventory = useApiResource(
     (signal) =>
       supported
-        ? listOwnerArtworks({ ownerKind, ownerId }, 25, null, signal)
+        ? listOwnerArtworks({ ownerKind, ownerId }, defaultPageSize, null, signal)
         : Promise.resolve({ items: [], nextCursor: null }),
-    `owner-artwork:${ownerKind}:${ownerId}:${reloadToken}`,
+    `owner-artwork:${ownerKind}:${ownerId}:${defaultPageSize}:${reloadToken}`,
+  );
+  const primary = useApiResource(
+    (signal) =>
+      supported
+        ? listOwnerArtworks({ ownerKind, ownerId, current: "primary" }, 1, null, signal)
+        : Promise.resolve({ items: [], nextCursor: null }),
+    `owner-artwork-current:${ownerKind}:${ownerId}:${reloadToken}`,
   );
   const detail = useApiResource(
     (signal) => getOwnerArtwork(selected ?? "", signal),
@@ -181,7 +193,7 @@ function OwnerArtworkInventory({
   // contract publishes owner-scoped artwork list/detail, so existing artwork
   // is never invisible after a refresh.
   useEffect(() => {
-    const current = (inventory.data?.items ?? []).find((item) => item.current);
+    const current = (primary.data?.items ?? []).find((item) => item.current);
     if (!current) return;
     let cancelled = false;
     getOwnerArtwork(current.id)
@@ -194,7 +206,7 @@ function OwnerArtworkInventory({
     return () => {
       cancelled = true;
     };
-  }, [inventory.data]);
+  }, [primary.data]);
 
   if (!supported) {
     return (
@@ -270,11 +282,17 @@ export function ArtworkPage() {
   const ownerId = params.ownerId ?? "";
   usePageTitle("Artwork Management");
   const capabilities = useCapabilities();
+  const maxArtworkBytes = useMaxArtworkBytes();
+  const maxArtworkLabel =
+    maxArtworkBytes === null ? null : formatBinaryBytes(maxArtworkBytes);
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
   const { notify } = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [artwork, setArtwork] = useState<ArtworkResponse | null>(null);
+  const [confirmUpload, setConfirmUpload] = useState(false);
+  const [checkingCurrent, setCheckingCurrent] = useState(false);
+  const [replaceRevision, setReplaceRevision] = useState<number | null>(null);
   const [inventoryToken, setInventoryToken] = useState(0);
   const [providerUrl, setProviderUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
@@ -292,6 +310,56 @@ export function ArtworkPage() {
   const fetchProvider = useMutation((url: string) =>
     fetchProviderArtwork(ownerKind, ownerId, url),
   );
+
+  async function requestUpload() {
+    if (!file) return;
+    setCheckingCurrent(true);
+    try {
+      if (isOwnerKind(ownerKind) && ownerKind !== "playlist") {
+        const currentPrimary = await listOwnerArtworks(
+          { ownerKind, ownerId, current: "primary" },
+          1,
+          null,
+        );
+        const primaryItem = currentPrimary.items[0];
+        if (primaryItem) {
+          setReplaceRevision(primaryItem.revision);
+          setConfirmUpload(true);
+        } else {
+          void runUpload();
+        }
+      } else {
+        void runUpload();
+      }
+    } catch {
+      // If the authoritative read fails, warn rather than replace silently.
+      setConfirmUpload(true);
+    } finally {
+      setCheckingCurrent(false);
+    }
+  }
+
+  async function runUpload() {
+    if (!file) return;
+    const result = await upload.run({
+      blob: file,
+      type:
+        file.type === "image/png"
+          ? "image/png"
+          : file.type === "image/webp"
+            ? "image/webp"
+            : "image/jpeg",
+    });
+    if (result) {
+      setArtwork(result);
+      setInventoryToken((token) => token + 1);
+      notify({
+        tone: "success",
+        title: "Artwork uploaded",
+        message: `Revision ${result.revision}.`,
+      });
+    }
+  }
 
   if (!isOwnerKind(ownerKind)) {
     return (
@@ -357,6 +425,15 @@ export function ArtworkPage() {
           <span className="mono">admin_catalog</span>.
         </Notice>
       ) : null}
+      {ownerKind !== "playlist" ? (
+        <Panel title="Find, review and restore" icon={<IconPhoto size={17} />}>
+          <OwnerArtworkPanel
+            ownerKind={ownerKind}
+            ownerId={ownerId}
+            reloadToken={inventoryToken}
+          />
+        </Panel>
+      ) : null}
       <div className="split">
         <div className="stack">
           <Panel title="Upload artwork" icon={<IconUpload size={17} />}>
@@ -383,8 +460,15 @@ export function ArtworkPage() {
                     setFile(null);
                     return;
                   }
-                  if (selected.size === 0 || selected.size > MAX_BYTES) {
-                    setFileError("The file must be between 1 byte and 10 MiB.");
+                  if (selected.size === 0) {
+                    setFileError("The file must not be empty.");
+                    setFile(null);
+                    return;
+                  }
+                  if (maxArtworkBytes !== null && selected.size > maxArtworkBytes) {
+                    setFileError(
+                      `The file must be between 1 byte and ${maxArtworkLabel}.`,
+                    );
                     setFile(null);
                     return;
                   }
@@ -392,8 +476,11 @@ export function ArtworkPage() {
                 }}
               />
               <small>
-                JPEG, PNG or WebP, 1 byte–10 MiB. The browser uploads the selected bytes
-                directly to the API.
+                JPEG, PNG or WebP
+                {maxArtworkLabel
+                  ? `, 1 byte–${maxArtworkLabel}`
+                  : ", within the server's configured maximum"}
+                . The browser uploads the selected bytes directly to the API.
               </small>
             </div>
             {fileError ? (
@@ -410,34 +497,40 @@ export function ArtworkPage() {
               <Button
                 variant="primary"
                 icon={<IconUpload size={15} />}
-                pending={upload.pending}
-                disabled={!file || catalogDenied}
-                onClick={async () => {
-                  if (!file) return;
-                  const result = await upload.run({
-                    blob: file,
-                    type:
-                      file.type === "image/png"
-                        ? "image/png"
-                        : file.type === "image/webp"
-                          ? "image/webp"
-                          : "image/jpeg",
-                  });
-                  if (result) {
-                    setArtwork(result);
-                    setInventoryToken((token) => token + 1);
-                    notify({
-                      tone: "success",
-                      title: "Artwork uploaded",
-                      message: `Revision ${result.revision}.`,
-                    });
-                  }
+                pending={upload.pending || checkingCurrent}
+                disabled={!file || catalogDenied || checkingCurrent}
+                onClick={() => {
+                  void requestUpload();
                 }}
               >
                 Upload artwork
               </Button>
             </div>
           </Panel>
+
+          <ConfirmDialog
+            opened={confirmUpload}
+            title="Replace current artwork?"
+            intro="Uploading a file replaces the current artwork as a new revision."
+            entity={
+              artwork || replaceRevision !== null
+                ? {
+                    label: "Current revision",
+                    value: String(artwork?.revision ?? replaceRevision),
+                  }
+                : undefined
+            }
+            consequence="The old revision remains available and can be restored later. A later upload or edit still wins."
+            confirmLabel="Upload replacement"
+            destructive
+            pending={upload.pending}
+            error={upload.error}
+            onCancel={() => setConfirmUpload(false)}
+            onConfirm={() => {
+              setConfirmUpload(false);
+              void runUpload();
+            }}
+          />
 
           <Panel title="Fetch from an image URL" icon={<IconPhoto size={17} />}>
             <div className="field">
@@ -455,8 +548,12 @@ export function ArtworkPage() {
               />
               <small>
                 The server fetches public HTTPS image URLs with private-address
-                protections, a 10 MiB limit and redirects disabled. A configured
-                provider allowlist restricts which hosts may be used.
+                protections, a
+                {maxArtworkLabel
+                  ? ` ${maxArtworkLabel} image-size limit`
+                  : " configured image-size limit"}{" "}
+                and redirects disabled. A configured provider allowlist restricts which
+                hosts may be used.
               </small>
             </div>
             {urlError ? (

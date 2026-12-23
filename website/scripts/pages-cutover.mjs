@@ -282,7 +282,13 @@ async function waitForDomainServing() {
       const home = await fetchStatus(`https://${DOMAIN}/`);
       const isDocusaurus = /Docusaurus v3\./.test(home.body);
       const canonicalHref = (home.body.match(/<link[^>]+rel="canonical"[^>]+href="([^"]+)"/) ?? [])[1] ?? '';
-      const canonical = canonicalHref.startsWith(`https://${DOMAIN}/`);
+      let canonical = false;
+      try {
+        const parsedCanonical = new URL(canonicalHref);
+        canonical = parsedCanonical.protocol === 'https:' && parsedCanonical.hostname === DOMAIN;
+      } catch {
+        canonical = false;
+      }
       const asset = (home.body.match(/(?:src|href)="(\/assets\/js\/[^"]+\.js)"/) ?? [])[1] ?? null;
       const assetStatus = asset ? (await fetchStatus(`https://${DOMAIN}${asset}`)).status : 0;
       last = `HTTP ${home.status} docusaurus=${isDocusaurus} canonical=${canonical} asset=${asset ?? 'none'} (${assetStatus})`;

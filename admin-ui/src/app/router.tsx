@@ -162,6 +162,10 @@ const ArtworkMaintenancePage = lazyPage(
   () => import("../features/catalog/ArtworkMaintenancePage"),
   "ArtworkMaintenancePage",
 );
+const SystemLogsPage = lazyPage(
+  () => import("../features/system/SystemLogsPage"),
+  "SystemLogsPage",
+);
 const ReportCatalogPage = lazyPage(
   () => import("../features/reports/ReportCatalogPage"),
   "ReportCatalogPage",
@@ -253,6 +257,10 @@ const CredentialRevokePage = lazyPage(
 const ProviderCircuitsPage = lazyPage(
   () => import("../features/integrations/ProviderCircuitsPage"),
   "ProviderCircuitsPage",
+);
+const MusicbrainzDatabasePage = lazyPage(
+  () => import("../features/integrations/MusicbrainzDatabasePage"),
+  "MusicbrainzDatabasePage",
 );
 const NotificationDeliveriesPage = lazyPage(
   () => import("../features/notifications/NotificationDeliveriesPage"),
@@ -385,7 +393,9 @@ export const router = createBrowserRouter(
           element: <CredentialRevokePage />,
         },
         { path: "integrations/providers", element: <ProviderCircuitsPage /> },
+        { path: "integrations/musicbrainz", element: <MusicbrainzDatabasePage /> },
         { path: "system/notifications", element: <NotificationDeliveriesPage /> },
+        { path: "system/logs", element: <SystemLogsPage /> },
         { path: "settings/notifications", element: <NotificationPreferencesPage /> },
         { path: "system/legacy", element: <LegacyPage /> },
         { path: "system/legacy/reconcile", element: <LegacyReconcilePage /> },

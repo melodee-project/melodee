@@ -87,6 +87,40 @@ const COLUMNS: ReadonlyArray<Column<NowPlayingItem>> = [
       }`,
   },
   {
+    key: "threshold",
+    header: "Scrobble threshold",
+    render: (item) => {
+      if (item.scrobbleThresholdReached === undefined) {
+        return (
+          <span className="id-cell">
+            <span className="row-sub">
+              {item.playedMs === undefined ? "Not reported" : "Threshold unavailable"}
+            </span>
+            {item.playedMs === undefined ? null : (
+              <span className="row-sub">{formatDuration(item.playedMs)} played</span>
+            )}
+          </span>
+        );
+      }
+      return (
+        <span className="id-cell">
+          <StatusPill
+            tone={item.scrobbleThresholdReached ? "success" : "warning"}
+            label={
+              item.scrobbleThresholdReached
+                ? "Scrobble threshold reached"
+                : "Below scrobble threshold"
+            }
+            tooltip="Calculated from the server's current playback policy and this Track's verified duration."
+          />
+          {item.playedMs === undefined ? null : (
+            <span className="row-sub">{formatDuration(item.playedMs)} played</span>
+          )}
+        </span>
+      );
+    },
+  },
+  {
     key: "ends",
     header: "Likely until",
     render: (item) => formatDateTime(item.expectedEndAtMillis),
@@ -131,7 +165,7 @@ export function NowPlayingPage() {
     <>
       <PageHeader
         title="Now Playing"
-        description="Tracks likely playing across every account and device, inferred from scrobble start/stop notifications, authenticated stream activity and Track duration. This view never creates a play and is not a history list."
+        description="Tracks likely playing across every account and device from explicit client presence, scrobble starts and authenticated stream activity. A threshold badge is shown when listened time and verified duration are known. This view never creates a play and is not a history list."
         actions={
           <Button
             icon={<IconRefresh size={15} />}
@@ -190,12 +224,13 @@ export function NowPlayingPage() {
             >
               {items.length === 0 ? (
                 <EmptyState title="Nothing is likely playing right now">
-                  A session appears after a player sends a scrobble start notification
-                  or starts an authenticated stream, and disappears when it sends a
-                  stop, when its remaining Track duration plus the server grace window
-                  elapses, or when the Track is retired. A Track without a verified
-                  duration stays visible for the grace window after its last
-                  observation.
+                  A session appears after explicit native presence, a scrobble start
+                  notification or an authenticated stream. A completed, skipped or
+                  stopped occurrence is cleared and the terminal play remains in the
+                  listening history with its completion state. A session also disappears
+                  when its remaining Track duration plus the server grace window elapses
+                  or when the Track is retired. A Track without a verified duration
+                  stays visible for the grace window after its last observation.
                 </EmptyState>
               ) : (
                 <DataTable
@@ -203,7 +238,7 @@ export function NowPlayingPage() {
                   columns={COLUMNS}
                   rowKey={(item) => `${item.accountId}:${item.deviceId}`}
                   caption="Now Playing sessions"
-                  minWidth={1080}
+                  minWidth={1220}
                 />
               )}
             </Panel>
@@ -216,7 +251,19 @@ export function NowPlayingPage() {
                 last observation. Paused and expired sessions are not returned. The
                 server never fabricates a play from this operational state:{" "}
                 <code className="code-inline">listening_event</code> remains the
-                authoritative listening record.
+                authoritative listening record. Completion or skip clears the live
+                session; the terminal{" "}
+                <code className="code-inline">POST /api/v1/plays</code> record remains
+                the history fact with its completion state.
+              </p>
+              <p className="muted-block">
+                A native client can send explicit occurrence progress with a playback id
+                and cumulative played milliseconds, and may opt stream requests out of
+                inference with{" "}
+                <code className="code-inline">X-Melodee-Presence: explicit</code>. The
+                threshold badge compares that listened time with the server's current
+                play policy and the verified Track duration; it is omitted when either
+                fact is unavailable.
               </p>
               <p className="muted-block">
                 Account and device identity are shown only on this

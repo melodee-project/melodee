@@ -178,6 +178,7 @@ export const JOB_KINDS = [
   "reassess",
   "cleanup",
   "report",
+  "artwork_search",
 ] as const;
 
 export const RELEASE_CLASSIFICATIONS = [

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePaginationConfig } from "../../shared/pagination";
 import { ApiError, isAborted } from "../../api/errors";
 import {
   adminPreviewDynamicPlaylist,
@@ -39,8 +40,6 @@ type DraftSession = {
 };
 
 type Session = SavedSession | DraftSession;
-
-const DEFAULT_PAGE_SIZE = 25;
 
 function newIdempotencyKey(): string {
   const cryptoApi = globalThis.crypto;
@@ -126,13 +125,14 @@ function asApiError(caught: unknown): ApiError {
  * explicit refresh; nothing is reshuffled behind the operator's back.
  */
 export function usePlaylistEvaluation() {
+  const { defaultPageSize } = usePaginationConfig();
   const [status, setStatus] = useState<EvaluationStatus>("idle");
   const [page, setPage] = useState<PlaylistEvaluationPage | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [invalidation, setInvalidation] = useState<EvaluationInvalidation | null>(null);
   const [mode, setMode] = useState<EvaluationMode>("explicit");
   const [previousCount, setPreviousCount] = useState(0);
-  const [pageSize, setPageSizeState] = useState(DEFAULT_PAGE_SIZE);
+  const [pageSize, setPageSizeState] = useState(defaultPageSize);
 
   const sessionRef = useRef<Session | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
@@ -219,7 +219,7 @@ export function usePlaylistEvaluation() {
       idempotencyKey?: string;
     }) => {
       const selected = args.mode ?? mode;
-      const pageSize = args.pageSize ?? DEFAULT_PAGE_SIZE;
+      const pageSize = args.pageSize ?? defaultPageSize;
       const source: SavedSession = {
         kind: "saved",
         playlistId: args.playlistId,
@@ -236,7 +236,7 @@ export function usePlaylistEvaluation() {
         ),
       );
     },
-    [begin, mode],
+    [begin, defaultPageSize, mode],
   );
 
   const startDraft = useCallback(
@@ -247,7 +247,7 @@ export function usePlaylistEvaluation() {
       pageSize?: number;
     }) => {
       const selected = args.mode ?? mode;
-      const pageSize = args.pageSize ?? DEFAULT_PAGE_SIZE;
+      const pageSize = args.pageSize ?? defaultPageSize;
       const body: PlaylistPreviewRequest = {
         ...args.draft,
         mode: selected,
@@ -265,7 +265,7 @@ export function usePlaylistEvaluation() {
           : previewDynamicPlaylist(body, signal),
       );
     },
-    [begin, mode],
+    [begin, defaultPageSize, mode],
   );
 
   const readPage = useCallback(async (cursor: string | null) => {

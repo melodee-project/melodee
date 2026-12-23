@@ -1,0 +1,10 @@
+  +-- RELEASE INFO -------------------+
+  Artist .....: Example Artist
+  Album ......: Example Album
+  Year .......: 2001
+  Rip Date ...: 2024-06-12
+  +-- TRACKLIST ----------------------+
+  001. Opening Track                                            [00:12]
+  [02] Second Track                                             (00:12)
+  (03) Third Track                                              - 00:12
+  04 | Fourth Track                                             00:12

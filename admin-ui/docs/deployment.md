@@ -1,9 +1,9 @@
 # Deployment and reverse proxy
 
 This document describes a supportable deployment shape. It does **not** authorize
-a deployment: no tagged `2026.12.2` application release is published; the candidate
-Admin UI image is pinned in the distribution lock, but it is not deployed,
-production-qualified or independently security-reviewed.
+a deployment: no tagged `2026.12.11` application release is published; the
+candidate Admin UI image is published and digest-pinned in the distribution
+lock, but it is not production-qualified or independently security-reviewed.
 
 ## Same-origin shape
 

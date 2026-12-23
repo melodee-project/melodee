@@ -12,7 +12,7 @@
 // Prerequisites: `./scripts/dev up`; Playwright installed under website/.
 // Usage: node scripts/dev_auth_boundary.mjs
 import { createRequire } from "node:module";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -127,8 +127,14 @@ async function pacedContext(options) {
 }
 
 function compose(args) {
-  return execSync(
-    `docker compose -f ${process.env.MELODEE_DEV_COMPOSE_FILE ?? `${DISTRO}/compose.dev.yaml`} --env-file ${DEV_ENV_FILE} -p ${PROJECT} ${args}`,
+  const composeFile =
+    process.env.MELODEE_DEV_COMPOSE_FILE ?? `${DISTRO}/compose.dev.yaml`;
+  const extra = Array.isArray(args)
+    ? args
+    : String(args).trim().split(/\s+/).filter(Boolean);
+  return execFileSync(
+    "docker",
+    ["compose", "-f", composeFile, "--env-file", DEV_ENV_FILE, "-p", PROJECT, ...extra],
     { cwd: DISTRO, stdio: "ignore" },
   );
 }

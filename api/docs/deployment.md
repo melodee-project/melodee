@@ -31,9 +31,9 @@ docker run --rm --entrypoint /usr/local/bin/melodee-api \
 docker image inspect --format '{{json .Config.Labels}}' melodee-api:"$(cat VERSION)"-candidate
 ```
 
-`--version` must print `melodee-api 1.7.0`, and the labels must report the same
-version and revision. The current candidate and every earlier baseline are not
-published; see
+`--version` must print `melodee-api 1.17.0`, and the labels must report the same
+version and revision. A locally built candidate image is not published by this
+command; the released images are managed through the
 [release process](release-process.md).
 
 Pin the base images by digest in the release pipeline and record the digests.
@@ -120,7 +120,8 @@ origin; browser session cookies rely on it (ADR-0015). Examples:
 [nginx](../deploy/nginx-melodee.conf) and
 [Caddy](../deploy/Caddyfile). Preserve `Origin` and `Sec-Fetch-*`; enable HTTPS/HSTS;
 rate-limit `/api/v1/public/shares/` (the API has no per-IP limiter); raise body
-limits for artwork (10 MiB) but not globally.
+limits for artwork to match `MELODEE_ARTWORK_MAX_BYTES` (default 50 MiB) but not
+globally. The API remains authoritative if an external proxy is lower or higher.
 
 The API remains headless: do not bake either UI into this image, and do not expose
 `/api/v1/admin/*` to the public internet without the proxy's authentication layer

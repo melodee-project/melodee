@@ -319,7 +319,7 @@ test("release classification is revisioned and review resolution is deliberate",
     page.getByRole("heading", { level: 1, name: "Integration Release" }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "Curation" }).click();
-  await page.getByRole("button", { name: "Edit release" }).click();
+  await page.getByRole("button", { name: "Edit release" }).first().click();
   await page.locator("#release-curation-classification").click();
   await page.getByRole("option", { name: /compilation/i }).click();
   await page.getByRole("button", { name: "Save Release" }).click();

@@ -263,7 +263,7 @@ fn every_mounted_native_operation_is_published() {
     // source scan is deterministic and does not need router introspection.
     let source = std::fs::read_to_string("src/http/api/mod.rs").expect("api router source");
     let start = source
-        .find("pub fn router() -> Router<AppState> {")
+        .find("pub fn router(max_artwork_bytes: usize) -> Router<AppState> {")
         .expect("router");
     let end = source[start..]
         .find("/// Attach a correlation id and echo it on the response.")
@@ -369,8 +369,8 @@ fn administrative_inventory_is_complete_and_scope_classified() {
         "administrative operations must not shrink without an explicit contract change: {admin_count}"
     );
     assert_eq!(inventory["totalAdminOperations"], admin_count);
-    assert_eq!(inventory["byScope"]["operations.write"], 11);
-    assert_eq!(inventory["byScope"]["operations.read"], 9);
+    assert_eq!(inventory["byScope"]["operations.write"], 12);
+    assert_eq!(inventory["byScope"]["operations.read"], 11);
     assert_eq!(inventory["byScope"]["interactive-only"], 32);
     assert_eq!(inventory["byScope"]["reporting.read"], 12);
     assert_eq!(inventory["byScope"]["providers.read"], 1);

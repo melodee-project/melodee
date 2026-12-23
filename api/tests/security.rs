@@ -710,19 +710,18 @@ async fn sensitive_admin_mutations_require_recent_interactive_proof() {
     use melodee_api::store::operations;
 
     let harness = Harness::create().await;
-    for capability in ["admin_catalog", "admin_accounts"] {
+    for capability in ["admin_catalog", "admin_accounts", "admin_storage"] {
         operations::grant_capability(&harness.db.pool, harness.account, capability, "test")
             .await
             .expect("grant");
     }
-    let track = PublicId::<kind::Track>::generate().to_hyphenated();
-    let merge = format!("/api/v1/admin/tracks/{track}/merge");
-    let body = serde_json::json!({ "targetTrackId": PublicId::<kind::Track>::generate().to_hyphenated(), "reason": "test" });
+    let target = "/api/v1/admin/storage/volumes";
+    let body = serde_json::json!({ "name": "step-up-check" });
 
     // A fresh interactive session passes the freshness gate (the operation may
-    // still fail on a missing object, which is not an authorization failure).
+    // still fail on validation, which is not an authorization failure).
     let status = harness
-        .call_json("POST", &merge, Some(&harness.token), body.clone())
+        .call_json("POST", target, Some(&harness.token), body.clone())
         .await;
     assert_ne!(status, StatusCode::FORBIDDEN, "{status}");
 
@@ -737,7 +736,7 @@ async fn sensitive_admin_mutations_require_recent_interactive_proof() {
     .execute(&harness.db.pool)
     .await
     .expect("age session");
-    let (status, _, body_bytes) = harness.call("POST", &merge, Some(&harness.token)).await;
+    let (status, _, body_bytes) = harness.call("POST", target, Some(&harness.token)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(
         error_code(&body_bytes).as_deref(),
@@ -760,7 +759,7 @@ async fn sensitive_admin_mutations_require_recent_interactive_proof() {
         now,
     )
     .await;
-    let (status, _, body_bytes) = harness.call("POST", &merge, Some(&scoped)).await;
+    let (status, _, body_bytes) = harness.call("POST", target, Some(&scoped)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(
         error_code(&body_bytes).as_deref(),

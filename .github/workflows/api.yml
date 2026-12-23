@@ -132,6 +132,8 @@ jobs:
         run: cargo nextest run --test object_ownership
       - name: Authentication failure recovery
         run: cargo nextest run --test auth_failure_recovery
+      - name: Artwork discovery, recovery and provider fixtures (ADR-0100)
+        run: cargo nextest run --test artwork_manager
 
   database-18:
     name: catalog schema suite (PostgreSQL 18)

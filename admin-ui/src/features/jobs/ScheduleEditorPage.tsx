@@ -28,7 +28,12 @@ import {
 } from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
-import { formatDateTime, formatInterval, humanizeToken } from "../../shared/format";
+import {
+  formatDateTime,
+  formatInterval,
+  humanizeToken,
+  jobKindLabel,
+} from "../../shared/format";
 import { JOB_KINDS, OVERLAP_POLICIES } from "../../shared/status";
 
 const UNITS = [
@@ -301,7 +306,7 @@ function EditSchedule({
         <Panel title="Schedule" icon={<IconCalendar size={17} />}>
           <KeyValueList
             items={[
-              { term: "Job kind", value: humanizeToken(schedule.kind) },
+              { term: "Job kind", value: jobKindLabel(schedule.kind) },
               { term: "Interval", value: formatInterval(schedule.intervalMs) },
               { term: "Next due", value: formatDateTime(schedule.nextRunAtMs) },
               { term: "Overlap policy", value: humanizeToken(schedule.overlapPolicy) },

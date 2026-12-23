@@ -4,9 +4,9 @@
 
 The Auth UI uses Calendar Versioning `YYYY.M.PATCH` (unpadded month, patch from
 zero), independently of the API's Semantic Versioning. The current application
-version is `2026.12.0` with release status `initial-release`; no tagged
-application release is published, the candidate image is pinned in the
-distribution lock, and no tag, push or deploy is authorized by this document. The supported API contract is declared separately in
+version is `2026.12.2` with release status `initial-release`; no tagged
+application release is published, the image is published to GHCR and pinned by
+digest in the distribution lock, and no tag, push or deploy is authorized by this document. The supported API contract is declared separately in
 `release-metadata.json`:
 
 ```json
@@ -14,7 +14,7 @@ distribution lock, and no tag, push or deploy is authorized by this document. Th
 ```
 
 Required capabilities are declared in the same file. The vendored contract
-baseline is `1.7.0` (SHA-256 `f7e61d55…`). Do not infer API compatibility from the
+baseline is `1.17.0` (SHA-256 `62b9fa6e…`). Do not infer API compatibility from the
 CalVer value.
 
 ## Candidate build

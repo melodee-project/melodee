@@ -49,6 +49,7 @@ the set changes without updating the policy and tests.
 | `serialize-javascript` | `7.1.4` | `copy-webpack-plugin@11.0.0` and `css-minimizer-webpack-plugin@5.0.1` -> `^6` | GHSA-5c6j-r48x-rmvq (high), GHSA-qj8w-gfj5-8c6v, GHSA-m5mm-p8h7-m29v; fixed in `7.1.3+`. | Production build (both plugins run in the build). | Both webpack plugins accept `serialize-javascript >=7.1.4`. |
 | `websocket-driver` | `0.8.3` | `sockjs@0.3.24` and `faye-websocket@0.11.4` -> `^0.7.4` | Denial of service and message-corruption advisories fixed in `0.8.1+`; `sockjs@0.3.24` is the latest release and still pins `^0.7.4`, so upstream cannot fix it yet. | `scripts/websocket-driver.test.mjs` performs a real WebSocket handshake and echo through `faye-websocket`, the exact adapter `sockjs` uses. | `sockjs` (or its replacement) accepts `websocket-driver >=0.8.3`; verify with the same test. |
 | `uuid` | `11.1.1` | `sockjs@0.3.24` -> `^8.3.2` (via `webpack-dev-server`) | GHSA-w5hq-g745-h8pq (moderate); `uuid@8` also deprecated. Fixed in `11.1.1`. | `docusaurus start` dev server and browser checks (sockjs/HMR path). | `sockjs`/`webpack-dev-server` update; or `uuid` is no longer a transitive dependency. |
+| `parse5` | `8.1.1` | `cheerio@1.0.0-rc.12` and `cheerio@1.2.0` -> `^7`; `parse5-htmlparser2-tree-adapter@7.1.0` and `parse5-parser-stream@7.1.2` -> `^7` | GHSA-wp8c-jm64-5g84 (high) denial of service through incorrect low-surrogate pairing; fixed in `8.1.1`. The current Docusaurus and Cheerio releases still declare `^7`. | `scripts/parse5.test.mjs` resolves the override through the Docusaurus blog and local-search Cheerio chains, asserts `8.1.1`, and parses valid and malformed low-surrogate HTML; all three production builds exercise the same chains. | Every consumer declares `parse5 >=8.1.1`; verify with the same test. |
 
 These overrides do not change the public website output. They replace only
 build/dev transitive packages.
@@ -117,6 +118,13 @@ Docusaurus packages and `@easyops-cn/docusaurus-search-local`). Adding the
 reviewed `css-what@8.1.0` override restored 0 critical, 0 high, 0 moderate and
 0 low with `@docusaurus/core` still pinned to its latest published `3.10.2`.
 See [`../design/evidence/website/audit-2026-12-10.md`](../design/evidence/website/audit-2026-12-10.md).
+
+2026-12-22: the newly published `parse5` advisory GHSA-wp8c-jm64-5g84
+reintroduced 8 high results through both Cheerio chains (Docusaurus blog
+content and local search). Adding the reviewed `parse5@8.1.1` override restored
+0 critical, 0 high, 0 moderate and 0 low with `@docusaurus/core` and its official
+plugins still aligned at `3.10.2`. See
+[`../design/evidence/website/audit-2026-12-22.md`](../design/evidence/website/audit-2026-12-22.md).
 
 ## Removal procedure
 

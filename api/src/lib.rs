@@ -29,6 +29,9 @@
 
 pub mod air;
 pub mod artwork;
+pub mod artwork_classification;
+pub mod artwork_manager;
+pub mod artwork_providers;
 pub mod auth;
 pub mod bootstrap_cli;
 pub mod calibration;
@@ -50,6 +53,7 @@ pub mod media;
 pub mod metadata;
 pub mod metrics;
 pub mod mql;
+pub mod musicbrainz_mirror;
 pub mod notify;
 pub mod playlist;
 pub mod provider_artwork;

@@ -6,6 +6,7 @@ import {
   IconDisc,
   IconEdit,
   IconPhoto,
+  IconSearch,
   IconShieldCheck,
   IconTrash,
 } from "@tabler/icons-react";
@@ -40,6 +41,7 @@ import { ArtistCard } from "./CatalogCards";
 import { ReleaseCurationDialog } from "./ReleaseCurationDialog";
 import { ReleaseAliasesPanel } from "./ReleaseAliasesPanel";
 import { ReleaseMergeDialog } from "./ReleaseMergeDialog";
+import { FindMusicbrainzReleaseDialog } from "./FindMusicbrainzReleaseDialog";
 import { humanizeToken } from "../../shared/format";
 
 const MEMBERSHIP_COLUMNS: ReadonlyArray<Column<Membership>> = [
@@ -83,6 +85,8 @@ export function ReleaseDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [tab, setTab] = useState<"overview" | "curation">("overview");
   const [editing, setEditing] = useState(false);
+  const [findingMbRelease, setFindingMbRelease] = useState(false);
+  const [artworkVersion, setArtworkVersion] = useState(0);
   const [merging, setMerging] = useState(false);
   usePageTitle("Release detail");
   const capabilities = useCapabilities();
@@ -107,6 +111,28 @@ export function ReleaseDetailPage() {
         actions={
           <>
             <LinkButton to="/library/releases">Back to Releases</LinkButton>
+            <Button
+              icon={<IconEdit size={15} />}
+              disabled={catalogDenied || !release.data}
+              onClick={() => setEditing(true)}
+            >
+              Edit release
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<IconSearch size={15} />}
+              disabled={
+                catalogDenied || !release.data || !release.data.mainArtistMusicbrainzId
+              }
+              title={
+                release.data && !release.data.mainArtistMusicbrainzId
+                  ? "Set the Artist's MusicBrainz ID first"
+                  : undefined
+              }
+              onClick={() => setFindingMbRelease(true)}
+            >
+              Find MusicBrainz Release
+            </Button>
             <LinkButton
               to={`/corrections/locks/release/${releaseId}`}
               icon={<IconShieldCheck size={15} />}
@@ -159,6 +185,7 @@ export function ReleaseDetailPage() {
       ) : null}
       {release.data ? (
         <ReleaseCurationDialog
+          key={`${release.data.revision}:${release.data.musicbrainzReleaseId ?? ""}:${release.data.musicbrainzReleaseGroupId ?? ""}`}
           opened={editing}
           release={release.data}
           disabledReason={
@@ -168,6 +195,21 @@ export function ReleaseDetailPage() {
           }
           onClose={() => setEditing(false)}
           onSaved={release.reload}
+        />
+      ) : null}
+      {release.data && release.data.mainArtistMusicbrainzId ? (
+        <FindMusicbrainzReleaseDialog
+          key={`${release.data.id}:${release.data.revision}:${findingMbRelease ? "open" : "closed"}`}
+          opened={findingMbRelease}
+          release={release.data}
+          artistMbid={release.data.mainArtistMusicbrainzId}
+          onClose={() => setFindingMbRelease(false)}
+          onSaved={(result) => {
+            release.reload();
+            if (result.coverFetched) {
+              setArtworkVersion((v) => v + 1);
+            }
+          }}
         />
       ) : null}
       <AsyncBoundary
@@ -217,6 +259,36 @@ export function ReleaseDetailPage() {
                           term: "Release id",
                           value: <span className="mono-block">{release.data.id}</span>,
                         },
+                        {
+                          term: "MusicBrainz Release ID",
+                          value: release.data.musicbrainzReleaseId ? (
+                            <a
+                              className="mono"
+                              href={`https://musicbrainz.org/release/${release.data.musicbrainzReleaseId}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {release.data.musicbrainzReleaseId}
+                            </a>
+                          ) : (
+                            "Not set"
+                          ),
+                        },
+                        {
+                          term: "MusicBrainz Release Group ID",
+                          value: release.data.musicbrainzReleaseGroupId ? (
+                            <a
+                              className="mono"
+                              href={`https://musicbrainz.org/release-group/${release.data.musicbrainzReleaseGroupId}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {release.data.musicbrainzReleaseGroupId}
+                            </a>
+                          ) : (
+                            "Not set"
+                          ),
+                        },
                       ]}
                     />
                     <p className="muted-block" style={{ marginTop: 10 }}>
@@ -256,7 +328,11 @@ export function ReleaseDetailPage() {
                       </LinkButton>
                     }
                   >
-                    <OwnerArtworkPanel ownerKind="release" ownerId={releaseId} />
+                    <OwnerArtworkPanel
+                      key={`release:${releaseId}:${artworkVersion}`}
+                      ownerKind="release"
+                      ownerId={releaseId}
+                    />
                   </Panel>
 
                   <Panel

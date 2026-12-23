@@ -369,7 +369,7 @@ Design kit v1.0.0 · 2026-11-30 historical visual baseline. The kit retains 63 v
 - Route: `/library/artwork/:ownerKind/:ownerId` · scope: **Core**
 - Purpose: Manage revisioned artwork through documented upload, fetch and prune operations.
 - Visual references: [light](../mockups/light/artwork.png) · [dark](../mockups/dark/artwork.png) · [HTML](../preview/artwork.html).
-- Contract and interaction rule: List current/retired/additional revisions for the selected owner with cursor pagination and open a revision's detail. Constrain kind to the actual enum; uploads accept JPEG/PNG/WebP up to 10 MiB; URL fetch accepts public HTTPS image URLs (or configured allowlisted hosts).
+- Contract and interaction rule: List current/retired/additional revisions for the selected owner with cursor pagination and open a revision's detail. Constrain kind to the actual enum; uploads accept JPEG/PNG/WebP up to the server-configured artwork maximum (default 50 MiB); URL fetch accepts public HTTPS image URLs (or configured allowlisted hosts).
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### artwork-prune — Artwork maintenance
@@ -474,7 +474,7 @@ Design kit v1.0.0 · 2026-11-30 historical visual baseline. The kit retains 63 v
 - Route: `/access/accounts/:accountId/profile` · scope: **Core**
 - Purpose: Show one account's profile, all-time listening counts and a bounded 30-day statistics panel.
 - Visual references: none yet (post-baseline screen; implementation coverage in `design/evidence/implementation/screen-coverage.md`).
-- Contract and interaction rule: Visible to platform administrators holding `admin_accounts` and, through the self route, to the account owner. Display-name (1–200 characters) and JPEG/PNG avatar (≤10 MiB) editing are guarded; no contact addresses, credential secrets or fabricated metrics.
+- Contract and interaction rule: Visible to platform administrators holding `admin_accounts` and, through the self route, to the account owner. Display-name (1–200 characters) and JPEG/PNG avatar (≤ the server-configured artwork maximum, default 50 MiB) editing are guarded; no contact addresses, credential secrets or fabricated metrics.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### account-action — Account security action

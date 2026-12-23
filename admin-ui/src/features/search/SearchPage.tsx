@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, NavLink } from "react-router";
 import { IconSearch } from "@tabler/icons-react";
 import { searchCatalog, searchCatalogPage } from "../../api/endpoints";
 import { useApiResource } from "../../shared/useApiResource";
+import { usePaginationConfig } from "../../shared/pagination";
 import { PageHeader, Panel, StatusPill } from "../../design-system/layout";
 import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
@@ -96,13 +97,14 @@ const trackColumns: ReadonlyArray<Column<Track>> = [
 
 export function SearchPage() {
   const navigate = useNavigate();
+  const { defaultPageSize } = usePaginationConfig();
   const [params] = useSearchParams();
   const query = (params.get("q") ?? "").trim();
   usePageTitle(query ? `Search · ${query}` : "Search");
 
   const result = useApiResource(
-    (signal) => searchCatalog(query, 50, signal),
-    `search:${query}`,
+    (signal) => searchCatalog(query, defaultPageSize, signal),
+    `search:${query}:${defaultPageSize}`,
     { enabled: query.length > 0 },
   );
 
@@ -151,7 +153,7 @@ export function SearchPage() {
     setPending(kind);
     setLoadError(null);
     try {
-      const page = await searchCatalogPage(query, kind, 50, cursor);
+      const page = await searchCatalogPage(query, kind, defaultPageSize, cursor);
       if (kind === "artists") {
         setExtraArtists((current) => [...current, ...page.artists]);
       } else if (kind === "releases") {

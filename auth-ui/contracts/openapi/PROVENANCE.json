@@ -9,16 +9,16 @@
   "upstreamPath": "api/openapi/v1/openapi.json",
   "artifact": "contracts/openapi/v1/openapi.json",
   "openapi": "3.1.0",
-  "contractVersion": "1.16.0",
-  "contractStatus": "remediation-candidate",
+  "contractVersion": "1.17.0",
+  "contractStatus": "candidate",
   "apiMajor": "1",
-  "artifactSha256": "a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360",
-  "artifactBytes": 911768,
+  "artifactSha256": "816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf",
+  "artifactBytes": 1032787,
   "surface": {
-    "paths": 250,
-    "operations": 309,
-    "schemas": 409,
-    "administrativeOperations": 140
+    "paths": 274,
+    "operations": 336,
+    "schemas": 458,
+    "administrativeOperations": 165
   },
   "generatedTypes": "src/api/schema.d.ts",
   "generator": "openapi-typescript 7.13.0",
@@ -27,7 +27,7 @@
     "fromSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
     "policy": "One reviewed explicit transition from the never-published 1.0.0 release baseline candidate to the 1.0.1 independent-review remediation candidate. No open-ended version downgrade bypass exists in the application or its checks."
   },
-  "note": "Vendored byte-for-byte from the authoritative repository artifact api/openapi/v1/openapi.json (contract 1.0.1, SHA-256 9241a9ab\u2026). 1.0.1 is the independent-review remediation candidate for the never-published 1.0.0 baseline and is not published or production-qualified. `make contracts-check` enforces the copy. Do not hand-edit.",
+  "note": "Vendored byte-for-byte from the authoritative repository artifact api/openapi/v1/openapi.json (contract 1.16.0, SHA-256 aeecdab2650a\u2026). 1.16.0 is the unreleased artwork candidate over the published v1.16.0 baseline and is not published or production-qualified. `make contracts-check` enforces the copy. Do not hand-edit.",
   "consolidation": {
     "consolidated": true,
     "repository": "melodee-project/melodee",

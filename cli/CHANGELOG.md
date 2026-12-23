@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+## 2026.12.11 — artwork manager and configurable artwork size (2026-12-22)
+
+### Added
+
+- New `admin artwork` subcommands expose durable searches (`searches`,
+  `search-show`, `find`, `preview`), scheduled nightly preview/run, provider
+  readiness, Artist artwork totals, purpose lock/unlock, revision restore,
+  proposed identity evidence, exclusion list/revoke and queued review-only
+  alternatives search/status/preview/select (ADR-0016, ADR-0100).
+
+### Changed
+
+- `admin artwork upload` and `admin accounts avatar-upload` now validate the
+  file against the server-reported `maxArtworkBytes` from capabilities instead
+  of a fixed 10 MiB constant; when an older server omits the field, the API
+  remains the upper-bound authority. Help and `admin coverage` text describe the
+  server-configured maximum (ADR-0101).
+- The vendored contract now has 328 operations (159 administrative). `melodee
+  admin coverage` reflects the additive artwork-search, provider-status, lock,
+  restore and exclusion operations; existing commands and flags are unchanged
+  (ADR-0016, ADR-0100). CLI user documentation now reports the current
+  267-path / 328-operation / 159-administrative surface and places the new
+  artwork subcommands under `Added`.
+
+### Fixed
+
+- Local NFO diagnostics now recognize bracketed track positions, `|`
+  separators, nested XML `<track>` entries, XML headers followed by a plain tracklist and
+  trailing `[mm:ss]`/`(mm:ss)`/`hh:mm:ss` durations, and no longer include those durations in reported track
+  titles (ADR-0090, ADR-0094, ADR-0097).
+- Local metadata diagnostics now accept legacy single-byte sidecars whose bytes
+  decode identically in CP1251 and CP1252 (labelled `CP1251/CP1252 shared`), and
+  ambiguous legacy decode diagnostics name CP1251 and CP1252 with the byte
+  offset and source line of the first differing byte (ADR-0094, ADR-0097).
+
 ## 2026.12.10 — offline metadata diagnostics and sidecar parsers (2026-12-19)
 
 ### Added

@@ -14,6 +14,8 @@
 pub mod accounts;
 pub mod artist_merge;
 pub mod artist_relationships;
+pub mod artwork_identity;
+pub mod artwork_search;
 pub mod artworks;
 pub mod auto_ingest;
 pub mod bootstrap;

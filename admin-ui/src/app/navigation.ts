@@ -244,6 +244,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         match: ["/integrations/providers"],
         requires: ["admin_providers"],
       },
+      {
+        label: "MusicBrainz Database",
+        to: "/integrations/musicbrainz",
+        match: ["/integrations/musicbrainz"],
+        requires: ["admin_catalog"],
+      },
     ],
   },
   {
@@ -316,6 +322,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: "Configuration",
         to: "/system/configuration",
         match: ["/system/configuration"],
+        requires: ["admin_jobs"],
+      },
+      {
+        label: "View Logs",
+        to: "/system/logs",
+        match: ["/system/logs"],
         requires: ["admin_jobs"],
       },
       {

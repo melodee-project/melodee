@@ -49,7 +49,7 @@ const COLUMNS: ReadonlyArray<Column<Release>> = [
 
 export function VirtualReleasesPage() {
   usePageTitle("Library · Virtual Releases");
-  const navigation = useListNavigation(100);
+  const navigation = useListNavigation();
   const [localFilter, setLocalFilter] = useState("");
   const releases = useApiResource(
     (signal) => listReleases(navigation.limit, navigation.cursor, signal),

@@ -1,20 +1,18 @@
 # API contract pin and reconciliation
 
 Authoritative source: `api/openapi/v1/openapi.json` in this consolidated
-repository, `info.version = 1.7.0`, artifact SHA-256
-`f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`, 799,548 bytes,
-234 paths, 287 operations, 363 schemas and 126 administrative operations.
+repository, `info.version = 1.17.0`, artifact SHA-256
+`62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362`, 1,001,077 bytes,
+267 paths, 328 operations, 444 schemas and 159 administrative operations.
 
-`1.7.0` adds the audited one-way Artist merge (preview, merge and saved mapping
-report), review bulk deletion, the completeness and two missing-artwork reports,
-read-only Configuration and Doctor diagnostics, Jellyfin `/Users/Public` (empty
-by design) and authenticated `/System/Info`, profile and avatar operations, invitation
-re-issue, Track metadata/tag write-back, and the catalog report's
-`tracksWithoutPreferredAsset` field. The URL major remains `/api/v1`; published
-operations are preserved and no operation was removed or redefined. Development-era
-revisions (`1.6.2`/`1.8.0`) remain internal history, never supported public
-versions. Provenance is stored in `contracts/openapi/PROVENANCE.json`. The
-vendored copy is byte-identical to the authoritative artifact.
+`1.17.0` adds purpose-aware artwork discovery and replacement with durable
+searches, provider status, identity evidence, purpose locks, revision restore and
+exclusions (ADR-0100), plus a configurable per-server maximum artwork source-image
+size (ADR-0101). The URL major remains `/api/v1`; published operations are
+preserved and no operation was removed or redefined. Development-era revisions
+(`1.6.2`/`1.8.0`) remain internal history, never supported public versions.
+Provenance is stored in `contracts/openapi/PROVENANCE.json`. The vendored copy is
+byte-identical to the authoritative artifact.
 
 ## Vendored artifact and generation
 
@@ -38,8 +36,8 @@ npm run contract:check
 - a stale generated type file;
 - missing required schemas.
 
-The current gate reports 287 operations, 166 referenced inventory operations and
-363 schemas. The inventory's `166` is the computed total over 76 entries; update
+The current gate reports 328 operations, 183 referenced inventory operations and
+444 schemas. The inventory's `183` is the computed total over 77 entries; update
 the expected constant in `scripts/check-contract.mjs` only when the inventory
 intentionally changes.
 

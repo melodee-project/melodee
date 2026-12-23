@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::types::Uuid;
 
-use super::{ApiError, Authenticated, MAX_PAGE_SIZE, path_id, system_now_ms};
+use super::{ApiError, Authenticated, default_page_size, max_page_size, path_id, system_now_ms};
 use crate::http::AppState;
 use crate::playlist::authorization::{Actor, DefinitionPermissions, ResolvedDefinition};
 use crate::playlist::definition::{self as definition_service, DefinitionInput};
@@ -525,11 +525,12 @@ fn sort_param(value: Option<&str>) -> Result<DefinitionSort, ApiError> {
 }
 
 fn page_limit(value: Option<u32>) -> Result<u32, ApiError> {
-    let limit = value.unwrap_or(25);
-    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+    let max_size = max_page_size();
+    let limit = value.unwrap_or_else(default_page_size);
+    if !(1..=max_size).contains(&limit) {
         return Err(ApiError::bad_request(
             "invalid_limit",
-            format!("limit must be 1-{MAX_PAGE_SIZE}"),
+            format!("limit must be 1-{max_size}"),
         ));
     }
     Ok(limit)

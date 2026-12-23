@@ -2,9 +2,9 @@
   "schema": 1,
   "status": "imported",
   "title": "Melodee Native API",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "openapi": "3.1.0",
-  "description": "Melodee native API. Release 1.16.0: a MINOR release over the published 1.15.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0097, ADR-0098, ADR-0099. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+  "description": "Melodee native API. Release 1.17.0: a MINOR release over the published 1.16.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0100, ADR-0101. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
   "license": {
     "name": "MIT",
     "identifier": "MIT"
@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "a22bf649e500dc61e2d010eae4fb0c80bc4d04a8d686d3501de6f89c39144360"
+    "sha256": "816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 140
+      "count": 165
     },
     {
       "name": "favorites",
@@ -56,7 +56,7 @@
     },
     {
       "name": "playback",
-      "count": 8
+      "count": 10
     },
     {
       "name": "search",
@@ -75,8 +75,8 @@
       "count": 2
     }
   ],
-  "pathCount": 250,
-  "operationCount": 309,
+  "pathCount": 274,
+  "operationCount": 336,
   "operations": [
     {
       "method": "GET",
@@ -405,7 +405,7 @@
       "anchor": "operation-uploadadminaccountavatar",
       "tag": "admin",
       "summary": "Upload a custom account avatar",
-      "description": "Accepts image/jpeg or image/png bytes up to 10 MiB and stores the new revision. Requires admin_accounts and recent authentication.",
+      "description": "Accepts image/jpeg or image/png bytes up to the configured artwork maximum (default 50 MiB) and stores the new revision. Requires admin_accounts and recent authentication.",
       "deprecated": false,
       "security": "bearerAuth, cookieAuth",
       "parameters": [
@@ -475,7 +475,7 @@
         },
         {
           "status": "413",
-          "description": "Avatar exceeds the upload bound",
+          "description": "Avatar exceeds the configured artwork maximum",
           "contentTypes": [
             "application/json"
           ]
@@ -1547,6 +1547,89 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/artists/{artist_id}/artwork-summary",
+      "operationId": "adminArtistArtworkSummary",
+      "anchor": "operation-adminartistartworksummary",
+      "tag": "admin",
+      "summary": "Read full-discography artwork counts",
+      "description": "Server-side counts over the main Artist or explicit Release-credit membership, independent of Release pagination.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "purpose",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Artwork summary",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/artists/{artist_id}/locks",
       "operationId": "adminArtistLocks",
       "anchor": "operation-adminartistlocks",
@@ -2012,6 +2095,900 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-alternatives",
+      "operationId": "adminSearchArtworkAlternatives",
+      "anchor": "operation-adminsearchartworkalternatives",
+      "tag": "admin",
+      "summary": "Search transient review-only artwork alternatives",
+      "description": "Explicitly queries providers configured in review_required mode, validates candidates, and holds original/preview bytes only in process memory for a short expiry. No provider URL, response or image is stored in PostgreSQL or managed storage.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ArtworkAlternativesRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "202",
+          "description": "Review search queued",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-alternatives/{candidate_id}/preview",
+      "operationId": "adminPreviewArtworkAlternative",
+      "anchor": "operation-adminpreviewartworkalternative",
+      "tag": "admin",
+      "summary": "Preview one transient review candidate",
+      "description": "Returns the server-generated JPEG preview for a non-expired candidate held in process memory. Requires admin_catalog.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "candidate_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "JPEG preview",
+          "contentTypes": [
+            "image/jpeg"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-alternatives/{candidate_id}/select",
+      "operationId": "adminSelectArtworkAlternative",
+      "anchor": "operation-adminselectartworkalternative",
+      "tag": "admin",
+      "summary": "Explicitly select a review-only artwork alternative",
+      "description": "Revalidates the candidate owner, purpose, exclusion/current identity, provider review mode, expected revision and owner lock before conditional publication. The original provider URL is never accepted from the client.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "candidate_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ArtworkAlternativeSelectRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Published revision",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Stale or excluded candidate",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-alternatives/{request_id}",
+      "operationId": "adminGetArtworkAlternativeRequest",
+      "anchor": "operation-admingetartworkalternativerequest",
+      "tag": "admin",
+      "summary": "Read an asynchronous review search request",
+      "description": "Returns the worker status and transient review candidates for a review-search job. Provider calls occur only in the worker. Candidate bytes remain in process memory until expiry.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "request_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Review request state",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-providers",
+      "operationId": "adminListArtworkProviders",
+      "anchor": "operation-adminlistartworkproviders",
+      "tag": "admin",
+      "summary": "List effective artwork provider status",
+      "description": "Sanitized provider modes, credential readiness, limits and night schedule settings.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Provider status",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-searches",
+      "operationId": "adminListArtworkSearches",
+      "anchor": "operation-adminlistartworksearches",
+      "tag": "admin",
+      "summary": "List recent artwork search batches",
+      "description": "Returns durable batch receipts ordered by newest first.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Recent batches",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-searches",
+      "operationId": "adminSubmitArtworkSearch",
+      "anchor": "operation-adminsubmitartworksearch",
+      "tag": "admin",
+      "summary": "Submit a durable artwork search batch",
+      "description": "Creates explicit owner targets or a server-resolved Artist missing-cover set and returns 202. Provider calls happen only in the worker.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Optional replay-protection key. Reusing the same key with the same request returns the existing batch without new work."
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ArtworkSearchRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "202",
+          "description": "Accepted search receipt",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Stale selected artwork",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-searches/{search_id}",
+      "operationId": "adminGetArtworkSearch",
+      "anchor": "operation-admingetartworksearch",
+      "tag": "admin",
+      "summary": "Read artwork search progress and targets",
+      "description": "Cursor-paged target outcomes and committed counts for one durable batch.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "search_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Batch detail",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-searches/{search_id}/cancel",
+      "operationId": "adminCancelArtworkSearch",
+      "anchor": "operation-admincancelartworksearch",
+      "tag": "admin",
+      "summary": "Cancel an artwork search batch",
+      "description": "Cancels pending and running targets while retaining completed artwork changes.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "search_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Cancelled batch",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/artwork-searches/nightly-preview",
+      "operationId": "adminPreviewNightlyArtwork",
+      "anchor": "operation-adminpreviewnightlyartwork",
+      "tag": "admin",
+      "summary": "Preview the nightly missing-artwork backlog",
+      "description": "Counts eligible Artists and Releases using indexed catalog reads only. No provider call, work insertion, schedule change or artwork mutation occurs.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Success",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-searches/nightly-run",
+      "operationId": "adminRunNightlyArtwork",
+      "anchor": "operation-adminrunnightlyartwork",
+      "tag": "admin",
+      "summary": "Run a bounded missing-artwork sweep now",
+      "description": "Server-resolves up to the configured nightly owner limit currently missing artwork and enqueues one durable batch. Existing primaries are never replaced.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "202",
+          "description": "Accepted batch",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/artwork-searches/preview",
+      "operationId": "adminPreviewArtworkSearch",
+      "anchor": "operation-adminpreviewartworksearch",
+      "tag": "admin",
+      "summary": "Preview artwork search confirmation counts",
+      "description": "Counts missing, existing, manual and locked targets without provider calls, work rows or artwork changes.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ArtworkSearchPreviewRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Preview counts",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/artworks",
       "operationId": "adminListOwnerArtworks",
@@ -2041,6 +3018,15 @@
           "description": null
         },
         {
+          "name": "role",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
           "name": "limit",
           "in": "query",
           "required": false,
@@ -2057,6 +3043,15 @@
           "type": "string",
           "format": "uuid",
           "description": null
+        },
+        {
+          "name": "current",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Return only the authoritative current primary artwork for ownerKind and ownerId; cannot be combined with cursor."
         }
       ],
       "requestBody": null,
@@ -2190,7 +3185,7 @@
       ],
       "requestBody": {
         "required": true,
-        "description": "Raw JPEG, PNG or WebP body, 1 byte..10 MiB. Decoded dimensions must be <=12000 and <=80,000,000 pixels.",
+        "description": "Raw JPEG, PNG or WebP body, 1 byte..configured artwork maximum (default 50 MiB). Decoded dimensions must be <=12000 and <=80,000,000 pixels.",
         "contentTypes": [
           "image/jpeg",
           "image/png",
@@ -2248,13 +3243,174 @@
         },
         {
           "status": "413",
-          "description": "Body exceeds the 10 MiB limit",
+          "description": "Body exceeds the configured artwork maximum",
           "contentTypes": []
         },
         {
           "status": "503",
           "description": "No writable storage volume",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions",
+      "operationId": "adminListArtworkExclusions",
+      "anchor": "operation-adminlistartworkexclusions",
+      "tag": "admin",
+      "summary": "List owner/purpose artwork exclusions",
+      "description": "Returns durable incorrect-image exclusions and their revocation state. Exclusions are scoped to the owner and purpose and never delete artwork.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "owner_kind",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "owner_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Success",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/exclusions/{exclusion_id}",
+      "operationId": "adminRevokeArtworkExclusion",
+      "anchor": "operation-adminrevokeartworkexclusion",
+      "tag": "admin",
+      "summary": "Revoke an artwork exclusion",
+      "description": "Reverses an owner/purpose exclusion so a previously rejected image may be considered again.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "owner_kind",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "owner_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "exclusion_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Success",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },
@@ -2335,6 +3491,378 @@
           "status": "404",
           "description": "Not found",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/identity",
+      "operationId": "adminGetArtworkIdentity",
+      "anchor": "operation-admingetartworkidentity",
+      "tag": "admin",
+      "summary": "Read proposed identity evidence for one owner",
+      "description": "Returns the latest proposed MusicBrainz/Wikidata resolution evidence, including expired evidence, for one Artist or Release. This endpoint never writes accepted canonical identifiers and always returns a state object with a nullable resolution.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "owner_kind",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "owner_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Current proposed identity evidence",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/lock",
+      "operationId": "adminUnlockArtworkPurpose",
+      "anchor": "operation-adminunlockartworkpurpose",
+      "tag": "admin",
+      "summary": "Release an owner artwork purpose lock",
+      "description": "Releases the active operator lock for one owner and purpose.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "owner_kind",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "owner_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "purpose",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Lock state",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/lock",
+      "operationId": "adminLockArtworkPurpose",
+      "anchor": "operation-adminlockartworkpurpose",
+      "tag": "admin",
+      "summary": "Lock an owner artwork purpose from automated replacement",
+      "description": "Prevents automatic fills and replacements for this owner and purpose. A manual upload remains an explicit operator action.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "owner_kind",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "owner_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ArtworkLockRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Lock state",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore",
+      "operationId": "adminRestoreArtwork",
+      "anchor": "operation-adminrestoreartwork",
+      "tag": "admin",
+      "summary": "Restore a retained artwork revision",
+      "description": "Regenerates derivatives if needed and conditionally publishes the retained original as a new primary revision.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "owner_kind",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "owner_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ArtworkRestoreRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Restored revision",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Current primary changed",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Semantically invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },
@@ -4687,6 +6215,102 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/logs",
+      "operationId": "adminListLogs",
+      "anchor": "operation-adminlistlogs",
+      "tag": "admin",
+      "summary": "Query unified in-memory Melodee application logs",
+      "description": "Returns searchable, newest-first paginated log entries from the bounded in-memory tracing ring buffer. Requires admin_jobs.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "q",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Case-insensitive substring search across message, target, level, and structured fields."
+        },
+        {
+          "name": "level",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Optional severity level filter."
+        },
+        {
+          "name": "target",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Optional module/target substring filter."
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Sequence cursor from the previous page."
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Page size (1..=maxPageSize, defaults to server defaultPageSize)."
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Matching log entries ordered newest-first",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid query parameter",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Service unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/admin/match-decisions",
       "operationId": "adminRecordMatchDecision",
@@ -4973,6 +6597,214 @@
           "contentTypes": [
             "application/json"
           ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/musicbrainz/artists",
+      "operationId": "adminSearchMusicbrainzArtists",
+      "anchor": "operation-adminsearchmusicbrainzartists",
+      "tag": "admin",
+      "summary": "Search artists in the local MusicBrainz PostgreSQL mirror",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "q",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Matching artists",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid query",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": []
+        },
+        {
+          "status": "403",
+          "description": "Capability/scope required",
+          "contentTypes": []
+        },
+        {
+          "status": "503",
+          "description": "Local MusicBrainz mirror unavailable or not ready",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/musicbrainz/artists/{artist_mbid}/releases",
+      "operationId": "adminListMusicbrainzArtistReleases",
+      "anchor": "operation-adminlistmusicbrainzartistreleases",
+      "tag": "admin",
+      "summary": "List releases for an artist MBID from the local MusicBrainz PostgreSQL mirror",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_mbid",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Artist releases",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid artist MBID",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": []
+        },
+        {
+          "status": "403",
+          "description": "Capability/scope required",
+          "contentTypes": []
+        },
+        {
+          "status": "503",
+          "description": "Local MusicBrainz mirror unavailable or not ready",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/musicbrainz/status",
+      "operationId": "adminMusicbrainzStatus",
+      "anchor": "operation-adminmusicbrainzstatus",
+      "tag": "admin",
+      "summary": "Inspect local MusicBrainz PostgreSQL mirror status and statistics",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Mirror status",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": []
+        },
+        {
+          "status": "403",
+          "description": "Capability/scope required",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/musicbrainz/sync",
+      "operationId": "adminTriggerMusicbrainzSync",
+      "anchor": "operation-admintriggermusicbrainzsync",
+      "tag": "admin",
+      "summary": "Enqueue an on-demand local MusicBrainz mirror import job",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": false,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "MusicbrainzSyncRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "202",
+          "description": "Sync job queued or already active",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid argument",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": []
+        },
+        {
+          "status": "403",
+          "description": "Capability/scope required",
+          "contentTypes": []
+        },
+        {
+          "status": "409",
+          "description": "MusicBrainz mirror is not configured",
+          "contentTypes": []
         }
       ]
     },
@@ -6358,6 +8190,75 @@
           "contentTypes": [
             "application/json"
           ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/releases/{release_id}/musicbrainz",
+      "operationId": "adminLinkReleaseMusicbrainz",
+      "anchor": "operation-adminlinkreleasemusicbrainz",
+      "tag": "admin",
+      "summary": "Link a MusicBrainz release, fill missing metadata, and fetch cover art if absent",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "release_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "MusicbrainzLinkReleaseRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Release linked and enriched",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid argument",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": []
+        },
+        {
+          "status": "403",
+          "description": "Capability/scope required",
+          "contentTypes": []
+        },
+        {
+          "status": "404",
+          "description": "Release not found",
+          "contentTypes": []
+        },
+        {
+          "status": "409",
+          "description": "Revision conflict",
+          "contentTypes": []
         }
       ]
     },
@@ -11924,7 +13825,7 @@
       "anchor": "operation-uploadprofileavatar",
       "tag": "auth",
       "summary": "Upload or replace the account avatar",
-      "description": "Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to 10 MiB. Requires recent interactive authentication; the account comes from the credential, never from a parameter.",
+      "description": "Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to the configured artwork maximum (default 50 MiB). Requires recent interactive authentication; the account comes from the credential, never from a parameter.",
       "deprecated": false,
       "security": "bearerAuth, cookieAuth",
       "parameters": [],
@@ -12248,6 +14149,15 @@
           "type": "string",
           "format": "uuid",
           "description": null
+        },
+        {
+          "name": "artwork",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Filter the Release page by current front artwork. The cursor applies to the filtered subset."
         }
       ],
       "requestBody": null,
@@ -12866,7 +14776,7 @@
       "anchor": "operation-randomtracks",
       "tag": "catalog",
       "summary": "Random eligible Tracks",
-      "description": "Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.",
+      "description": "Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. Without seed this mode is not paged and nextCursor is absent. With seed, ordering is deterministic and each response carries an o…",
       "deprecated": false,
       "security": "bearerAuth, cookieAuth",
       "parameters": [
@@ -12878,6 +14788,24 @@
           "type": "integer",
           "format": null,
           "description": "Maximum number of Tracks to return."
+        },
+        {
+          "name": "seed",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Opt in to deterministic seeded ordering. Supplying seed together with cursor continues the same sequence."
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Opaque nextCursor from a prior seeded response. It must be sent with the same seed, account and filters; it is not valid in the unseeded mode."
         },
         {
           "name": "genre",
@@ -14346,6 +16274,15 @@
           "type": "string",
           "format": "uuid",
           "description": null
+        },
+        {
+          "name": "includeDynamicCounts",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Opt in to bounded resultCount and hasMoreMatches for policy-backed dynamic playlists. No evaluation session is created."
         }
       ],
       "requestBody": null,
@@ -18096,6 +20033,140 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/playback/presence",
+      "operationId": "clearPlaybackPresence",
+      "anchor": "operation-clearplaybackpresence",
+      "tag": "playback",
+      "summary": "Clear explicit native playback presence",
+      "description": "Clears the current occurrence only when both trackId and playbackId match. A delayed or mismatched DELETE is ignored and still returns 204. This never creates a listening play.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "trackId",
+          "in": "query",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": "Canonical Track public id of the occurrence."
+        },
+        {
+          "name": "playbackId",
+          "in": "query",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": "Current occurrence identity."
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "204",
+          "description": "Presence cleared or ignored as stale/mismatched",
+          "contentTypes": []
+        },
+        {
+          "status": "400",
+          "description": "Stable error envelope",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Invalid presence fields",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/playback/presence",
+      "operationId": "setPlaybackPresence",
+      "anchor": "operation-setplaybackpresence",
+      "tag": "playback",
+      "summary": "Set explicit native playback presence",
+      "description": "Records or advances the current occurrence for the authenticated account/device. A new playbackId replaces the current row and tombstones the previous one; a delayed PUT for a tombstoned occurrence is ignored. Applied and ignored writes both return 204. This never creates a listening play; POST /api/v1/plays remains the terminal play fact.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "PlaybackPresenceUpdate"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "204",
+          "description": "Presence applied or ignored as a stale occurrence",
+          "contentTypes": []
+        },
+        {
+          "status": "400",
+          "description": "Stable error envelope",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Track not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Invalid presence fields",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/plays",
       "operationId": "recordPlay",
@@ -18376,7 +20447,7 @@
       "anchor": "operation-streamtrack",
       "tag": "playback",
       "summary": "Stream immutable preferred asset",
-      "description": null,
+      "description": "An authenticated native stream refreshes bounded Now Playing presence unless the client sends X-Melodee-Presence: explicit. Serving bytes never creates a play.",
       "deprecated": false,
       "security": "bearerAuth, cookieAuth",
       "parameters": [
@@ -18406,6 +20477,15 @@
           "type": "string",
           "format": null,
           "description": null
+        },
+        {
+          "name": "X-Melodee-Presence",
+          "in": "header",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Set to explicit when the client manages playback presence itself; native stream presence inference is skipped."
         }
       ],
       "requestBody": null,

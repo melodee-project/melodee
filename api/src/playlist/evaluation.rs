@@ -157,11 +157,12 @@ fn parse_mode(mode: Option<&str>) -> Result<&'static str, SessionError> {
 }
 
 fn bounded_page_size(page_size: Option<u32>) -> Result<u32, SessionError> {
-    let page_size = page_size.unwrap_or(DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
+    let max_size = crate::http::api::max_page_size();
+    let page_size = page_size.unwrap_or_else(crate::http::api::default_page_size);
+    if !(1..=max_size).contains(&page_size) {
         return Err(SessionError::Invalid(
             "invalid_page_size",
-            format!("pageSize must be 1-{MAX_PAGE_SIZE}"),
+            format!("pageSize must be 1-{max_size}"),
         ));
     }
     Ok(page_size)
@@ -959,6 +960,8 @@ pub async fn compat_saved(
 pub struct DefinitionSummary {
     /// Capped selected count.
     pub result_count: i64,
+    /// Whether at least one eligible match lies beyond the capped selection.
+    pub has_more_matches: bool,
     /// Sum of known selected duration milliseconds.
     pub known_duration_ms: i64,
 }
@@ -1000,7 +1003,7 @@ pub async fn bounded_summaries(
     for (branch, members) in groups.iter().enumerate() {
         let (_, program, policy) = &targets[members[0]];
         let seed = seed();
-        let compiled = mql::plan_bounded(program, policy, Some(&seed), false);
+        let compiled = mql::plan_bounded_with_ordinal(program, policy, Some(&seed), false);
         let base = params.len();
         let mut branch_sql = String::with_capacity(compiled.sql.len());
         let mut rest = compiled.sql.as_str();
@@ -1028,21 +1031,24 @@ pub async fn bounded_summaries(
         }
         let _ = write!(
             union,
-            "(SELECT {branch} AS branch, b.duration_ms FROM ({branch_sql}) b LIMIT {})",
+            "(SELECT {branch} AS branch, {}::bigint AS max_tracks, b.duration_ms, b.ordinal \
+              FROM ({branch_sql}) b)",
             policy.max_tracks
         );
     }
     let sql = format!(
-        "SELECT branch, count(*)::bigint AS result_count, \
-                COALESCE(sum(duration_ms), 0)::bigint AS known_duration_ms \
-         FROM ({union}) summary GROUP BY branch"
+        "SELECT branch, LEAST(count(*), max_tracks)::bigint AS result_count, \
+                count(*) > max_tracks AS has_more_matches, \
+                COALESCE(sum(duration_ms) FILTER (WHERE ordinal <= max_tracks), 0)::bigint \
+                    AS known_duration_ms \
+         FROM ({union}) summary GROUP BY branch, max_tracks"
     );
     let mut tx = pool.begin().await?;
     // ADR-0038-C04: the complete summary SQL is bounded; timeout is explicit.
     sqlx::query("SET LOCAL statement_timeout = '3000ms'")
         .execute(&mut *tx)
         .await?;
-    let mut query = sqlx::query_as::<_, (i32, i64, i64)>(sqlx::AssertSqlSafe(sql));
+    let mut query = sqlx::query_as::<_, (i32, i64, bool, i64)>(sqlx::AssertSqlSafe(sql));
     query = query
         .bind(actor.account_key)
         .bind(actor.account.as_uuid().to_string());
@@ -1065,7 +1071,7 @@ pub async fn bounded_summaries(
     })?;
     tx.commit().await?;
     let mut result = HashMap::new();
-    for (branch, result_count, known_duration_ms) in rows {
+    for (branch, result_count, has_more_matches, known_duration_ms) in rows {
         let Some(members) = groups.get(usize::try_from(branch).unwrap_or(usize::MAX)) else {
             continue;
         };
@@ -1075,6 +1081,7 @@ pub async fn bounded_summaries(
                     *playlist,
                     DefinitionSummary {
                         result_count,
+                        has_more_matches,
                         known_duration_ms,
                     },
                 );

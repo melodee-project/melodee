@@ -57,8 +57,9 @@ implement a public remote-admin proxy authentication layer.
 - The edge overwrites `X-Forwarded-For` with the direct client address. The API's
   trusted-proxy/client-IP configuration must be captured from its actual contract
   and verified; do not infer it from a header name.
-- Request-body bounds are a distribution policy: 1 MiB by default and a provisional
-  16 MiB on `/api/`, pending exact upload/artwork limits.
+- Request-body bounds are a distribution policy: 1 MiB by default and the
+  configured `MELODEE_ARTWORK_MAX_BYTES` (default 50 MiB) on `/api/`; the API's
+  per-route limits remain authoritative.
 
 ## Explicitly unresolved
 

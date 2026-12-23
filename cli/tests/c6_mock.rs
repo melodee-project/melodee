@@ -12,6 +12,18 @@ fn env() -> Vec<(&'static str, &'static str)> {
     vec![("MELODEE_AUTOMATION_TOKEN", TOKEN)]
 }
 
+fn capabilities(max_artwork_bytes: u64) -> Response {
+    Response::json(&format!(
+        r#"{{"apiVersion":"v1","serverVersion":"0.0.0","authentication":["bearer"],"maxPageSize":100,"maxArtworkBytes":{max_artwork_bytes},"rangeStreaming":true,"streamValidator":"sha256","playPolicyRevision":1,"playMinimumPlayedMs":30000,"playMinimumFractionBasisPoints":5000}}"#
+    ))
+}
+
+fn capabilities_without_artwork_limit() -> Response {
+    Response::json(
+        r#"{"apiVersion":"v1","serverVersion":"0.0.0","authentication":["bearer"],"maxPageSize":100,"rangeStreaming":true,"streamValidator":"sha256","playPolicyRevision":1,"playMinimumPlayedMs":30000,"playMinimumFractionBasisPoints":5000}"#,
+    )
+}
+
 fn request_text(requests: &[Vec<u8>], index: usize) -> String {
     String::from_utf8_lossy(&requests[index]).into_owned()
 }
@@ -20,11 +32,11 @@ fn request_text(requests: &[Vec<u8>], index: usize) -> String {
 fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
-    assert_eq!(value["contract"], "1.16.0");
-    assert_eq!(value["operation_count"], 309);
-    assert_eq!(value["admin_operation_count"], 140);
+    assert_eq!(value["contract"], "1.17.0");
+    assert_eq!(value["operation_count"], 336);
+    assert_eq!(value["admin_operation_count"], 165);
     let rows = value["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 140);
+    assert_eq!(rows.len(), 165);
     for row in rows {
         let command = row["cli_command"].as_str().unwrap();
         assert!(
@@ -715,9 +727,13 @@ fn artwork_upload_sends_raw_bytes_and_rejects_oversize_files_locally() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("art.png");
     std::fs::write(&file, bytes).unwrap();
-    let mock = serve_one(Response::json(&format!(
-        r#"{{"id":"{artwork}","revision":1,"width":64,"height":64,"sizes":[100,250,500],"basePath":"/api/v1/artworks/{artwork}/1"}}"#
-    )).status("201 Created"));
+    let mock = serve(vec![
+        capabilities(52_428_800),
+        Response::json(&format!(
+            r#"{{"id":"{artwork}","revision":1,"width":64,"height":64,"sizes":[100,250,500],"basePath":"/api/v1/artworks/{artwork}/1"}}"#
+        ))
+        .status("201 Created"),
+    ]);
     let out = run_with_env(
         &[
             "--server",
@@ -755,9 +771,13 @@ fn artwork_upload_sends_raw_bytes_and_rejects_oversize_files_locally() {
     let webp_bytes = b"RIFF\x1a\x00\x00\x00WEBPraw-artwork-body";
     let webp = dir.path().join("cover.webp");
     std::fs::write(&webp, webp_bytes).unwrap();
-    let webp_mock = serve_one(Response::json(&format!(
-        r#"{{"id":"{artwork}","revision":2,"width":64,"height":64,"sizes":[100,250,500],"basePath":"/api/v1/artworks/{artwork}/2"}}"#
-    )).status("201 Created"));
+    let webp_mock = serve(vec![
+        capabilities_without_artwork_limit(),
+        Response::json(&format!(
+            r#"{{"id":"{artwork}","revision":2,"width":64,"height":64,"sizes":[100,250,500],"basePath":"/api/v1/artworks/{artwork}/2"}}"#
+        ))
+        .status("201 Created"),
+    ]);
     let out = run_with_env(
         &[
             "--server",
@@ -794,10 +814,11 @@ fn artwork_upload_sends_raw_bytes_and_rejects_oversize_files_locally() {
     let big = dir.path().join("big.png");
     let file = std::fs::File::create(&big).unwrap();
     file.set_len(10 * 1024 * 1024 + 1).unwrap();
+    let big_mock = serve(vec![capabilities(10 * 1024 * 1024)]);
     let out = run_with_env(
         &[
             "--server",
-            "http://127.0.0.1:1",
+            &big_mock.url,
             "-o",
             "json",
             "admin",
@@ -814,6 +835,11 @@ fn artwork_upload_sends_raw_bytes_and_rejects_oversize_files_locally() {
     );
     assert_eq!(out.status.code(), Some(4));
     assert!(stderr(&out).contains("INVALID_INPUT"));
+    assert_eq!(
+        big_mock.requests().len(),
+        1,
+        "the oversize file must be rejected before the upload request"
+    );
 }
 
 #[test]
@@ -935,11 +961,12 @@ fn artwork_variant_rejects_wrong_media_type_and_server_errors() {
 
     let png = dir.path().join("art.png");
     std::fs::write(&png, b"\x89PNG\r\n\x1a\nsmall").unwrap();
-    let mock = serve_one(
+    let mock = serve(vec![
+        capabilities(52_428_800),
         Response::json("")
             .status("413 Payload Too Large")
             .without_content_type(),
-    );
+    ]);
     let out = run_with_env(
         &[
             "--server",

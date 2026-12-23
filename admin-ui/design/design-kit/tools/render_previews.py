@@ -1,4 +1,5 @@
 import asyncio,json,base64,re,mimetypes
+from html.parser import HTMLParser
 from pathlib import Path
 from playwright.async_api import async_playwright
 R=Path(__file__).resolve().parents[1]; ss=json.loads((R/'design/screen-inventory.json').read_text()); errs=[]; results=[]
@@ -7,8 +8,30 @@ from functools import lru_cache
 @lru_cache(None)
 def data(p):
  p=Path(p); return 'data:'+str(mimetypes.guess_type(p)[0] or 'application/octet-stream')+';base64,'+base64.b64encode(p.read_bytes()).decode()
+class _ScriptStripper(HTMLParser):
+ def __init__(self):
+  super().__init__(convert_charrefs=False)
+  self._depth=0; self._out=[]
+ def handle_starttag(self,tag,attrs):
+  if tag.lower()=='script': self._depth+=1
+  elif not self._depth: self._out.append(self.get_starttag_text() or '')
+ def handle_endtag(self,tag):
+  if tag.lower()=='script': self._depth=max(0,self._depth-1)
+  elif not self._depth: self._out.append(f'</{tag}>')
+ def handle_data(self,data):
+  if not self._depth: self._out.append(data)
+ def handle_entityref(self,name):
+  if not self._depth: self._out.append(f'&{name};')
+ def handle_charref(self,name):
+  if not self._depth: self._out.append(f'&#{name};')
+ def handle_comment(self,data):
+  if not self._depth: self._out.append(f'<!--{data}-->')
+ def handle_decl(self,decl):
+  if not self._depth: self._out.append(f'<!{decl}>')
+def strip_scripts(html_text):
+ parser=_ScriptStripper(); parser.feed(html_text); parser.close(); return ''.join(parser._out)
 def source(s,t):
- p=R/s['html'];text=p.read_text();text=re.sub(r'<script\b[^>]*>.*?</script>','',text,flags=re.S|re.I);text=re.sub(r'<link\b[^>]*rel="stylesheet"[^>]*>',lambda _: '<style>'+css+'</style>',text);text=re.sub(r'data-theme="(?:light|dark)"',f'data-theme="{t}"',text,count=1)
+ p=R/s['html'];text=strip_scripts(p.read_text());text=re.sub(r'<link\b[^>]*rel="stylesheet"[^>]*>',lambda _: '<style>'+css+'</style>',text);text=re.sub(r'data-theme="(?:light|dark)"',f'data-theme="{t}"',text,count=1)
  text=re.sub(r'(<img\b[^>]*?\bsrc=")([^"]+)(")',lambda m:m[1]+(data((p.parent/m[2]).resolve()) if (p.parent/m[2]).exists() else m[2])+m[3],text)
  return text
 async def main():

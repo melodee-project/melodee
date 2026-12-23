@@ -1,13 +1,14 @@
 # Versioning and release state
 
-- Application version: `2026.12.2` (`VERSION`, `package.json`).
-- Supported native API contract: `1.7.0`
+- Application version: `2026.12.11` (`VERSION`, `package.json`).
+- Supported native API contract: `1.17.0`
   (`release-metadata.json`, `contracts/openapi/PROVENANCE.json`), artifact
-  SHA-256 `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`.
+  SHA-256 `62b9fa6e141eb48f19d6a8a4fe965560a818d994f2c974c25568057bd1247362`.
 - Design system baseline: Melodee Operations `1.0.0` (historical design
   baseline).
 - Release status: `initial-release`; no tagged application release is published.
-  The candidate Admin UI image is pinned in the distribution lock.
+  The Admin UI image is published to GHCR and pinned by digest in the
+  distribution lock.
 
 The application and the API are versioned independently. The UI pins the exact
 OpenAPI artifact it was generated against. System Status labels that vendored

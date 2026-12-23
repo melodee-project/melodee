@@ -33,8 +33,14 @@ def scope_for(path: str, method: str):
         return "reporting.read" if method == "GET" else None
     if path.startswith("/api/v1/admin/reports/"):
         return "reporting.read" if method == "GET" else None
-    if path in ("/api/v1/admin/configuration", "/api/v1/admin/doctor"):
+    if path in ("/api/v1/admin/configuration", "/api/v1/admin/doctor", "/api/v1/admin/logs"):
         return "operations.read" if method == "GET" else None
+    if path == "/api/v1/admin/musicbrainz/status":
+        return "operations.read" if method == "GET" else None
+    if path == "/api/v1/admin/musicbrainz/sync":
+        return "operations.write" if method == "POST" else None
+    if path == "/api/v1/admin/musicbrainz/artists" or path.startswith("/api/v1/admin/musicbrainz/artists/"):
+        return "catalog.admin.read" if method == "GET" else None
     if path == "/api/v1/admin/reviews/bulk-delete":
         return None
     if path == "/api/v1/admin/providers/circuits" or path.startswith("/api/v1/admin/providers/circuits/"):
@@ -56,6 +62,8 @@ def scope_for(path: str, method: str):
         return None
     if path.startswith("/api/v1/admin/storage/"):
         return None
+    if path.startswith("/api/v1/admin/artwork-searches") or path.startswith("/api/v1/admin/artwork-alternatives") or path == "/api/v1/admin/artwork-providers":
+        return "catalog.admin.read" if method == "GET" else "catalog.admin.write"
     if path == "/api/v1/admin/artworks" or path.startswith((
         "/api/v1/admin/artworks/", "/api/v1/admin/corrections/", "/api/v1/admin/reviews",
         "/api/v1/admin/tracks/", "/api/v1/admin/releases/", "/api/v1/admin/artists/",

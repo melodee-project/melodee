@@ -1,0 +1,6 @@
+name: "Melodee CodeQL configuration"
+
+# Exclude the frozen legacy .NET documentation archive under website/static/legacy/
+# (preserved as-is per AGENTS.md; contains vendored jQuery 3.3.1 from the archived site).
+paths-ignore:
+  - website/static/legacy

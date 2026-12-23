@@ -169,7 +169,8 @@ cascade.
 - `/library/artwork/:ownerKind/:ownerId` lists the owner's current, retired and
   additional artwork revisions with cursor pagination, and opens a selected
   revision's detail and derivatives. It accepts JPEG, PNG or WebP uploads up to
-  10 MiB or downloads a public HTTPS image URL. `/library/artwork/maintenance` prunes retired
+  the server-configured artwork maximum (default 50 MiB) or downloads a public
+  HTTPS image URL. `/library/artwork/maintenance` prunes retired
   derivative revisions (keep 0–100 per owner, default 2) and enforces a derivative
   cache byte budget; the server reports removed/files-removed counts and the UI
   never claims success before that response.
@@ -255,14 +256,25 @@ artist report. Retired revisions and additional gallery imagery do not satisfy
 the requirement. Ingest-time artwork attachment is described in ADR-0066; a
 report row means the serving path would return the placeholder.
 
-**Now Playing** is an inference, not a play history and not an audit feed. A
-session is shown while an account/device's last reported position plus the
-remaining verified Track duration plus the server `graceMillis` window has not
-elapsed. A Track without a verified duration stays visible for the grace window
-after its last observation. Paused and expired sessions are not returned; the
-server never creates a `listening_event` from this operational presence. The
-page refreshes every 15 seconds only while the document is visible, and account
-and device identity are shown only on this `admin_reports`-gated route.
+**Now Playing** is bounded operational presence, not a play history and not an
+audit feed. A session is shown while an account/device's last reported position
+plus the remaining verified Track duration plus the server `graceMillis` window
+has not elapsed. A Track without a verified duration stays visible for the grace
+window after its last observation. Paused and expired sessions are not returned;
+the server never creates a `listening_event` from this operational presence.
+
+A native client may also manage presence explicitly with `PUT`/`DELETE
+/api/v1/playback/presence`: progress is bound to the current account/device
+occurrence, a new playback id replaces the row, and a short-lived tombstone
+ignores delayed operations for a replaced or cleared occurrence. An explicit
+client sends `X-Melodee-Presence: explicit` on stream requests when it manages
+presence itself. When listened milliseconds and a verified duration are known,
+the page shows a scrobble-threshold badge computed from the current playback
+policy; it reports the threshold as unavailable or not reported otherwise.
+Completion, skip or stop clears the live session; the terminal
+`POST /api/v1/plays` record remains the history fact with its completion state.
+The page refreshes every 15 seconds only while the document is visible, and
+account and device identity are shown only on this `admin_reports`-gated route.
 
 Supported snapshot kinds are catalog, storage, quality, jobs and providers.
 Ingestion snapshot capture is not offered. Snapshots are immutable point-in-time
@@ -300,7 +312,8 @@ editor exists.
   listening counts and a bounded 30-day statistics panel. A platform
   administrator holding `admin_accounts` can edit the display name (1–200
   characters, unique among active accounts) and upload or remove a JPEG/PNG
-  avatar up to 10 MiB. The account owner can read its own profile through the
+  avatar up to the server-configured artwork maximum (default 50 MiB). The
+  account owner can read its own profile through the
   self route; the panel never shows contact addresses, credential secrets or
   fabricated metrics.
 - `/access/devices` manages only the caller’s sessions. The current session signs

@@ -125,7 +125,8 @@ server {
         proxy_pass $api;
     }
     location ^~ /api/ {
-        client_max_body_size 16m;
+        # Artwork source-image bound shared with MELODEE_ARTWORK_MAX_BYTES.
+        client_max_body_size ${MELODEE_ARTWORK_MAX_BYTES};
         include /etc/nginx/conf.d/melodee-proxy.inc;
         include /etc/nginx/conf.d/melodee-streaming.inc;
         proxy_pass $api;

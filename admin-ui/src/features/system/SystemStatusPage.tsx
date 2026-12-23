@@ -28,6 +28,7 @@ import { MetricGrid } from "../../design-system/MetricGrid";
 import { AsyncBoundary } from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
 import {
+  formatBinaryBytes,
   formatDateTime,
   formatTime,
   formatUptime,
@@ -210,11 +211,12 @@ export function SystemStatusPage() {
       <Notice
         tone="warning"
         icon={<IconAlertTriangle size={16} />}
-        title="No restart, update or log tail"
+        title="No restart or update controls"
       >
-        The pinned contract publishes no server restart, update, log-tail, audit-feed,
-        backup or configuration-mutation operation. Those controls are intentionally
-        absent rather than stubbed.
+        The pinned contract publishes no server restart, update, backup or
+        configuration-mutation operation. Those controls are intentionally absent rather
+        than stubbed. For unified server logs, open{" "}
+        <LinkButton to="/system/logs">View Logs</LinkButton>.
       </Notice>
       <div className="grid2">
         <Panel title="Liveness" icon={<IconActivity size={17} />}>
@@ -274,6 +276,13 @@ export function SystemStatusPage() {
                   value: session.capabilities.authentication.join(", "),
                 },
                 { term: "Max page size", value: session.capabilities.maxPageSize },
+                {
+                  term: "Max artwork image",
+                  value:
+                    session.capabilities.maxArtworkBytes === undefined
+                      ? "Not reported"
+                      : formatBinaryBytes(session.capabilities.maxArtworkBytes),
+                },
                 {
                   term: "Range streaming",
                   value: session.capabilities.rangeStreaming ? "Yes" : "No",

@@ -1,8 +1,8 @@
 # Recovery and bootstrap
 
 Both flows are explicit, one-time and server-owned. Neither creates a permanent
-bypass or open registration. The application is CalVer `2026.12.0` and vendors
-API contract `1.7.0`.
+bypass or open registration. The application is CalVer `2026.12.2` and vendors
+API contract `1.17.0`.
 
 ## Bootstrap a fresh installation
 

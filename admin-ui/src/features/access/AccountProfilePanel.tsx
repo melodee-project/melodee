@@ -16,14 +16,14 @@ import {
 import type { AdminAccount } from "../../api/types";
 import { ApiError } from "../../api/errors";
 import { useMutation } from "../../shared/useMutation";
+import { useMaxArtworkBytes } from "../../shared/artworkLimit";
+import { formatBinaryBytes } from "../../shared/format";
 import { toInlineImage } from "../../shared/inlineImage";
 import { useToast } from "../../design-system/Toast";
 import { Panel, Notice, KeyValueList } from "../../design-system/layout";
 import { MutationError } from "../../design-system/AsyncBoundary";
 import { Button } from "../../design-system/Button";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
-
-const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 
 /** Edit an account's display name. The server remains the authorization boundary
  * and enforces the active-account duplicate rule. */
@@ -112,6 +112,9 @@ export function AccountAvatarPanel({
   const [inputKey, setInputKey] = useState(0);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { notify } = useToast();
+  const maxArtworkBytes = useMaxArtworkBytes();
+  const maxArtworkLabel =
+    maxArtworkBytes === null ? null : formatBinaryBytes(maxArtworkBytes);
   const avatarRevision = account.avatarRevision ?? null;
 
   const key = `${account.id}:${avatarRevision ?? 0}`;
@@ -222,8 +225,13 @@ export function AccountAvatarPanel({
               setFile(null);
               return;
             }
-            if (selected.size === 0 || selected.size > MAX_AVATAR_BYTES) {
-              setFileError("The file must be between 1 byte and 10 MiB.");
+            if (selected.size === 0) {
+              setFileError("The file must not be empty.");
+              setFile(null);
+              return;
+            }
+            if (maxArtworkBytes !== null && selected.size > maxArtworkBytes) {
+              setFileError(`The file must be between 1 byte and ${maxArtworkLabel}.`);
               setFile(null);
               return;
             }
@@ -231,7 +239,11 @@ export function AccountAvatarPanel({
           }}
         />
         <small>
-          JPEG or PNG, 1 byte–10 MiB. Uploading replaces the current avatar.
+          JPEG or PNG
+          {maxArtworkLabel
+            ? `, 1 byte–${maxArtworkLabel}`
+            : ", within the server's configured maximum"}
+          . Uploading replaces the current avatar.
         </small>
       </div>
       {fileError ? (

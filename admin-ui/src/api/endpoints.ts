@@ -32,7 +32,25 @@ import type {
   AdminInvitationCreated,
   AdminAccount,
   AdminAccountPage,
+  AdminLogsPage,
   ArtworkResponse,
+  ArtworkSearchBatch,
+  ArtworkSearchDetail,
+  ArtworkSearchList,
+  ArtworkSearchPreview,
+  ArtworkSearchRequest,
+  ArtworkNightlyPreview,
+  ArtworkNightlyRun,
+  ArtworkExclusionList,
+  ArtworkAlternativesResponse,
+  ArtworkAlternativeSelectRequest,
+  ArtworkAlternativeSelected,
+  ArtworkIdentityState,
+  ArtworkAlternativeRequest,
+  ArtworkProviders,
+  ArtistArtworkSummary,
+  ArtworkLockResult,
+  ArtworkRestoreResult,
   Assessment,
   AuthCapabilities,
   AuthMailDiagnostics,
@@ -73,6 +91,13 @@ import type {
   MergeResult,
   MoveJobResult,
   MoveResult,
+  MusicbrainzArtistList,
+  MusicbrainzLinkReleaseRequest,
+  MusicbrainzLinkReleaseResult,
+  MusicbrainzMirrorStatus,
+  MusicbrainzReleaseList,
+  MusicbrainzSyncRequest,
+  MusicbrainzSyncStarted,
   NotificationDelivery,
   NotificationInbox,
   NotificationMarked,
@@ -765,6 +790,172 @@ export const pruneArtworkCache = (maxBytes: number) =>
     removedVariants: number;
     filesRemoved: number;
   }>("adminPruneArtworkCache", "/api/v1/admin/artworks/prune-cache", { maxBytes });
+
+// ---------------------------------------------------------------------------
+// Artwork discovery and replacement (ADR-0100)
+// ---------------------------------------------------------------------------
+
+export const getArtistArtworkSummary = (
+  artistId: string,
+  purpose: "front" | "artist_portrait" | "artist_logo" = "front",
+  signal?: AbortSignal,
+): Promise<ArtistArtworkSummary> =>
+  getJson(
+    "adminArtistArtworkSummary",
+    `/api/v1/admin/artists/${enc(artistId)}/artwork-summary${query({ purpose })}`,
+    signal,
+  );
+
+export const previewArtworkSearch = (
+  body: ArtworkSearchRequest,
+): Promise<ArtworkSearchPreview> =>
+  postJson("adminPreviewArtworkSearch", "/api/v1/admin/artwork-searches/preview", body);
+
+export const submitArtworkSearch = (
+  body: ArtworkSearchRequest,
+  idempotencyKey?: string,
+): Promise<ArtworkSearchBatch> =>
+  postJson(
+    "adminSubmitArtworkSearch",
+    "/api/v1/admin/artwork-searches",
+    body,
+    idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : undefined,
+  );
+
+export const getArtworkSearch = (
+  searchId: string,
+  limit = 50,
+  cursor: string | null = null,
+  signal?: AbortSignal,
+): Promise<ArtworkSearchDetail> =>
+  getJson(
+    "adminGetArtworkSearch",
+    `/api/v1/admin/artwork-searches/${enc(searchId)}${query({ limit, cursor })}`,
+    signal,
+  );
+
+export const listArtworkSearches = (signal?: AbortSignal): Promise<ArtworkSearchList> =>
+  getJson("adminListArtworkSearches", "/api/v1/admin/artwork-searches", signal);
+
+export const previewNightlyArtwork = (
+  signal?: AbortSignal,
+): Promise<ArtworkNightlyPreview> =>
+  getJson(
+    "adminPreviewNightlyArtwork",
+    "/api/v1/admin/artwork-searches/nightly-preview",
+    signal,
+  );
+
+export const runNightlyArtwork = (): Promise<ArtworkNightlyRun> =>
+  postJsonNoBody(
+    "adminRunNightlyArtwork",
+    "/api/v1/admin/artwork-searches/nightly-run",
+  );
+
+export const searchArtworkAlternatives = (body: {
+  ownerKind: "artist" | "release";
+  ownerId: string;
+  purpose: "front" | "artist_portrait" | "artist_logo";
+}): Promise<ArtworkAlternativeRequest> =>
+  postJson(
+    "adminSearchArtworkAlternatives",
+    "/api/v1/admin/artwork-alternatives",
+    body,
+  );
+
+export const getArtworkAlternatives = (
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<ArtworkAlternativesResponse> =>
+  getJson(
+    "adminGetArtworkAlternativeRequest",
+    `/api/v1/admin/artwork-alternatives/${enc(requestId)}`,
+    signal,
+  );
+
+export const selectArtworkAlternative = (
+  candidateId: string,
+  body: ArtworkAlternativeSelectRequest,
+): Promise<ArtworkAlternativeSelected> =>
+  postJson(
+    "adminSelectArtworkAlternative",
+    `/api/v1/admin/artwork-alternatives/${enc(candidateId)}/select`,
+    body,
+  );
+
+export const cancelArtworkSearch = (searchId: string): Promise<ArtworkSearchBatch> =>
+  postJsonNoBody(
+    "adminCancelArtworkSearch",
+    `/api/v1/admin/artwork-searches/${enc(searchId)}/cancel`,
+  );
+
+export const getArtworkProviders = (signal?: AbortSignal): Promise<ArtworkProviders> =>
+  getJson("adminListArtworkProviders", "/api/v1/admin/artwork-providers", signal);
+
+export const lockArtworkPurpose = (
+  ownerKind: "artist" | "release",
+  ownerId: string,
+  purpose: "front" | "artist_portrait" | "artist_logo",
+  reason: string,
+): Promise<ArtworkLockResult> =>
+  postJson(
+    "adminLockArtworkPurpose",
+    `/api/v1/admin/artworks/${enc(ownerKind)}/${enc(ownerId)}/lock`,
+    { purpose, reason },
+  );
+
+export const unlockArtworkPurpose = (
+  ownerKind: "artist" | "release",
+  ownerId: string,
+  purpose: "front" | "artist_portrait" | "artist_logo",
+): Promise<ArtworkLockResult> =>
+  deleteJson(
+    "adminUnlockArtworkPurpose",
+    `/api/v1/admin/artworks/${enc(ownerKind)}/${enc(ownerId)}/lock${query({ purpose })}`,
+  );
+
+export const getOwnerIdentity = (
+  ownerKind: "artist" | "release",
+  ownerId: string,
+  signal?: AbortSignal,
+): Promise<ArtworkIdentityState> =>
+  getJson(
+    "adminGetArtworkIdentity",
+    `/api/v1/admin/artworks/${ownerKind}/${enc(ownerId)}/identity`,
+    signal,
+  );
+
+export const listArtworkExclusions = (
+  ownerKind: "artist" | "release",
+  ownerId: string,
+  signal?: AbortSignal,
+): Promise<ArtworkExclusionList> =>
+  getJson(
+    "adminListArtworkExclusions",
+    `/api/v1/admin/artworks/${enc(ownerKind)}/${enc(ownerId)}/exclusions`,
+    signal,
+  );
+
+export const revokeArtworkExclusion = (
+  ownerKind: "artist" | "release",
+  ownerId: string,
+  exclusionId: string,
+): Promise<{ revoked: boolean }> =>
+  deleteJson(
+    "adminRevokeArtworkExclusion",
+    `/api/v1/admin/artworks/${enc(ownerKind)}/${enc(ownerId)}/exclusions/${enc(exclusionId)}`,
+  );
+
+export const restoreArtwork = (
+  ownerKind: "artist" | "release",
+  ownerId: string,
+  body: { artworkId: string; expectedArtworkId: string; expectedRevision: number },
+): Promise<ArtworkRestoreResult> =>
+  postJson(
+    "adminRestoreArtwork",
+    `/api/v1/admin/artworks/${enc(ownerKind)}/${enc(ownerId)}/restore`,
+    body,
+  );
 
 // ---------------------------------------------------------------------------
 // Jobs, schedules and controls
@@ -1472,6 +1663,7 @@ export type {
   AccountSession,
   AdminAccount,
   AdminAccountPage,
+  AdminLogsPage,
   ArtworkResponse,
   Assessment,
   AuthCapabilities,
@@ -1508,6 +1700,13 @@ export type {
   MergeResult,
   MoveJobResult,
   MoveResult,
+  MusicbrainzArtistList,
+  MusicbrainzLinkReleaseRequest,
+  MusicbrainzLinkReleaseResult,
+  MusicbrainzMirrorStatus,
+  MusicbrainzReleaseList,
+  MusicbrainzSyncRequest,
+  MusicbrainzSyncStarted,
   NotificationDelivery,
   NotificationInbox,
   NotificationMarked,
@@ -1653,6 +1852,8 @@ export const updateArtist = (
     displayName?: string;
     sortName?: string | null;
     kind?: string;
+    musicbrainzId?: string;
+    wikidataId?: string;
   },
 ): Promise<EditResult> =>
   putJson("adminUpdateArtist", `/api/v1/admin/artists/${enc(artistId)}`, body);
@@ -1666,6 +1867,8 @@ export const updateRelease = (
     mainArtistId?: string;
     classification?: string;
     kind?: string;
+    musicbrainzReleaseId?: string;
+    musicbrainzReleaseGroupId?: string;
   },
 ): Promise<EditResult> =>
   putJson("adminUpdateRelease", `/api/v1/admin/releases/${enc(releaseId)}`, body);
@@ -1785,11 +1988,12 @@ export const getArtist = (
   artistId: string,
   limit: number,
   cursor: string | null,
+  artwork: "all" | "missing" = "all",
   signal?: AbortSignal,
 ): Promise<ArtistDetail> =>
   getJson(
     "getArtist",
-    `/api/v1/artists/${enc(artistId)}${query({ limit, cursor })}`,
+    `/api/v1/artists/${enc(artistId)}${query({ limit, cursor, artwork })}`,
     signal,
   );
 
@@ -1830,7 +2034,12 @@ export const getMerge = (
   getJson("adminGetMerge", `/api/v1/admin/merges/${enc(mergeId)}`, signal);
 
 export const listOwnerArtworks = (
-  filters: { ownerKind?: "artist" | "release" | "track"; ownerId?: string },
+  filters: {
+    ownerKind?: "artist" | "release" | "track";
+    ownerId?: string;
+    current?: "primary";
+    role?: "primary" | "additional";
+  },
   limit: number,
   cursor: string | null,
   signal?: AbortSignal,
@@ -2174,3 +2383,73 @@ export const inspectSidecar = (
     signal,
   );
 };
+
+// Local MusicBrainz PostgreSQL mirror (ADR-0104).
+
+export const getMusicbrainzStatus = (
+  signal?: AbortSignal,
+): Promise<MusicbrainzMirrorStatus> =>
+  getJson("adminMusicbrainzStatus", "/api/v1/admin/musicbrainz/status", signal);
+
+export const triggerMusicbrainzSync = (
+  body?: MusicbrainzSyncRequest,
+): Promise<MusicbrainzSyncStarted> =>
+  postJson("adminTriggerMusicbrainzSync", "/api/v1/admin/musicbrainz/sync", body ?? {});
+
+export const searchMusicbrainzArtists = (
+  q: string,
+  limit = 25,
+  signal?: AbortSignal,
+): Promise<MusicbrainzArtistList> => {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  return getJson(
+    "adminSearchMusicbrainzArtists",
+    `/api/v1/admin/musicbrainz/artists?${params.toString()}`,
+    signal,
+  );
+};
+
+export const listMusicbrainzArtistReleases = (
+  artistMbid: string,
+  limit = 100,
+  signal?: AbortSignal,
+): Promise<MusicbrainzReleaseList> => {
+  const params = new URLSearchParams({ limit: String(limit) });
+  return getJson(
+    "adminListMusicbrainzArtistReleases",
+    `/api/v1/admin/musicbrainz/artists/${enc(artistMbid)}/releases?${params.toString()}`,
+    signal,
+  );
+};
+
+export const linkReleaseMusicbrainz = (
+  releaseId: string,
+  body: MusicbrainzLinkReleaseRequest,
+): Promise<MusicbrainzLinkReleaseResult> =>
+  postJson(
+    "adminLinkReleaseMusicbrainz",
+    `/api/v1/admin/releases/${enc(releaseId)}/musicbrainz`,
+    body,
+  );
+
+export const listAdminLogs = (
+  params: {
+    q?: string;
+    level?: string;
+    target?: string;
+    cursor?: string;
+    limit?: number;
+  } = {},
+  signal?: AbortSignal,
+): Promise<AdminLogsPage> =>
+  getJson(
+    "adminListLogs",
+    `/api/v1/admin/logs${query({
+      q: params.q,
+      level: params.level,
+      target: params.target,
+      cursor: params.cursor,
+      limit: params.limit,
+    })}`,
+    signal,
+  );
