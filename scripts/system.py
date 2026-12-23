@@ -1310,6 +1310,82 @@ def db_backup(values: dict[str, str]) -> None:
         raise
     print(f'Database-only backup: {dest.name}. NOT a complete system backup.')
     print('Snapshot all registered media/protected-object storage separately; see docs/backup-restore.md.')
+    return dest
+
+
+def verify_db_backup(values: dict[str, str], dump_path: Path) -> int:
+    """Verify a pg_dump custom archive is readable via `pg_restore -l`."""
+    if not dump_path.is_file():
+        raise Failure(f'Backup archive not found: {dump_path}')
+    if database_mode(values) == 'external':
+        proc = subprocess.run(
+            ['docker', 'run', '--rm', '-v', f'{dump_path.parent}:/backups:ro',
+             client_image(values), 'pg_restore', '-l', f'/backups/{dump_path.name}'],
+            cwd=ROOT, capture_output=True, text=True, check=False,
+        )
+    else:
+        with dump_path.open('rb') as inp:
+            proc = subprocess.run(
+                ['docker', 'compose', '--project-name', values['COMPOSE_PROJECT_NAME'],
+                 '-f', 'compose.yaml', 'exec', '-T', 'postgres', 'pg_restore', '-l'],
+                cwd=ROOT, stdin=inp, capture_output=True, text=True, check=False,
+            )
+    if proc.returncode != 0:
+        raise Failure(f'Backup verification (pg_restore -l) failed for {dump_path.name}: {proc.stderr.strip()}')
+    lines = [line for line in proc.stdout.splitlines() if line.strip() and not line.lstrip().startswith(';')]
+    if not lines:
+        raise Failure(f'Backup verification returned 0 TOC entries for {dump_path.name}')
+    print(f'Verified backup archive {dump_path.name} ({len(lines)} TOC entries).')
+    return len(lines)
+
+
+def sync_env_image_pins_from_lock(env_path: Path = ENV, lock_path: Path | None = None) -> dict[str, str]:
+    """Update only the four first-party image pins in `.env` from `versions.lock.json`."""
+    lock = json.loads((lock_path or (ROOT / 'versions.lock.json')).read_text(encoding='utf-8'))
+    components = lock.get('components', {})
+    updates = {
+        components[name]['env']: components[name]['image']
+        for name in ('api', 'admin-ui', 'auth-ui', 'cli')
+        if name in components and components[name].get('env') and components[name].get('image')
+    }
+    if not updates:
+        raise Failure('versions.lock.json contains no first-party image references to sync.')
+    lines = env_path.read_text(encoding='utf-8').splitlines()
+    seen: set[str] = set()
+    out: list[str] = []
+    for line in lines:
+        match = re.match(r'^([A-Z0-9_]+)=.*', line)
+        if match and match.group(1) in updates:
+            key = match.group(1)
+            out.append(f'{key}={updates[key]}')
+            seen.add(key)
+        else:
+            out.append(line)
+    for key, val in updates.items():
+        if key not in seen:
+            out.append(f'{key}={val}')
+    tmp_path = env_path.with_name(f'.{env_path.name}.update.{os.getpid()}')
+    try:
+        private_write(tmp_path, '\n'.join(out) + '\n')
+        os.replace(tmp_path, env_path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    return updates
+
+
+def update_stack(candidate: bool, skip_backup: bool = False) -> None:
+    """Safely update a running installation from `versions.lock.json` in one command."""
+    values = preflight(candidate)
+    if not skip_backup:
+        dump_path = db_backup(values)
+        verify_db_backup(values, dump_path)
+    updated = sync_env_image_pins_from_lock()
+    print(f'Synced image pins from versions.lock.json: {", ".join(sorted(updated))}')
+    values = preflight(candidate, database_check=False)
+    pull_images(values)
+    compose(values, 'up', '-d')
+    status(values)
 
 
 def smoke(values: dict[str, str]) -> None:
@@ -1346,11 +1422,14 @@ def main() -> int:
                       help='Published plain-HTTP port for proxy-front mode (default 5000).')
     conf.add_argument('--db-client-image', default=None,
                       help='immutable postgres client image matching the external server major')
-    for action in ('preflight', 'pull', 'install', 'start', 'status', 'stop', 'bootstrap', 'db-backup',
+    for action in ('preflight', 'pull', 'install', 'start', 'update', 'status', 'stop', 'bootstrap', 'db-backup',
                    'smoke', 'storage-check', 'storage-init', 'ready', 'db-credential-transition'):
         sub = subs.add_parser(action)
         sub.add_argument('--candidate', action='store_true',
                          help='Allow a fully pinned candidate lock (deploy actions only)')
+        if action == 'update':
+            sub.add_argument('--skip-backup', action='store_true',
+                             help='Skip pre-update database backup (not recommended for production)')
         if action == 'bootstrap':
             sub.add_argument('--name', required=True)
         if action == 'install':
@@ -1370,6 +1449,9 @@ def main() -> int:
         return 0
     if args.action == 'db-credential-transition':
         db_credential_transition()
+        return 0
+    if args.action == 'update':
+        update_stack(args.candidate, skip_backup=args.skip_backup)
         return 0
     if args.action in CONFIG_ONLY_ACTIONS:
         values = read_env()

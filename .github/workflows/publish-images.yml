@@ -5,8 +5,9 @@
 # with immutable version tags (never `latest`); the distribution lock pins the
 # resulting multi-arch index digests.
 #
-# Triggers are manual: the operator dispatches this workflow for a release.
-# The tree must be clean; the built commit is the deploy identity.
+# Triggers automatically on `v*` product tag pushes (and manually via
+# `workflow_dispatch`). The tree must be clean; the built commit is the deploy
+# identity.
 #
 # Each component is built natively per architecture (no QEMU emulation), then
 # the per-architecture manifests are merged into one multi-arch index tag.
@@ -14,6 +15,9 @@
 name: publish-images
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -46,6 +50,13 @@ jobs:
             echo "working tree is dirty; publish requires a clean identified revision" >&2
             git status --porcelain >&2
             exit 1
+          fi
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref_type }}" = "tag" ]; then
+            expected="v$(tr -d '[:space:]' < VERSION)"
+            if [ "${{ github.ref_name }}" != "${expected}" ]; then
+              echo "tag ${{ github.ref_name }} does not match root VERSION (${expected})" >&2
+              exit 1
+            fi
           fi
 
       - name: compute provenance
