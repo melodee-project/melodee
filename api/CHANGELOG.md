@@ -15,6 +15,9 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   (`1`–`100000`) still enforces a per-provider daily cap, and
   `MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS=0` continues to disable paid Brave
   requests by default.
+- Made `evidenceSummary` optional on `POST /api/v1/admin/artists/{artist_id}/relationships`
+  (`CreateArtistRelationshipRequest`), omitting the child evidence row when left
+  blank (`ADR-0016`).
 
 ## 1.18.0
 

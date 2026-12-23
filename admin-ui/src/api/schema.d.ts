@@ -8311,7 +8311,7 @@ export interface components {
             notes?: string;
             evidenceSourceKind?: string;
             evidenceSourceRef?: string;
-            evidenceSummary: string;
+            evidenceSummary?: string;
             evidenceConfidence?: string;
         };
         UpdateArtistRelationshipRequest: {

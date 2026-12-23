@@ -2,7 +2,7 @@
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
     "contractVersion": "1.18.0",
-    "artifactSha256": "46cd07dcd63431fba34b412c2fdc867dfb03f42d928f3538e9607839cb936fe3",
+    "artifactSha256": "7f76afab231dc1696b06538b69eb28f7290fdaa83ea29e65af5cee86e2c65e7b",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -5013,8 +5013,7 @@
               },
               "required": [
                 "relatedArtistId",
-                "relationshipType",
-                "evidenceSummary"
+                "relationshipType"
               ]
             }
           },

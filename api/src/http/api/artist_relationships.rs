@@ -197,8 +197,9 @@ pub struct CreateArtistRelationshipBody {
     pub evidence_source_kind: Option<String>,
     /// Optional provenance source reference.
     pub evidence_source_ref: Option<String>,
-    /// Human-readable evidence summary (required, 1..=2000 chars).
-    pub evidence_summary: String,
+    /// Optional human-readable evidence summary (0..=2000 chars).
+    #[serde(default)]
+    pub evidence_summary: Option<String>,
     /// Optional evidence confidence.
     pub evidence_confidence: Option<String>,
 }
@@ -351,7 +352,7 @@ pub async fn admin_create(
         notes: body.notes,
         evidence_source_kind,
         evidence_source_ref: body.evidence_source_ref,
-        evidence_summary: body.evidence_summary,
+        evidence_summary: body.evidence_summary.unwrap_or_default(),
         evidence_confidence: body.evidence_confidence,
     };
     let created = artist_relationships::create_relationship(

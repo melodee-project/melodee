@@ -572,7 +572,7 @@ export const adminCreateArtistRelationship = (
     notes?: string | null;
     evidenceSourceKind?: string;
     evidenceSourceRef?: string | null;
-    evidenceSummary: string;
+    evidenceSummary?: string;
     evidenceConfidence?: string | null;
   },
 ): Promise<ArtistRelationshipDto> =>

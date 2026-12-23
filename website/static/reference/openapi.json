@@ -11935,8 +11935,7 @@
         "type": "object",
         "required": [
           "relatedArtistId",
-          "relationshipType",
-          "evidenceSummary"
+          "relationshipType"
         ],
         "properties": {
           "relatedArtistId": {
