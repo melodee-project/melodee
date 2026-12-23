@@ -208,7 +208,7 @@ export function ArtistReleasesPanel({
     `artist-artwork-search:${activeId ?? "none"}`,
     { enabled: Boolean(activeId) },
   );
-  const activeBatch = active.data as ArtworkSearchDetail | null;
+  const activeBatch = activeId ? (active.data as ArtworkSearchDetail | null) : null;
   const status = activeBatch?.status;
 
   const reloadActive = active.reload;

@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Find all missing covers** runs at 1,000 requests/day (`MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS=0`
   still disables paid Brave calls by default).
 
+### Fixed
+
+- Fixed **Dismiss result** on the Artist detail Releases artwork-search banner
+  so clearing `?artworkBatch=` immediately hides the dismissed batch instead of
+  retaining stale `useApiResource` data.
+
 ## [1.18.0] - 2026-12-22
 
 ### Added
