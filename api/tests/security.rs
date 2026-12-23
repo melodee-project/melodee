@@ -710,7 +710,7 @@ async fn sensitive_admin_mutations_require_recent_interactive_proof() {
     use melodee_api::store::operations;
 
     let harness = Harness::create().await;
-    for capability in ["admin_catalog", "admin_accounts"] {
+    for capability in ["admin_catalog", "admin_accounts", "admin_storage"] {
         operations::grant_capability(&harness.db.pool, harness.account, capability, "test")
             .await
             .expect("grant");
