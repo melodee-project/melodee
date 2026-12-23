@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added drag-and-drop Release merging on the Artist detail Releases grid:
+  dragging one Release card onto another highlights the target and opens the
+  Release merge preview dialog pre-populated with both Releases.
 - Added clickable column-header sorting (**Release**, **Year**, and
   **Classification**) to the Artist detail Releases table view (with
   `aria-sort` state and sort direction indicators).

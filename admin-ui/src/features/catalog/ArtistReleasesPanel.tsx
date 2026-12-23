@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { Modal, TextInput } from "@mantine/core";
 import {
   IconAlertTriangle,
+  IconArrowsExchange,
   IconCheck,
   IconDisc,
   IconExternalLink,
@@ -41,6 +42,7 @@ import {
 import { Notice, Panel } from "../../design-system/layout";
 import { ArtworkThumbnail } from "./ArtworkThumbnail";
 import { musicbrainzSearchUrl, parseMusicBrainzId } from "./providerIds";
+import { ReleaseMergeDialog } from "./ReleaseMergeDialog";
 
 type ReleaseView = "grid" | "table";
 type ReleaseSortKey = "title" | "year" | "classification";
@@ -82,10 +84,26 @@ function ReleaseCover({
   release,
   selected,
   onToggle,
+  draggable = false,
+  isDragging = false,
+  isDropTarget = false,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onDragEnd,
 }: {
   release: Release;
   selected: boolean;
   onToggle: () => void;
+  draggable?: boolean;
+  isDragging?: boolean;
+  isDropTarget?: boolean;
+  onDragStart?: (event: React.DragEvent<HTMLDivElement>) => void;
+  onDragOver?: (event: React.DragEvent<HTMLDivElement>) => void;
+  onDragLeave?: (event: React.DragEvent<HTMLDivElement>) => void;
+  onDrop?: (event: React.DragEvent<HTMLDivElement>) => void;
+  onDragEnd?: () => void;
 }) {
   const cover = isMissingArtwork(release) ? (
     <div
@@ -103,7 +121,23 @@ function ReleaseCover({
     </div>
   );
   return (
-    <div className="release-card-shell">
+    <div
+      className="release-card-shell"
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      onDragEnd={onDragEnd}
+      style={{
+        opacity: isDragging ? 0.5 : 1,
+        outline: isDropTarget ? "2px dashed var(--accent)" : undefined,
+        outlineOffset: isDropTarget ? 2 : undefined,
+        borderRadius: isDropTarget ? 10 : undefined,
+        position: "relative",
+        transition: "opacity 120ms ease, outline 120ms ease",
+      }}
+    >
       <input
         type="checkbox"
         className="release-select"
@@ -114,6 +148,7 @@ function ReleaseCover({
       <Link
         className={`release-card${isMissingArtwork(release) ? " missing" : ""}`}
         to={`/library/releases/${release.id}`}
+        draggable={false}
       >
         {cover}
         <span className="release-body">
@@ -123,6 +158,39 @@ function ReleaseCover({
           </span>
         </span>
       </Link>
+      {isDropTarget ? (
+        <div
+          aria-live="polite"
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "rgba(15, 23, 42, 0.72)",
+            borderRadius: 10,
+            pointerEvents: "none",
+            padding: 8,
+            textAlign: "center",
+          }}
+        >
+          <span
+            className="small row-strong"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "6px 10px",
+              borderRadius: 999,
+              background: "var(--accent)",
+              color: "#fff",
+            }}
+          >
+            <IconArrowsExchange size={14} aria-hidden="true" />
+            Drop to merge here
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -168,6 +236,7 @@ export function ArtistReleasesPanel({
   onCursorChange,
   filter,
   onFilterChange,
+  canMerge = true,
   onReload = () => undefined,
 }: {
   artistId?: string;
@@ -183,11 +252,18 @@ export function ArtistReleasesPanel({
   onCursorChange: (cursor: string | null) => void;
   filter?: ArtworkFilter;
   onFilterChange?: (filter: ArtworkFilter) => void;
+  canMerge?: boolean;
   onReload?: () => void;
 }) {
   const [view, setView] = useState<ReleaseView>("grid");
   const [sortKey, setSortKey] = useState<ReleaseSortKey>("year");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+  const [draggedRelease, setDraggedRelease] = useState<Release | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [mergePair, setMergePair] = useState<{
+    source: Release;
+    target: Release;
+  } | null>(null);
   const [localFilter, setLocalFilter] = useState<ArtworkFilter>("all");
   const [selected, setSelected] = useState<Record<string, Selection>>({});
   const [reason, setReason] = useState<ReplacementReason>("");
@@ -987,6 +1063,59 @@ export function ArtistReleasesPanel({
                 release={release}
                 selected={Boolean(selected[release.id])}
                 onToggle={() => void toggle(release)}
+                draggable={canMerge && visible.length > 1}
+                isDragging={draggedRelease?.id === release.id}
+                isDropTarget={
+                  dropTargetId === release.id &&
+                  draggedRelease !== null &&
+                  draggedRelease.id !== release.id
+                }
+                onDragStart={(event) => {
+                  if (!canMerge) return;
+                  setDraggedRelease(release);
+                  event.dataTransfer.setData("text/plain", release.id);
+                  event.dataTransfer.effectAllowed = "move";
+                }}
+                onDragOver={(event) => {
+                  if (
+                    !canMerge ||
+                    !draggedRelease ||
+                    draggedRelease.id === release.id
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  if (dropTargetId !== release.id) {
+                    setDropTargetId(release.id);
+                  }
+                }}
+                onDragLeave={(event) => {
+                  if (
+                    dropTargetId === release.id &&
+                    !event.currentTarget.contains(event.relatedTarget as Node | null)
+                  ) {
+                    setDropTargetId(null);
+                  }
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const source =
+                    draggedRelease ??
+                    visible.find(
+                      (item) => item.id === event.dataTransfer.getData("text/plain"),
+                    ) ??
+                    null;
+                  setDraggedRelease(null);
+                  setDropTargetId(null);
+                  if (canMerge && source && source.id !== release.id) {
+                    setMergePair({ source, target: release });
+                  }
+                }}
+                onDragEnd={() => {
+                  setDraggedRelease(null);
+                  setDropTargetId(null);
+                }}
               />
             ))}
           </div>
@@ -1129,6 +1258,19 @@ export function ArtistReleasesPanel({
           </div>
         </div>
       </Modal>
+      {mergePair ? (
+        <ReleaseMergeDialog
+          key={`${mergePair.source.id}:${mergePair.target.id}`}
+          opened
+          source={mergePair.source}
+          initialTarget={mergePair.target}
+          onClose={() => setMergePair(null)}
+          onMerged={() => {
+            setMergePair(null);
+            onReload();
+          }}
+        />
+      ) : null}
     </Panel>
   );
 }
