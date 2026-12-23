@@ -58,15 +58,6 @@ function idToken({ nonce, sub }) {
   return `${signingInput}.${b64url(signature)}`;
 }
 
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
 function redirect(res, location) {
   res.writeHead(303, {
     Location: location,
