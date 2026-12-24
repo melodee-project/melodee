@@ -4,7 +4,7 @@
 
 ## Native administrative operations
 
-Paths below are relative to `/api/v1/admin`. Reuse existing job, audit, scheduling and reporting operations wherever they suffice. Define focused typed payloads, explicit nullability, maximum lengths, revision tokens, pagination and machine-readable errors. Generate bindings from the authoritative contract.
+Paths below are relative to `/api/v1/admin`. Reuse existing job, audit, scheduling and reporting operations wherever they suffice. Define focused typed payloads, explicit nullability, maximum lengths, revision tokens, pagination and machine-readable errors. Generate bindings from the authoritative contract. **Incremental contract rule:** because `melodee-cli` enforces generated OpenAPI operation coverage (`ADR-0031`, `cli/src/contract.rs`) and `admin-ui` runs `contract:check` and response validators, never land unimplemented stub routes in `api/openapi/v1/openapi.json` upfront — add each slice's OpenAPI operations, run `make contracts`, regenerate consumer bindings and wire CLI coverage in the same commit.
 
 | Surface | Proposed semantics |
 |---|---|
@@ -16,7 +16,7 @@ Paths below are relative to `/api/v1/admin`. Reuse existing job, audit, scheduli
 | `POST /curation-imports` | Accept one URL, pasted data, manual data or uploaded input. Return job and import IDs. Apply input-specific limits. |
 | `GET /curation-imports/{id}` and draft rows | Stage, parsed metadata, page manifest, diagnostics, editable draft, diff and review fingerprint. Separate endpoints for row edits, cancellation and retry. |
 | `POST /curation-imports/{id}/apply` | Publish exactly the reviewed revision with idempotency and stale-base protection. Provide a distinct refresh-preview action per Curation. |
-| `/curation-references/{id}` | Details, evidence, candidates, memberships, actions to confirm, reject, correct, split, merge or unlink. Preview consequential changes. |
+| `/curation-references/{id}` | Details, evidence, candidates, memberships, actions to confirm, reject, correct, merge or unlink in Core (plus post-merge split in Extended `CUR-15`). Preview consequential changes. |
 | `PUT /curation-references/{id}/preference` | Set neutral, Wanted or Ignored using expected revision. Add bounded bulk preview and apply. |
 | `GET /releases/{id}/curations` | Paginated active cards, aggregate summary, optional edition history. Also expose lookup by reference and Artist. |
 | `GET /reports/curation-missing` | Deduplicated filtered rows, summary, full compact CSV, expanded export and artist-only variant |
