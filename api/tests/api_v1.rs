@@ -25806,3 +25806,111 @@ async fn curation_completion_excludes_ignored_references_and_labels_zero_eligibl
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // explicit 37-membership Release card expansion fixture
+async fn release_curation_cards_expand_from_nine_to_thirty_seven_without_duplicates() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-cards-37", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let release =
+        insert_available_curation_release(&harness.db.pool, "The Beatles", "The Beatles", 1968)
+            .await;
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "t11-source",
+                "displayName": "T11 Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+
+    for index in 0..37 {
+        let (status, import) = harness
+            .json(
+                "POST",
+                "/api/v1/admin/curation-imports",
+                Some(&harness.token_a),
+                Some(json!({
+                    "inputKind": "paste",
+                    "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | The Beatles | The Beatles | 1968 |\n",
+                    "metadata": {
+                        "sourceKey": "t11-source",
+                        "sourceName": "T11 Source",
+                        "curationKey": format!("t11-list-{index}"),
+                        "editionKey": "initial",
+                        "title": format!("T11 Curation {index}"),
+                        "classification": "editorial",
+                        "ordering": "ranked",
+                        "scoringSuggested": true,
+                        "tags": [],
+                        "exclusions": []
+                    }
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{import}");
+        let import_id = import["id"].as_str().expect("import id");
+        let (status, applied) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+                Some(&harness.token_a),
+                Some(json!({"expectedRevision": 1})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{applied}");
+    }
+
+    let (status, first_nine) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/releases/{release}/curations"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first_nine}");
+    assert_eq!(first_nine["total"], 37);
+    assert_eq!(
+        first_nine["items"].as_array().expect("first cards").len(),
+        9
+    );
+    assert_eq!(first_nine["hasMore"], true);
+    let (status, all) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/releases/{release}/curations?limit=1000"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    assert_eq!(all["total"], 37);
+    let cards = all["items"].as_array().expect("all cards");
+    assert_eq!(cards.len(), 37);
+    let mut ids: Vec<&str> = cards
+        .iter()
+        .map(|card| card["curationId"].as_str().expect("curation id"))
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), 37, "one card per active Curation");
+    assert!(
+        cards
+            .iter()
+            .all(|card| card["rank"] == 1 && card["releaseId"] == release.to_string()),
+        "the ranked source remains attached to the canonical Release"
+    );
+
+    harness.cleanup().await;
+}

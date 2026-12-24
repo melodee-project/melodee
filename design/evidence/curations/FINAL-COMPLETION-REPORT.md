@@ -63,7 +63,7 @@ current evidence state:
 | T08 | PARTIAL | duplicate unmet source-row variant and edition-exposure not independently exercised |
 | T09 | PASS | exact `expected-acclaim.csv` row/rank/score comparison |
 | T10 | PASS | selected 200.000000 vs global 300.000000; tied boundary case open |
-| T11 | PARTIAL | 4-card, three-first-place and 37-card route; 0/1/9/10/37 visual matrix open |
+| T11 | PARTIAL | 37-card expansion from 9, unique Curation cards and canonical Release rank now asserted; 0/1/10 and unranked/tiered/tied/tracking-only/historical matrices open |
 | T12 | PASS | live watched synthetic drop → ingest → reconcile, fulfilment and reversal |
 | T13 | PASS | synchronous merge repointing and coalesced reconcile job |
 | T14 | PARTIAL | 87/100 with 10 Ignored now asserted (actual 87.0%, adjusted 96.7%, zero-eligible null); explicit unavailable/unresolved/ambiguous variants open |
