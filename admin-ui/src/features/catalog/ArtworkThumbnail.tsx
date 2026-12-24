@@ -1,6 +1,6 @@
 import { ownerArtworkUrl } from "../../api/endpoints";
 
-type ArtworkOwnerKind = "artist" | "release" | "track" | "playlist";
+type ArtworkOwnerKind = "artist" | "release" | "track" | "playlist" | "curation";
 
 /**
  * The current artwork for a catalog owner, or the API's built-in placeholder.

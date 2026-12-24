@@ -171,3 +171,23 @@ pending work and active Curation count without enqueueing.
 melodee admin curation reconcile --preview
 melodee admin curation recalculate --yes
 ```
+
+
+## Admin UI
+
+The Admin UI exposes the same operations under **Library → Curations**. The
+index supports search/state filters, table/grid views, import, sources and the
+Missing & Wanted review. A Curation detail shows the exact release rank/tier,
+collection state, effective preference, contribution and global Acclaim, with
+pre-tab counts (`All releases`, `In library`, `Missing`, `Wanted`), Wanted and
+Ignored controls, metadata/weight editing, edition history, archive/restore and
+portable export. The Release and Artist detail pages add a **Curation lists**
+tab with the 9-card summary and in-place full expansion.
+
+**Reports → Acclaim** separates *Overall Acclaim*, *Filter global results* and
+*Score using selected Curations*. The explanation drawer shows exact
+micro-points and every contributing Curation. **Reports → Curation reports**
+carries overview, completion, overlap, by-Artist, missing-Artist, decade/genre,
+source, progress and acquisition-planner views plus per-account saved views.
+**Library → Curations → Sources** also edits the instance qualification policy
+and previews its classification impact before saving.

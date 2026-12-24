@@ -16959,6 +16959,13 @@
           "trustedMaxDeltaPct": {
             "type": "integer",
             "default": 10
+          },
+          "refreshScheduleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [
@@ -17008,6 +17015,13 @@
               "integer",
               "null"
             ]
+          },
+          "refreshScheduleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [

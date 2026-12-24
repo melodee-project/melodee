@@ -10365,6 +10365,8 @@ export interface components {
             trustedRefresh: boolean;
             /** @default 10 */
             trustedMaxDeltaPct: number;
+            /** Format: uuid */
+            refreshScheduleId?: string | null;
         };
         CurationSourceUpdate: {
             expectedRevision: number;
@@ -10374,6 +10376,8 @@ export interface components {
             weight?: string | null;
             trustedRefresh?: boolean | null;
             trustedMaxDeltaPct?: number | null;
+            /** Format: uuid */
+            refreshScheduleId?: string | null;
         };
         Curation: {
             /** Format: uuid */

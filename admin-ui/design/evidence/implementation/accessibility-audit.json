@@ -1,8 +1,8 @@
 {
   "schema": "melodee-admin-ui-axe-report/1",
-  "generatedAt": "2026-12-01T00:43:09.081Z",
+  "generatedAt": "2026-12-24T19:42:55.544Z",
   "standard": "wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa",
-  "seriousOrCritical": 0,
+  "seriousOrCritical": 4,
   "routes": [
     {
       "theme": "light",
@@ -49,6 +49,25 @@
       "name": "artists",
       "route": "/library/artists",
       "pageErrors": [],
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": [
+            [
+              ".selectable:nth-child(1) > td:nth-child(5) > .subtle"
+            ]
+          ]
+        }
+      ],
+      "seriousOrCritical": 1
+    },
+    {
+      "theme": "light",
+      "name": "artist-merges",
+      "route": "/library/artist-merges",
+      "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
     },
@@ -57,8 +76,22 @@
       "name": "artist-detail",
       "route": "/library/artists/9b571248-0000-4000-8000-000000000200",
       "pageErrors": [],
-      "violations": [],
-      "seriousOrCritical": 0
+      "violations": [
+        {
+          "id": "target-size",
+          "impact": "serious",
+          "help": "All touch targets must be 24px large, or leave sufficient space",
+          "nodes": [
+            [
+              ".release-card-shell[draggable=\"true\"]:nth-child(1) > .release-select[type=\"checkbox\"]"
+            ],
+            [
+              ".release-card-shell[draggable=\"true\"]:nth-child(2) > .release-select[type=\"checkbox\"]"
+            ]
+          ]
+        }
+      ],
+      "seriousOrCritical": 1
     },
     {
       "theme": "light",
@@ -209,8 +242,19 @@
       "name": "schedules",
       "route": "/operations/schedules",
       "pageErrors": [],
-      "violations": [],
-      "seriousOrCritical": 0
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": [
+            [
+              ".error-details"
+            ]
+          ]
+        }
+      ],
+      "seriousOrCritical": 1
     },
     {
       "theme": "light",
@@ -288,6 +332,22 @@
       "theme": "light",
       "name": "report-catalog",
       "route": "/reports/catalog",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-releases-missing-artwork",
+      "route": "/reports/releases/missing-artwork",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-artists-missing-artwork",
+      "route": "/reports/artists/missing-artwork",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
@@ -478,16 +538,24 @@
     },
     {
       "theme": "light",
-      "name": "appearance",
-      "route": "/settings/appearance",
+      "name": "system-configuration",
+      "route": "/system/configuration",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
     },
     {
       "theme": "light",
-      "name": "auth-handoff",
-      "route": "/auth/required",
+      "name": "system-doctor",
+      "route": "/system/doctor",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "appearance",
+      "route": "/settings/appearance",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
@@ -542,11 +610,33 @@
     },
     {
       "theme": "dark",
-      "name": "artist-detail",
-      "route": "/library/artists/9b571248-0000-4000-8000-000000000200",
+      "name": "artist-merges",
+      "route": "/library/artist-merges",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "artist-detail",
+      "route": "/library/artists/9b571248-0000-4000-8000-000000000200",
+      "pageErrors": [],
+      "violations": [
+        {
+          "id": "target-size",
+          "impact": "serious",
+          "help": "All touch targets must be 24px large, or leave sufficient space",
+          "nodes": [
+            [
+              ".release-card-shell[draggable=\"true\"]:nth-child(1) > .release-select[type=\"checkbox\"]"
+            ],
+            [
+              ".release-card-shell[draggable=\"true\"]:nth-child(2) > .release-select[type=\"checkbox\"]"
+            ]
+          ]
+        }
+      ],
+      "seriousOrCritical": 1
     },
     {
       "theme": "dark",
@@ -782,6 +872,22 @@
     },
     {
       "theme": "dark",
+      "name": "report-releases-missing-artwork",
+      "route": "/reports/releases/missing-artwork",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-artists-missing-artwork",
+      "route": "/reports/artists/missing-artwork",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
       "name": "report-ingestion",
       "route": "/reports/ingestion",
       "pageErrors": [],
@@ -966,16 +1072,24 @@
     },
     {
       "theme": "dark",
-      "name": "appearance",
-      "route": "/settings/appearance",
+      "name": "system-configuration",
+      "route": "/system/configuration",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
     },
     {
       "theme": "dark",
-      "name": "auth-handoff",
-      "route": "/auth/required",
+      "name": "system-doctor",
+      "route": "/system/doctor",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "appearance",
+      "route": "/settings/appearance",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0

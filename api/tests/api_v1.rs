@@ -24359,6 +24359,16 @@ async fn curation_admin_source_import_curation_and_missing_report_work_end_to_en
     operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
         .await
         .expect("grant admin_catalog");
+    let refresh_schedule =
+        melodee_domain::public_id::PublicId::<melodee_domain::public_id::kind::Job>::generate()
+            .as_uuid();
+    sqlx::query(
+        "INSERT INTO job_schedule (public_id, kind, interval_ms, next_run_at, updated_by)          VALUES ($1, 'curation_refresh_check', 3600000, now(), 'test')",
+    )
+    .bind(refresh_schedule)
+    .execute(&harness.db.pool)
+    .await
+    .expect("insert refresh schedule");
     let (status, source) = harness
         .json(
             "POST",
@@ -24368,12 +24378,14 @@ async fn curation_admin_source_import_curation_and_missing_report_work_end_to_en
                 "sourceKey": "test-source",
                 "displayName": "Test Source",
                 "provenanceKind": "editorial",
-                "trustedMaxDeltaPct": 10
+                "trustedMaxDeltaPct": 10,
+                "refreshScheduleId": refresh_schedule.to_string()
             })),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{source}");
     assert_eq!(source["sourceKey"], "test-source");
+    assert_eq!(source["refreshScheduleId"], refresh_schedule.to_string());
     let (status, import) = harness
         .json(
             "POST",

@@ -50,6 +50,7 @@ import { ArtistCard } from "./CatalogCards";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { ArtistMergeDialog } from "./ArtistMergeDialog";
 import { ArtistCurationDialog } from "./ArtistCurationDialog";
+import { CurationMembershipPanel } from "../curations/CurationMembershipPanel";
 import { FindMusicbrainzIdDialog } from "./FindMusicbrainzIdDialog";
 import { humanizeToken } from "../../shared/format";
 
@@ -412,7 +413,9 @@ export function ArtistDetailPage() {
   const [editing, setEditing] = useState(false);
   const [findingMbid, setFindingMbid] = useState(false);
   const [merging, setMerging] = useState(false);
-  const [tab, setTab] = useState<"overview" | "curation">("overview");
+  const [tab, setTab] = useState<"overview" | "curation" | "curation-lists">(
+    "overview",
+  );
   const [curationTab, setCurationTab] = useState<"identity" | "relationships">(
     "identity",
   );
@@ -543,11 +546,20 @@ export function ArtistDetailPage() {
         {artist.data ? (
           <Tabs
             value={tab}
-            onChange={(value) => setTab(value === "curation" ? "curation" : "overview")}
+            onChange={(value) =>
+              setTab(
+                value === "curation"
+                  ? "curation"
+                  : value === "curation-lists"
+                    ? "curation-lists"
+                    : "overview",
+              )
+            }
           >
             <Tabs.List aria-label="Artist views">
               <Tabs.Tab value="overview">Overview</Tabs.Tab>
               <Tabs.Tab value="curation">Curation</Tabs.Tab>
+              <Tabs.Tab value="curation-lists">Curation lists</Tabs.Tab>
             </Tabs.List>
             <Tabs.Panel value="overview" pt="md">
               <div className="split">
@@ -859,6 +871,9 @@ export function ArtistDetailPage() {
                   />
                 </Tabs.Panel>
               </Tabs>
+            </Tabs.Panel>
+            <Tabs.Panel value="curation-lists" pt="md">
+              <CurationMembershipPanel owner="artist" id={artistId} />
             </Tabs.Panel>
           </Tabs>
         ) : null}

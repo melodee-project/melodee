@@ -940,6 +940,37 @@ pub struct CreateSourceBody {
     /// Trusted delta percentage.
     #[serde(default = "default_delta")]
     pub trusted_max_delta_pct: i16,
+    /// Optional `curation_refresh_check` schedule public id.
+    pub refresh_schedule_id: Option<String>,
+}
+
+async fn resolve_refresh_schedule(
+    pool: &PgPool,
+    value: Option<&str>,
+) -> Result<Option<Option<i64>>, ApiError> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    if value.trim().is_empty() {
+        return Ok(Some(None));
+    }
+    let schedule = path_id::<melodee_domain::public_id::kind::Job>(value, "schedule")?;
+    let id: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM job_schedule WHERE public_id = $1 AND kind = 'curation_refresh_check'",
+    )
+    .bind(schedule.as_uuid())
+    .fetch_optional(pool)
+    .await
+    .map_err(sql_err)?;
+    id.map_or_else(
+        || {
+            Err(ApiError::bad_request(
+                "invalid_schedule",
+                "refreshScheduleId must name a Curation refresh schedule",
+            ))
+        },
+        |id| Ok(Some(Some(id))),
+    )
 }
 
 fn default_delta() -> i16 {
@@ -964,6 +995,8 @@ pub struct UpdateSourceBody {
     pub trusted_refresh: Option<bool>,
     /// Optional trusted delta limit.
     pub trusted_max_delta_pct: Option<i16>,
+    /// Optional schedule public id; an empty string clears the schedule.
+    pub refresh_schedule_id: Option<String>,
 }
 
 /// `GET /api/v1/admin/curation-sources`
@@ -1022,6 +1055,10 @@ pub async fn create_source(
             )
         })?
         .unwrap_or(melodee_domain::acclaim::Weight::ONE);
+    let refresh_schedule =
+        resolve_refresh_schedule(api.pool(), body.refresh_schedule_id.as_deref())
+            .await?
+            .flatten();
     let public_id = melodee_domain::public_id::PublicId::<
         melodee_domain::public_id::kind::CurationSource,
     >::generate()
@@ -1030,8 +1067,8 @@ pub async fn create_source(
     sqlx::query(
         "INSERT INTO curation_source \
          (public_id, source_key, display_name, provenance_kind, canonical_origin, weight_scaled, \
-          trusted_refresh, trusted_max_delta_pct, revision) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1)",
+          trusted_refresh, trusted_max_delta_pct, refresh_schedule_id, revision) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1)",
     )
     .bind(public_id)
     .bind(&body.source_key)
@@ -1041,6 +1078,7 @@ pub async fn create_source(
     .bind(i32::try_from(weight.scaled()).unwrap_or(10_000))
     .bind(body.trusted_refresh)
     .bind(body.trusted_max_delta_pct)
+    .bind(refresh_schedule)
     .execute(&mut *tx)
     .await
     .map_err(sql_err)?;
@@ -1103,6 +1141,8 @@ pub async fn update_source(
             )
         })?
         .map(|weight| i32::try_from(weight.scaled()).unwrap_or(10_000));
+    let refresh_schedule =
+        resolve_refresh_schedule(api.pool(), body.refresh_schedule_id.as_deref()).await?;
     let mut tx = api.pool().begin().await.map_err(sql_err)?;
     let current =
         sqlx::query("SELECT id, revision FROM curation_source WHERE public_id = $1 FOR UPDATE")
@@ -1126,6 +1166,7 @@ pub async fn update_source(
              weight_scaled = COALESCE($5, weight_scaled), \
              trusted_refresh = COALESCE($6, trusted_refresh), \
              trusted_max_delta_pct = COALESCE($7, trusted_max_delta_pct), \
+             refresh_schedule_id = CASE WHEN $8 THEN $9 ELSE refresh_schedule_id END, \
              revision = revision + 1, updated_at = now() \
          WHERE id = $1",
     )
@@ -1136,6 +1177,8 @@ pub async fn update_source(
     .bind(weight)
     .bind(body.trusted_refresh)
     .bind(body.trusted_max_delta_pct)
+    .bind(refresh_schedule.is_some())
+    .bind(refresh_schedule.flatten())
     .execute(&mut *tx)
     .await
     .map_err(sql_err)?;
