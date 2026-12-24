@@ -70,7 +70,7 @@ current evidence state:
 | T15 | PASS | 48 Playwright tests, 200% reflow, keyboard tabs, artwork fallback, denial and conflict; 219 overflow checks; 146 axe combinations |
 | T16 | PARTIAL | Curation authorization and conflicts; export while paging journey open |
 | T17 | PASS | behavioral admin-operation authorization and Curation read/write test |
-| T18 | PARTIAL | bounded fetch and trusted refresh; unsafe destination/redirect/DNS/timeout matrix open |
+| T18 | PARTIAL | blocked destination, redirect loop/cross-host revalidation, credential URL, slow-origin timeout and spreadsheet formulas now tested; mixed-DNS and CSV formula export cases open |
 | T19 | PARTIAL | coalesced job and stale conflict tests; parallel edit/cancel/retry matrix open |
 | T20 | PARTIAL | scale workload and local dump/restore executed; global/missing/selected targets missed; external mode, rebuild and ingest burst open |
 | T21 | PASS | combined-entry split preserves parent rank |

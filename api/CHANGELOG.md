@@ -7,6 +7,7 @@ engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
+- Fetch timeouts surfaced by the HTTP client now return the documented timeout error; redirect-loop, cross-host, credential-URL and slow-origin guards have explicit tests (`ADR-0106`, `ADR-0108`).
 - Fixed `reports/acclaim` ignoring `limit` when `includeBoundaryTies` was false; boundary ties extend the page only when requested and rank labels remain stable (`ADR-0106`, `ADR-0109`).
 - Adjusted Curation completion now excludes explicitly Ignored references; Curation and completion responses expose ignored counts, and zero eligible targets emit no adjusted percentage (`ADR-0106`, `ADR-0109`).
 

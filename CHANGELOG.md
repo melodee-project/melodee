@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+- Fetch timeouts surfaced by the HTTP client now return the documented timeout error; redirect-loop, cross-host, credential-URL and slow-origin guards have explicit tests (`ADR-0106`, `ADR-0108`).
 - Fixed `reports/acclaim` ignoring `limit` when `includeBoundaryTies` was false; boundary ties extend the page only when requested and rank labels remain stable (`ADR-0106`, `ADR-0109`).
 - Curation completion now excludes explicitly Ignored references, exposes ignored counts and labels a zero eligible denominator; a 100-target 87-available/10-ignored scenario verifies actual 87% versus adjusted 96.7% (`ADR-0106`, `ADR-0109`).
 

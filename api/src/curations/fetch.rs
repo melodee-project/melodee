@@ -355,7 +355,13 @@ pub async fn fetch_document(
         let response = tokio::time::timeout(timeout, request.send())
             .await
             .map_err(|_| CurationFetchError::Timeout)?
-            .map_err(|error| CurationFetchError::Fetch(error.to_string()))?;
+            .map_err(|error| {
+                if error.is_timeout() {
+                    CurationFetchError::Timeout
+                } else {
+                    CurationFetchError::Fetch(error.to_string())
+                }
+            })?;
         if response.status().as_u16() == 304 {
             return Ok(FetchOutcome::NotModified {
                 requested_url,
@@ -541,5 +547,96 @@ mod tests {
         let mut variables = BTreeMap::new();
         variables.insert(ENV_MAX_PAGES.to_owned(), "0".to_owned());
         assert!(CurationFetchSettings::from_variables(&variables).is_err());
+    }
+
+    async fn serve_redirect_loop(accepts: usize) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind redirect mock");
+        let address = listener.local_addr().expect("local address");
+        tokio::spawn(async move {
+            for _ in 0..accepts {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut buffer = [0_u8; 4096];
+                let _ = socket.read(&mut buffer).await;
+                let response = "HTTP/1.1 302 Found\r\nLocation: /page\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                let _ = socket.write_all(response.as_bytes()).await;
+            }
+        });
+        format!("http://127.0.0.1:{}/page", address.port())
+    }
+
+    async fn serve_cross_host_redirect() -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind cross-host mock");
+        let address = listener.local_addr().expect("local address");
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut buffer = [0_u8; 4096];
+            let _ = socket.read(&mut buffer).await;
+            let response = "HTTP/1.1 302 Found\r\nLocation: http://example.com/page\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            socket.write_all(response.as_bytes()).await.expect("write");
+        });
+        format!("http://127.0.0.1:{}/page", address.port())
+    }
+
+    async fn serve_slow_document(delay: std::time::Duration) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind slow mock");
+        let address = listener.local_addr().expect("local address");
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut buffer = [0_u8; 4096];
+            let _ = socket.read(&mut buffer).await;
+            tokio::time::sleep(delay).await;
+            let body = "slow";
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = socket.write_all(response.as_bytes()).await;
+        });
+        format!("http://127.0.0.1:{}/page", address.port())
+    }
+
+    #[tokio::test]
+    async fn redirect_loops_and_cross_host_hops_fail_closed() {
+        let settings = CurationFetchSettings {
+            allowed_hosts: vec!["127.0.0.1".to_owned()],
+            max_redirects: 2,
+            ..CurationFetchSettings::default()
+        };
+        let loop_url = serve_redirect_loop(4).await;
+        let error = fetch_document(&settings, &loop_url, None, None)
+            .await
+            .expect_err("a redirect loop must stop");
+        assert!(matches!(error, CurationFetchError::Redirect(_)));
+        let cross_host = serve_cross_host_redirect().await;
+        let error = fetch_document(&settings, &cross_host, None, None)
+            .await
+            .expect_err("a cross-host redirect must be revalidated");
+        assert!(matches!(error, CurationFetchError::Blocked(_)));
+    }
+
+    #[tokio::test]
+    async fn credential_urls_and_slow_origins_fail_closed() {
+        let settings = CurationFetchSettings {
+            allowed_hosts: vec!["127.0.0.1".to_owned()],
+            timeout_secs: 1,
+            ..CurationFetchSettings::default()
+        };
+        let error = fetch_document(&settings, "http://user:secret@127.0.0.1:9/page", None, None)
+            .await
+            .expect_err("credentials must not be forwarded");
+        assert!(matches!(error, CurationFetchError::Blocked(_)));
+        let slow = serve_slow_document(std::time::Duration::from_secs(3)).await;
+        let error = fetch_document(&settings, &slow, None, None)
+            .await
+            .expect_err("a slow origin must time out");
+        assert!(matches!(error, CurationFetchError::Timeout));
     }
 }
