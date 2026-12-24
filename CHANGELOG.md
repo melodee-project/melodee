@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed `GET /api/v1/tracks/random` (both seeded and unseeded modes) to
+  deduplicate eligible Tracks by canonical song `(primary artist,
+  canonical_title_key)` so duplicate/remaster/compilation rows for the same
+  song appear at most once per Shuffle Mix session, and spaced repeated artists
+  and releases apart so consecutive tracks do not share the same artist or
+  release (`ADR-0061`, `ADR-0105`).
+
 ### Added
 
 - Added a **Library records & highlights** section to **Reports → Statistics**

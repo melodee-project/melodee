@@ -8,6 +8,16 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Fixed
+
+- Updated `GET /api/v1/tracks/random` (`seeded_random_tracks` and
+  `random_tracks` in `api/src/store/listener.rs`) to deduplicate canonical
+  songs by `(primary_artist_id, canonical_title_key)` (`ADR-0061`) and
+  de-clump primary artists and releases across both seeded stratified paging
+  (bumping the opaque cursor payload version to `2` in
+  `api/src/http/api/catalog.rs`) and unseeded bounded random selection
+  (`ADR-0105`).
+
 ### Added
 
 - Added `GET /api/v1/admin/reports/highlights` (`adminReportHighlights`,
