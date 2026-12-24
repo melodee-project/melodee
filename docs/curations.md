@@ -113,3 +113,61 @@ Scheduled checks and trusted refresh are opt-in per source. A trusted change
 must remain within the configured size, format, ordering and delta limits;
 otherwise it returns to review. Failed, blocked or truncated checks never replace
 the active edition.
+
+
+## Acclaim reports and membership cards
+
+The Acclaim report ranks exact stored totals. `scoreScope=selected` recalculates
+from the supplied Curation cohort; a cohort on the global report only filters
+the already-global rows. The response carries the active generation, exact
+micro-point totals, six-decimal and two-decimal display forms, competition rank
+and explainable distinctions. `includeBoundaryTies` extends the page when the
+last displayed row shares its score with the next row.
+
+```sh
+melodee admin reports acclaim --limit 10
+melodee admin reports acclaim --score-scope selected --curation-id ID --curation-id ID
+melodee admin curation explain REFERENCE_ID
+```
+
+Release, Artist and reference pages retrieve one membership card per Curation.
+`limit` defaults to 9 and can be raised for an in-place full view;
+`includeHistorical=true` includes non-active editions and archived Curations.
+The card carries the Curation, source, edition, entry rank/tier, collection
+status, preference, contribution and global rank. Tracking-only memberships are
+separate from scored contributions; unscored rows never receive a numeric rank.
+
+## Extended analysis, saved views and planning
+
+The Curation report family covers overview counts, completion by Curation,
+most-frequently-curated appearances, missing Artist identities, by-Artist
+Acclaim, decade/genre distributions, pairwise overlap with Jaccard similarity,
+source analysis, and daily progress with recent fulfillment events. The
+acquisition planner simulates a distinct-reference budget by strategy and labels
+results as recommendations, not an optimum. It changes no holdings or media.
+
+```sh
+melodee admin reports curation-overview
+melodee admin reports curation-completion
+melodee admin reports curation-overlap
+melodee admin reports curation-plan --budget 10 --strategy most-completions
+melodee admin curation view-list
+```
+
+Saved views are account-scoped predicates, columns and sort definitions. They
+store no credentials. `GET/POST /api/v1/admin/reports/curations/views` and
+`DELETE .../views/{id}` require the read policy for listing and
+`admin_catalog`/`catalog.admin.write` for mutation.
+
+## Repair
+
+`POST /api/v1/admin/curations/reconcile` and `.../recalculate` support a
+side-effect-free preview and a coalesced, cancellable Curation reconciliation
+job. Interactive callers need `admin_catalog` or `admin_jobs`; automation callers
+need the matching catalog-write or operations-write scope. A preview reports
+pending work and active Curation count without enqueueing.
+
+```sh
+melodee admin curation reconcile --preview
+melodee admin curation recalculate --yes
+```

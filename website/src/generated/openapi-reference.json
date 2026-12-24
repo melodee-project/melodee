@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "9a689fccc7c7f6b2f7a6e16b9c05e090d438b719b14e5498f6ffb2a759df6c2b"
+    "sha256": "aa66522949fdba9554a0a9bcb0118206fae1b993db13a50450d30ec9e9cdb894"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 194
+      "count": 214
     },
     {
       "name": "favorites",
@@ -75,8 +75,8 @@
       "count": 2
     }
   ],
-  "pathCount": 298,
-  "operationCount": 365,
+  "pathCount": 317,
+  "operationCount": 385,
   "operations": [
     {
       "method": "GET",
@@ -1622,6 +1622,70 @@
         {
           "status": "503",
           "description": "Native API unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/artists/{artist_id}/curations",
+      "operationId": "adminListArtistCurations",
+      "anchor": "operation-adminlistartistcurations",
+      "tag": "admin",
+      "summary": "List Curation membership cards for an Artist",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "includeHistorical",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Include historical editions"
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Card limit"
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
           "contentTypes": [
             "application/json"
           ]
@@ -4899,6 +4963,70 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/curation-references/{reference_id}/curations",
+      "operationId": "adminListReferenceCurations",
+      "anchor": "operation-adminlistreferencecurations",
+      "tag": "admin",
+      "summary": "List Curation membership cards for a reference",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "reference_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "includeHistorical",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Include historical editions"
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Card limit"
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/admin/curation-references/{reference_id}/merge",
       "operationId": "adminMergeCurationReferences",
@@ -6385,6 +6513,144 @@
         {
           "status": "422",
           "description": "Invalid input",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/curations/recalculate",
+      "operationId": "adminRecalculateCurations",
+      "anchor": "operation-adminrecalculatecurations",
+      "tag": "admin",
+      "summary": "Request or preview Curation recalculation",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "CurationRepairRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/curations/reconcile",
+      "operationId": "adminReconcileCurations",
+      "anchor": "operation-adminreconcilecurations",
+      "tag": "admin",
+      "summary": "Request or preview Curation reconciliation",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "CurationRepairRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
           "contentTypes": [
             "application/json"
           ]
@@ -10019,6 +10285,77 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/releases/{release_id}/curations",
+      "operationId": "adminListReleaseCurations",
+      "anchor": "operation-adminlistreleasecurations",
+      "tag": "admin",
+      "summary": "List Curation membership cards for a Release",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "release_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "includeHistorical",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Include historical editions"
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Card limit"
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/admin/releases/{release_id}/feature-repair",
       "operationId": "adminRepairReleaseFeatures",
@@ -10495,6 +10832,180 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/reports/acclaim",
+      "operationId": "adminReportAcclaim",
+      "anchor": "operation-adminreportacclaim",
+      "tag": "admin",
+      "summary": "Rank Acclaim globally or for selected Curations",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "scoreScope",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Scoring scope"
+        },
+        {
+          "name": "curationId",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Curation public id; repeat or comma-separate"
+        },
+        {
+          "name": "genre",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Genre filter"
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Page size"
+        },
+        {
+          "name": "missing",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Only missing references"
+        },
+        {
+          "name": "minSupport",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Minimum Curation count"
+        },
+        {
+          "name": "includeBoundaryTies",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Include equal-score boundary ties"
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/acclaim/{reference_id}",
+      "operationId": "adminExplainAcclaim",
+      "anchor": "operation-adminexplainacclaim",
+      "tag": "admin",
+      "summary": "Explain one reference Acclaim",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "reference_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/reports/artists/missing-artwork",
       "operationId": "adminReportMissingArtistArtwork",
       "anchor": "operation-adminreportmissingartistartwork",
@@ -10781,6 +11292,710 @@
         {
           "status": "422",
           "description": "Invalid input",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/reports/curations/acquisition-plan",
+      "operationId": "adminCurationAcquisitionPlan",
+      "anchor": "operation-admincurationacquisitionplan",
+      "tag": "admin",
+      "summary": "Simulate an acquisition budget",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "CurationAcquisitionPlanRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/appearances",
+      "operationId": "adminCurationAppearances",
+      "anchor": "operation-admincurationappearances",
+      "tag": "admin",
+      "summary": "Most frequently curated Releases",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Row limit"
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/by-artist",
+      "operationId": "adminCurationByArtist",
+      "anchor": "operation-admincurationbyartist",
+      "tag": "admin",
+      "summary": "Acclaim by Artist",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/completion",
+      "operationId": "adminCurationCompletion",
+      "anchor": "operation-admincurationcompletion",
+      "tag": "admin",
+      "summary": "Curation completion report",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/decade-genre",
+      "operationId": "adminCurationDecadeGenre",
+      "anchor": "operation-admincurationdecadegenre",
+      "tag": "admin",
+      "summary": "Decade and genre report",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/missing-artists",
+      "operationId": "adminCurationMissingArtists",
+      "anchor": "operation-admincurationmissingartists",
+      "tag": "admin",
+      "summary": "Missing Artist identities",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/overlap",
+      "operationId": "adminCurationOverlap",
+      "anchor": "operation-admincurationoverlap",
+      "tag": "admin",
+      "summary": "Curation overlap Jaccard report",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/overview",
+      "operationId": "adminCurationOverview",
+      "anchor": "operation-admincurationoverview",
+      "tag": "admin",
+      "summary": "Curation overview counts",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/progress",
+      "operationId": "adminCurationProgress",
+      "anchor": "operation-admincurationprogress",
+      "tag": "admin",
+      "summary": "Curation progress and recent fulfillment",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/sources",
+      "operationId": "adminCurationSources",
+      "anchor": "operation-admincurationsources",
+      "tag": "admin",
+      "summary": "Curation source analysis",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/views",
+      "operationId": "adminListCurationViews",
+      "anchor": "operation-adminlistcurationviews",
+      "tag": "admin",
+      "summary": "List saved Curation report views",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/reports/curations/views",
+      "operationId": "adminCreateCurationView",
+      "anchor": "operation-admincreatecurationview",
+      "tag": "admin",
+      "summary": "Save a Curation report view",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "CurationSavedViewRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/reports/curations/views/{view_id}",
+      "operationId": "adminDeleteCurationView",
+      "anchor": "operation-admindeletecurationview",
+      "tag": "admin",
+      "summary": "Delete a saved Curation report view",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "view_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "OK",
+          "contentTypes": []
+        },
+        {
+          "status": "204",
+          "description": "Deleted",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Error",
           "contentTypes": [
             "application/json"
           ]

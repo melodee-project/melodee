@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Added administrative Curation sources, reviewable imports from URLs, pasted text and bounded CSV/TSV/JSON/Markdown/HTML/XLSX input, immutable editions, reference matching and reversible merge/split, shared Wanted/Ignored preferences, qualification policies and the deduplicated missing-Releases report with exact four-column CSV export. Collection and score generations reconcile through durable jobs, and document fetching is bounded and environment-controlled (`ADR-0106`–`ADR-0109`).
+- Added global and selected-cohort Acclaim reports with boundary ties and exact micro-point explanations, Release/Artist Curation membership cards, Curation overview/completion/appearances/by-Artist/missing-Artist/decade-genre/overlap/source/progress reports, per-account saved views, deterministic acquisition-budget planning, and authorized reconciliation/recalculation requests (`ADR-0106`–`ADR-0109`).
 
 ### Fixed
 

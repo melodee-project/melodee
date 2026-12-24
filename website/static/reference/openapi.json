@@ -18026,6 +18026,1129 @@
           "scoringSuggested",
           "entries"
         ]
+      },
+      "CurationAcclaimItem": {
+        "type": "object",
+        "properties": {
+          "referenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scoreMicros": {
+            "type": "string"
+          },
+          "score": {
+            "type": "string"
+          },
+          "displayScore": {
+            "type": "string"
+          },
+          "rank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "curationCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scoringCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "publisherCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "firstPlaces": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "topTenCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bestRank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "accolades": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "referenceId",
+          "artist",
+          "title",
+          "scoreMicros",
+          "score",
+          "displayScore",
+          "curationCount",
+          "scoringCount",
+          "publisherCount",
+          "firstPlaces",
+          "topTenCount",
+          "status",
+          "accolades"
+        ]
+      },
+      "CurationAcclaimReport": {
+        "type": "object",
+        "properties": {
+          "generationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "profileVersion": {
+            "type": "string"
+          },
+          "scoreScope": {
+            "type": "string",
+            "enum": [
+              "global",
+              "selected"
+            ]
+          },
+          "cohortSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "includeBoundaryTies": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurationAcclaimItem"
+            }
+          }
+        },
+        "required": [
+          "generationId",
+          "profileVersion",
+          "scoreScope",
+          "cohortSize",
+          "total",
+          "includeBoundaryTies",
+          "items"
+        ]
+      },
+      "CurationAcclaimContribution": {
+        "type": "object",
+        "properties": {
+          "curationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "curationTitle": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "editionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "editionKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "publishedRank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inclusionState": {
+            "type": "string"
+          },
+          "scoreMicros": {
+            "type": "string"
+          },
+          "score": {
+            "type": "string"
+          },
+          "curationWeight": {
+            "type": "string"
+          },
+          "sourceWeight": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "curationId",
+          "curationTitle",
+          "sourceId",
+          "sourceName",
+          "inclusionState",
+          "scoreMicros",
+          "score",
+          "curationWeight",
+          "sourceWeight"
+        ]
+      },
+      "CurationAcclaimExplanation": {
+        "type": "object",
+        "properties": {
+          "referenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "generationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "profileVersion": {
+            "type": "string"
+          },
+          "scoreMicros": {
+            "type": "string"
+          },
+          "score": {
+            "type": "string"
+          },
+          "displayScore": {
+            "type": "string"
+          },
+          "rank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "curationCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scoringCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "publisherCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "firstPlaces": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "topTenCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bestRank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "accolades": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurationAcclaimContribution"
+            }
+          }
+        },
+        "required": [
+          "referenceId",
+          "artist",
+          "title",
+          "generationId",
+          "profileVersion",
+          "scoreMicros",
+          "score",
+          "displayScore",
+          "curationCount",
+          "scoringCount",
+          "publisherCount",
+          "firstPlaces",
+          "topTenCount",
+          "accolades",
+          "contributions"
+        ]
+      },
+      "CurationCard": {
+        "type": "object",
+        "properties": {
+          "curationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "curationTitle": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "editionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "editionKey": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "rank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "referenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releaseTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "preference": {
+            "type": "string"
+          },
+          "scoreMicros": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "score": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayScore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "globalRank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "globalScore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "historical": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "curationId",
+          "curationTitle",
+          "sourceId",
+          "sourceName",
+          "editionId",
+          "editionKey",
+          "entryId",
+          "position",
+          "referenceId",
+          "status",
+          "preference",
+          "historical"
+        ]
+      },
+      "CurationCardPage": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurationCard"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "hasMore",
+          "items"
+        ]
+      },
+      "CurationOverview": {
+        "type": "object",
+        "properties": {
+          "activeCurations": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctReleases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fullySatisfied": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outstanding": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pendingIdentities": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completedCurations": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "wanted": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "activeCurations",
+          "distinctReleases",
+          "fullySatisfied",
+          "outstanding",
+          "pendingIdentities",
+          "completedCurations",
+          "wanted"
+        ]
+      },
+      "CurationCompletionRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "targets": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inLibrary": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partial": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unavailable": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unresolved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ambiguous": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "actualPercent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "adjustedPercent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "sourceId",
+          "sourceName",
+          "targets",
+          "inLibrary",
+          "partial",
+          "missing",
+          "unavailable",
+          "unresolved",
+          "ambiguous"
+        ]
+      },
+      "CurationAppearanceRow": {
+        "type": "object",
+        "properties": {
+          "referenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "curationCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "publisherCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bestRank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scoreMicros": {
+            "type": "string"
+          },
+          "score": {
+            "type": "string"
+          },
+          "rank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "referenceId",
+          "artist",
+          "title",
+          "curationCount",
+          "publisherCount",
+          "scoreMicros",
+          "score"
+        ]
+      },
+      "CurationMissingArtistRow": {
+        "type": "object",
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "missingReleases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bestScoreMicros": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "artist",
+          "missingReleases",
+          "bestScoreMicros"
+        ]
+      },
+      "CurationByArtistRow": {
+        "type": "object",
+        "properties": {
+          "artistId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": "string"
+          },
+          "releases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalScoreMicros": {
+            "type": "string"
+          },
+          "meanScoreMicros": {
+            "type": "string"
+          },
+          "peakScoreMicros": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "artist",
+          "releases",
+          "totalScoreMicros",
+          "meanScoreMicros",
+          "peakScoreMicros"
+        ]
+      },
+      "CurationDecadeGenreRow": {
+        "type": "object",
+        "properties": {
+          "decade": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "genre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "medianScoreMicros": {
+            "type": "string"
+          },
+          "inLibrary": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "releases",
+          "medianScoreMicros",
+          "inLibrary"
+        ]
+      },
+      "CurationOverlapRow": {
+        "type": "object",
+        "properties": {
+          "leftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "leftTitle": {
+            "type": "string"
+          },
+          "rightId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rightTitle": {
+            "type": "string"
+          },
+          "intersection": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "union": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "jaccard": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "leftId",
+          "leftTitle",
+          "rightId",
+          "rightTitle",
+          "intersection",
+          "union"
+        ]
+      },
+      "CurationSourceRow": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "string"
+          },
+          "curations": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "memberships": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scoredMemberships": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scoreMicros": {
+            "type": "string"
+          },
+          "scoreSharePercent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sourceId",
+          "sourceName",
+          "weight",
+          "curations",
+          "memberships",
+          "scoredMemberships",
+          "scoreMicros"
+        ]
+      },
+      "CurationProgressRow": {
+        "type": "object",
+        "properties": {
+          "curationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "editionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "day": {
+            "type": "string"
+          },
+          "targetCount": {
+            "type": "integer"
+          },
+          "availableCount": {
+            "type": "integer"
+          },
+          "partialCount": {
+            "type": "integer"
+          },
+          "missingCount": {
+            "type": "integer"
+          },
+          "unavailableCount": {
+            "type": "integer"
+          },
+          "wantedCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "curationId",
+          "title",
+          "editionId",
+          "day",
+          "targetCount",
+          "availableCount",
+          "partialCount",
+          "missingCount",
+          "unavailableCount",
+          "wantedCount"
+        ]
+      },
+      "CurationProgressEvent": {
+        "type": "object",
+        "properties": {
+          "eventKind": {
+            "type": "string"
+          },
+          "cause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "referenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "eventKind",
+          "referenceId",
+          "artist",
+          "title",
+          "createdAt"
+        ]
+      },
+      "CurationProgressReport": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurationProgressRow"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurationProgressEvent"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "events"
+        ]
+      },
+      "CurationAcquisitionPlanRequest": {
+        "type": "object",
+        "properties": {
+          "budget": {
+            "type": "integer"
+          },
+          "strategy": {
+            "type": "string"
+          },
+          "includeIgnored": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CurationAcquisitionPlanItem": {
+        "type": "object",
+        "properties": {
+          "referenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scoreMicros": {
+            "type": "string"
+          },
+          "score": {
+            "type": "string"
+          },
+          "displayScore": {
+            "type": "string"
+          },
+          "rank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "curationIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "curationTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "completes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "referenceId",
+          "artist",
+          "title",
+          "scoreMicros",
+          "score",
+          "displayScore",
+          "curationIds",
+          "curationTitles",
+          "completes"
+        ]
+      },
+      "CurationAcquisitionPlan": {
+        "type": "object",
+        "properties": {
+          "strategy": {
+            "type": "string"
+          },
+          "budget": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "listsAdvanced": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "listsCompleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requirementsSatisfied": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "newArtists": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurationAcquisitionPlanItem"
+            }
+          }
+        },
+        "required": [
+          "strategy",
+          "budget",
+          "listsAdvanced",
+          "listsCompleted",
+          "requirementsSatisfied",
+          "newArtists",
+          "items"
+        ]
+      },
+      "CurationSavedViewRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "surface",
+          "definition"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "surface": {
+            "type": "string"
+          },
+          "definition": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "CurationSavedView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "surface": {
+            "type": "string"
+          },
+          "definition": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "surface",
+          "definition",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CurationRepairRequest": {
+        "type": "object",
+        "properties": {
+          "preview": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CurationRepairResult": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "boolean"
+          },
+          "activeCurations": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pendingJobId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jobId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "mode",
+          "preview",
+          "activeCurations"
+        ]
       }
     }
   },
@@ -46210,6 +47333,1615 @@
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/acclaim": {
+      "get": {
+        "operationId": "adminReportAcclaim",
+        "summary": "Rank Acclaim globally or for selected Curations",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationAcclaimReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "scoreScope",
+            "in": "query",
+            "required": false,
+            "description": "Scoring scope",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "global",
+                "selected"
+              ]
+            }
+          },
+          {
+            "name": "curationId",
+            "in": "query",
+            "required": false,
+            "description": "Curation public id; repeat or comma-separate",
+            "schema": {
+              "type": "string"
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "description": "Genre filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "missing",
+            "in": "query",
+            "required": false,
+            "description": "Only missing references",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "minSupport",
+            "in": "query",
+            "required": false,
+            "description": "Minimum Curation count",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "includeBoundaryTies",
+            "in": "query",
+            "required": false,
+            "description": "Include equal-score boundary ties",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/reports/acclaim/{reference_id}": {
+      "get": {
+        "operationId": "adminExplainAcclaim",
+        "summary": "Explain one reference Acclaim",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationAcclaimExplanation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "reference_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/releases/{release_id}/curations": {
+      "get": {
+        "operationId": "adminListReleaseCurations",
+        "summary": "List Curation membership cards for a Release",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationCardPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "release_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "includeHistorical",
+            "in": "query",
+            "required": false,
+            "description": "Include historical editions",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Card limit",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artists/{artist_id}/curations": {
+      "get": {
+        "operationId": "adminListArtistCurations",
+        "summary": "List Curation membership cards for an Artist",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationCardPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "includeHistorical",
+            "in": "query",
+            "required": false,
+            "description": "Include historical editions",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Card limit",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/curation-references/{reference_id}/curations": {
+      "get": {
+        "operationId": "adminListReferenceCurations",
+        "summary": "List Curation membership cards for a reference",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationCardPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "reference_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "includeHistorical",
+            "in": "query",
+            "required": false,
+            "description": "Include historical editions",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Card limit",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/reports/curations/overview": {
+      "get": {
+        "operationId": "adminCurationOverview",
+        "summary": "Curation overview counts",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/curations/completion": {
+      "get": {
+        "operationId": "adminCurationCompletion",
+        "summary": "Curation completion report",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CurationCompletionRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/curations/appearances": {
+      "get": {
+        "operationId": "adminCurationAppearances",
+        "summary": "Most frequently curated Releases",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CurationAppearanceRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Row limit",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/reports/curations/missing-artists": {
+      "get": {
+        "operationId": "adminCurationMissingArtists",
+        "summary": "Missing Artist identities",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CurationMissingArtistRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/curations/by-artist": {
+      "get": {
+        "operationId": "adminCurationByArtist",
+        "summary": "Acclaim by Artist",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CurationByArtistRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/curations/decade-genre": {
+      "get": {
+        "operationId": "adminCurationDecadeGenre",
+        "summary": "Decade and genre report",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CurationDecadeGenreRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/curations/overlap": {
+      "get": {
+        "operationId": "adminCurationOverlap",
+        "summary": "Curation overlap Jaccard report",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CurationOverlapRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/curations/sources": {
+      "get": {
+        "operationId": "adminCurationSources",
+        "summary": "Curation source analysis",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CurationSourceRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/curations/progress": {
+      "get": {
+        "operationId": "adminCurationProgress",
+        "summary": "Curation progress and recent fulfillment",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationProgressReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/curations/acquisition-plan": {
+      "post": {
+        "operationId": "adminCurationAcquisitionPlan",
+        "summary": "Simulate an acquisition budget",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationAcquisitionPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurationAcquisitionPlanRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/curations/views": {
+      "get": {
+        "operationId": "adminListCurationViews",
+        "summary": "List saved Curation report views",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CurationSavedView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "adminCreateCurationView",
+        "summary": "Save a Curation report view",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationSavedView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurationSavedViewRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/curations/views/{view_id}": {
+      "delete": {
+        "operationId": "adminDeleteCurationView",
+        "summary": "Delete a saved Curation report view",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Deleted"
+          }
+        },
+        "parameters": [
+          {
+            "name": "view_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/curations/reconcile": {
+      "post": {
+        "operationId": "adminReconcileCurations",
+        "summary": "Request or preview Curation reconciliation",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationRepairResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurationRepairRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/curations/recalculate": {
+      "post": {
+        "operationId": "adminRecalculateCurations",
+        "summary": "Request or preview Curation recalculation",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationRepairResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurationRepairRequest"
               }
             }
           }

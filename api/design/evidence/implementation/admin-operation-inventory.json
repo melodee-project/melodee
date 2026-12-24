@@ -1,16 +1,16 @@
 {
   "contractVersion": "1.19.0",
-  "artifactSha256": "9a689fccc7c7f6b2f7a6e16b9c05e090d438b719b14e5498f6ffb2a759df6c2b",
-  "totalAdminOperations": 194,
+  "artifactSha256": "aa66522949fdba9554a0a9bcb0118206fae1b993db13a50450d30ec9e9cdb894",
+  "totalAdminOperations": 214,
   "byScope": {
-    "catalog.admin.read": 48,
-    "catalog.admin.write": 74,
+    "catalog.admin.read": 51,
+    "catalog.admin.write": 78,
     "interactive-only": 32,
     "operations.read": 11,
     "operations.write": 13,
     "providers.read": 1,
     "providers.write": 1,
-    "reporting.read": 14
+    "reporting.read": 27
   },
   "operations": [
     {
@@ -237,6 +237,16 @@
       "operationId": "adminArtistArtworkSummary",
       "method": "GET",
       "path": "/api/v1/admin/artists/{artist_id}/artwork-summary",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListArtistCurations",
+      "method": "GET",
+      "path": "/api/v1/admin/artists/{artist_id}/curations",
       "scope": "catalog.admin.read",
       "capability": "admin_catalog",
       "tags": [
@@ -694,6 +704,16 @@
       ]
     },
     {
+      "operationId": "adminListReferenceCurations",
+      "method": "GET",
+      "path": "/api/v1/admin/curation-references/{reference_id}/curations",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminMergeCurationReferences",
       "method": "POST",
       "path": "/api/v1/admin/curation-references/{reference_id}/merge",
@@ -768,6 +788,26 @@
       "method": "GET",
       "path": "/api/v1/admin/curations",
       "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminRecalculateCurations",
+      "method": "POST",
+      "path": "/api/v1/admin/curations/recalculate",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReconcileCurations",
+      "method": "POST",
+      "path": "/api/v1/admin/curations/reconcile",
+      "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [
         "admin"
@@ -1444,6 +1484,16 @@
       ]
     },
     {
+      "operationId": "adminListReleaseCurations",
+      "method": "GET",
+      "path": "/api/v1/admin/releases/{release_id}/curations",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminRepairReleaseFeatures",
       "method": "POST",
       "path": "/api/v1/admin/releases/{release_id}/feature-repair",
@@ -1514,6 +1564,26 @@
       ]
     },
     {
+      "operationId": "adminReportAcclaim",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/acclaim",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminExplainAcclaim",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/acclaim/{reference_id}",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminReportMissingArtistArtwork",
       "method": "GET",
       "path": "/api/v1/admin/reports/artists/missing-artwork",
@@ -1549,6 +1619,136 @@
       "path": "/api/v1/admin/reports/curation-missing",
       "scope": "reporting.read",
       "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCurationAcquisitionPlan",
+      "method": "POST",
+      "path": "/api/v1/admin/reports/curations/acquisition-plan",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCurationAppearances",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/appearances",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCurationByArtist",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/by-artist",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCurationCompletion",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/completion",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCurationDecadeGenre",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/decade-genre",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCurationMissingArtists",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/missing-artists",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCurationOverlap",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/overlap",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCurationOverview",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/overview",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCurationProgress",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/progress",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCurationSources",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/sources",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListCurationViews",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curations/views",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCreateCurationView",
+      "method": "POST",
+      "path": "/api/v1/admin/reports/curations/views",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminDeleteCurationView",
+      "method": "DELETE",
+      "path": "/api/v1/admin/reports/curations/views/{view_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
       "tags": [
         "admin"
       ]

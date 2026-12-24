@@ -24460,6 +24460,176 @@ async fn curation_admin_source_import_curation_and_missing_report_work_end_to_en
     assert!(text.contains("North Window"), "{text}");
     assert!(text.contains("Paper Satellites"), "{text}");
     let _ = response;
+
+    let (status, acclaim) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/acclaim?limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{acclaim}");
+    assert_eq!(acclaim["total"], 2);
+    assert_eq!(acclaim["scoreScope"], "global");
+    let first = &acclaim["items"][0];
+    assert_eq!(first["artist"], "North Window");
+    assert_eq!(first["score"], "100.000000");
+    let reference_id = first["referenceId"].as_str().expect("acclaim reference");
+    let (status, selected) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/reports/acclaim?scoreScope=selected&curationId={curation_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{selected}");
+    assert_eq!(selected["items"][0]["score"], "100.000000");
+    assert_eq!(selected["items"].as_array().expect("selected").len(), 2);
+    let (status, explanation) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/reports/acclaim/{reference_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{explanation}");
+    assert_eq!(
+        explanation["contributions"]
+            .as_array()
+            .expect("contributions")
+            .len(),
+        1
+    );
+    let (status, cards) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curation-references/{reference_id}/curations"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cards}");
+    assert_eq!(cards["total"], 1);
+    assert_eq!(cards["items"][0]["curationId"], curation_id);
+    let (status, overview) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curations/overview",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    assert_eq!(overview["activeCurations"], 1);
+    assert_eq!(overview["outstanding"], 2);
+    assert_eq!(overview["completedCurations"], 0);
+    let (status, completion) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curations/completion",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{completion}");
+    assert_eq!(completion.as_array().expect("completion").len(), 1);
+    let (status, appearance) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curations/appearances",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{appearance}");
+    assert_eq!(appearance.as_array().expect("appearance").len(), 2);
+    let (status, missing_artists) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curations/missing-artists",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{missing_artists}");
+    assert_eq!(
+        missing_artists.as_array().expect("missing artists").len(),
+        2
+    );
+    for path in [
+        "/api/v1/admin/reports/curations/by-artist",
+        "/api/v1/admin/reports/curations/decade-genre",
+        "/api/v1/admin/reports/curations/overlap",
+        "/api/v1/admin/reports/curations/sources",
+        "/api/v1/admin/reports/curations/progress",
+    ] {
+        let (status, value) = harness
+            .json("GET", path, Some(&harness.token_a), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{path}: {value}");
+    }
+    let (status, plan) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/reports/curations/acquisition-plan",
+            Some(&harness.token_a),
+            Some(json!({"budget": 2, "strategy": "highest-acclaim"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{plan}");
+    assert_eq!(plan["requirementsSatisfied"], 2);
+    assert_eq!(plan["listsCompleted"], 1);
+    let (status, view) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/reports/curations/views",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "top missing",
+                "surface": "curation-acclaim",
+                "definition": {"limit": 10}
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let view_id = view["id"].as_str().expect("view id");
+    let (status, views) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curations/views",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{views}");
+    assert_eq!(views.as_array().expect("views").len(), 1);
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/admin/reports/curations/views/{view_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    for path in [
+        "/api/v1/admin/curations/reconcile",
+        "/api/v1/admin/curations/recalculate",
+    ] {
+        let (status, preview) = harness
+            .json(
+                "POST",
+                path,
+                Some(&harness.token_a),
+                Some(json!({"preview": true})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{path}: {preview}");
+        assert_eq!(preview["preview"], true);
+    }
     harness.cleanup().await;
 }
 

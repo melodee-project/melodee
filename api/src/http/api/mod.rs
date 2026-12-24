@@ -42,6 +42,7 @@ mod configuration;
 mod contacts;
 mod cookies;
 mod corrections;
+mod curation_reports;
 mod curations;
 mod deletion;
 mod device;
@@ -99,7 +100,7 @@ use axum::extract::{Extension, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::reporting::{PlaybackPolicy, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -1137,6 +1138,62 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
             "/api/v1/admin/curation-policies/preview",
             post(curations::preview_policy),
         )
+        .route(
+            "/api/v1/admin/reports/curations/overview",
+            get(curation_reports::overview),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/completion",
+            get(curation_reports::completion),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/appearances",
+            get(curation_reports::appearances),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/missing-artists",
+            get(curation_reports::missing_artists),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/by-artist",
+            get(curation_reports::by_artist),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/decade-genre",
+            get(curation_reports::decade_genre),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/overlap",
+            get(curation_reports::overlap),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/sources",
+            get(curation_reports::sources),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/progress",
+            get(curation_reports::progress),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/acquisition-plan",
+            post(curation_reports::acquisition_plan),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/views",
+            get(curation_reports::list_views).post(curation_reports::create_view),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/views/{view_id}",
+            delete(curation_reports::delete_view),
+        )
+        .route(
+            "/api/v1/admin/curations/reconcile",
+            post(curation_reports::reconcile),
+        )
+        .route(
+            "/api/v1/admin/curations/recalculate",
+            post(curation_reports::recalculate),
+        )
         .route("/api/v1/admin/metrics", get(metrics))
         .route(
             "/api/v1/admin/configuration",
@@ -1481,6 +1538,26 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
         .route(
             "/api/v1/admin/reports/curation-missing",
             get(curations::missing_report),
+        )
+        .route(
+            "/api/v1/admin/reports/acclaim",
+            get(curation_reports::acclaim),
+        )
+        .route(
+            "/api/v1/admin/reports/acclaim/{reference_id}",
+            get(curation_reports::explain),
+        )
+        .route(
+            "/api/v1/admin/releases/{release_id}/curations",
+            get(curation_reports::release_cards),
+        )
+        .route(
+            "/api/v1/admin/artists/{artist_id}/curations",
+            get(curation_reports::artist_cards),
+        )
+        .route(
+            "/api/v1/admin/curation-references/{reference_id}/curations",
+            get(curation_reports::reference_cards),
         )
         .route("/api/v1/admin/reports/catalog", get(reports::catalog))
         .route("/api/v1/admin/reports/highlights", get(reports::highlights))
@@ -2083,7 +2160,13 @@ pub fn curation_handler_policy(path: &str) -> bool {
 /// preview simulations are reads; mutations require catalog write.
 #[must_use]
 pub fn curation_required_scopes(method: &str, path: &str) -> &'static [&'static str] {
-    if path.starts_with("/api/v1/admin/reports/") {
+    if path.starts_with("/api/v1/admin/reports/curations/views") && method != "GET" {
+        &["catalog.admin.write"]
+    } else if method == "POST"
+        && (path.ends_with("/curations/reconcile") || path.ends_with("/curations/recalculate"))
+    {
+        &["catalog.admin.write", "operations.write"]
+    } else if path.starts_with("/api/v1/admin/reports/") {
         &["reporting.read"]
     } else if method == "GET" || (method == "POST" && path.ends_with("/preview")) {
         &["catalog.admin.read", "reporting.read"]
@@ -2097,7 +2180,13 @@ pub fn curation_required_scopes(method: &str, path: &str) -> &'static [&'static 
 /// administration.
 #[must_use]
 pub fn curation_required_capabilities(method: &str, path: &str) -> &'static [&'static str] {
-    if path.starts_with("/api/v1/admin/reports/")
+    if path.starts_with("/api/v1/admin/reports/curations/views") && method != "GET" {
+        &["admin_catalog"]
+    } else if method == "POST"
+        && (path.ends_with("/curations/reconcile") || path.ends_with("/curations/recalculate"))
+    {
+        &["admin_catalog", "admin_jobs"]
+    } else if path.starts_with("/api/v1/admin/reports/")
         || method == "GET"
         || (method == "POST" && path.ends_with("/preview"))
     {
@@ -2119,6 +2208,9 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         return None;
     }
     if curation_handler_policy(path) {
+        if path.starts_with("/api/v1/admin/reports/curations/views") && method != "GET" {
+            return Some("catalog.admin.write");
+        }
         if path.starts_with("/api/v1/admin/reports/") {
             return Some("reporting.read");
         }

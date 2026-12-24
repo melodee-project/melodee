@@ -1,18 +1,18 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.19.0** by `scripts/admin_inventory.py`.
-Total: **194** administrative operations.
+Total: **214** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 48 |
-| `catalog.admin.write` | 74 |
+| `catalog.admin.read` | 51 |
+| `catalog.admin.write` | 78 |
 | `interactive-only` | 32 |
 | `operations.read` | 11 |
 | `operations.write` | 13 |
 | `providers.read` | 1 |
 | `providers.write` | 1 |
-| `reporting.read` | 14 |
+| `reporting.read` | 27 |
 
 | Operation ID | Method | Path | Scope | Capability |
 |---|---|---|---|---|
@@ -39,6 +39,7 @@ Total: **194** administrative operations.
 | `adminUpdateArtist` | PUT | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminCreateArtistAlias` | POST | `/api/v1/admin/artists/{artist_id}/aliases` | `catalog.admin.write` | `admin_catalog` |
 | `adminArtistArtworkSummary` | GET | `/api/v1/admin/artists/{artist_id}/artwork-summary` | `catalog.admin.read` | `admin_catalog` |
+| `adminListArtistCurations` | GET | `/api/v1/admin/artists/{artist_id}/curations` | `catalog.admin.read` | `admin_catalog` |
 | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | `catalog.admin.read` | `admin_catalog` |
 | `adminReleaseArtistLock` | DELETE | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetArtistLock` | PUT | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
@@ -84,6 +85,7 @@ Total: **194** administrative operations.
 | `adminSetCurationPolicy` | PUT | `/api/v1/admin/curation-policies` | `catalog.admin.write` | `admin_catalog` |
 | `adminPreviewCurationPolicy` | POST | `/api/v1/admin/curation-policies/preview` | `catalog.admin.read` | `admin_catalog` |
 | `adminGetCurationReference` | GET | `/api/v1/admin/curation-references/{reference_id}` | `catalog.admin.read` | `admin_catalog` |
+| `adminListReferenceCurations` | GET | `/api/v1/admin/curation-references/{reference_id}/curations` | `catalog.admin.read` | `admin_catalog` |
 | `adminMergeCurationReferences` | POST | `/api/v1/admin/curation-references/{reference_id}/merge` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetCurationPreference` | PUT | `/api/v1/admin/curation-references/{reference_id}/preference` | `catalog.admin.write` | `admin_catalog` |
 | `adminSplitCurationReference` | POST | `/api/v1/admin/curation-references/{reference_id}/split` | `catalog.admin.write` | `admin_catalog` |
@@ -92,6 +94,8 @@ Total: **194** administrative operations.
 | `adminGetCurationSource` | GET | `/api/v1/admin/curation-sources/{source_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminUpdateCurationSource` | PATCH | `/api/v1/admin/curation-sources/{source_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminListCurations` | GET | `/api/v1/admin/curations` | `catalog.admin.read` | `admin_catalog` |
+| `adminRecalculateCurations` | POST | `/api/v1/admin/curations/recalculate` | `catalog.admin.write` | `admin_catalog` |
+| `adminReconcileCurations` | POST | `/api/v1/admin/curations/reconcile` | `catalog.admin.write` | `admin_catalog` |
 | `adminGetCuration` | GET | `/api/v1/admin/curations/{curation_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminUpdateCuration` | PATCH | `/api/v1/admin/curations/{curation_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminArchiveCuration` | POST | `/api/v1/admin/curations/{curation_id}/archive` | `catalog.admin.write` | `admin_catalog` |
@@ -159,6 +163,7 @@ Total: **194** administrative operations.
 | `adminDeleteReleaseAlias` | DELETE | `/api/v1/admin/releases/{release_id}/aliases/{alias_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateReleaseAlias` | PATCH | `/api/v1/admin/releases/{release_id}/aliases/{alias_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetReleaseClassification` | PUT | `/api/v1/admin/releases/{release_id}/classification` | `catalog.admin.write` | `admin_catalog` |
+| `adminListReleaseCurations` | GET | `/api/v1/admin/releases/{release_id}/curations` | `catalog.admin.read` | `admin_catalog` |
 | `adminRepairReleaseFeatures` | POST | `/api/v1/admin/releases/{release_id}/feature-repair` | `catalog.admin.write` | `admin_catalog` |
 | `adminReleaseLocks` | GET | `/api/v1/admin/releases/{release_id}/locks` | `catalog.admin.read` | `admin_catalog` |
 | `adminReleaseReleaseLock` | DELETE | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
@@ -166,10 +171,25 @@ Total: **194** administrative operations.
 | `adminMergeRelease` | POST | `/api/v1/admin/releases/{release_id}/merge` | `catalog.admin.write` | `admin_catalog` |
 | `adminPreviewReleaseMerge` | POST | `/api/v1/admin/releases/{release_id}/merge/preview` | `catalog.admin.write` | `admin_catalog` |
 | `adminLinkReleaseMusicbrainz` | POST | `/api/v1/admin/releases/{release_id}/musicbrainz` | `catalog.admin.write` | `admin_catalog` |
+| `adminReportAcclaim` | GET | `/api/v1/admin/reports/acclaim` | `reporting.read` | `admin_reports` |
+| `adminExplainAcclaim` | GET | `/api/v1/admin/reports/acclaim/{reference_id}` | `reporting.read` | `admin_reports` |
 | `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin_reports` |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin_reports` |
 | `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin_reports` |
 | `adminReportCurationMissing` | GET | `/api/v1/admin/reports/curation-missing` | `reporting.read` | `admin_reports` |
+| `adminCurationAcquisitionPlan` | POST | `/api/v1/admin/reports/curations/acquisition-plan` | `reporting.read` | `admin_reports` |
+| `adminCurationAppearances` | GET | `/api/v1/admin/reports/curations/appearances` | `reporting.read` | `admin_reports` |
+| `adminCurationByArtist` | GET | `/api/v1/admin/reports/curations/by-artist` | `reporting.read` | `admin_reports` |
+| `adminCurationCompletion` | GET | `/api/v1/admin/reports/curations/completion` | `reporting.read` | `admin_reports` |
+| `adminCurationDecadeGenre` | GET | `/api/v1/admin/reports/curations/decade-genre` | `reporting.read` | `admin_reports` |
+| `adminCurationMissingArtists` | GET | `/api/v1/admin/reports/curations/missing-artists` | `reporting.read` | `admin_reports` |
+| `adminCurationOverlap` | GET | `/api/v1/admin/reports/curations/overlap` | `reporting.read` | `admin_reports` |
+| `adminCurationOverview` | GET | `/api/v1/admin/reports/curations/overview` | `reporting.read` | `admin_reports` |
+| `adminCurationProgress` | GET | `/api/v1/admin/reports/curations/progress` | `reporting.read` | `admin_reports` |
+| `adminCurationSources` | GET | `/api/v1/admin/reports/curations/sources` | `reporting.read` | `admin_reports` |
+| `adminListCurationViews` | GET | `/api/v1/admin/reports/curations/views` | `reporting.read` | `admin_reports` |
+| `adminCreateCurationView` | POST | `/api/v1/admin/reports/curations/views` | `catalog.admin.write` | `admin_catalog` |
+| `adminDeleteCurationView` | DELETE | `/api/v1/admin/reports/curations/views/{view_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminReportHighlights` | GET | `/api/v1/admin/reports/highlights` | `reporting.read` | `admin_reports` |
 | `adminReportIngestion` | GET | `/api/v1/admin/reports/ingestion` | `reporting.read` | `admin_reports` |
 | `adminReportJobs` | GET | `/api/v1/admin/reports/jobs` | `reporting.read` | `admin_reports` |

@@ -156,3 +156,24 @@ Complex bodies (reference merge, qualification policy, preference and source
 updates) are supplied with `--data-file FILE`; mutations require `--yes`.
 See [Curations](curations.md) for the model, Acclaim arithmetic, permissions,
 matching and network policy.
+
+
+### Acclaim, cards and extended reports
+
+```sh
+melodee admin reports acclaim --limit 10 --min-support 2
+melodee admin reports acclaim --score-scope selected --curation-id CURATION_ID
+melodee admin curation explain REFERENCE_ID
+melodee admin curation release-cards RELEASE_ID --include-historical
+melodee admin curation artist-cards ARTIST_ID
+melodee admin reports curation-overview
+melodee admin reports curation-completion
+melodee admin reports curation-overlap
+melodee admin reports curation-plan --budget 10 --strategy smallest-gaps
+melodee admin curation reconcile --preview
+melodee admin curation recalculate --yes
+melodee admin curation view-list
+```
+
+Curation report commands return JSON; use `--out` to write it to a file. Selection
+and permissions are described in [Curations](curations.md).

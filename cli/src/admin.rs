@@ -179,6 +179,28 @@ pub enum ReportsCommand {
         #[arg(long, value_enum)]
         kind: SnapshotKind,
     },
+    /// Ranked Acclaim, globally or using a selected Curation cohort.
+    Acclaim(AcclaimArgs),
+    /// Curation overview counts.
+    CurationOverview(CurationReportArgs),
+    /// Curation completion by Curation.
+    CurationCompletion(CurationReportArgs),
+    /// Most frequently curated Releases.
+    CurationAppearances(CurationLimitReportArgs),
+    /// Missing Artist identities.
+    CurationMissingArtists(CurationReportArgs),
+    /// Acclaim grouped by Artist.
+    CurationByArtist(CurationReportArgs),
+    /// Decade and genre distribution.
+    CurationDecadeGenre(CurationReportArgs),
+    /// Curation overlap/Jaccard report.
+    CurationOverlap(CurationReportArgs),
+    /// Curation source analysis.
+    CurationSources(CurationReportArgs),
+    /// Daily progress and recent fulfillment.
+    CurationProgress(CurationLimitReportArgs),
+    /// Deterministic acquisition budget simulation.
+    CurationPlan(CurationPlanArgs),
 }
 
 #[derive(clap::Args, Debug)]
@@ -219,6 +241,67 @@ pub struct CurationMissingArgs {
     #[arg(long)]
     pub include_ignored: bool,
     /// Write output to a file.
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+}
+
+#[derive(clap::Args, Debug)]
+pub struct CurationReportArgs {
+    /// Write the report to a file instead of stdout.
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+}
+
+#[derive(clap::Args, Debug)]
+pub struct CurationLimitReportArgs {
+    /// Row limit.
+    #[arg(long)]
+    pub limit: Option<i64>,
+    /// Write the report to a file instead of stdout.
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+}
+
+#[derive(clap::Args, Debug)]
+pub struct AcclaimArgs {
+    /// `global` or `selected`.
+    #[arg(long)]
+    pub score_scope: Option<String>,
+    /// Selected Curation public id; repeat for a cohort.
+    #[arg(long = "curation-id", action = clap::ArgAction::Append)]
+    pub curation_ids: Vec<String>,
+    /// Minimum distinct Curation count.
+    #[arg(long)]
+    pub min_support: Option<i64>,
+    /// Only missing references.
+    #[arg(long)]
+    pub missing: bool,
+    /// Genre filter.
+    #[arg(long)]
+    pub genre: Option<String>,
+    /// Include all tied rows at the page boundary.
+    #[arg(long)]
+    pub include_boundary_ties: bool,
+    /// Row limit.
+    #[arg(long)]
+    pub limit: Option<i64>,
+    /// Write the report to a file instead of stdout.
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+}
+
+#[derive(clap::Args, Debug)]
+pub struct CurationPlanArgs {
+    /// Distinct reference budget.
+    #[arg(long)]
+    pub budget: Option<i64>,
+    /// Planning strategy.
+    #[arg(long)]
+    pub strategy: Option<String>,
+    /// Include explicitly Ignored references.
+    #[arg(long)]
+    pub include_ignored: bool,
+    /// Write the plan to a file instead of stdout.
     #[arg(long)]
     pub out: Option<PathBuf>,
 }
@@ -444,6 +527,69 @@ pub enum CurationCommand {
         #[arg(long)]
         data_file: PathBuf,
     },
+    /// Explain one reference's Acclaim from the active generation.
+    Explain {
+        /// Reference public id.
+        reference: String,
+    },
+    /// List Curation membership cards for a Release.
+    ReleaseCards(CurationCardArgs),
+    /// List Curation membership cards for an Artist.
+    ArtistCards(CurationCardArgs),
+    /// List Curation membership cards for a reference.
+    ReferenceCards(CurationCardArgs),
+    /// Request or preview Curation reconciliation.
+    Reconcile {
+        /// Preview without enqueueing.
+        #[arg(long)]
+        preview: bool,
+        /// Confirm job request.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Request or preview Curation recalculation.
+    Recalculate {
+        /// Preview without enqueueing.
+        #[arg(long)]
+        preview: bool,
+        /// Confirm job request.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List saved Curation report views.
+    ViewList,
+    /// Save a Curation report view from a JSON body.
+    ViewCreate {
+        /// JSON body file with name, surface and definition.
+        #[arg(long)]
+        data_file: PathBuf,
+        /// Confirm the save.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Delete a saved Curation report view.
+    ViewDelete {
+        /// Saved view public id.
+        id: String,
+        /// Confirm deletion.
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(clap::Args, Debug)]
+pub struct CurationCardArgs {
+    /// Release, Artist or reference public id.
+    pub id: String,
+    /// Include historical editions.
+    #[arg(long)]
+    pub include_historical: bool,
+    /// Card limit.
+    #[arg(long)]
+    pub limit: Option<i64>,
+    /// Write the page to a file instead of stdout.
+    #[arg(long)]
+    pub out: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -2531,7 +2677,188 @@ fn run_curation(command: &CurationCommand, client: &ApiClient, output: Output) -
                 Some(&body),
             )?))
         }
+        CurationCommand::Explain { reference } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/reports/acclaim/{}", public_id(reference)?),
+            &[],
+            None,
+        )?)),
+        CurationCommand::ReleaseCards(args) => {
+            curation_cards(client, "api/v1/admin/releases", args, output)
+        }
+        CurationCommand::ArtistCards(args) => {
+            curation_cards(client, "api/v1/admin/artists", args, output)
+        }
+        CurationCommand::ReferenceCards(args) => {
+            curation_cards(client, "api/v1/admin/curation-references", args, output)
+        }
+        CurationCommand::Reconcile { preview, yes } => {
+            curation_repair(client, "reconcile", *preview, *yes, output)
+        }
+        CurationCommand::Recalculate { preview, yes } => {
+            curation_repair(client, "recalculate", *preview, *yes, output)
+        }
+        CurationCommand::ViewList => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/reports/curations/views",
+            &[],
+            None,
+        )?)),
+        CurationCommand::ViewCreate { data_file, yes } => {
+            confirm("save Curation view", "report view", *yes)?;
+            let body = read_json_file(data_file, 1024 * 1024)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/reports/curations/views",
+                &[],
+                Some(&body),
+            )?))
+        }
+        CurationCommand::ViewDelete { id, yes } => {
+            confirm("delete Curation view", id, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "DELETE",
+                &format!("api/v1/admin/reports/curations/views/{}", public_id(id)?),
+                &[],
+                None,
+            )?))
+        }
     }
+}
+
+fn report_json(
+    client: &ApiClient,
+    path: &str,
+    query: &[(String, String)],
+    args: &CurationReportArgs,
+    _output: Output,
+) -> Result<Outcome> {
+    let value = call(client, "GET", path, query, None)?;
+    if let Some(path) = &args.out {
+        write_value_file(path, &value, Output::Json)?;
+        Ok(Outcome::Written)
+    } else {
+        Ok(Outcome::Report(value))
+    }
+}
+
+fn report_limit_json(
+    client: &ApiClient,
+    path: &str,
+    args: &CurationLimitReportArgs,
+    _output: Output,
+) -> Result<Outcome> {
+    let mut query = Vec::new();
+    if let Some(limit) = args.limit {
+        query.push(("limit".to_owned(), limit.to_string()));
+    }
+    let value = call(client, "GET", path, &query, None)?;
+    if let Some(path) = &args.out {
+        write_value_file(path, &value, Output::Json)?;
+        Ok(Outcome::Written)
+    } else {
+        Ok(Outcome::Report(value))
+    }
+}
+
+fn report_acclaim(client: &ApiClient, args: &AcclaimArgs, _output: Output) -> Result<Outcome> {
+    let mut query = Vec::new();
+    if let Some(scope) = &args.score_scope {
+        query.push(("scoreScope".to_owned(), scope.clone()));
+    }
+    for id in &args.curation_ids {
+        query.push(("curationId".to_owned(), id.clone()));
+    }
+    if let Some(value) = args.min_support {
+        query.push(("minSupport".to_owned(), value.to_string()));
+    }
+    if args.missing {
+        query.push(("missing".to_owned(), "true".to_owned()));
+    }
+    if let Some(value) = &args.genre {
+        query.push(("genre".to_owned(), value.clone()));
+    }
+    if args.include_boundary_ties {
+        query.push(("includeBoundaryTies".to_owned(), "true".to_owned()));
+    }
+    if let Some(value) = args.limit {
+        query.push(("limit".to_owned(), value.to_string()));
+    }
+    let value = call(client, "GET", "api/v1/admin/reports/acclaim", &query, None)?;
+    if let Some(path) = &args.out {
+        write_value_file(path, &value, Output::Json)?;
+        Ok(Outcome::Written)
+    } else {
+        Ok(Outcome::Report(value))
+    }
+}
+
+fn report_plan(client: &ApiClient, args: &CurationPlanArgs, _output: Output) -> Result<Outcome> {
+    let body = json!({
+        "budget": args.budget,
+        "strategy": args.strategy,
+        "includeIgnored": args.include_ignored,
+    });
+    let value = call(
+        client,
+        "POST",
+        "api/v1/admin/reports/curations/acquisition-plan",
+        &[],
+        Some(&body),
+    )?;
+    if let Some(path) = &args.out {
+        write_value_file(path, &value, Output::Json)?;
+        Ok(Outcome::Written)
+    } else {
+        Ok(Outcome::Report(value))
+    }
+}
+
+fn curation_cards(
+    client: &ApiClient,
+    base: &str,
+    args: &CurationCardArgs,
+    _output: Output,
+) -> Result<Outcome> {
+    let mut query = Vec::new();
+    if args.include_historical {
+        query.push(("includeHistorical".to_owned(), "true".to_owned()));
+    }
+    if let Some(limit) = args.limit {
+        query.push(("limit".to_owned(), limit.to_string()));
+    }
+    let path = format!("{base}/{}/curations", public_id(&args.id)?);
+    let value = call(client, "GET", &path, &query, None)?;
+    if let Some(path) = &args.out {
+        write_value_file(path, &value, Output::Json)?;
+        Ok(Outcome::Written)
+    } else {
+        Ok(Outcome::Report(value))
+    }
+}
+
+fn curation_repair(
+    client: &ApiClient,
+    mode: &str,
+    preview: bool,
+    yes: bool,
+    _output: Output,
+) -> Result<Outcome> {
+    if !preview {
+        confirm(mode, "Curation collection state", yes)?;
+    }
+    let value = call(
+        client,
+        "POST",
+        &format!("api/v1/admin/curations/{mode}"),
+        &[],
+        Some(&json!({"preview": preview})),
+    )?;
+    Ok(Outcome::Report(value))
 }
 
 #[allow(clippy::too_many_lines)]
@@ -2709,6 +3036,69 @@ fn run_reports(command: &ReportsCommand, client: &ApiClient, output: Output) -> 
         }
         ReportsCommand::Completeness(args) => completeness(client, args, output),
         ReportsCommand::CurationMissing(args) => curation_missing(client, args, output),
+        ReportsCommand::Acclaim(args) => report_acclaim(client, args, output),
+        ReportsCommand::CurationOverview(args) => report_json(
+            client,
+            "api/v1/admin/reports/curations/overview",
+            &[],
+            args,
+            output,
+        ),
+        ReportsCommand::CurationCompletion(args) => report_json(
+            client,
+            "api/v1/admin/reports/curations/completion",
+            &[],
+            args,
+            output,
+        ),
+        ReportsCommand::CurationAppearances(args) => report_limit_json(
+            client,
+            "api/v1/admin/reports/curations/appearances",
+            args,
+            output,
+        ),
+        ReportsCommand::CurationMissingArtists(args) => report_json(
+            client,
+            "api/v1/admin/reports/curations/missing-artists",
+            &[],
+            args,
+            output,
+        ),
+        ReportsCommand::CurationByArtist(args) => report_json(
+            client,
+            "api/v1/admin/reports/curations/by-artist",
+            &[],
+            args,
+            output,
+        ),
+        ReportsCommand::CurationDecadeGenre(args) => report_json(
+            client,
+            "api/v1/admin/reports/curations/decade-genre",
+            &[],
+            args,
+            output,
+        ),
+        ReportsCommand::CurationOverlap(args) => report_json(
+            client,
+            "api/v1/admin/reports/curations/overlap",
+            &[],
+            args,
+            output,
+        ),
+        ReportsCommand::CurationSources(args) => report_json(
+            client,
+            "api/v1/admin/reports/curations/sources",
+            &[],
+            args,
+            output,
+        ),
+        ReportsCommand::CurationProgress(args) => report_limit_json(
+            client,
+            "api/v1/admin/reports/curations/progress",
+            args,
+            output,
+        ),
+        ReportsCommand::CurationPlan(args) => report_plan(client, args, output),
         ReportsCommand::MissingReleaseArtwork(args) => report(
             client,
             "api/v1/admin/reports/releases/missing-artwork",
@@ -5580,6 +5970,26 @@ fn coverage_command(id: &str) -> &'static str {
         "adminReportCatalog" => "admin reports catalog",
         "adminReportIngestion" => "admin reports ingestion",
         "adminReportCompleteness" => "admin reports completeness",
+        "adminReportAcclaim" => "admin reports acclaim ...",
+        "adminExplainAcclaim" => "admin curation explain ID",
+        "adminListReleaseCurations" => "admin curation release-cards ID ...",
+        "adminListArtistCurations" => "admin curation artist-cards ID ...",
+        "adminListReferenceCurations" => "admin curation reference-cards ID ...",
+        "adminCurationOverview" => "admin reports curation-overview",
+        "adminCurationCompletion" => "admin reports curation-completion",
+        "adminCurationAppearances" => "admin reports curation-appearances ...",
+        "adminCurationMissingArtists" => "admin reports curation-missing-artists",
+        "adminCurationByArtist" => "admin reports curation-by-artist",
+        "adminCurationDecadeGenre" => "admin reports curation-decade-genre",
+        "adminCurationOverlap" => "admin reports curation-overlap",
+        "adminCurationSources" => "admin reports curation-sources",
+        "adminCurationProgress" => "admin reports curation-progress ...",
+        "adminCurationAcquisitionPlan" => "admin reports curation-plan ...",
+        "adminListCurationViews" => "admin curation view-list",
+        "adminCreateCurationView" => "admin curation view-create --data-file FILE --yes",
+        "adminDeleteCurationView" => "admin curation view-delete ID --yes",
+        "adminReconcileCurations" => "admin curation reconcile [--preview] [--yes]",
+        "adminRecalculateCurations" => "admin curation recalculate [--preview] [--yes]",
         "adminReportCurationMissing" => "admin reports curation-missing ...",
         "adminListCurations" => "admin curation list ...",
         "adminCreateCurationImport" => "admin curation import ...",

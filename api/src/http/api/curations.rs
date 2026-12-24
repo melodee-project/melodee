@@ -32,7 +32,7 @@ fn weight_text(scaled: i32) -> String {
     )
 }
 
-async fn authorized(
+pub(super) async fn authorized(
     state: &AppState,
     authenticated: &Authenticated,
     capabilities: &[&str],
@@ -70,7 +70,7 @@ async fn authorized(
     )))
 }
 
-async fn read_api(
+pub(super) async fn read_api(
     state: &AppState,
     authenticated: &Authenticated,
 ) -> Result<Arc<NativeApi>, ApiError> {
@@ -83,7 +83,7 @@ async fn read_api(
     .await
 }
 
-async fn report_api(
+pub(super) async fn report_api(
     state: &AppState,
     authenticated: &Authenticated,
 ) -> Result<Arc<NativeApi>, ApiError> {
@@ -96,7 +96,7 @@ async fn report_api(
     .await
 }
 
-async fn write_api(
+pub(super) async fn write_api(
     state: &AppState,
     authenticated: &Authenticated,
 ) -> Result<Arc<NativeApi>, ApiError> {
@@ -247,7 +247,7 @@ FROM curation c \
 JOIN curation_source s ON s.id = c.source_id \
 LEFT JOIN curation_edition e ON e.id = c.active_edition_id";
 
-async fn load_curations(
+pub(super) async fn load_curations(
     pool: &PgPool,
     public_id: Option<Uuid>,
     source_id: Option<Uuid>,

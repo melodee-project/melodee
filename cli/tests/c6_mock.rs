@@ -65,10 +65,16 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
         );
         let path = row["path"].as_str().unwrap_or_default();
         let method = row["method"].as_str().unwrap_or_default();
+        let curation_policy = path.starts_with("/api/v1/admin/curations")
+            || path.starts_with("/api/v1/admin/curation-")
+            || path.starts_with("/api/v1/admin/reports/curation")
+            || path.starts_with("/api/v1/admin/reports/acclaim")
+            || (path.starts_with("/api/v1/admin/releases/") && path.ends_with("/curations"))
+            || (path.starts_with("/api/v1/admin/artists/") && path.ends_with("/curations"));
         let interactive_only = path.starts_with("/api/v1/admin/accounts")
             || path.starts_with("/api/v1/admin/storage/")
             || path == "/api/v1/admin/auth/mail-diagnostics"
-            || (path.starts_with("/api/v1/admin/reports/") && method != "GET")
+            || (path.starts_with("/api/v1/admin/reports/") && method != "GET" && !curation_policy)
             || path == "/api/v1/admin/reviews/bulk-delete"
             || path.starts_with("/api/v1/admin/ingest/sidecar-inspector");
         if interactive_only {

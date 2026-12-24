@@ -27,6 +27,8 @@ def scope_for(path: str, method: str):
     """
     if path.startswith("/api/v1/auth/"):
         return None
+    if path.startswith("/api/v1/admin/reports/curations/views") and method != "GET":
+        return "catalog.admin.write"
     if path.startswith("/api/v1/admin/curations") or path.startswith(
         "/api/v1/admin/curation-"
     ) or path.startswith("/api/v1/admin/reports/curation") or path.startswith(

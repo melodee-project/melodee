@@ -31,6 +31,31 @@ def classify(path: str, method: str) -> tuple[str, str]:
         return ("operations.write", "admin_jobs")
     if path == "/api/v1/admin/now-playing":
         return ("reporting.read", "admin_reports")
+    if path.startswith("/api/v1/admin/reports/curations/views"):
+        return (
+            ("reporting.read", "admin_reports")
+            if method == "GET"
+            else ("catalog.admin.write", "admin_catalog")
+        )
+    if method == "POST" and (
+        path.endswith("/curations/reconcile") or path.endswith("/curations/recalculate")
+    ):
+        return ("catalog.admin.write", "admin_catalog")
+    if path.startswith("/api/v1/admin/reports/curation") or path.startswith(
+        "/api/v1/admin/reports/acclaim"
+    ):
+        return ("reporting.read", "admin_reports")
+    if path.startswith("/api/v1/admin/curations") or path.startswith(
+        "/api/v1/admin/curation-"
+    ) or (path.startswith("/api/v1/admin/releases/") and path.endswith("/curations")) or (
+        path.startswith("/api/v1/admin/artists/") and path.endswith("/curations")
+    ):
+        read = method == "GET" or (method == "POST" and path.endswith("/preview"))
+        return (
+            ("catalog.admin.read", "admin_catalog")
+            if read
+            else ("catalog.admin.write", "admin_catalog")
+        )
     if path.startswith("/api/v1/admin/reports/"):
         return (
             ("reporting.read", "admin_reports")
