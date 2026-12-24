@@ -1,5 +1,23 @@
 # Status
 
+## Curations, Acclaim and Accolades — feature branch (unreleased)
+
+- Branch `feat/curations-acclaim-accolades`; no version bump, tag, push or
+  release. Product and API remain `1.19.0`.
+- Governing records `ADR-0106` through `ADR-0109` are Accepted under the owner's
+  direct implementation authorization; no earlier ADR is amended or superseded.
+- Contract remains `1.19.0` at SHA-256
+  `c262c7beedca70c135c3c61a792dc254753f40f081ed0bf8937448f6ed3996cf`, 317 paths /
+  385 operations / 214 administrative operations / 523 schemas.
+- Stages S1–S8 are implemented; S5/S6 are verified and S7/S8 are implemented
+  pending the S9 acceptance ledger. S9 is in progress.
+- `make check` passed all four component gates at commit `0392836` on the
+  disposable-DB harness. The working acceptance ledger is
+  [design/evidence/curations/acceptance-ledger.md](evidence/curations/acceptance-ledger.md).
+- The ledger still records gaps for T15 accessibility/visual qualification, T20
+  scale/backup/restore, the live T12 watched-ingest journey and several
+  edge-case matrices. This section is not a release or production qualification.
+
 ## 1.17.0 — Artwork manager and configurable artwork size (2026-12-22)
 
 - Source identity: product and API `1.17.0`; Admin UI `2026.12.11`; Auth UI
