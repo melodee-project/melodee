@@ -58,11 +58,19 @@ pub enum JobKind {
     /// Archive snapshot into the optional separate `MusicBrainz` PostgreSQL
     /// mirror database (ADR-0104).
     MusicbrainzSync,
+    /// Fetch, parse and stage one Curation import (ADR-0106, ADR-0107).
+    CurationImport,
+    /// Coalesced reconciliation of Curation references, collection state and
+    /// score generations after catalog or Curation changes (ADR-0106).
+    CurationReconcile,
+    /// Scheduled conditional check for changed public Curation sources
+    /// (ADR-0107).
+    CurationRefreshCheck,
 }
 
 impl JobKind {
     /// Every kind, for limit defaults and parity tests.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 17] = [
         Self::Ingest,
         Self::AutoIngest,
         Self::Probe,
@@ -77,6 +85,9 @@ impl JobKind {
         Self::ReviewReconcile,
         Self::ArtworkSearch,
         Self::MusicbrainzSync,
+        Self::CurationImport,
+        Self::CurationReconcile,
+        Self::CurationRefreshCheck,
     ];
 
     /// Stable name.
@@ -97,6 +108,9 @@ impl JobKind {
             Self::ReviewReconcile => "review_reconcile",
             Self::ArtworkSearch => "artwork_search",
             Self::MusicbrainzSync => "musicbrainz_sync",
+            Self::CurationImport => "curation_import",
+            Self::CurationReconcile => "curation_reconcile",
+            Self::CurationRefreshCheck => "curation_refresh_check",
         }
     }
 }

@@ -341,7 +341,7 @@ fn default_artwork_etag(kind: OwnerKind) -> &'static str {
     static PLAYLIST_ETAG: OnceLock<String> = OnceLock::new();
     let cell = match kind {
         OwnerKind::Artist | OwnerKind::Account => &ARTIST_ETAG,
-        OwnerKind::Playlist => &PLAYLIST_ETAG,
+        OwnerKind::Playlist | OwnerKind::Curation => &PLAYLIST_ETAG,
         OwnerKind::Release | OwnerKind::Track => &RELEASE_ETAG,
     };
     cell.get_or_init(|| {

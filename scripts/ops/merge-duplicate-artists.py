@@ -62,6 +62,7 @@ KNOWN_ARTIST_FKS: frozenset[tuple[str, str]] = frozenset(
         ("artist_redirect", "to_artist_id"),
         ("artist_relationship", "source_artist_id"),
         ("artist_relationship", "target_artist_id"),
+        ("curation_reference", "canonical_artist_id"),
         ("playlist", "concert_artist_id"),
         ("release", "main_artist_id"),
         ("release_credit", "artist_id"),
@@ -722,6 +723,9 @@ BEGIN
     UPDATE track_merge_dropped_credit SET artist_id = {w_id} WHERE artist_id = {l_id};
     UPDATE user_state_import_item SET target_artist_id = {w_id} WHERE target_artist_id = {l_id};
     UPDATE user_state_unresolved SET resolved_artist_id = {w_id} WHERE resolved_artist_id = {l_id};
+    IF to_regclass('curation_reference') IS NOT NULL THEN
+        UPDATE curation_reference SET canonical_artist_id = {w_id} WHERE canonical_artist_id = {l_id};
+    END IF;
     IF to_regclass('artist_relationship') IS NOT NULL THEN
         IF EXISTS (
             SELECT 1 FROM artist_relationship

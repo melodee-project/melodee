@@ -39,6 +39,7 @@ pub mod cancel;
 pub mod compat;
 pub mod config;
 pub mod corrections;
+pub mod curations;
 pub mod db_cli;
 pub mod db_preflight;
 pub mod genres;

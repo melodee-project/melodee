@@ -5006,6 +5006,11 @@ impl JobHandler for LibraryHandlers {
                     .await
             }
             JobKind::MusicbrainzSync => MusicbrainzSyncHandler::new().handle(context).await,
+            JobKind::CurationImport | JobKind::CurationReconcile | JobKind::CurationRefreshCheck => {
+                HandlerOutcome::PermanentFailure(
+                    "curation job handler is not available in this build".to_owned(),
+                )
+            }
         }
     }
 }

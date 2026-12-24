@@ -150,7 +150,7 @@ impl ArtworkPurpose {
         match owner {
             OwnerKind::Artist => Self::ArtistPortrait,
             OwnerKind::Release => Self::Front,
-            OwnerKind::Track | OwnerKind::Playlist | OwnerKind::Account => Self::Other,
+            OwnerKind::Track | OwnerKind::Playlist | OwnerKind::Account | OwnerKind::Curation => Self::Other,
         }
     }
 }
@@ -238,6 +238,8 @@ pub enum OwnerKind {
     Playlist,
     /// Account avatar.
     Account,
+    /// Curation cover override.
+    Curation,
 }
 
 impl OwnerKind {
@@ -250,6 +252,7 @@ impl OwnerKind {
             Self::Track => "track",
             Self::Playlist => "playlist",
             Self::Account => "account",
+            Self::Curation => "curation",
         }
     }
 
@@ -262,6 +265,7 @@ impl OwnerKind {
             "track" => Some(Self::Track),
             "playlist" => Some(Self::Playlist),
             "account" => Some(Self::Account),
+            "curation" => Some(Self::Curation),
             _ => None,
         }
     }
@@ -273,6 +277,7 @@ impl OwnerKind {
             Self::Track => "track",
             Self::Playlist => "playlist",
             Self::Account => "account",
+            Self::Curation => "curation",
         }
     }
 }
@@ -286,7 +291,7 @@ pub fn default_artwork(kind: OwnerKind) -> &'static [u8] {
     match kind {
         OwnerKind::Artist | OwnerKind::Account => DEFAULT_ARTIST_ARTWORK,
         OwnerKind::Release | OwnerKind::Track => DEFAULT_RELEASE_ARTWORK,
-        OwnerKind::Playlist => DEFAULT_PLAYLIST_ARTWORK,
+        OwnerKind::Playlist | OwnerKind::Curation => DEFAULT_PLAYLIST_ARTWORK,
     }
 }
 
