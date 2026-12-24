@@ -1,6 +1,6 @@
 {
   "schema": "melodee-admin-ui-axe-report/1",
-  "generatedAt": "2026-12-24T22:44:28.904Z",
+  "generatedAt": "2026-12-24T23:07:21.492Z",
   "standard": "wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa",
   "seriousOrCritical": 0,
   "routes": [

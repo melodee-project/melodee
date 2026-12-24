@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { Checkbox, Textarea, TextInput } from "@mantine/core";
+import { Checkbox, NumberInput, Select, Textarea, TextInput } from "@mantine/core";
 import {
   IconArchive,
   IconArrowLeft,
@@ -208,6 +208,8 @@ export function CurationDetailPage() {
   const tab = (params.get("tab") as TabKey | null) ?? "all";
   const view = params.get("view") === "grid" ? "grid" : "table";
   const q = params.get("q") ?? "";
+  const rankLte = params.get("rankLte") ?? "";
+  const sort = params.get("sort") ?? "";
   const [search, setSearch] = useState(q);
   const [editing, setEditing] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -228,12 +230,13 @@ export function CurationDetailPage() {
         {
           tab: tab === "all" ? undefined : tab,
           q: q || undefined,
+          rankLte: rankLte ? Number(rankLte) : undefined,
           limit: 200,
-          sort: "position",
+          sort: sort || undefined,
         },
         signal,
       ),
-    `curation-entries:${curationId}:${tab}:${q}`,
+    `curation-entries:${curationId}:${tab}:${q}:${rankLte}:${sort}`,
   );
   const editions = useApiResource(
     (signal) => listAdminCurationEditions(curationId, signal),
@@ -267,6 +270,14 @@ export function CurationDetailPage() {
     const next = new URLSearchParams(params);
     if (value) next.set(name, value);
     else next.delete(name);
+    setParams(next);
+  };
+  const clearFilters = () => {
+    const next = new URLSearchParams(params);
+    for (const key of ["q", "rankLte", "sort", "status", "tab", "tier"]) {
+      next.delete(key);
+    }
+    setSearch("");
     setParams(next);
   };
 
@@ -549,6 +560,38 @@ export function CurationDetailPage() {
                 onClick={() => setParam("q", search.trim())}
               >
                 Search
+              </Button>
+              <NumberInput
+                aria-label="Limit to the top ranks"
+                label="Top"
+                min={1}
+                value={rankLte ? Number(rankLte) : ""}
+                onChange={(value) =>
+                  setParam(
+                    "rankLte",
+                    value === "" || value === undefined ? "" : String(value),
+                  )
+                }
+                size="xs"
+                w={88}
+              />
+              <Select
+                aria-label="Sort releases"
+                label="Sort"
+                value={sort || (curation.ordering === "ranked" ? "rank" : "position")}
+                onChange={(value) => setParam("sort", value ?? "")}
+                data={[
+                  { value: "rank", label: "Rank" },
+                  { value: "position", label: "Position" },
+                  { value: "score", label: "Acclaim" },
+                  { value: "title", label: "Title" },
+                ]}
+                allowDeselect={false}
+                size="xs"
+                w={120}
+              />
+              <Button compact variant="secondary" onClick={clearFilters}>
+                Clear filters
               </Button>
               <Button
                 compact

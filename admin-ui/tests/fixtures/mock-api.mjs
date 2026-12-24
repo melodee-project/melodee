@@ -1489,7 +1489,46 @@ const server = createServer(async (request, response) => {
       method === "GET" &&
       /^\/api\/v1\/admin\/curations\/[^/]+\/entries$/.test(pathname)
     ) {
-      respond(200, data.curationEntryPage);
+      const rankLte = Number(url.searchParams.get("rankLte") ?? 0);
+      const search = (url.searchParams.get("q") ?? "").toLowerCase();
+      const tier = url.searchParams.get("tier");
+      const preference = url.searchParams.get("preference");
+      const sort = url.searchParams.get("sort") ?? "rank";
+      const tab = url.searchParams.get("tab") ?? "all";
+      let items = data.curationEntryPage.entries.filter(
+        (entry) =>
+          (!rankLte || (entry.rank != null && entry.rank <= rankLte)) &&
+          (!tier || entry.tier === tier) &&
+          (!preference || entry.preference === preference) &&
+          (!search ||
+            entry.artist.toLowerCase().includes(search) ||
+            entry.release.toLowerCase().includes(search)),
+      );
+      const counts = {
+        all: items.length,
+        inLibrary: items.filter((entry) => entry.status === "in_library").length,
+        missing: items.filter((entry) => entry.status === "missing").length,
+        wanted: items.filter((entry) => entry.preference === "wanted").length,
+      };
+      if (tab === "wanted") {
+        items = items.filter((entry) => entry.preference === "wanted");
+      } else if (tab !== "all") {
+        items = items.filter((entry) => entry.status === tab);
+      }
+      items.sort((left, right) => {
+        if (sort === "score") {
+          return Number(right.scoreMicros) - Number(left.scoreMicros);
+        }
+        if (sort === "title") return left.release.localeCompare(right.release);
+        if (sort === "position") return left.position - right.position;
+        return (left.rank ?? 0) - (right.rank ?? 0);
+      });
+      respond(200, {
+        ...data.curationEntryPage,
+        total: items.length,
+        counts,
+        entries: items,
+      });
       return;
     }
     if (

@@ -56,7 +56,7 @@ current evidence state:
 | T01 | PASS | ranked/chronological HTML parser and bounded URL import tests |
 | T02 | PASS | CSV/TSV/Markdown/XLSX/JSON parser and staged-invalid-row tests |
 | T03 | PASS | portable round-trip, new-edition archive/restore and non-duplicating import |
-| T04 | PARTIAL | API pre-tab counts, missing tab, search and sort asserted; grid/UI journey not fully captured |
+| T04 | PASS | API pre-tab counts, missing tab, search and sort; UI Top-N, Missing, Acclaim sort, grid, reload, Clear filters and 10-row mock collection |
 | T05 | PARTIAL | corroboration and explicit fixture merges; broader alias/relationship/candidate matrix open |
 | T06 | PARTIAL | reference merge/split and combined-entry split; rejected-candidate replay open |
 | T07 | PASS | byte-exact `expected-missing.csv` and minimum-two case |

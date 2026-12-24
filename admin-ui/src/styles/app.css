@@ -2297,7 +2297,7 @@ p a,
 
 .curation-rank.rank-3 {
   background: color-mix(in srgb, var(--chart-4) 24%, transparent);
-  color: var(--chart-4);
+  color: var(--text);
 }
 
 .curation-import-summary {
