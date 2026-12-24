@@ -25260,6 +25260,7 @@ async fn curation_examples_match_expected_reports_and_wanted_cards() {
     harness.cleanup().await;
 }
 
+#[allow(clippy::too_many_lines)] // intentionally one explicit seed transaction for the scale workload
 async fn seed_curation_scale(harness: &Harness) {
     let mut conn = harness
         .db
@@ -25377,6 +25378,11 @@ async fn seed_curation_scale(harness: &Harness) {
     .expect("scale catalog link");
 }
 
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)] // sample counts are tiny and both the fraction and index are validated test inputs
 fn percentile(mut samples: Vec<f64>, fraction: f64) -> f64 {
     samples.sort_by(|left, right| left.partial_cmp(right).expect("finite latency"));
     let index = ((samples.len() - 1) as f64 * fraction).round() as usize;
