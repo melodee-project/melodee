@@ -9,6 +9,7 @@ use melodee_api::store::curations::{
 };
 use melodee_api::{Database, StoreError};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::types::Uuid;
 use sqlx::{AssertSqlSafe, PgPool};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -320,5 +321,571 @@ async fn invalid_rows_are_staged_but_cannot_be_published_until_repaired() {
         .await
         .expect("curation count");
     assert_eq!(curation_count, 0);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn reconciliation_links_a_corroborated_release_and_fulfills_wanted() {
+    use melodee_api::store::curation_collection::{reconcile, set_preference};
+    use melodee_domain::public_id::{PublicId, kind};
+    use melodee_domain::text::search_key;
+
+    let db = TestDb::create().await;
+    let (created, _) = import_envelope(&db, &envelope("1980", 2)).await;
+    publish_import(&db.pool, created.public_id, created.revision, "test-admin")
+        .await
+        .expect("publish");
+    let reference_public_id: Uuid = sqlx::query_scalar(
+        "SELECT r.public_id FROM curation_reference r \
+         WHERE r.title = 'Paper Satellites'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("reference");
+    let state: String = sqlx::query_scalar(
+        "SELECT o.state FROM curation_collection_observation o \
+         JOIN curation_reference r ON r.id = o.reference_id WHERE r.public_id = $1",
+    )
+    .bind(reference_public_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("missing observation");
+    assert_eq!(state, "missing");
+
+    let armed = set_preference(&db.pool, reference_public_id, "wanted", Some("list order"), 0, "test-admin")
+        .await
+        .expect("wanted");
+    assert_eq!(armed, 1);
+
+    let artist_key = search_key("North Window").expect("artist key").as_str().to_owned();
+    let release_key = search_key("Paper Satellites").expect("release key").as_str().to_owned();
+    let artist_public = PublicId::<kind::Artist>::generate().as_uuid();
+    let artist_id: i64 = sqlx::query_scalar(
+        "INSERT INTO artist (public_id, kind, display_name, name_key) \
+         VALUES ($1, 'group', 'North Window', $2) RETURNING id",
+    )
+    .bind(artist_public)
+    .bind(&artist_key)
+    .fetch_one(&db.pool)
+    .await
+    .expect("artist");
+    let release_public = PublicId::<kind::Release>::generate().as_uuid();
+    let release_id: i64 = sqlx::query_scalar(
+        "INSERT INTO release (public_id, title, title_key, release_kind, classification, \
+                              main_artist_id, original_year, year_precision) \
+         VALUES ($1, 'Paper Satellites', $2, 'real', 'studio', $3, 1980, 'year') RETURNING id",
+    )
+    .bind(release_public)
+    .bind(&release_key)
+    .bind(artist_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("release");
+    let track_public = PublicId::<kind::Track>::generate().as_uuid();
+    let track_id: i64 = sqlx::query_scalar(
+        "INSERT INTO track (public_id, title, title_key) VALUES ($1, 'Track', 'track') RETURNING id",
+    )
+    .bind(track_public)
+    .fetch_one(&db.pool)
+    .await
+    .expect("track");
+    sqlx::query(
+        "INSERT INTO release_membership (public_id, release_id, track_id, disc_number, position) \
+         VALUES ($1, $2, $3, 1, 1)",
+    )
+    .bind(PublicId::<kind::Membership>::generate().as_uuid())
+    .bind(release_id)
+    .bind(track_id)
+    .execute(&db.pool)
+    .await
+    .expect("membership");
+
+    let result = reconcile(&db.pool, "test-admin").await.expect("reconcile");
+    assert!(result.linked_references >= 1);
+    let state: String = sqlx::query_scalar(
+        "SELECT o.state FROM curation_collection_observation o \
+         JOIN curation_reference r ON r.id = o.reference_id WHERE r.public_id = $1",
+    )
+    .bind(reference_public_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("available observation");
+    assert_eq!(state, "in_library");
+    let preference: (String, Option<String>) = sqlx::query_as(
+        "SELECT preference, fulfilled_at::text FROM curation_preference \
+         JOIN curation_reference r ON r.id = curation_preference.reference_id \
+         WHERE r.public_id = $1",
+    )
+    .bind(reference_public_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("preference");
+    assert_eq!(preference.0, "neutral");
+    assert!(preference.1.is_some());
+    let event_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_fulfillment_event WHERE event_kind = 'wanted_fulfilled'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("wanted events");
+    assert_eq!(event_count, 1);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn reference_merge_moves_targets_preferences_and_redirects_once() {
+    use melodee_api::store::curation_collection::{merge_references, set_preference};
+
+    let db = TestDb::create().await;
+    let first = envelope("merge-a", 2).replace("Paper Satellites", "First Identity");
+    let second = envelope("merge-b", 2).replace("Paper Satellites", "Second Identity");
+    let (first_import, _) = import_envelope(&db, &first).await;
+    publish_import(&db.pool, first_import.public_id, first_import.revision, "test-admin")
+        .await
+        .expect("publish A");
+    let (second_import, _) = import_envelope(&db, &second).await;
+    publish_import(&db.pool, second_import.public_id, second_import.revision, "test-admin")
+        .await
+        .expect("publish B");
+    let target: (i64, Uuid, i64) = sqlx::query_as(
+        "SELECT id, public_id, revision FROM curation_reference WHERE title = 'First Identity'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("A");
+    let source: (i64, Uuid, i64) = sqlx::query_as(
+        "SELECT id, public_id, revision FROM curation_reference WHERE title = 'Second Identity'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("B");
+    set_preference(&db.pool, source.1, "wanted", None, 0, "test-admin")
+        .await
+        .expect("wanted B");
+    let merged = merge_references(
+        &db.pool,
+        source.1,
+        target.1,
+        source.2,
+        target.2,
+        "test-admin",
+        "same album",
+    )
+    .await
+    .expect("merge");
+    let source_state: (bool, i64) = sqlx::query_as(
+        "SELECT retired_at IS NOT NULL, revision FROM curation_reference WHERE public_id = $1",
+    )
+    .bind(source.1)
+    .fetch_one(&db.pool)
+    .await
+    .expect("source state");
+    assert!(source_state.0);
+    let redirects: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_reference_redirect WHERE from_reference_id = $1 AND to_reference_id = $2",
+    )
+    .bind(source.0)
+    .bind(target.0)
+    .fetch_one(&db.pool)
+    .await
+    .expect("redirects");
+    assert_eq!(redirects, 1);
+    let moved_targets: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_entry_target WHERE reference_id = $1",
+    )
+    .bind(target.0)
+    .fetch_one(&db.pool)
+    .await
+    .expect("moved targets");
+    assert!(moved_targets >= 2);
+    let preference: String = sqlx::query_scalar(
+        "SELECT preference FROM curation_preference WHERE reference_id = $1",
+    )
+    .bind(target.0)
+    .fetch_one(&db.pool)
+    .await
+    .expect("moved preference");
+    assert_eq!(preference, "wanted");
+
+    melodee_api::store::curation_collection::split_merged_reference(
+        &db.pool,
+        merged.merge_id,
+        "test-admin",
+        "incorrect merge",
+    )
+    .await
+    .expect("split merged reference");
+    let redirects: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_reference_redirect WHERE from_reference_id = $1",
+    )
+    .bind(source.0)
+    .fetch_one(&db.pool)
+    .await
+    .expect("redirects after split");
+    assert_eq!(redirects, 0);
+    let retired: bool = sqlx::query_scalar(
+        "SELECT retired_at IS NOT NULL FROM curation_reference WHERE id = $1",
+    )
+    .bind(source.0)
+    .fetch_one(&db.pool)
+    .await
+    .expect("source retirement");
+    assert!(!retired);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn standalone_release_merge_repoints_a_curation_link_to_the_survivor() {
+    use melodee_api::store::artist_merge::{ReleaseMergeRequest, merge_release_pair};
+    use melodee_api::store::release_merge;
+    use melodee_domain::public_id::{PublicId, kind};
+    use melodee_domain::text::search_key;
+
+    async fn release(pool: &PgPool, artist_id: i64, title: &str, suffix: &str) -> (Uuid, i64) {
+        let public_id = PublicId::<kind::Release>::generate().as_uuid();
+        let release_id: i64 = sqlx::query_scalar(
+            "INSERT INTO release (public_id, title, title_key, release_kind, classification, \
+                                  main_artist_id, original_year, year_precision) \
+             VALUES ($1, $2, $3, 'real', 'studio', $4, 1980, 'year') RETURNING id",
+        )
+        .bind(public_id)
+        .bind(title)
+        .bind(search_key(title).expect("title key").as_str())
+        .bind(artist_id)
+        .fetch_one(pool)
+        .await
+        .expect("release");
+        let track_public = PublicId::<kind::Track>::generate().as_uuid();
+        let track_id: i64 = sqlx::query_scalar(
+            "INSERT INTO track (public_id, title, title_key) VALUES ($1, $2, $3) RETURNING id",
+        )
+        .bind(track_public)
+        .bind(format!("Track {suffix}"))
+        .bind(format!("track {suffix}"))
+        .fetch_one(pool)
+        .await
+        .expect("track");
+        sqlx::query(
+            "INSERT INTO release_membership (public_id, release_id, track_id, disc_number, position) \
+             VALUES ($1, $2, $3, 1, 1)",
+        )
+        .bind(PublicId::<kind::Membership>::generate().as_uuid())
+        .bind(release_id)
+        .bind(track_id)
+        .execute(pool)
+        .await
+        .expect("membership");
+        (public_id, release_id)
+    }
+
+    let db = TestDb::create().await;
+    let artist_public = PublicId::<kind::Artist>::generate().as_uuid();
+    let artist_id: i64 = sqlx::query_scalar(
+        "INSERT INTO artist (public_id, kind, display_name, name_key) \
+         VALUES ($1, 'group', 'North Window', $2) RETURNING id",
+    )
+    .bind(artist_public)
+    .bind(search_key("North Window").expect("artist key").as_str())
+    .fetch_one(&db.pool)
+    .await
+    .expect("artist");
+    let (source_public, _source_id) = release(&db.pool, artist_id, "Paper Satellites", "source").await;
+    let (target_public, _target_id) =
+        release(&db.pool, artist_id, "Paper Satellites Deluxe", "target").await;
+
+    let (created, _) = import_envelope(&db, &envelope("merge-release", 2)).await;
+    publish_import(&db.pool, created.public_id, created.revision, "test-admin")
+        .await
+        .expect("publish");
+    let linked: Uuid = sqlx::query_scalar(
+        "SELECT r.public_id FROM curation_catalog_link l \
+         JOIN curation_reference r ON r.id = l.reference_id \
+         WHERE l.release_id = (SELECT id FROM release WHERE public_id = $1)",
+    )
+    .bind(source_public)
+    .fetch_one(&db.pool)
+    .await
+    .expect("linked reference");
+    let _ = linked;
+
+    let fingerprint = release_merge::fingerprint(
+        &db.pool,
+        PublicId::<kind::Release>::from_uuid(source_public),
+        PublicId::<kind::Release>::from_uuid(target_public),
+    )
+    .await
+    .expect("fingerprint")
+    .expect("live pair");
+    merge_release_pair(
+        &db.pool,
+        &ReleaseMergeRequest {
+            source: PublicId::<kind::Release>::from_uuid(source_public),
+            target: PublicId::<kind::Release>::from_uuid(target_public),
+            actor: "test-admin",
+            reason: "same release",
+            preview_fingerprint: &fingerprint,
+        },
+    )
+    .await
+    .expect("merge release");
+    let survivor: Uuid = sqlx::query_scalar(
+        "SELECT r.public_id FROM curation_catalog_link l \
+         JOIN curation_reference r ON r.id = l.reference_id \
+         WHERE l.release_id = (SELECT id FROM release WHERE public_id = $1)",
+    )
+    .bind(target_public)
+    .fetch_one(&db.pool)
+    .await
+    .expect("link repointed to survivor");
+    let _ = survivor;
+    let stale: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_catalog_link \
+         WHERE release_id = (SELECT id FROM release WHERE public_id = $1)",
+    )
+    .bind(source_public)
+    .fetch_one(&db.pool)
+    .await
+    .expect("stale links");
+    assert_eq!(stale, 0);
+    db.cleanup().await;
+}
+
+
+#[tokio::test]
+async fn combined_entry_split_preserves_the_parent_rank() {
+    use melodee_api::curations::import::PortableTarget;
+
+    let db = TestDb::create().await;
+    let (created, _) = import_envelope(&db, &envelope("split-entry", 2)).await;
+    publish_import(&db.pool, created.public_id, created.revision, "test-admin")
+        .await
+        .expect("publish");
+    let entry: (Uuid, i32) = sqlx::query_as(
+        "SELECT e.public_id, e.published_rank FROM curation_entry e          WHERE e.printed_release = 'Paper Satellites'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("entry");
+    let revision: i64 = sqlx::query_scalar(
+        "UPDATE curation_entry_target t SET review_state = 'combined_review', \
+                revision = revision + 1 \
+         FROM curation_entry e WHERE t.entry_id = e.id AND e.public_id = $1 \
+         RETURNING t.revision",
+    )
+    .bind(entry.0)
+    .fetch_one(&db.pool)
+    .await
+    .expect("mark combined");
+    melodee_api::store::curation_collection::split_combined_entry(
+        &db.pool,
+        entry.0,
+        revision,
+        &[
+            PortableTarget {
+                artist: "North Window".to_owned(),
+                release: "Paper Satellites".to_owned(),
+                year: Some(1980),
+                musicbrainz_release_group_id: None,
+                musicbrainz_release_id: None,
+                musicbrainz_artist_id: None,
+            },
+            PortableTarget {
+                artist: "North Window".to_owned(),
+                release: "Paper Satellites Bonus".to_owned(),
+                year: Some(1981),
+                musicbrainz_release_group_id: None,
+                musicbrainz_release_id: None,
+                musicbrainz_artist_id: None,
+            },
+        ],
+        "test-admin",
+        "one row names two albums",
+    )
+    .await
+    .expect("split combined entry");
+    let rank: i32 = sqlx::query_scalar(
+        "SELECT e.published_rank FROM curation_entry e WHERE e.public_id = $1",
+    )
+    .bind(entry.0)
+    .fetch_one(&db.pool)
+    .await
+    .expect("rank");
+    assert_eq!(rank, entry.1);
+    let targets: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_entry_target t          JOIN curation_entry e ON e.id = t.entry_id WHERE e.public_id = $1",
+    )
+    .bind(entry.0)
+    .fetch_one(&db.pool)
+    .await
+    .expect("targets");
+    assert_eq!(targets, 2);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn qualification_policy_preview_and_apply_change_collection_without_scores() {
+    use melodee_api::store::curation_collection::{
+        QualificationPolicy, preview_qualification_policy, set_qualification_policy,
+    };
+    use melodee_domain::public_id::{PublicId, kind};
+    use melodee_domain::text::search_key;
+
+    let db = TestDb::create().await;
+    let (created, _) = import_envelope(&db, &envelope("policy", 2)).await;
+    publish_import(&db.pool, created.public_id, created.revision, "test-admin")
+        .await
+        .expect("publish");
+    let reference: (i64, Uuid) = sqlx::query_as(
+        "SELECT id, public_id FROM curation_reference WHERE title = 'Paper Satellites'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("reference");
+    let artist_public = PublicId::<kind::Artist>::generate().as_uuid();
+    let artist_id: i64 = sqlx::query_scalar(
+        "INSERT INTO artist (public_id, kind, display_name, name_key) \
+         VALUES ($1, 'group', 'North Window', $2) RETURNING id",
+    )
+    .bind(artist_public)
+    .bind(search_key("North Window").expect("artist key").as_str())
+    .fetch_one(&db.pool)
+    .await
+    .expect("artist");
+    let release_id: i64 = sqlx::query_scalar(
+        "INSERT INTO release (public_id, title, title_key, release_kind, classification, \
+                              main_artist_id, original_year, year_precision) \
+         VALUES ($1, 'Paper Satellites', $2, 'real', 'compilation', $3, 1980, 'year') RETURNING id",
+    )
+    .bind(PublicId::<kind::Release>::generate().as_uuid())
+    .bind(search_key("Paper Satellites").expect("release key").as_str())
+    .bind(artist_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("release");
+    let track_public = PublicId::<kind::Track>::generate().as_uuid();
+    let track_id: i64 = sqlx::query_scalar(
+        "INSERT INTO track (public_id, title, title_key) VALUES ($1, 'Track', 'track') RETURNING id",
+    )
+    .bind(track_public)
+    .fetch_one(&db.pool)
+    .await
+    .expect("track");
+    sqlx::query(
+        "INSERT INTO release_membership (public_id, release_id, track_id, disc_number, position) \
+         VALUES ($1, $2, $3, 1, 1)",
+    )
+    .bind(PublicId::<kind::Membership>::generate().as_uuid())
+    .bind(release_id)
+    .bind(track_id)
+    .execute(&db.pool)
+    .await
+    .expect("membership");
+    melodee_api::store::curation_collection::reconcile(&db.pool, "test-admin")
+        .await
+        .expect("initial reconcile");
+    let before: i64 = sqlx::query_scalar(
+        "SELECT score_micros FROM curation_contribution \
+         JOIN curation_score_generation g ON g.id = curation_contribution.generation_id \
+         WHERE g.status = 'active' AND reference_id = $1 LIMIT 1",
+    )
+    .bind(reference.0)
+    .fetch_one(&db.pool)
+    .await
+    .expect("score before policy");
+    let policy = QualificationPolicy {
+        allow_compilations: false,
+        ..QualificationPolicy::default()
+    };
+    let preview = preview_qualification_policy(&db.pool, "instance", 0, &policy)
+        .await
+        .expect("preview policy");
+    assert_eq!(preview.current.in_library, 1);
+    assert_eq!(preview.proposed.unavailable, 1);
+    assert!(preview.changed >= 1);
+    set_qualification_policy(&db.pool, "instance", 0, &policy, 1, "test-admin")
+        .await
+        .expect("apply policy");
+    let state: String = sqlx::query_scalar(
+        "SELECT state FROM curation_collection_observation WHERE reference_id = $1",
+    )
+    .bind(reference.0)
+    .fetch_one(&db.pool)
+    .await
+    .expect("policy state");
+    assert_eq!(state, "unavailable");
+    let after: i64 = sqlx::query_scalar(
+        "SELECT score_micros FROM curation_contribution \
+         JOIN curation_score_generation g ON g.id = curation_contribution.generation_id \
+         WHERE g.status = 'active' AND reference_id = $1 LIMIT 1",
+    )
+    .bind(reference.0)
+    .fetch_one(&db.pool)
+    .await
+    .expect("score after policy");
+    assert_eq!(before, after);
+    let _ = reference.1;
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn curation_reconcile_requests_coalesce_and_the_handler_completes_one_job() {
+    use melodee_api::job_handlers::LibraryHandlers;
+    use melodee_api::jobs_runtime::run_once_kind;
+    use melodee_api::store::curation_collection::enqueue_reconcile;
+    use melodee_domain::jobs::JobKind;
+    use melodee_domain::reporting::Timestamp;
+
+    let db = TestDb::create().await;
+    let (created, _) = import_envelope(&db, &envelope("coalesce", 2)).await;
+    publish_import(&db.pool, created.public_id, created.revision, "test-admin")
+        .await
+        .expect("publish");
+    let first = enqueue_reconcile(&db.pool, "test-admin").await.expect("first request");
+    let second = enqueue_reconcile(&db.pool, "test-admin").await.expect("second request");
+    assert_eq!(first, second);
+    let queued: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM job WHERE kind = 'curation_reconcile' \
+         AND state IN ('queued', 'running')",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("queued jobs");
+    assert_eq!(queued, 1);
+    let watermark: i64 = sqlx::query_scalar(
+        "SELECT watermark FROM curation_reconcile_watermark WHERE id = 1",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("watermark");
+    assert_eq!(watermark, 2);
+    let now = Timestamp::from_millis(
+        u64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis(),
+        )
+        .expect("millis"),
+    );
+    let report = run_once_kind(
+        &db.pool,
+        "test-worker",
+        &LibraryHandlers::new(),
+        now,
+        60_000,
+        JobKind::CurationReconcile,
+    )
+    .await
+    .expect("run curation reconciliation")
+    .expect("a claimed job");
+    assert_eq!(report.state, "succeeded");
+    let processed: bool = sqlx::query_scalar(
+        "SELECT processed_at IS NOT NULL FROM curation_reconcile_watermark WHERE id = 1",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("processed watermark");
+    assert!(processed);
     db.cleanup().await;
 }

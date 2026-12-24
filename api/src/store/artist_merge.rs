@@ -1033,6 +1033,23 @@ async fn move_release_state(
 }
 
 #[allow(clippy::too_many_lines)] // one Release merge boundary
+async fn repoint_curation_release_links(
+    tx: &mut Transaction<'_, Postgres>,
+    source: &ReleaseRow,
+    target: &ReleaseRow,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "UPDATE curation_catalog_link          SET release_id = $1, last_release_public_id = $2, updated_at = now()          WHERE release_id = $3",
+    )
+    .bind(target.id)
+    .bind(target.public_id)
+    .bind(source.id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_lines)]
 async fn merge_release_into(
     tx: &mut Transaction<'_, Postgres>,
     source: &ReleaseRow,
@@ -1438,6 +1455,14 @@ async fn move_artist_references(
     move_artwork(tx, "artist", source.public_id, target.public_id, counts).await?;
 
     // Playlist concert Artist and user-state references follow the target.
+    sqlx::query(
+        "UPDATE curation_reference SET canonical_artist_id = $1 \
+         WHERE canonical_artist_id = $2",
+    )
+    .bind(target.id)
+    .bind(source.id)
+    .execute(&mut **tx)
+    .await?;
     let concerts =
         sqlx::query("UPDATE playlist SET concert_artist_id = $1 WHERE concert_artist_id = $2")
             .bind(target.id)
@@ -1810,6 +1835,7 @@ pub async fn merge(
                 &mut counts,
             )
             .await?;
+            repoint_curation_release_links(&mut tx, source_release, target_release).await?;
             let deleted = deletion::delete_release_empty_in_tx(
                 &mut tx,
                 source_release.id,
@@ -1912,6 +1938,14 @@ pub async fn merge(
     )
     .await?;
     tx.commit().await?;
+    if let Err(error) =
+        crate::store::curation_collection::enqueue_reconcile(pool, request.actor).await
+    {
+        tracing::warn!(
+            code = error.reason_code(),
+            "could not request Curation reconciliation after Artist merge"
+        );
+    }
 
     let report = ArtistMergeReport {
         meta: ArtistMergeReportMeta {
@@ -2143,6 +2177,7 @@ pub async fn merge_release_pair(
     .await?;
     move_release_credits_unchanged(&mut tx, source.id, target.id, &mut counts).await?;
 
+    repoint_curation_release_links(&mut tx, &source, &target).await?;
     let deleted =
         deletion::delete_release_empty_in_tx(&mut tx, source.id, source.public_id).await?;
     let (target_revision, target_title): (i64, String) = sqlx::query_as(
@@ -2200,6 +2235,14 @@ pub async fn merge_release_pair(
     )
     .await?;
     tx.commit().await?;
+    if let Err(error) =
+        crate::store::curation_collection::enqueue_reconcile(pool, request.actor).await
+    {
+        tracing::warn!(
+            code = error.reason_code(),
+            "could not request Curation reconciliation after Release merge"
+        );
+    }
 
     Ok(ReleaseMergeOutcome {
         report,

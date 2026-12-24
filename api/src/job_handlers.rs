@@ -4971,7 +4971,14 @@ async fn enrich_source_from_musicbrainz_mirror(
 
 impl JobHandler for LibraryHandlers {
     async fn handle(&self, context: &JobContext) -> HandlerOutcome {
-        match context.kind {
+        let curation_trigger = matches!(
+            context.kind,
+            JobKind::Ingest
+                | JobKind::AutoIngest
+                | JobKind::Reconcile
+                | JobKind::ReviewReconcile
+        );
+        let outcome = match context.kind {
             JobKind::Reassess => ReassessHandler::new().handle(context).await,
             JobKind::Cleanup => CleanupHandler::new().handle(context).await,
             JobKind::Report => ReportHandler::new().handle(context).await,
@@ -5006,12 +5013,37 @@ impl JobHandler for LibraryHandlers {
                     .await
             }
             JobKind::MusicbrainzSync => MusicbrainzSyncHandler::new().handle(context).await,
-            JobKind::CurationImport | JobKind::CurationReconcile | JobKind::CurationRefreshCheck => {
+            JobKind::CurationReconcile => {
+                match crate::store::curation_collection::reconcile(context.pool(), "curation-claim")
+                    .await
+                {
+                    Ok(_) => HandlerOutcome::Succeeded,
+                    Err(error) => {
+                        HandlerOutcome::TransientFailure(format!(
+                            "curation reconciliation failed: {}",
+                            error.reason_code()
+                        ))
+                    }
+                }
+            }
+            JobKind::CurationImport | JobKind::CurationRefreshCheck => {
                 HandlerOutcome::PermanentFailure(
-                    "curation job handler is not available in this build".to_owned(),
+                    "curation import and refresh are not available in this build".to_owned(),
                 )
             }
+        };
+        if outcome == HandlerOutcome::Succeeded
+            && curation_trigger
+            && let Err(error) =
+                crate::store::curation_collection::enqueue_reconcile(context.pool(), &context.owner)
+                    .await
+        {
+            tracing::warn!(
+                code = error.reason_code(),
+                "could not request coalesced Curation reconciliation after catalog work"
+            );
         }
+        outcome
     }
 }
 

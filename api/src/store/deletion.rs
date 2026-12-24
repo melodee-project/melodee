@@ -659,6 +659,17 @@ fn finish(mut cleanup: Cleanup) -> DeletionOutcome {
     }
 }
 
+async fn request_curation_reconcile(pool: &PgPool, actor: &str) {
+    if let Err(error) =
+        crate::store::curation_collection::enqueue_reconcile(pool, actor).await
+    {
+        tracing::warn!(
+            code = error.reason_code(),
+            "could not request Curation reconciliation after catalog deletion"
+        );
+    }
+}
+
 /// Delete one Track and every dependent row.
 ///
 /// # Errors
@@ -694,6 +705,7 @@ pub async fn delete_track(
     )
     .await?;
     tx.commit().await?;
+    request_curation_reconcile(pool, actor).await;
     Ok(finish(cleanup))
 }
 
@@ -744,6 +756,7 @@ pub async fn delete_release(
     )
     .await?;
     tx.commit().await?;
+    request_curation_reconcile(pool, actor).await;
     Ok(finish(cleanup))
 }
 
@@ -792,5 +805,6 @@ pub async fn delete_artist(
     )
     .await?;
     tx.commit().await?;
+    request_curation_reconcile(pool, actor).await;
     Ok(finish(cleanup))
 }

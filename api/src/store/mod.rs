@@ -25,6 +25,7 @@ pub mod charts;
 pub mod community_sharing;
 pub mod compat;
 pub mod correction;
+pub mod curation_collection;
 pub mod curations;
 pub mod deletion;
 pub mod editing;

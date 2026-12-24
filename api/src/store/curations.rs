@@ -537,7 +537,7 @@ async fn ensure_curation_tx(
     ))
 }
 
-async fn resolve_reference_tx(
+pub(crate) async fn resolve_reference_tx(
     tx: &mut Transaction<'_, Postgres>,
     artist: &str,
     title: &str,
@@ -776,7 +776,7 @@ struct ReferenceAggregate {
 /// transaction. The caller must already hold the publication lock and have
 /// updated the relevant edition/state pointers.
 #[allow(clippy::too_many_lines)]
-async fn rebuild_scores_in_tx(
+pub(crate) async fn rebuild_scores_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     actor: &str,
 ) -> Result<GenerationResult, StoreError> {
@@ -1115,7 +1115,9 @@ pub async fn publish_import(
         )
         .await?;
     }
-    let generation = rebuild_scores_in_tx(&mut tx, actor).await?;
+    let generation = crate::store::curation_collection::reconcile_in_tx(&mut tx, actor)
+        .await?
+        .generation;
     sqlx::query(
         "UPDATE curation_import_run \
          SET status = 'published', curation_id = $2, completed_at = now(), \
@@ -1207,7 +1209,9 @@ pub async fn activate_edition(
         &format!("activated edition {edition_public_id}"),
     )
     .await?;
-    let generation = rebuild_scores_in_tx(&mut tx, actor).await?;
+    let generation = crate::store::curation_collection::reconcile_in_tx(&mut tx, actor)
+        .await?
+        .generation;
     tx.commit().await?;
     Ok(generation)
 }
@@ -1259,7 +1263,9 @@ pub async fn archive_curation(
         "archived Curation; edition history retained",
     )
     .await?;
-    let generation = rebuild_scores_in_tx(&mut tx, actor).await?;
+    let generation = crate::store::curation_collection::reconcile_in_tx(&mut tx, actor)
+        .await?
+        .generation;
     tx.commit().await?;
     Ok(generation)
 }
@@ -1317,7 +1323,9 @@ pub async fn restore_curation(
         "restored Curation active membership",
     )
     .await?;
-    let generation = rebuild_scores_in_tx(&mut tx, actor).await?;
+    let generation = crate::store::curation_collection::reconcile_in_tx(&mut tx, actor)
+        .await?
+        .generation;
     tx.commit().await?;
     Ok(generation)
 }
