@@ -8,8 +8,8 @@ A Curation is an ordered selection. Order can express merit, chronology, alphabe
 
 ## People and access
 
-- An administrator adds sources, reviews imports, corrects matches and chooses collection rules.
-- A collector with authorized administrative read access explores recognition and exports gaps. Mutating shared Wanted or Ignored preferences requires write authority.
+- An administrator (`admin_catalog`) adds sources, reviews imports, corrects matches, mutates shared Wanted or Ignored preferences and chooses collection rules.
+- A collector with authorized administrative read access (`admin_reports` or `admin_catalog`) explores recognition and exports gaps. Mutating shared Wanted or Ignored preferences requires `admin_catalog` write authority.
 - The API and its workers reconcile changes, process refreshes and keep historical facts. The CLI provides repeatable API workflows.
 - V1 targets one shared collection per instance. A personal Curation is a source classification. Private per-listener collections and public publication require separate permissions and product work.
 
@@ -19,10 +19,10 @@ Each ID has evidence in [Acceptance](ACCEPTANCE.md). **Core** is the first usabl
 
 | ID | Stage | Required behavior |
 |---|---|---|
-| CUR-01 | Core | Create manually or from public URL, clipboard or file. Show extraction evidence and editable preview before first publication. |
+| CUR-01 | Core | Create manually or from single-page public HTTPS URL (static HTML and declarative source templates), clipboard or file (CSV/TSV/JSON). Show extraction evidence and editable preview before first publication. |
 | CUR-02 | Core | Preserve source, curator, scope, criteria, dates, rank semantics, ordering, tiers, editions, exclusions and original entries. |
 | CUR-03 | Core | View Curation detail with art, progress, per-entry ranks, Acclaim, availability, Wanted, grid/list, search, rank filters and export. |
-| CUR-04 | Core | Resolve distinct reference Releases independently of holdings. Keep unknown and ambiguous matches reviewable. Preserve manual decisions. |
+| CUR-04 | Core | Resolve distinct reference Releases (1-to-1 per entry) independently of holdings. Keep unknown, combined multi-album and ambiguous matches reviewable. Support reference merge and preserve manual decisions. |
 | CUR-05 | Core | Combine Missing with Top N and any selected Curations. Deliver one consolidated result and exact four-column export. |
 | CUR-06 | Core | Produce deterministic global and selected Acclaim rankings, Top 10, explanations and count-based Accolades for owned and missing Releases. |
 | CUR-07 | Core | Give each confirmed membership a distinct Release-detail card with a deep link. Support dozens of cards and missing references. |
@@ -31,9 +31,9 @@ Each ID has evidence in [Acceptance](ACCEPTANCE.md). **Core** is the first usabl
 | CUR-10 | Core | Expose accessible, sortable, filterable, paginated reports, complete exports, stable navigation and API/CLI parity for core workflows. |
 | CUR-11 | Core | Import safely, authorize server-side, audit mutations, handle conflicts, retry safely, observe operations and protect existing library behavior. |
 | CUR-12 | Core | Support manual refresh, diff, active-edition switch, archive, restore and historical inspection without multiplying scores. |
-| CUR-13 | Extended | Add scheduled checks, trusted refresh rules, reusable source templates, change notifications and source management in depth. |
+| CUR-13 | Extended | Add multi-page pagination crawling, scheduled checks, trusted refresh rules, reusable source templates, change notifications and source management in depth. |
 | CUR-14 | Extended | Add progress history, comparisons, overlap, acquisition planning, secondary analytics, saved views and optional calculated distinctions. |
-| CUR-15 | Extended | Add multi-format convenience imports, portable exchange, configurable qualification policies and operator tuning. |
+| CUR-15 | Extended | Add 1-to-many combined-entry splitting, post-merge reference splitting, multi-format convenience imports (Markdown/XLSX), portable exchange extensions, configurable qualification policies and operator tuning. |
 | CUR-16 | Future | Explore optional model assistance, Artist and Track Curations, personal visibility, listener discovery, sharing and playlist generation. |
 
 ## Product scenarios

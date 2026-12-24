@@ -19,7 +19,7 @@ Use a disposable installation with the [fixture instructions](examples/README.md
 | T03 | CUR-02, CUR-12 | Refresh unchanged content, then edit a rank, remove one item and add another. Publish, archive, restore. | No score growth on retry. Show exact diff, one active edition, accurate historic ranks and reversible totals. Archived memberships leave current views. |
 | T04 | CUR-03, CUR-05 | Apply Top 10 and Missing, sort by score, search and toggle grid. Clear and return. | Original ranks survive. Tabs reflect filters, full completion remains scoped to the edition, and state persists across navigation. |
 | T05 | CUR-04 | Test alternate names, equal titles, regional editions, unknown years, conflicting group IDs, a live version and a band member. | Only corroborated identities auto-link. Discovery-only alias and relationship matches require confirmation. No new canonical rows, changed credits or listener changes. |
-| T06 | CUR-04, CUR-08 | Reject wrong candidate. Merge two references, split a mistaken merge, refresh and replay. | Rejection survives. Redirects are acyclic, impacted preferences reviewed, marks and scores deduplicated. Historical evidence remains available. |
+| T06 | CUR-04, CUR-08 | Reject wrong candidate. Merge two references, reassign an entry, refresh and replay. | Rejection survives. Redirects are acyclic, impacted preferences reviewed, marks and scores deduplicated. Historical evidence remains available. |
 | T07 | CUR-05, CUR-10 | Combine all four fixtures, filter minimum two appearances, compare UI/API/CLI and forced two-row pages. | Four unique rows, counts 3/2/2/1, three rows after minimum two. Full CSV matches [expected output](examples/expected-missing.csv) in header, values and order. No extra page data or truncation. |
 | T08 | CUR-05, CUR-09 | One reference satisfies two of three different edition requirements. Add a duplicate unmet source row. | Exactly one missing row with count 1 and total appearance count 3. Expose which edition is required. |
 | T09 | CUR-06 | Evaluate [expected scores](examples/expected-acclaim.csv), exclusions, zero weight, tied ranks, shuffled rows, repeated re-import and pagination. | Exact six-place totals and deterministic order. No duplicate points. Unscored membership never gets a fabricated numeric rank. |
@@ -34,16 +34,16 @@ Use a disposable installation with the [fixture instructions](examples/README.md
 | T18 | CUR-01, CUR-11 | Mock unsafe destinations, mixed DNS, redirect changes, loops, oversized responses, scripts, unsafe spreadsheet cells, timeouts and access barriers. | Fetches constrained on every hop. No code execution, credential leakage, unsafe exports or activation. Prior edition intact. Use test doubles only. |
 | T19 | CUR-11, CUR-12 | Apply stale previews, parallel edits, cancel during build, simulate retry after lost reply. | Conflicts require renewed review. Readers see coherent generations. Prior version survives failure, replay produces one activation. |
 | T20 | CUR-08, CUR-11 | Upgrade, restore and rebuild in both PostgreSQL modes. Run the [scale workload](OPERATIONS.md) alongside ingestion. | Reproducible data, no changed media, no unbounded work. Capture actual latencies, query plans and coverage against targets. |
-| T21 | CUR-02, CUR-04, CUR-06 | Review one entry naming two albums, two source positions for the same album, missing year and tier badges. | Preserve source rows and disclose different target count, award each approved album once, preserve unknown year and null rank. |
+| T21 | CUR-02, CUR-04, CUR-06 | Review one combined entry naming two albums (flagged in Core review), two source positions for the same album, missing year and tier badges. | Preserve source rows, flag combined row without silent multi-album invention, collapse duplicate album to one contribution, preserve unknown year and null rank. |
 | T22 | CUR-06, CUR-10 | Compare global top ten containing gaps with highest ten missing when several leaders are owned. | The two queries return the proper distinct cohorts and preserve global rank. Each displayed total links to its exact input set. |
 
 ## Extended and future verification
 
 | Test | Requirements | Pass condition |
 |---|---|---|
-| T23 | CUR-13 | Scheduled checks obey rate limits and trust rules. A page loss or changed ranking semantics forces review. A successful qualifying change notifies once and links to a diff. |
+| T23 | CUR-13 | Multi-page HTML pagination detects loops/gaps and requires review on count mismatch. Scheduled checks obey rate limits and trust rules. A page loss or changed ranking semantics forces review. A successful qualifying change notifies once and links to a diff. |
 | T24 | CUR-14 | Overlap shows correct intersection and union. A two-album plan closing one list counts it once. Saved filters, daily snapshots and fulfillment causes remain reproducible. |
-| T25 | CUR-15 | Round-trip a portable Curation and compare normalized metadata and ranks. Spreadsheet and Markdown imports preserve data safely. Policy previews show old and new outcomes. |
+| T25 | CUR-15 | Split a combined multi-album entry into separate targets preserving parent rank, and split a mistaken reference merge. Round-trip a portable Curation (including mixed ranked/null bonus rows and optional multi-target entries) and compare normalized metadata and ranks. Spreadsheet and Markdown imports preserve data safely. Policy previews show old and new outcomes. |
 | T26 | CUR-16 | Before enabling any future surface, document authorization, compatibility and tests. Core imports still work with all optional integrations absent. |
 
 ## Evidence required at implementation time

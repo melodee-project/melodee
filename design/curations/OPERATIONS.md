@@ -2,15 +2,15 @@
 
 ## Authorization model
 
-Use the API's existing browser session, CSRF/origin rules and automation credential controls. Validate server-side capability and scope for each operation, export, job, preview and direct link. Apply the intersection of credential scope and account permissions. Before implementation record the concrete operation-to-capability matrix against the current contract.
+Use the API's existing browser session, CSRF/origin rules and automation credential controls. Validate server-side capability and scope for each operation, export, job, preview and direct link. Apply the intersection of credential scope and account permissions (`0012_operations.sql` capabilities and `api/src/auth/automation.rs` scopes).
 
-| Activity | Minimum authority to map |
-|---|---|
-| Read Curation entries, cards or references | Administrative catalog read |
-| Read reports or export data | Applicable report read and visibility for the requested data |
-| Edit entries, mappings, activation or shared preferences | Catalog administration with write capability |
-| Trigger fetch, schedule or repair | Appropriate operation permission and permission on the target |
-| Change network, trust or sensitive settings | Existing governing configuration authority, including any required step-up |
+| Activity | Interactive account capability | Automation bearer scope (in addition to account capability) |
+|---|---|---|
+| Read Curation entries, cards or references | `admin_reports` or `admin_catalog` | `catalog.admin.read` or `reporting.read` |
+| Read reports or export data | `admin_reports` or `admin_catalog` | `reporting.read` |
+| Edit entries, mappings, activation, per-Source weights or shared preferences | `admin_catalog` (no 5-minute step-up required per `ADR-0102`) | `catalog.admin.write` |
+| Trigger or cancel fetch, schedule or repair jobs | `admin_catalog` or `admin_jobs` | `operations.write` or `catalog.admin.write` |
+| Global outbound network, allowlist and fetch-limit configuration | Environment-only (`MELODEE_CURATION_FETCH_*`), projected read-only per `ADR-0073` (no runtime DB/UI mutation) | Not mutable via API |
 
 No protected UI before verified administration access. No broad new permission inherited by listener clients. Perform authorization before resolving hidden resources, serving counts, reading caches or issuing links. Scope cancellation and actor-visible history. Recheck authorization at apply and scheduled execution. Do not grant access from imported configuration. Keep job credentials separate from source metadata.
 
@@ -22,7 +22,7 @@ Adapt the public-address and redirect controls of [ADR-0096](https://github.com/
 - Disable automatic redirects. Revalidate each hop and pagination request, cap redirects, track visited locations and restrict pagination to the approved origin or explicit configured hosts. Never forward service cookies, bearer headers, local files, ambient credentials or arbitrary caller headers.
 - Respect access restrictions, site policy, throttling and retry guidance. No sign-in automation or bypass. Disable active content, external entities, embedded resources and implicit network access by parsers. Render evidence as escaped text. Use safe link handling and do not hotlink source assets.
 - Bound requests, raw and decoded bytes, parser depth, archive expansion, text length, page count, entries, wall time, concurrency and queued work. Reject type mismatches. Avoid network access from spreadsheet formulas and remote references. Disallow macros. Treat malformed inputs as errors, never empty successful refreshes.
-- Proposed starting limits for evaluation are five redirects per fetch, twenty pages, 5 MiB decoded per page, 30 MiB total, 20,000 entries, 20 seconds per request, three minutes per run and two concurrent requests per origin. Expose limits and actionable failures. Validate serialized configuration and show any truncation before approval.
+- Proposed starting limits for evaluation are: **Core single-document fetch** — five redirects per fetch (`ADR-0103`), one page, 5 MiB decoded, 20,000 entries, 20 seconds per request and two concurrent requests per origin; **Extended multi-page crawl (`CUR-13`)** — up to twenty pages, 30 MiB total decoded across pages and three minutes per run. Configure global caps via environment variables (`MELODEE_CURATION_FETCH_*`, `ADR-0073`). Expose effective limits and actionable failures. Validate serialized configuration and show any truncation before approval.
 - Generate spreadsheet-safe CSV/TSV including quoting separators, quotes, tabs and newlines. Neutralize leading formula characters including after whitespace or control prefixes in untrusted text cells, e.g. by a leading apostrophe. Keep unchanged values in structured JSON for lossless automation. Document the distinction. Prevent unsafe file paths and unreviewed overwrites.
 
 ## Retention and recovery

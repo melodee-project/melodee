@@ -4,13 +4,13 @@
 
 ![Approved light Curation detail with the rank table and completion summary](mockups/curation-detail-light.png)
 
-The mockup is the primary visual reference, sized for desktop. Reuse the running Admin UI shell, Mantine components, Operations tokens, typography, icons, spacing and approved seven-bar mark from `graphics/`. The supplied raster is a design reference. Render every control, label and data element from the application. Never package the raster as runtime UI.
+The mockup is the primary visual reference, sized for desktop. Reuse the running Admin UI shell (`admin-ui/src/app/AppShell.tsx` and `navigation.ts`), Mantine components, Operations tokens, typography, icons, spacing and approved seven-bar mark from `graphics/`. The supplied raster is a design reference: preserve all existing live top tabs (`Dashboard`, `Library`, `Ingest`, `Devices`, `API`, `Reports`, `Settings`) and sidebar groups (`Storage`, `API & Integrations`, etc.), and format runtime Acclaim scores to **two decimal places** (`982.40`, per [Acclaim](ACCLAIM.md)) rather than the mockup's illustrative one-decimal values. Render every control, label and data element from the application. Never package the raster as runtime UI.
 
 ### Anatomy and click behavior
 
 | Region | Interaction and information |
 |---|---|
-| Navigation | Expose Curation as a primary section. Highlight Curations when viewing a specific selection. Breadcrumb returns to the prior list state. Reconcile the new area with existing catalog editing links. |
+| Navigation | Expose Curation in the existing Admin UI navigation without removing `API` or `Storage`. Add `Curation` as an eighth top tab only if `npm --prefix admin-ui run test:overflow` passes across `768px`–`1440px` and `200%` zoom; otherwise keep the seven top tabs intact and mount the `Curation` group in the sidebar under `Library`. Highlight Curations when viewing a specific selection. Breadcrumb returns to the prior list state. |
 | Actions | Export opens a scope and format picker. Edit opens a revision-checked draft. Overflow includes refresh preview, edition history, weight, archive and restore when authorized. |
 | Artwork | Prefer a curator override, otherwise a stable four-image collage of distinct available covers in source order. Fill gaps with neutral Melodee artwork. Preserve geometry while covers load. |
 | Identity | Title, exact Source link, curator, publication or update date with correct label, classification, ordering, genre, scope and weight. Allow wrapping. Offer criteria, exclusions, last successful check and edition in Details. |
