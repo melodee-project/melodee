@@ -8,6 +8,16 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Fixed
+
+- Normalized defined Windows-1252 C1 bytes (`0x80`–`0x9F`, leaving undefined
+  C1 positions unchanged) in `api/src/media/tags.rs` so mislabeled
+  ISO-8859-1 ID3v2 tags decode curly punctuation cleanly instead of failing
+  `DisplayText::parse` (`ADR-0090`).
+- Updated `melodee_metadata::decode` plausibility scoring and legacy code-page
+  selection so single accented Latin words in CP1252 `.cue`/text sidecars no
+  longer fail as `AmbiguousLegacy` (`ADR-0097`).
+
 ## 1.19.0
 
 ### Fixed

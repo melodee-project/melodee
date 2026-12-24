@@ -164,20 +164,28 @@ fn apply_tags(tags: &mut EmbeddedTags, object: &serde_json::Map<String, Value>) 
             continue;
         }
         match key.to_ascii_lowercase().as_str() {
-            "title" => set(&mut tags.title, value.to_owned()),
-            "artist" => set(&mut tags.artist, value.to_owned()),
-            "album_artist" | "albumartist" => set(&mut tags.album_artist, value.to_owned()),
-            "album" => set(&mut tags.album, value.to_owned()),
-            "composer" => set(&mut tags.composer, value.to_owned()),
-            "sort_title" | "titlesort" | "title_sort" => {
-                set(&mut tags.sort_title, value.to_owned());
+            "title" => set(&mut tags.title, normalize_cp1252_c1(value).into_owned()),
+            "artist" => set(&mut tags.artist, normalize_cp1252_c1(value).into_owned()),
+            "album_artist" | "albumartist" => {
+                set(
+                    &mut tags.album_artist,
+                    normalize_cp1252_c1(value).into_owned(),
+                );
             }
-            "comment" => set(&mut tags.comment, value.to_owned()),
+            "album" => set(&mut tags.album, normalize_cp1252_c1(value).into_owned()),
+            "composer" => set(&mut tags.composer, normalize_cp1252_c1(value).into_owned()),
+            "sort_title" | "titlesort" | "title_sort" => {
+                set(
+                    &mut tags.sort_title,
+                    normalize_cp1252_c1(value).into_owned(),
+                );
+            }
+            "comment" => set(&mut tags.comment, normalize_cp1252_c1(value).into_owned()),
             "bpm" => match parse_leading_u16(value, 1_000) {
                 Some(number) => set(&mut tags.bpm, number),
                 None => tags.invalid.push("bpm"),
             },
-            "genre" => set(&mut tags.genre, value.to_owned()),
+            "genre" => set(&mut tags.genre, normalize_cp1252_c1(value).into_owned()),
             "musicbrainz album id" | "musicbrainz_albumid" | "musicbrainz_album_id" => {
                 set(&mut tags.musicbrainz_album_id, value.to_owned());
             }
@@ -216,6 +224,39 @@ fn apply_tags(tags: &mut EmbeddedTags, object: &serde_json::Map<String, Value>) 
             _ => {}
         }
     }
+}
+
+const CP1252_C1: [char; 32] = [
+    '\u{20ac}', '\u{0081}', '\u{201a}', '\u{0192}', '\u{201e}', '\u{2026}', '\u{2020}', '\u{2021}',
+    '\u{02c6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{008d}', '\u{017d}', '\u{008f}',
+    '\u{0090}', '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}', '\u{2022}', '\u{2013}', '\u{2014}',
+    '\u{02dc}', '\u{2122}', '\u{0161}', '\u{203a}', '\u{0153}', '\u{009d}', '\u{017e}', '\u{0178}',
+];
+
+/// Map CP1252-in-ISO-8859-1 C1 bytes (`0x80..=0x9F`) emitted by `ffprobe` for
+/// mislabeled `ID3v2` tags to their Windows-1252 characters, while leaving the
+/// five undefined CP1252 positions (`0x81`, `0x8D`, `0x8F`, `0x90`, `0x9D`)
+/// and C0 controls unchanged so `DisplayText::parse` still rejects real
+/// control characters.
+fn normalize_cp1252_c1(value: &str) -> std::borrow::Cow<'_, str> {
+    if !value
+        .chars()
+        .any(|character| ('\u{0080}'..='\u{009F}').contains(&character))
+    {
+        return std::borrow::Cow::Borrowed(value);
+    }
+    let normalized: String = value
+        .chars()
+        .map(|character| {
+            let code = u32::from(character);
+            if (0x80..=0x9F).contains(&code) {
+                CP1252_C1[(code - 0x80) as usize]
+            } else {
+                character
+            }
+        })
+        .collect();
+    std::borrow::Cow::Owned(normalized)
 }
 
 fn set<T>(slot: &mut Option<T>, value: T) {
@@ -410,5 +451,27 @@ mod tests {
             assert_eq!(tags.year, Some(1996), "{key}");
             assert!(!tags.invalid.contains(&"year"), "{key}");
         }
+    }
+
+    #[test]
+    fn cp1252_c1_bytes_in_text_tags_are_normalized_and_real_controls_stay_preserved() {
+        let document = serde_json::json!({
+            "format": {
+                "tags": {
+                    "title": "Soleste De\u{0092} Bardi",
+                    "album": "Until There\u{0092}s Nothing Left",
+                    "artist": "Test\u{0096}Artist",
+                    "comment": "Keep\u{0090}Control\nLine"
+                }
+            }
+        });
+        let tags = from_document(&document);
+        assert_eq!(tags.title.as_deref(), Some("Soleste De\u{2019} Bardi"));
+        assert_eq!(
+            tags.album.as_deref(),
+            Some("Until There\u{2019}s Nothing Left")
+        );
+        assert_eq!(tags.artist.as_deref(), Some("Test\u{2013}Artist"));
+        assert_eq!(tags.comment.as_deref(), Some("Keep\u{0090}Control\nLine"));
     }
 }

@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Normalized Windows-1252 C1 bytes (`0x80`–`0x9F`, such as `0x92` curly
+  apostrophes) in embedded ID3v2 text tags and improved CP1252 legacy
+  sidecar decoding for single accented Latin words (`ADR-0090`, `ADR-0097`).
+
 ## [1.19.0] - 2026-12-23
 
 ### Fixed

@@ -169,11 +169,15 @@ pub fn decode(bytes: &[u8]) -> Result<DecodedText, DecodeError> {
         // in the decoded content, only in the code-page label.
         (cp1251, Encoding::LegacyShared)
     } else {
-        let left_score = plausibility(&cp1251);
-        let right_score = plausibility(&cp1252);
-        if left_score >= 5 && left_score > right_score + 5 {
+        let left = plausibility(&cp1251);
+        let right = plausibility(&cp1252);
+        if (left.score >= 5 && left.score > right.score + 5)
+            || (left.clean && left.score > 0 && right.score < 0 && left.score - right.score >= 5)
+        {
             (cp1251, Encoding::Cp1251Assumed)
-        } else if right_score >= 5 && right_score > left_score + 5 {
+        } else if (right.score >= 5 && right.score > left.score + 5)
+            || (right.clean && right.score > 0 && left.score < 0 && right.score - left.score >= 5)
+        {
             (cp1252, Encoding::Cp1252Assumed)
         } else {
             return Err(DecodeError::AmbiguousLegacy(legacy_ambiguity(bytes)));
@@ -238,14 +242,21 @@ fn decode_utf16(bytes: &[u8], little: bool) -> Result<String, DecodeError> {
     Ok(out)
 }
 
+struct Plausibility {
+    score: i32,
+    clean: bool,
+}
+
 /// Score candidate decodings by local script and letter consistency. It is a
 /// deterministic heuristic, never presented as a probability.
-fn plausibility(text: &str) -> i32 {
+fn plausibility(text: &str) -> Plausibility {
     let mut score = 0_i32;
+    let mut clean = true;
     for token in text.split(|character: char| {
         character.is_whitespace() || matches!(character, '"' | '/' | '\\' | ':' | '|' | ',')
     }) {
         let mut cyrillic = 0_i32;
+        let mut cyrillic_common = 0_i32;
         let mut latin_extended = 0_i32;
         let mut latin = 0_i32;
         let mut other = 0_i32;
@@ -257,7 +268,7 @@ fn plausibility(text: &str) -> i32 {
             } else if ('\u{0400}'..='\u{04FF}').contains(&character) {
                 cyrillic += 1;
                 if "оеаинтсрвл".contains(character.to_ascii_lowercase()) {
-                    score += 1;
+                    cyrillic_common += 1;
                 }
             } else if character.is_alphabetic() {
                 if ('\u{00C0}'..='\u{024F}').contains(&character) {
@@ -281,9 +292,13 @@ fn plausibility(text: &str) -> i32 {
             .count();
         if scripts > 1 {
             score -= 4;
+            clean = false;
         }
         if cyrillic >= 2 {
             score += cyrillic;
+        }
+        if latin == 0 {
+            score += cyrillic_common;
         }
         if latin > 0 && latin_extended >= 1 && cyrillic == 0 && other == 0 {
             score += 2;
@@ -295,12 +310,13 @@ fn plausibility(text: &str) -> i32 {
         }
         if c1_controls > 0 {
             score -= c1_controls * 4;
+            clean = false;
         }
         if other > 0 {
             score -= other * 2;
         }
     }
-    score
+    Plausibility { score, clean }
 }
 
 fn decode_cp1251(bytes: &[u8]) -> String {
@@ -460,5 +476,18 @@ mod tests {
         let decoded = decode(&cp1251).expect("legacy");
         assert_eq!(decoded.text, "Привет");
         assert!(decoded.inferred);
+    }
+
+    #[test]
+    fn decodes_single_accented_latin_word_in_cp1252() {
+        let absu = b"TITLE \"The Gold Torques Of Ul\xe1id\"\r\n";
+        let decoded_absu = decode(absu).expect("cp1252 absu");
+        assert_eq!(decoded_absu.encoding, Encoding::Cp1252Assumed);
+        assert!(decoded_absu.text.contains("Uláid"));
+
+        let teho = b"TITLE \"Anche lei per\xf2\"\r\n";
+        let decoded_teho = decode(teho).expect("cp1252 teho");
+        assert_eq!(decoded_teho.encoding, Encoding::Cp1252Assumed);
+        assert!(decoded_teho.text.contains("però"));
     }
 }
