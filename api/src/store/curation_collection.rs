@@ -695,6 +695,18 @@ async fn recompute_collection_in_tx(
             .await?;
             if inserted.rows_affected() > 0 {
                 event_count += 1;
+                let notification_public = PublicId::<kind::Operation>::generate().as_uuid();
+                sqlx::query(
+                    "INSERT INTO notification_event \
+                     (public_id, event_kind, severity, summary, dedupe_key) \
+                     VALUES ($1, 'curation.completed', 'info', \
+                             'A scoped Curation has no remaining collection gaps.', $2) \
+                     ON CONFLICT DO NOTHING",
+                )
+                .bind(notification_public)
+                .bind(format!("curation_completed:{curation_id}:{edition_id}"))
+                .execute(&mut **tx)
+                .await?;
             }
         }
         sqlx::query(
