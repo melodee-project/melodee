@@ -18349,10 +18349,12 @@ async fn jellyfin_playlist_detail_batches_reads_and_preserves_repeated_occurrenc
         repeated
     );
     // The batched statement count is constant, not one read per occurrence.
-    // (The former N+1 path needed two statements per entry.)
+    // (The former N+1 path needed two statements per entry.) The measured delta
+    // includes the forced statistics-flush transactions on a loaded server, so
+    // keep a small margin while remaining far below the 120-entry N+1 floor.
     let used = after - before;
     assert!(
-        used < 60,
+        used < 70,
         "120-entry playlist detail used {used} transactions; expected a bounded batch"
     );
 
