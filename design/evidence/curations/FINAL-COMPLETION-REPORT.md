@@ -1,0 +1,109 @@
+# Curations, Acclaim and Accolades — final qualification report
+
+Status: **S1–S8 verified; S9 qualification remains open.** This report is
+delivered with explicit residual gaps; it is not a release, publication or
+production-qualification authorization.
+
+## 1. Branch and commit summary
+
+- Branch: `feat/curations-acclaim-accolades`.
+- Base: `origin/main`. Working tree clean at report time.
+- Commits: `7a8a1a7`, `b186dbd`, `c371061`, `ba86376`, `edee179`, `a279394`,
+  `cc3d46a`, `af2af0a`, `f69d2fb`, `0392836`, `246ff9d`, `9436db0`, `222ff12`,
+  `7850132`, `49455fd`, `1a1c86c`, `e7b17ac`.
+- Inventory: 113 changed files against `origin/main` (API domain/store/migrations,
+  OpenAPI and generated bindings, CLI, Admin UI and tests, ADRs, docs, website
+  generated reference, evidence). No push, tag, release or deployment was made.
+- Product/API version remains `1.19.0`.
+
+## 2. Architectural impact and ADRs
+
+- `ADR-0106`–`ADR-0109` are Accepted under the owner's direct implementation
+  authorization recorded in the ADR metadata; `amends: []`, `supersedes: []`.
+- `python3 scripts/adr.py check` passes (109 ADRs, 109 index entries, 118 legacy
+  exception fields); the branch's ADR validation has passed every full gate.
+- No `BYTEA`/BLOB/large-object columns: 119 SQL files pass the database rule.
+- OpenAPI authority remains `1.19.0`, 317 paths / 385 operations / 214
+  administrative operations / 523 schemas, SHA-256
+  `c262c7beedca70c135c3c61a792dc254753f40f081ed0bf8937448f6ed3996cf`.
+  Vendored consumers and generated artifacts match; `make contracts-check`,
+  `make versions` and the CLI contract count checks pass.
+
+## 3. Changelogs and documentation
+
+`Unreleased` entries are present in:
+
+- `CHANGELOG.md` — product entries for Curation sources,
+  imports, immutable editions, collection/Acclaim reports, Admin UI surfaces and
+  membership cards; see the current `Unreleased` block).
+- `api/CHANGELOG.md` — additive migrations, Curation administration, Acclaim
+  arithmetic, refresh scheduling, jobs, authorization and reviewable imports.
+- `cli/CHANGELOG.md` — `melodee admin curation` and `melodee admin reports`
+  commands, including `curation-missing`, `acclaim` and planner/view commands.
+
+Documentation added or updated: `docs/curations.md`, `docs/cli.md`,
+`docs/configuration.md`, `website/content-manifest.json`,
+`website/sidebars.js`, generated website API reference, and the Curation design
+evidence under `design/evidence/curations/`.
+
+## 4. Acceptance and benchmark ledger (T01–T25)
+
+Working ledger: [`acceptance-ledger.md`](acceptance-ledger.md). Summary of the
+current evidence state:
+
+| Test | State | Evidence / open item |
+|---|---|---|
+| T01 | PASS | ranked/chronological HTML parser and bounded URL import tests |
+| T02 | PASS | CSV/TSV/Markdown/XLSX/JSON parser and staged-invalid-row tests |
+| T03 | PASS | portable round-trip, new-edition archive/restore and non-duplicating import |
+| T04 | PARTIAL | API pre-tab counts, missing tab, search and sort asserted; grid/UI journey not fully captured |
+| T05 | PARTIAL | corroboration and explicit fixture merges; broader alias/relationship/candidate matrix open |
+| T06 | PARTIAL | reference merge/split and combined-entry split; rejected-candidate replay open |
+| T07 | PASS | byte-exact `expected-missing.csv` and minimum-two case |
+| T08 | PARTIAL | duplicate unmet source-row variant and edition-exposure not independently exercised |
+| T09 | PASS | exact `expected-acclaim.csv` row/rank/score comparison |
+| T10 | PASS | selected 200.000000 vs global 300.000000; tied boundary case open |
+| T11 | PARTIAL | 4-card, three-first-place and 37-card route; 0/1/9/10/37 visual matrix open |
+| T12 | PASS | live watched synthetic drop → ingest → reconcile, fulfilment and reversal |
+| T13 | PASS | synchronous merge repointing and coalesced reconcile job |
+| T14 | PARTIAL | policy preview/apply; 87/100 adjusted math and zero-denominator journey open |
+| T15 | PASS | 48 Playwright tests, 200% reflow, keyboard tabs, artwork fallback, denial and conflict; 219 overflow checks; 146 axe combinations |
+| T16 | PARTIAL | Curation authorization and conflicts; export while paging journey open |
+| T17 | PASS | behavioral admin-operation authorization and Curation read/write test |
+| T18 | PARTIAL | bounded fetch and trusted refresh; unsafe destination/redirect/DNS/timeout matrix open |
+| T19 | PARTIAL | coalesced job and stale conflict tests; parallel edit/cancel/retry matrix open |
+| T20 | PARTIAL | scale workload and local dump/restore executed; global/missing/selected targets missed; external mode, rebuild and ingest burst open |
+| T21 | PASS | combined-entry split preserves parent rank |
+| T22 | PASS | top-global and missing-filtered Acclaim cohorts |
+| T23 | PASS | scheduled refresh draft and trusted refresh notification |
+| T24 | PASS | overlap intersection/union, planner and saved views; daily snapshot replay open |
+| T25 | PASS | portable, split and policy round-trip; post-merge reference split not independently repeated |
+
+T20 measured p50/p95 (100 warm samples each, debug in-process API, disposable
+PostgreSQL 18.3): global Acclaim 5491.907/5717.363 ms (target ≤300 ms, missed),
+consolidated missing 1985.575/2046.588 ms (target ≤500 ms, missed), Curation
+detail 2.262/2.804 ms, 37-card Release 4.786/12.505 ms, selected 20 Curations
+976.202/1009.687 ms (p95 marginally over 1,000 ms). The test backed up the
+populated database and restored 550,000 synthetic Tracks. Full details and plans:
+[`scale-benchmark.md`](scale-benchmark.md).
+
+## 5. Honest residual gaps
+
+- S9 is not fully verified. The partial T04/T05/T06/T08/T10/T11/T14/T16/T18/T19/
+  T24/T25 items above require the remaining fixture, UI and edge-case journeys.
+- T20 performance targets for global Acclaim and consolidated missing are
+  missed by a wide margin. The route loads the full matching population and
+  evaluates per-row status/explanation enrichment before paging; the missing
+  report aggregates 500,000 observations on demand. The explicit disposition is
+  not production-qualified for those routes until pagination/count/status
+  enrichment is pushed into SQL and the missing aggregate is maintained or
+  materialized.
+- T20 does not cover the bundled-container/external PostgreSQL deployment modes,
+  a derived-data rebuild, or the background ingest burst required by the plan.
+- The full `make check` passes at commit `e7b17ac` (API, Admin UI, Auth UI, CLI;
+  API 41 checks, CLI 18 checks, Admin UI 48 Playwright tests, 313 unit tests).
+  Passing gates do not close the explicit S9 items or the T20 performance and
+  deployment gaps.
+
+No push, tag, release or production deployment was performed. This report is
+evidence for review, not a release authorization.
