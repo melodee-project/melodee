@@ -1349,3 +1349,448 @@ pub async fn missing_artist_artwork_total(pool: &PgPool) -> Result<i64, StoreErr
         .await?;
     Ok(total)
 }
+
+/// Artist highlight record.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistHighlight {
+    /// Artist public id.
+    pub artist_id: String,
+    /// Artist display name.
+    pub artist_name: String,
+    /// Release count (when applicable).
+    pub release_count: i64,
+    /// Track count (when applicable).
+    pub track_count: i64,
+    /// Qualified play count (when applicable).
+    pub play_count: i64,
+}
+
+/// Release highlight record.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseHighlight {
+    /// Release public id.
+    pub release_id: String,
+    /// Release title.
+    pub release_title: String,
+    /// Main Artist public id.
+    pub artist_id: String,
+    /// Main Artist display name.
+    pub artist_name: String,
+    /// Original release year.
+    pub original_year: i32,
+    /// Track count.
+    pub track_count: i64,
+    /// Total known duration in milliseconds.
+    pub total_duration_ms: i64,
+    /// Qualified play count (when applicable).
+    pub play_count: i64,
+}
+
+/// Track highlight record.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackHighlight {
+    /// Track public id.
+    pub track_id: String,
+    /// Track title.
+    pub track_title: String,
+    /// Representative Release public id, when available.
+    pub release_id: Option<String>,
+    /// Representative Release title, when available.
+    pub release_title: Option<String>,
+    /// Representative Artist public id, when available.
+    pub artist_id: Option<String>,
+    /// Representative Artist display name, when available.
+    pub artist_name: Option<String>,
+    /// Duration in milliseconds (when applicable).
+    pub duration_ms: i64,
+    /// Qualified play count (when applicable).
+    pub play_count: i64,
+}
+
+/// Library records and listening highlights across the catalog.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HighlightsReport {
+    /// Artist with the most active Releases (excluding system Artists).
+    pub artist_most_releases: Option<ArtistHighlight>,
+    /// Artist with the most active Tracks (excluding system Artists).
+    pub artist_most_tracks: Option<ArtistHighlight>,
+    /// Release with the most active Tracks.
+    pub release_most_tracks: Option<ReleaseHighlight>,
+    /// Release with the longest total known audio duration.
+    pub longest_release: Option<ReleaseHighlight>,
+    /// Track with the longest known audio duration.
+    pub longest_track: Option<TrackHighlight>,
+    /// Oldest active Release by original year.
+    pub oldest_release: Option<ReleaseHighlight>,
+    /// Newest active Release by original year (up to current year + 1).
+    pub newest_release: Option<ReleaseHighlight>,
+    /// Artist with the most qualified live plays (excluding system Artists).
+    pub most_played_artist: Option<ArtistHighlight>,
+    /// Release with the most qualified live plays.
+    pub most_played_release: Option<ReleaseHighlight>,
+    /// Track with the most qualified live plays.
+    pub most_played_track: Option<TrackHighlight>,
+    /// Generation timestamp.
+    pub generated_at: String,
+}
+
+/// Compute library records and listening highlights (read-only).
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+#[allow(clippy::too_many_lines)]
+pub async fn highlights_report(pool: &PgPool) -> Result<HighlightsReport, StoreError> {
+    type TrackHighlightRow = (
+        Uuid,
+        String,
+        i64,
+        Option<Uuid>,
+        Option<String>,
+        Option<Uuid>,
+        Option<String>,
+    );
+
+    let artist_most_releases: Option<(Uuid, String, i64, i64)> = sqlx::query_as(
+        "SELECT a.public_id, a.display_name, \
+                count(DISTINCT r.id)::bigint AS release_count, \
+                count(DISTINCT m.track_id)::bigint AS track_count \
+         FROM artist a \
+         JOIN release r ON r.main_artist_id = a.id AND r.retired_at IS NULL \
+         LEFT JOIN release_membership m ON m.release_id = r.id \
+         WHERE a.retired_at IS NULL AND a.kind <> 'system' \
+         GROUP BY a.id \
+         ORDER BY release_count DESC, track_count DESC, a.display_name ASC \
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    let artist_most_tracks: Option<(Uuid, String, i64, i64)> = sqlx::query_as(
+        "SELECT a.public_id, a.display_name, \
+                count(DISTINCT r.id)::bigint AS release_count, \
+                count(DISTINCT m.track_id)::bigint AS track_count \
+         FROM artist a \
+         JOIN release r ON r.main_artist_id = a.id AND r.retired_at IS NULL \
+         LEFT JOIN release_membership m ON m.release_id = r.id \
+         WHERE a.retired_at IS NULL AND a.kind <> 'system' \
+         GROUP BY a.id \
+         ORDER BY track_count DESC, release_count DESC, a.display_name ASC \
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    let release_most_tracks: Option<(Uuid, String, Uuid, String, i32, i64, i64)> = sqlx::query_as(
+        "SELECT r.public_id, r.title, a.public_id, a.display_name, r.original_year::integer, \
+                count(m.id)::bigint AS track_count, \
+                COALESCE(SUM(ma.duration_ms), 0)::bigint AS total_duration_ms \
+         FROM release r \
+         JOIN artist a ON a.id = r.main_artist_id \
+         JOIN release_membership m ON m.release_id = r.id \
+         JOIN track t ON t.id = m.track_id AND t.retired_at IS NULL \
+         LEFT JOIN media_asset ma ON ma.id = t.preferred_asset_id AND ma.lifecycle_state = 'available' \
+         WHERE r.retired_at IS NULL \
+         GROUP BY r.id, a.id \
+         ORDER BY track_count DESC, total_duration_ms DESC, r.title ASC \
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    let longest_release: Option<(Uuid, String, Uuid, String, i32, i64, i64)> = sqlx::query_as(
+        "SELECT r.public_id, r.title, a.public_id, a.display_name, r.original_year::integer, \
+                count(m.id)::bigint AS track_count, \
+                COALESCE(SUM(ma.duration_ms), 0)::bigint AS total_duration_ms \
+         FROM release r \
+         JOIN artist a ON a.id = r.main_artist_id \
+         JOIN release_membership m ON m.release_id = r.id \
+         JOIN track t ON t.id = m.track_id AND t.retired_at IS NULL \
+         JOIN media_asset ma ON ma.id = t.preferred_asset_id AND ma.lifecycle_state = 'available' \
+         WHERE r.retired_at IS NULL AND ma.duration_ms IS NOT NULL \
+         GROUP BY r.id, a.id \
+         HAVING COALESCE(SUM(ma.duration_ms), 0) > 0 \
+         ORDER BY total_duration_ms DESC, track_count DESC, r.title ASC \
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    let longest_track: Option<TrackHighlightRow> = sqlx::query_as(
+        "SELECT t.public_id, t.title, ma.duration_ms::bigint, \
+                rel.release_id, rel.release_title, rel.artist_id, rel.artist_name \
+         FROM track t \
+         JOIN media_asset ma ON ma.id = t.preferred_asset_id AND ma.lifecycle_state = 'available' \
+         LEFT JOIN LATERAL ( \
+             SELECT r2.public_id AS release_id, r2.title AS release_title, \
+                    a2.public_id AS artist_id, a2.display_name AS artist_name \
+             FROM release_membership m2 \
+             JOIN release r2 ON r2.id = m2.release_id AND r2.retired_at IS NULL \
+             JOIN artist a2 ON a2.id = r2.main_artist_id \
+             WHERE m2.track_id = t.id \
+             ORDER BY r2.original_year ASC, m2.id ASC \
+             LIMIT 1 \
+         ) rel ON true \
+         WHERE t.retired_at IS NULL AND ma.duration_ms IS NOT NULL AND ma.duration_ms > 0 \
+         ORDER BY ma.duration_ms DESC, t.title ASC \
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    let oldest_release: Option<(Uuid, String, Uuid, String, i32, i64)> = sqlx::query_as(
+        "SELECT r.public_id, r.title, a.public_id, a.display_name, r.original_year::integer, \
+                (SELECT count(*)::bigint FROM release_membership m WHERE m.release_id = r.id) \
+         FROM release r \
+         JOIN artist a ON a.id = r.main_artist_id \
+         WHERE r.retired_at IS NULL \
+         ORDER BY r.original_year ASC, r.title ASC \
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    let newest_release: Option<(Uuid, String, Uuid, String, i32, i64)> = sqlx::query_as(
+        "SELECT r.public_id, r.title, a.public_id, a.display_name, r.original_year::integer, \
+                (SELECT count(*)::bigint FROM release_membership m WHERE m.release_id = r.id) \
+         FROM release r \
+         JOIN artist a ON a.id = r.main_artist_id \
+         WHERE r.retired_at IS NULL \
+           AND r.original_year <= EXTRACT(YEAR FROM now())::int + 1 \
+         ORDER BY r.original_year DESC, r.title ASC \
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    let most_played_artist: Option<(Uuid, String, i64)> = sqlx::query_as(
+        "SELECT a.public_id, a.display_name, count(*)::bigint AS play_count \
+         FROM listening_event le \
+         JOIN track t ON t.id = le.track_id AND t.retired_at IS NULL \
+         JOIN LATERAL ( \
+             SELECT r2.main_artist_id \
+             FROM release_membership m2 \
+             JOIN release r2 ON r2.id = m2.release_id AND r2.retired_at IS NULL \
+             WHERE m2.id = le.membership_id \
+                OR (le.membership_id IS NULL AND m2.track_id = le.track_id) \
+             ORDER BY (m2.id = le.membership_id) DESC NULLS LAST, m2.id ASC \
+             LIMIT 1 \
+         ) rel ON true \
+         JOIN artist a ON a.id = rel.main_artist_id AND a.retired_at IS NULL AND a.kind <> 'system' \
+         WHERE le.qualification = 'qualified' \
+         GROUP BY a.id \
+         ORDER BY play_count DESC, a.display_name ASC \
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    let most_played_release: Option<(Uuid, String, Uuid, String, i32, i64)> = sqlx::query_as(
+        "SELECT r.public_id, r.title, a.public_id, a.display_name, r.original_year::integer, \
+                count(*)::bigint AS play_count \
+         FROM listening_event le \
+         JOIN track t ON t.id = le.track_id AND t.retired_at IS NULL \
+         JOIN LATERAL ( \
+             SELECT r2.id AS release_id \
+             FROM release_membership m2 \
+             JOIN release r2 ON r2.id = m2.release_id AND r2.retired_at IS NULL \
+             WHERE m2.id = le.membership_id \
+                OR (le.membership_id IS NULL AND m2.track_id = le.track_id) \
+             ORDER BY (m2.id = le.membership_id) DESC NULLS LAST, m2.id ASC \
+             LIMIT 1 \
+         ) rel ON true \
+         JOIN release r ON r.id = rel.release_id \
+         JOIN artist a ON a.id = r.main_artist_id \
+         WHERE le.qualification = 'qualified' \
+         GROUP BY r.id, a.id \
+         ORDER BY play_count DESC, r.title ASC \
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    let most_played_track: Option<TrackHighlightRow> = sqlx::query_as(
+        "SELECT t.public_id, t.title, count(*)::bigint AS play_count, \
+                rel.release_id, rel.release_title, rel.artist_id, rel.artist_name \
+         FROM listening_event le \
+         JOIN track t ON t.id = le.track_id AND t.retired_at IS NULL \
+         LEFT JOIN LATERAL ( \
+             SELECT r2.public_id AS release_id, r2.title AS release_title, \
+                    a2.public_id AS artist_id, a2.display_name AS artist_name \
+             FROM release_membership m2 \
+             JOIN release r2 ON r2.id = m2.release_id AND r2.retired_at IS NULL \
+             JOIN artist a2 ON a2.id = r2.main_artist_id \
+             WHERE m2.track_id = t.id \
+             ORDER BY r2.original_year ASC, m2.id ASC \
+             LIMIT 1 \
+         ) rel ON true \
+         WHERE le.qualification = 'qualified' \
+         GROUP BY t.id, rel.release_id, rel.release_title, rel.artist_id, rel.artist_name \
+         ORDER BY play_count DESC, t.title ASC \
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+
+    let generated_at: String = sqlx::query_scalar(
+        "SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')",
+    )
+    .fetch_one(pool)
+    .await?;
+
+    Ok(HighlightsReport {
+        artist_most_releases: artist_most_releases.map(
+            |(artist_id, artist_name, release_count, track_count)| ArtistHighlight {
+                artist_id: artist_id.hyphenated().to_string(),
+                artist_name,
+                release_count,
+                track_count,
+                play_count: 0,
+            },
+        ),
+        artist_most_tracks: artist_most_tracks.map(
+            |(artist_id, artist_name, release_count, track_count)| ArtistHighlight {
+                artist_id: artist_id.hyphenated().to_string(),
+                artist_name,
+                release_count,
+                track_count,
+                play_count: 0,
+            },
+        ),
+        release_most_tracks: release_most_tracks.map(
+            |(
+                release_id,
+                release_title,
+                artist_id,
+                artist_name,
+                original_year,
+                track_count,
+                total_duration_ms,
+            )| ReleaseHighlight {
+                release_id: release_id.hyphenated().to_string(),
+                release_title,
+                artist_id: artist_id.hyphenated().to_string(),
+                artist_name,
+                original_year,
+                track_count,
+                total_duration_ms,
+                play_count: 0,
+            },
+        ),
+        longest_release: longest_release.map(
+            |(
+                release_id,
+                release_title,
+                artist_id,
+                artist_name,
+                original_year,
+                track_count,
+                total_duration_ms,
+            )| ReleaseHighlight {
+                release_id: release_id.hyphenated().to_string(),
+                release_title,
+                artist_id: artist_id.hyphenated().to_string(),
+                artist_name,
+                original_year,
+                track_count,
+                total_duration_ms,
+                play_count: 0,
+            },
+        ),
+        longest_track: longest_track.map(
+            |(
+                track_id,
+                track_title,
+                duration_ms,
+                release_id,
+                release_title,
+                artist_id,
+                artist_name,
+            )| TrackHighlight {
+                track_id: track_id.hyphenated().to_string(),
+                track_title,
+                release_id: release_id.map(|id| id.hyphenated().to_string()),
+                release_title,
+                artist_id: artist_id.map(|id| id.hyphenated().to_string()),
+                artist_name,
+                duration_ms,
+                play_count: 0,
+            },
+        ),
+        oldest_release: oldest_release.map(
+            |(release_id, release_title, artist_id, artist_name, original_year, track_count)| {
+                ReleaseHighlight {
+                    release_id: release_id.hyphenated().to_string(),
+                    release_title,
+                    artist_id: artist_id.hyphenated().to_string(),
+                    artist_name,
+                    original_year,
+                    track_count,
+                    total_duration_ms: 0,
+                    play_count: 0,
+                }
+            },
+        ),
+        newest_release: newest_release.map(
+            |(release_id, release_title, artist_id, artist_name, original_year, track_count)| {
+                ReleaseHighlight {
+                    release_id: release_id.hyphenated().to_string(),
+                    release_title,
+                    artist_id: artist_id.hyphenated().to_string(),
+                    artist_name,
+                    original_year,
+                    track_count,
+                    total_duration_ms: 0,
+                    play_count: 0,
+                }
+            },
+        ),
+        most_played_artist: most_played_artist.map(|(artist_id, artist_name, play_count)| {
+            ArtistHighlight {
+                artist_id: artist_id.hyphenated().to_string(),
+                artist_name,
+                release_count: 0,
+                track_count: 0,
+                play_count,
+            }
+        }),
+        most_played_release: most_played_release.map(
+            |(release_id, release_title, artist_id, artist_name, original_year, play_count)| {
+                ReleaseHighlight {
+                    release_id: release_id.hyphenated().to_string(),
+                    release_title,
+                    artist_id: artist_id.hyphenated().to_string(),
+                    artist_name,
+                    original_year,
+                    track_count: 0,
+                    total_duration_ms: 0,
+                    play_count,
+                }
+            },
+        ),
+        most_played_track: most_played_track.map(
+            |(
+                track_id,
+                track_title,
+                play_count,
+                release_id,
+                release_title,
+                artist_id,
+                artist_name,
+            )| TrackHighlight {
+                track_id: track_id.hyphenated().to_string(),
+                track_title,
+                release_id: release_id.map(|id| id.hyphenated().to_string()),
+                release_title,
+                artist_id: artist_id.map(|id| id.hyphenated().to_string()),
+                artist_name,
+                duration_ms: 0,
+                play_count,
+            },
+        ),
+        generated_at,
+    })
+}

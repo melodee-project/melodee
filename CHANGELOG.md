@@ -11,8 +11,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-23
+
+### Fixed
+
+- Fixed EAC "gaps appended" `.cue` track-to-file binding, made malformed/unsafe
+  `.m3u`/`.m3u8` playlists non-fatal during ingest discovery, selected the
+  audio-matching `.cue` when multiple `.cue` files exist, expanded title
+  equivalence for trailing release-year and hyphenated numeric catalog markers,
+  raised `AUTO_INGEST_MAX_DEPTH` from `4` to `6`, and bumped
+  `INBOUND_SOURCE_REVISION` to re-evaluate previously held drops (`ADR-0090`,
+  `ADR-0094`, `ADR-0097`).
+- Fixed `GET /api/v1/tracks/random` (both seeded and unseeded modes) to
+  deduplicate eligible Tracks by canonical song `(primary artist,
+  canonical_title_key)` so duplicate/remaster/compilation rows for the same
+  song appear at most once per Shuffle Mix session, and spaced repeated artists
+  and releases apart so consecutive tracks do not share the same artist or
+  release (`ADR-0061`, `ADR-0105`).
+
 ### Added
 
+- Added a **Library records & highlights** section to **Reports → Statistics**
+  backed by `GET /api/v1/admin/reports/highlights`: Artist with most Releases,
+  Artist with most Tracks, Release with most Tracks, Longest Release, Longest
+  Track, Oldest & Newest Release, Most Played Artist, Most Played Release, and
+  Most Played Track (all clickable to jump straight to their detail page).
+- Tightened `AudiobookClassifier` so `"part"` only matches numbered audiobook
+  segments (`Part01`, `Part 01`) instead of falsely excluding music EPs with
+  Roman-numeral track titles (e.g. `01 - Part I: Realization`).
+- Fixed single-file `.cue` + `.flac` image ingest so container-level embedded
+  `TITLE`/`ARTIST`/`TRACKNUMBER` tags on the monolithic audio file no longer
+  conflict with individual split `.cue` tracks, and recognized `"Various"` as a
+  Various Artists marker.
+- Treated trailing parenthesized/bracketed/braced catalog numbers (e.g.
+  `(BVCM-35132)`) and edition/region/format markers (e.g. `[Japan]`,
+  `(Deluxe Edition)`, `(Remastered)`) as equivalent release-title markers during
+  ingest, preferring the clean embedded title over a marker-suffixed CUE/directory
+  title instead of failing with a `release_title` conflict.
+- Added `MELODEE_AUTO_INGEST_PURGE_EXTENSIONS` for immediate inbound file
+  purging by extension (supporting dotfiles like `.blackbeard-album` and
+  extensions like `m4b`, `pdf`, `resume`; rejecting audio extensions) with
+  bottom-up recursive pruning of emptied directories, editable live in the
+  Admin UI under **System → Configuration** without restarting the API.
+- Improved inbound metadata fallback during ingest: parses leading full-date
+  directory prefixes (`YYYY.MM.DD — Title`, `YYYY-MM-DD - Title`), climbs past
+  numbered grouping folders (`01 — Albums`, `02 — Misc`) to recover the Artist,
+  infers `"Various Artists"` when a directory has multiple distinct track
+  Artists and no `ALBUMARTIST`, and falls back to exact unambiguous Artist
+  matches in the local MusicBrainz mirror for new/unlinked Artists.
+- Added `ep`, `single`, and `remix` as supported Release classifications across
+  the schema, API, OpenAPI contract, ingestion/MusicBrainz mirror mapping, and
+  Admin UI.
+- Added drag-and-drop Release merging on the Artist detail Releases grid:
+  dragging one Release card onto another highlights the target and opens the
+  Release merge preview dialog pre-populated with both Releases.
+- Added clickable column-header sorting (**Release**, **Year**, and
+  **Classification**) to the Artist detail Releases table view (with
+  `aria-sort` state and sort direction indicators).
+- Added a **Search On** dropdown button on Artist and Release detail pages to
+  open searches on configured search engines (**Google**, **DuckDuckGo**,
+  **Brave**, and **Bing** by default), with an in-app **Configure search
+  engines…** dialog to add, reorder, remove, or reset engines.
+- Added a unified **Reports → Statistics** page (`/reports/statistics`) in the
+  Admin UI consolidating system-wide catalog, qualified play counts, live
+  listening, artwork & playability coverage bars, 7d/30d/90d ingestion trend
+  charts, storage & media lifecycle charts, jobs, quality reviews, external
+  providers, and local MusicBrainz mirror statistics with one-click JSON export.
+- Added human-readable candidate validation details (`outcomeDetail`) to artwork
+  search targets so the Admin UI (both the Artist/Release Artwork panel and
+  per-Release batch results) and API logs explain why a candidate image was
+  rejected (for example, dimensions below the minimum floor, aspect ratio out of
+  range, or unsupported media type).
 - Added `python3 scripts/system.py update --candidate` for one-command
   production updates with mandatory pre-update `db-backup` + `pg_restore -l`
   archive verification, automatic `.env` image pin syncing from
@@ -21,6 +90,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (API) and CalVer (Admin UI, Auth UI, CLI) release preparation, and enabled
   automatic multi-arch GHCR image publication in `publish-images.yml` on `v*`
   tag pushes.
+
+### Changed
+
+- Changed `MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS` to default to `0`
+  (unlimited) for free artwork providers and forwarded it in `compose.yaml` /
+  `.env.example` so overnight artwork discovery no longer blocks interactive
+  **Find all missing covers** runs at 1,000 requests/day (`MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS=0`
+  still disables paid Brave calls by default).
+- Moved Artist **Relationships** from a narrow Curation side panel into its own
+  full-width **Relationships** tab under **Curation**, added a **Search related
+  Artist** modal dialog with selectable search results, made **Evidence
+  summary** optional when creating an Artist relationship, and displayed
+  **Member of** / **Members** / related Artist cards inside the Overview
+  **Identity** panel whenever relationships exist (`ADR-0016`).
+
+### Fixed
+
+- Fixed **Dismiss result** on the Artist detail Releases artwork-search banner
+  so clearing `?artworkBatch=` immediately hides the dismissed batch instead of
+  retaining stale `useApiResource` data.
 
 ## [1.18.0] - 2026-12-22
 

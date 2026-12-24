@@ -23958,3 +23958,394 @@ async fn seeded_random_tracks_are_deterministic_filter_bound_and_pageable() {
     assert_eq!(harness.count("listening_event").await, 0);
     harness.cleanup().await;
 }
+
+async fn ingest_random_fixture_release(
+    harness: &Harness,
+    workspace: &WorkDir,
+    freq: &mut u32,
+    tag: &str,
+    release_title: &str,
+    main_artist: &str,
+    items: &[(&str, &str)],
+) -> Vec<String> {
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tracks: Vec<TrackInput> = items
+        .iter()
+        .enumerate()
+        .map(|(idx, (title, credit_artist))| {
+            *freq += 11;
+            let position = u16::try_from(idx + 1).expect("position");
+            let source = harness
+                .space
+                .mp3(&format!("{tag}-{position}.mp3"), *freq, 1);
+            TrackInput {
+                source,
+                source_identity: None,
+                title: (*title).to_owned(),
+                disc: DiscNumber::single(),
+                position: TrackNumber::new(position).expect("position"),
+                credits: vec![CreditLine {
+                    billing: (*credit_artist).to_owned(),
+                    role: CreditRole::PrimaryArtist,
+                    kind: ArtistKind::Group,
+                }],
+                is_addition: false,
+                display_title: None,
+                source_edition: None,
+                segment: None,
+            }
+        })
+        .collect();
+    let input = ReleaseInput {
+        operation: OperationId::generate(),
+        generation: SourceGeneration::first(),
+        source_namespace: "api-suite".to_owned(),
+        title: release_title.to_owned(),
+        kind: ReleaseKind::Real,
+        classification: if main_artist == "Various Artists" {
+            ReleaseClassification::Compilation
+        } else {
+            ReleaseClassification::Studio
+        },
+        main_artist: MainArtistInput::Billing {
+            name: main_artist.to_owned(),
+            kind: ArtistKind::Group,
+        },
+        year: ReleaseYear::year_only(2024, 2026).expect("year"),
+        source_root: tracks
+            .first()
+            .expect("track")
+            .source
+            .parent()
+            .expect("source parent")
+            .to_path_buf(),
+        tracks,
+    };
+    let report = pipeline::ingest_release(
+        &harness.db.pool,
+        &harness.space.volume,
+        harness.space.volume_id,
+        harness.space.volume.owner_epoch(),
+        &input,
+        workspace,
+        now,
+    )
+    .await
+    .expect("ingest fixture release");
+    report
+        .tracks
+        .iter()
+        .filter_map(|t| t.track.as_ref().map(|tr| tr.public_id.to_hyphenated()))
+        .collect()
+}
+
+fn assert_declumped_items(items: &[Value], label: &str) {
+    let mut prev_artist: Option<&str> = None;
+    let mut prev_release: Option<&str> = None;
+    for (idx, item) in items.iter().enumerate() {
+        let artist_id = item["artistId"].as_str();
+        let release_id = item["releaseId"].as_str();
+        if let (Some(prev), Some(curr)) = (prev_artist, artist_id) {
+            assert_ne!(
+                prev, curr,
+                "{label}: adjacent same artist at index {idx}: {item}"
+            );
+        }
+        if let (Some(prev), Some(curr)) = (prev_release, release_id) {
+            assert_ne!(
+                prev, curr,
+                "{label}: adjacent same release at index {idx}: {item}"
+            );
+        }
+        prev_artist = artist_id;
+        prev_release = release_id;
+    }
+}
+
+async fn seed_repeated_song_variants(
+    harness: &Harness,
+    workspace: &WorkDir,
+    freq: &mut u32,
+) -> (Vec<String>, String) {
+    let mut repeated_ids = Vec::new();
+    for (idx, (rel, temp_title, final_title)) in [
+        ("Studio", "Repeated Anthem", "Repeated Anthem"),
+        ("Greatest Hits", "Repeated Anthem Temp 1", "Repeated Anthem"),
+        (
+            "2011 Remaster",
+            "Repeated Anthem Temp 2",
+            "Repeated Anthem (2011 Remaster)",
+        ),
+        (
+            "Box Set",
+            "Repeated Anthem Temp 3",
+            "Repeated Anthem [Remastered]",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let ids = ingest_random_fixture_release(
+            harness,
+            workspace,
+            freq,
+            &format!("dedup-{idx}"),
+            rel,
+            "Dedup Artist",
+            &[(temp_title, "Dedup Artist")],
+        )
+        .await;
+        assert_eq!(ids.len(), 1);
+        if temp_title != final_title {
+            let final_key = melodee_domain::text::search_key(final_title).expect("title_key");
+            let id_uuid = sqlx::types::Uuid::parse_str(&ids[0]).expect("uuid");
+            sqlx::query("UPDATE track SET title = $1, title_key = $2 WHERE public_id = $3")
+                .bind(final_title)
+                .bind(final_key.as_str())
+                .bind(id_uuid)
+                .execute(&harness.db.pool)
+                .await
+                .expect("update repeated track title");
+        }
+        repeated_ids.extend(ids);
+    }
+    assert_eq!(
+        repeated_ids
+            .iter()
+            .cloned()
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        4,
+        "fixture must create 4 distinct track rows for the repeated song"
+    );
+    let live_ids = ingest_random_fixture_release(
+        harness,
+        workspace,
+        freq,
+        "dedup-live",
+        "Live Album",
+        "Dedup Artist",
+        &[("Repeated Anthem (Live)", "Dedup Artist")],
+    )
+    .await;
+    assert_eq!(live_ids.len(), 1);
+    (repeated_ids, live_ids.into_iter().next().expect("live id"))
+}
+
+async fn seed_random_declump_catalog(
+    harness: &Harness,
+    workspace: &WorkDir,
+) -> (Vec<String>, String) {
+    let mut freq = 520_u32;
+    let (repeated_ids, live_id) = seed_repeated_song_variants(harness, workspace, &mut freq).await;
+
+    for a in 1..=4 {
+        let artist = format!("Mix Artist {a}");
+        for r in 1..=2 {
+            let rel = format!("Mix Release {a}-{r}");
+            let (t1, t2, t3) = (
+                format!("Mix Track {a}-{r}-1"),
+                format!("Mix Track {a}-{r}-2"),
+                format!("Mix Track {a}-{r}-3"),
+            );
+            let ids = ingest_random_fixture_release(
+                harness,
+                workspace,
+                &mut freq,
+                &format!("a{a}-r{r}"),
+                &rel,
+                &artist,
+                &[(&t1, &artist), (&t2, &artist), (&t3, &artist)],
+            )
+            .await;
+            assert_eq!(ids.len(), 3);
+        }
+    }
+
+    let va_ids = ingest_random_fixture_release(
+        harness,
+        workspace,
+        &mut freq,
+        "va-comp",
+        "VA Compilation",
+        "Various Artists",
+        &[
+            ("VA Track 1", "VA Artist 1"),
+            ("VA Track 2", "VA Artist 2"),
+            ("VA Track 3", "VA Artist 3"),
+            ("VA Track 4", "VA Artist 4"),
+            ("VA Track 5", "VA Artist 5"),
+            ("VA Track 6", "VA Artist 6"),
+        ],
+    )
+    .await;
+    assert_eq!(va_ids.len(), 6);
+    (repeated_ids, live_id)
+}
+
+#[tokio::test]
+async fn random_tracks_declump_artists_releases_and_deduplicate_songs() {
+    let harness = Harness::create("random-declump", 1, 1).await;
+    let workspace = WorkDir::create("random-declump-extra").expect("workspace");
+    let (repeated_ids, live_id) = seed_random_declump_catalog(&harness, &workspace).await;
+
+    let seed = "declump-seed-1";
+    let mut paged_items: Vec<Value> = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let uri = match &cursor {
+            Some(c) => format!("/api/v1/tracks/random?limit=5&seed={seed}&cursor={c}"),
+            None => format!("/api/v1/tracks/random?limit=5&seed={seed}"),
+        };
+        let (status, page) = harness
+            .json("GET", &uri, Some(&harness.token_a), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        paged_items.extend(page["items"].as_array().expect("items").iter().cloned());
+        cursor = page
+            .get("nextCursor")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned);
+        if cursor.is_none() {
+            break;
+        }
+    }
+
+    let (status, full_page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=50&seed={seed}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{full_page}");
+    let paged_ids: Vec<&str> = paged_items
+        .iter()
+        .map(|i| i["id"].as_str().expect("id"))
+        .collect();
+    let full_ids: Vec<&str> = full_page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|i| i["id"].as_str().expect("id"))
+        .collect();
+    assert_eq!(paged_ids, full_ids);
+    assert_eq!(paged_ids.len(), 33, "expected 33 deduplicated tracks");
+    assert_eq!(
+        paged_ids
+            .iter()
+            .copied()
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        33
+    );
+
+    let repeated_set: std::collections::HashSet<&str> =
+        repeated_ids.iter().map(String::as_str).collect();
+    assert_eq!(
+        paged_ids
+            .iter()
+            .filter(|id| repeated_set.contains(**id))
+            .count(),
+        1,
+        "Repeated Anthem must appear exactly once per session"
+    );
+    assert!(paged_ids.contains(&live_id.as_str()));
+    assert_declumped_items(&paged_items, "seeded");
+
+    let (status, unseeded) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=40",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{unseeded}");
+    let unseeded_items = unseeded["items"].as_array().expect("items");
+    assert_ne!(unseeded_items.len(), 0);
+    let unseeded_repeated = unseeded_items
+        .iter()
+        .filter(|item| repeated_set.contains(item["id"].as_str().expect("id")))
+        .count();
+    assert!(unseeded_repeated <= 1);
+    assert_declumped_items(unseeded_items, "unseeded");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn seeded_random_tracks_continue_cleanly_past_100_items() {
+    let harness = Harness::create("random-over-100", 1, 5).await;
+    let workspace = WorkDir::create("random-over-100-extra").expect("workspace");
+    let mut freq = 700_u32;
+
+    for a in 0..5 {
+        let artist = if a == 0 {
+            "Api Artist".to_owned()
+        } else {
+            format!("Scale Artist {a}")
+        };
+        let start_rel = if a == 0 { 2 } else { 1 };
+        for r in start_rel..=5 {
+            let titles: Vec<String> = (1..=5)
+                .map(|p| format!("Scale Track {a}-{r}-{p}"))
+                .collect();
+            let items: Vec<(&str, &str)> = titles
+                .iter()
+                .map(|title| (title.as_str(), artist.as_str()))
+                .collect();
+            let ids = ingest_random_fixture_release(
+                &harness,
+                &workspace,
+                &mut freq,
+                &format!("s-{a}-{r}"),
+                &format!("Scale Release {a}-{r}"),
+                &artist,
+                &items,
+            )
+            .await;
+            assert_eq!(ids.len(), 5);
+        }
+    }
+
+    let seed = "over-100-seed";
+    let (status, page1) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=100&seed={seed}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page1}");
+    let items1 = page1["items"].as_array().expect("items1");
+    assert_eq!(items1.len(), 100);
+    let cursor = page1["nextCursor"].as_str().expect("nextCursor");
+
+    let (status, page2) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/random?limit=100&seed={seed}&cursor={cursor}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page2}");
+    let items2 = page2["items"].as_array().expect("items2");
+    assert_eq!(items2.len(), 25);
+    assert!(page2.get("nextCursor").is_none(), "{page2}");
+
+    let mut all_items = Vec::with_capacity(125);
+    all_items.extend(items1.iter().cloned());
+    all_items.extend(items2.iter().cloned());
+    let unique_ids: std::collections::HashSet<&str> = all_items
+        .iter()
+        .map(|item| item["id"].as_str().expect("id"))
+        .collect();
+    assert_eq!(unique_ids.len(), 125);
+    assert_declumped_items(&all_items, "over-100");
+
+    harness.cleanup().await;
+}

@@ -593,6 +593,21 @@ const MIGRATIONS: &[Migration] = &[
         description: "playback_presence_occurrence",
         sql: include_str!("../../migrations/0120_playback_presence_occurrence.sql"),
     },
+    Migration {
+        version: 121,
+        description: "artwork_target_outcome_detail",
+        sql: include_str!("../../migrations/0121_artwork_target_outcome_detail.sql"),
+    },
+    Migration {
+        version: 122,
+        description: "release_classification_ep_single_remix",
+        sql: include_str!("../../migrations/0122_release_classification_ep_single_remix.sql"),
+    },
+    Migration {
+        version: 123,
+        description: "runtime_setting",
+        sql: include_str!("../../migrations/0123_runtime_setting.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

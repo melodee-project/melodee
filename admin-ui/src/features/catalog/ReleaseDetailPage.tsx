@@ -42,6 +42,7 @@ import { ReleaseCurationDialog } from "./ReleaseCurationDialog";
 import { ReleaseAliasesPanel } from "./ReleaseAliasesPanel";
 import { ReleaseMergeDialog } from "./ReleaseMergeDialog";
 import { FindMusicbrainzReleaseDialog } from "./FindMusicbrainzReleaseDialog";
+import { SearchOnMenu } from "./SearchOnMenu";
 import { humanizeToken } from "../../shared/format";
 
 const MEMBERSHIP_COLUMNS: ReadonlyArray<Column<Membership>> = [
@@ -133,6 +134,16 @@ export function ReleaseDetailPage() {
             >
               Find MusicBrainz Release
             </Button>
+            <SearchOnMenu
+              query={
+                release.data
+                  ? release.data.mainArtist?.name
+                    ? `${release.data.mainArtist.name} ${release.data.title}`
+                    : release.data.title
+                  : ""
+              }
+              disabled={!release.data}
+            />
             <LinkButton
               to={`/corrections/locks/release/${releaseId}`}
               icon={<IconShieldCheck size={15} />}

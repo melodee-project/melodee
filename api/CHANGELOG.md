@@ -1,12 +1,81 @@
 # Changelog
 
 This file records release history. The published baseline is `1.8.0` (tag
-`v1.8.0`); `1.18.0` is the current release over `1.17.0`.
+`v1.8.0`); `1.19.0` is the current release over `1.18.0`.
 Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
+
+## 1.19.0
+
+### Fixed
+
+- Fixed EAC "gaps appended" `.cue` track-to-file binding in `CueParser`, made
+  unreadable/unsafe `.m3u`/`.m3u8` playlists non-fatal in `source::describe`,
+  added `select_cue_sheet` for multi-CUE releases, treated trailing 4-digit
+  years and numeric hyphenated catalog numbers (`2138-2`) as equivalent title
+  markers in `MetadataEquivalence`, raised `AUTO_INGEST_MAX_DEPTH` to `6`, and
+  bumped `INBOUND_SOURCE_REVISION` to `2` (`ADR-0090`, `ADR-0094`, `ADR-0097`).
+- Updated `GET /api/v1/tracks/random` (`seeded_random_tracks` and
+  `random_tracks` in `api/src/store/listener.rs`) to deduplicate canonical
+  songs by `(primary_artist_id, canonical_title_key)` (`ADR-0061`) and
+  de-clump primary artists and releases across both seeded stratified paging
+  (bumping the opaque cursor payload version to `2` in
+  `api/src/http/api/catalog.rs`) and unseeded bounded random selection
+  (`ADR-0105`).
+
+### Added
+
+- Added `GET /api/v1/admin/reports/highlights` (`adminReportHighlights`,
+  `admin_reports` / `reporting.read`) returning catalog records (Artist with
+  most Releases/Tracks, Release with most Tracks, Longest Release/Track,
+  Oldest/Newest Release) and qualified-play leaders (Most Played Artist,
+  Release, and Track; `ADR-0014`, `ADR-0016`).
+- Tightened `AudiobookClassifier::is_excluded_directory` so `part` matches only
+  digit-numbered audiobook parts (`-part01`, `part 01`) and does not falsely
+  exclude music releases with Roman-numeral `Part I`..`Part V` track titles.
+- Fixed single-file CUE image ingest in `source.rs` so container-level embedded
+  track tags (`TITLE`, `ARTIST`, `TRACKNUMBER`) are not emitted as competing
+  per-track or release-artist claims against split CUE segments, and recognized
+  `"Various"` in `is_various_marker`.
+- Updated `MetadataEquivalence` and `DirectoryNameParser` to strip trailing
+  catalog-number, region, and edition markers (`(BVCM-35132)`, `[Japan]`,
+  `(Deluxe Edition)`, etc.) when comparing release titles, preferring the cleaner
+  equivalent title in `choose_text` so EAC `.cue` rips no longer conflict with
+  clean embedded `ALBUM` tags.
+- Added `MELODEE_AUTO_INGEST_PURGE_EXTENSIONS` to immediately delete configured
+  non-audio extensions (including dotfile markers such as `.blackbeard-album`)
+  from inbound drops during scan, letting the bottom-up pruner remove empty
+  parent/child directory trees, plus `PUT /api/v1/admin/configuration/purge-extensions`
+  and `runtime_setting` (`0123_runtime_setting.sql`) for live updates without
+  restart (`ADR-0016`).
+- Improved ingest metadata fallback: `DirectoryNameParser` now parses leading
+  `YYYY.MM.DD` / `YYYY-MM-DD` dates with em-dash/en-dash separators and climbs
+  past numbered grouping folders (`01 — Albums`, `02 — Misc`); multi-artist
+  directories without `ALBUMARTIST` infer `"Various Artists"`; and
+  `enrich_source_from_musicbrainz_mirror` falls back to exact unambiguous
+  `mb_live.artist` matches and syncs `source.year`.
+- Added `ep`, `single`, and `remix` to `ReleaseClassification`
+  (`0122_release_classification_ep_single_remix.sql`), OpenAPI `classification`
+  enums, ingest type-hint mapping, artwork provider matching, and MusicBrainz
+  mirror classification mapping (`ADR-0016`).
+- Added nullable `outcome_detail` column (`0121_artwork_target_outcome_detail.sql`)
+  and additive `outcomeDetail` field on `ArtworkSearchTarget` (`GET /api/v1/admin/artwork-searches/{id}`)
+  along with structured `tracing::info!` rejection logs so operators see the
+  exact reason an artwork candidate failed validation (`ADR-0016`).
+
+### Changed
+
+- Changed `MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS` to default to `0`
+  (unlimited) for non-Brave artwork providers; setting a positive integer
+  (`1`–`100000`) still enforces a per-provider daily cap, and
+  `MELODEE_ARTWORK_BRAVE_DAILY_REQUESTS=0` continues to disable paid Brave
+  requests by default.
+- Made `evidenceSummary` optional on `POST /api/v1/admin/artists/{artist_id}/relationships`
+  (`CreateArtistRelationshipRequest`), omitting the child evidence row when left
+  blank (`ADR-0016`).
 
 ## 1.18.0
 

@@ -120,7 +120,9 @@ import type {
   ReleaseMergeResult,
   StandaloneReleaseMergeReport,
   NowPlayingList,
+  CatalogStats,
   ReportCatalog,
+  ReportHighlights,
   ReportCompletenessPage,
   ReportIngestion,
   ReportMissingArtistArtwork,
@@ -132,6 +134,7 @@ import type {
   ReportStorage,
   ReviewBulkDeleteResult,
   ConfigurationReport,
+  PurgeExtensionsSetting,
   DoctorReport,
   ReviewDetail,
   ReviewPage,
@@ -572,7 +575,7 @@ export const adminCreateArtistRelationship = (
     notes?: string | null;
     evidenceSourceKind?: string;
     evidenceSourceRef?: string | null;
-    evidenceSummary: string;
+    evidenceSummary?: string;
     evidenceConfidence?: string | null;
   },
 ): Promise<ArtistRelationshipDto> =>
@@ -654,6 +657,17 @@ export const getAdminConfiguration = (
   signal?: AbortSignal,
 ): Promise<ConfigurationReport> =>
   getJson("adminGetConfiguration", "/api/v1/admin/configuration", signal);
+
+export const updateAdminPurgeExtensions = (
+  extensions: string,
+): Promise<PurgeExtensionsSetting> =>
+  putJson(
+    "adminUpdatePurgeExtensions",
+    "/api/v1/admin/configuration/purge-extensions",
+    {
+      extensions,
+    },
+  );
 
 export const getAdminDoctor = (signal?: AbortSignal): Promise<DoctorReport> =>
   getJson("adminGetDoctor", "/api/v1/admin/doctor", signal);
@@ -1210,12 +1224,18 @@ function reportParams(range: ReportRange): string {
   });
 }
 
+export const getCatalogStats = (signal?: AbortSignal): Promise<CatalogStats> =>
+  getJson("catalogStatistics", "/api/v1/stats/catalog", signal);
+
 export const getReportCatalog = (signal?: AbortSignal): Promise<ReportCatalog> =>
   getJson(
     "adminReportCatalog",
     `/api/v1/admin/reports/catalog${query({ format: "json" })}`,
     signal,
   );
+
+export const getReportHighlights = (signal?: AbortSignal): Promise<ReportHighlights> =>
+  getJson("adminReportHighlights", "/api/v1/admin/reports/highlights", signal);
 
 export const getReportCompleteness = (
   signal?: AbortSignal,
@@ -1729,7 +1749,9 @@ export type {
   ReleaseMergeResult,
   StandaloneReleaseMergeReport,
   NowPlayingList,
+  CatalogStats,
   ReportCatalog,
+  ReportHighlights,
   ReportCompletenessPage,
   ReportIngestion,
   ReportMissingArtistArtwork,

@@ -118,6 +118,15 @@ pub enum Command {
     },
     /// Read-only effective configuration (secrets redacted).
     Configuration,
+    /// Update inbound immediate-purge file extensions live without restart.
+    SetPurgeExtensions {
+        /// File extensions to purge immediately (repeatable; omit to clear).
+        #[arg(long = "ext")]
+        extensions: Vec<String>,
+        /// Confirm the configuration mutation.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Run bounded System Doctor checks and print the report.
     Doctor,
     /// Print the generated operation/CLI coverage matrix.
@@ -150,6 +159,8 @@ pub enum ReportsCommand {
     MissingReleaseArtwork(ReportArgs),
     /// Artists with no current artist image.
     MissingArtistArtwork(ReportArgs),
+    /// Catalog records and qualified-play highlights.
+    Highlights,
     /// List retained report snapshots.
     Snapshots,
     /// Show one retained report snapshot.
@@ -1750,6 +1761,21 @@ pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outc
             &[],
             None,
         )?)),
+        Command::SetPurgeExtensions { extensions, yes } => {
+            confirm(
+                "update inbound purge extensions",
+                "MELODEE_AUTO_INGEST_PURGE_EXTENSIONS",
+                *yes,
+            )?;
+            let body = serde_json::json!({ "extensions": extensions });
+            Ok(Outcome::Report(call(
+                client,
+                "PUT",
+                "api/v1/admin/configuration/purge-extensions",
+                &[],
+                Some(&body),
+            )?))
+        }
         Command::Doctor => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -1824,6 +1850,13 @@ fn run_reports(command: &ReportsCommand, client: &ApiClient, output: Output) -> 
             args,
             output,
         ),
+        ReportsCommand::Highlights => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/reports/highlights",
+            &[],
+            None,
+        )?)),
         ReportsCommand::Snapshots => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -4709,6 +4742,7 @@ fn coverage_command(id: &str) -> &'static str {
         "adminGetAccountProfile" => "admin accounts profile ID ...",
         "adminNowPlaying" => "admin now-playing ...",
         "adminGetConfiguration" => "admin configuration",
+        "adminUpdatePurgeExtensions" => "admin set-purge-extensions [--ext EXT ...] --yes",
         "adminGetDoctor" => "admin doctor",
         "adminListLogs" => "admin logs ...",
         "adminMusicbrainzStatus" => "admin musicbrainz status",
@@ -4718,6 +4752,7 @@ fn coverage_command(id: &str) -> &'static str {
         "adminLinkReleaseMusicbrainz" => "admin catalog release link-musicbrainz ID ...",
         "adminReportMissingReleaseArtwork" => "admin reports missing-release-artwork ...",
         "adminReportMissingArtistArtwork" => "admin reports missing-artist-artwork ...",
+        "adminReportHighlights" => "admin reports highlights",
         "adminBulkDeleteReviews" => "admin catalog reviews-delete ID ... --yes",
         "adminPreviewArtistMerge" => "admin catalog artist merge-preview ID --target-artist-id ID",
         "adminMergeArtist" => {
@@ -4967,7 +5002,9 @@ pub fn coverage_live(id: &str) -> &'static str {
         | "adminGetReleaseMerge"
         | "adminRepairReleaseFeatures"
         | "adminGetStorageVolumeDetail"
-        | "adminBrowseInboundReviews" => "mock-verified",
+        | "adminBrowseInboundReviews"
+        | "adminReportHighlights"
+        | "adminUpdatePurgeExtensions" => "mock-verified",
         _ => "not exercised",
     }
 }

@@ -183,8 +183,11 @@ export const JOB_KINDS = [
 
 export const RELEASE_CLASSIFICATIONS = [
   "studio",
+  "ep",
+  "single",
   "live",
   "compilation",
+  "remix",
   "soundtrack",
   "original_cast",
   "classical",

@@ -13,6 +13,7 @@ import {
   IconUser,
 } from "@tabler/icons-react";
 import {
+  adminListArtistRelationships,
   createArtistAlias,
   getArtist,
   getArtistLocks,
@@ -43,7 +44,9 @@ import { formatDateTime } from "../../shared/format";
 import { Button, LinkButton } from "../../design-system/Button";
 import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
 import { ArtistReleasesPanel } from "./ArtistReleasesPanel";
+import { SearchOnMenu } from "./SearchOnMenu";
 import { ArtistRelationshipsPanel } from "./ArtistRelationshipsPanel";
+import { ArtistCard } from "./CatalogCards";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { ArtistMergeDialog } from "./ArtistMergeDialog";
 import { ArtistCurationDialog } from "./ArtistCurationDialog";
@@ -410,6 +413,9 @@ export function ArtistDetailPage() {
   const [findingMbid, setFindingMbid] = useState(false);
   const [merging, setMerging] = useState(false);
   const [tab, setTab] = useState<"overview" | "curation">("overview");
+  const [curationTab, setCurationTab] = useState<"identity" | "relationships">(
+    "identity",
+  );
   const { notify } = useToast();
   const capabilities = useCapabilities();
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
@@ -420,6 +426,14 @@ export function ArtistDetailPage() {
   const locks = useApiResource(
     (signal) => getArtistLocks(artistId, signal),
     `artist-locks:${artistId}`,
+  );
+  const relationships = useApiResource(
+    (signal) => adminListArtistRelationships(artistId, signal),
+    `artist-relationships:${artistId}`,
+    { enabled: Boolean(artistId) && !catalogDenied },
+  );
+  const activeRelationships = (relationships.data?.items ?? []).filter(
+    (rel) => rel.verificationStatus !== "rejected",
   );
   usePageTitle(artist.data ? `Artist · ${artist.data.name}` : "Artist detail");
 
@@ -447,6 +461,7 @@ export function ArtistDetailPage() {
             >
               Find MusicBrainz ID
             </Button>
+            <SearchOnMenu query={artist.data?.name ?? ""} disabled={!artist.data} />
             <LinkButton to={`/library/artwork/artist/${artistId}`}>Artwork</LinkButton>
             <LinkButton to={`/corrections/locks/artist/${artistId}`}>Locks</LinkButton>
             <Button
@@ -588,6 +603,46 @@ export function ArtistDetailPage() {
                           term: "Participation",
                           value: `${artist.data.releaseCount} Releases · ${artist.data.trackCreditCount} Track credits`,
                         },
+                        ...(activeRelationships.length > 0
+                          ? [
+                              {
+                                term: "Relationships",
+                                value: (
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      flexWrap: "wrap",
+                                      gap: "0.5rem",
+                                    }}
+                                  >
+                                    {activeRelationships.map((rel) => {
+                                      const eyebrow =
+                                        rel.relationshipType === "member_of"
+                                          ? rel.direction === "outgoing"
+                                            ? rel.ended
+                                              ? "Former member of"
+                                              : "Member of"
+                                            : rel.ended
+                                              ? "Former member"
+                                              : "Member"
+                                          : rel.label;
+                                      return (
+                                        <ArtistCard
+                                          key={rel.id}
+                                          artist={{
+                                            id: rel.relatedArtistId,
+                                            name: rel.relatedArtistName,
+                                          }}
+                                          to={`/library/artists/${rel.relatedArtistId}`}
+                                          eyebrow={eyebrow}
+                                        />
+                                      );
+                                    })}
+                                  </div>
+                                ),
+                              },
+                            ]
+                          : []),
                       ]}
                     />
                   </Panel>
@@ -598,6 +653,7 @@ export function ArtistDetailPage() {
                     artistName={artist.data.name}
                     artistRevision={artist.data.revision}
                     artistMusicbrainzId={artist.data.musicbrainzId ?? null}
+                    canMerge={!catalogDenied}
                     releases={artist.data.releases.items}
                     releaseCount={artist.data.releaseCount}
                     cursor={cursor}
@@ -687,101 +743,122 @@ export function ArtistDetailPage() {
               </div>
             </Tabs.Panel>
             <Tabs.Panel value="curation" pt="md">
-              <div className="split">
-                <div className="stack">
-                  <Panel title="Canonical identity" icon={<IconEdit size={17} />}>
-                    <p>
-                      Curate the canonical display name, sort name and Artist kind.
-                      Changes use the revision and field-lock rules enforced by the API.
-                    </p>
-                  </Panel>
-                  <Panel
-                    title="Correct canonical identity"
-                    icon={<IconShieldCheck size={17} />}
-                  >
-                    {catalogDenied ? (
-                      <ForbiddenState
-                        capability="admin_catalog"
-                        retry={artist.reload}
-                      />
-                    ) : (
-                      <ArtistEditForm
-                        key={`${artist.data.revision}:${artist.data.name}`}
-                        artist={artist.data}
-                        disabledReason={
-                          catalogDenied
-                            ? "The server reports that this account lacks admin_catalog."
-                            : undefined
-                        }
-                        onSaved={artist.reload}
-                      />
-                    )}
-                  </Panel>
-                  <Panel title="Aliases" icon={<IconPlus size={17} />}>
-                    {artist.data.aliases.length === 0 ? (
-                      <p className="muted-block">
-                        No aliases were returned for this Artist.
-                      </p>
-                    ) : (
-                      <div className="stack-sm">
-                        {artist.data.aliases.map((alias) => (
-                          <div
-                            className="row-between"
-                            key={`${alias.scope}:${alias.name}`}
-                          >
-                            <strong>{alias.name}</strong>
-                            <span className="muted small">{alias.scope}</span>
+              <Tabs
+                value={curationTab}
+                onChange={(value) =>
+                  setCurationTab(
+                    value === "relationships" ? "relationships" : "identity",
+                  )
+                }
+              >
+                <Tabs.List aria-label="Curation views">
+                  <Tabs.Tab value="identity">Identity &amp; Aliases</Tabs.Tab>
+                  <Tabs.Tab value="relationships">Relationships</Tabs.Tab>
+                </Tabs.List>
+                <Tabs.Panel value="identity" pt="md">
+                  <div className="split">
+                    <div className="stack">
+                      <Panel title="Canonical identity" icon={<IconEdit size={17} />}>
+                        <p>
+                          Curate the canonical display name, sort name and Artist kind.
+                          Changes use the revision and field-lock rules enforced by the
+                          API.
+                        </p>
+                      </Panel>
+                      <Panel
+                        title="Correct canonical identity"
+                        icon={<IconShieldCheck size={17} />}
+                      >
+                        {catalogDenied ? (
+                          <ForbiddenState
+                            capability="admin_catalog"
+                            retry={artist.reload}
+                          />
+                        ) : (
+                          <ArtistEditForm
+                            key={`${artist.data.revision}:${artist.data.name}`}
+                            artist={artist.data}
+                            disabledReason={
+                              catalogDenied
+                                ? "The server reports that this account lacks admin_catalog."
+                                : undefined
+                            }
+                            onSaved={artist.reload}
+                          />
+                        )}
+                      </Panel>
+                      <Panel title="Aliases" icon={<IconPlus size={17} />}>
+                        {artist.data.aliases.length === 0 ? (
+                          <p className="muted-block">
+                            No aliases were returned for this Artist.
+                          </p>
+                        ) : (
+                          <div className="stack-sm">
+                            {artist.data.aliases.map((alias) => (
+                              <div
+                                className="row-between"
+                                key={`${alias.scope}:${alias.name}`}
+                              >
+                                <strong>{alias.name}</strong>
+                                <span className="muted small">{alias.scope}</span>
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </Panel>
+                        )}
+                      </Panel>
 
-                  <Panel title="Create alias" icon={<IconPlus size={17} />}>
-                    {catalogDenied ? (
-                      <ForbiddenState
-                        capability="admin_catalog"
-                        retry={artist.reload}
-                      />
-                    ) : (
-                      <AliasForm artistId={artistId} onSaved={artist.reload} />
-                    )}
-                  </Panel>
+                      <Panel title="Create alias" icon={<IconPlus size={17} />}>
+                        {catalogDenied ? (
+                          <ForbiddenState
+                            capability="admin_catalog"
+                            retry={artist.reload}
+                          />
+                        ) : (
+                          <AliasForm artistId={artistId} onSaved={artist.reload} />
+                        )}
+                      </Panel>
 
-                  <Panel
-                    title="Record match decision"
-                    icon={<IconShieldCheck size={17} />}
-                  >
-                    {catalogDenied ? (
-                      <ForbiddenState
-                        capability="admin_catalog"
-                        retry={artist.reload}
-                      />
-                    ) : (
-                      <MatchDecisionForm artistId={artistId} onSaved={artist.reload} />
-                    )}
-                  </Panel>
-                </div>
-                <div className="stack">
+                      <Panel
+                        title="Record match decision"
+                        icon={<IconShieldCheck size={17} />}
+                      >
+                        {catalogDenied ? (
+                          <ForbiddenState
+                            capability="admin_catalog"
+                            retry={artist.reload}
+                          />
+                        ) : (
+                          <MatchDecisionForm
+                            artistId={artistId}
+                            onSaved={artist.reload}
+                          />
+                        )}
+                      </Panel>
+                    </div>
+                    <div className="stack">
+                      <Panel title="Related artist data">
+                        <p className="muted-block">
+                          Aliases, relationships, artwork and match evidence have their
+                          own controls and independent evidence or lock rules. They are
+                          not silently folded into the canonical-identity save.
+                        </p>
+                        <div className="button-row">
+                          <LinkButton to={`/library/artwork/artist/${artistId}`}>
+                            Artist artwork
+                          </LinkButton>
+                        </div>
+                      </Panel>
+                    </div>
+                  </div>
+                </Tabs.Panel>
+                <Tabs.Panel value="relationships" pt="md">
                   <ArtistRelationshipsPanel
                     artistId={artistId}
                     catalogDenied={catalogDenied}
+                    onChanged={relationships.reload}
                   />
-
-                  <Panel title="Related artist data">
-                    <p className="muted-block">
-                      Aliases, relationships, artwork and match evidence have their own
-                      controls and independent evidence or lock rules. They are not
-                      silently folded into the canonical-identity save.
-                    </p>
-                    <div className="button-row">
-                      <LinkButton to={`/library/artwork/artist/${artistId}`}>
-                        Artist artwork
-                      </LinkButton>
-                    </div>
-                  </Panel>
-                </div>
-              </div>
+                </Tabs.Panel>
+              </Tabs>
             </Tabs.Panel>
           </Tabs>
         ) : null}

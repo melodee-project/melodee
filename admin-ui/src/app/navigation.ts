@@ -275,6 +275,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     requires: ["admin_reports"],
     leaves: [
       {
+        label: "Statistics",
+        to: "/reports/statistics",
+        match: ["/reports/statistics"],
+      },
+      {
         label: "Now Playing",
         to: "/reports/now-playing",
         match: ["/reports/now-playing"],

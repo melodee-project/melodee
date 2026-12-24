@@ -1472,6 +1472,7 @@ async fn failed_targets_retry_then_become_terminal_after_three_attempts() {
             "provider.deferred",
             None,
             None,
+            None,
             Some(0),
         )
         .await

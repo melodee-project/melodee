@@ -661,16 +661,127 @@ const RANDOM_TRACK_MAX_ATTEMPTS: usize = 4;
 const RANDOM_TRACK_SAMPLE_MIN: i64 = 64;
 const RANDOM_TRACK_SAMPLE_MAX: i64 = 512;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RandomCandidate {
+    track: Uuid,
+    artist: Option<i64>,
+    release: Option<i64>,
+}
+
+async fn resolve_random_genre_id(
+    pool: &PgPool,
+    genre: Option<&str>,
+) -> Result<Option<i64>, StoreError> {
+    match genre {
+        None => Ok(None),
+        Some(name) => {
+            let key = crate::genres::normalize_key(name);
+            let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM genre WHERE name_key = $1")
+                .bind(&key)
+                .fetch_optional(pool)
+                .await?;
+            Ok(Some(
+                row.ok_or_else(|| {
+                    StoreError::InvalidInput(format!("unknown canonical genre {name:?}"))
+                })?
+                .0,
+            ))
+        }
+    }
+}
+
+fn declump_random_tracks(candidates: Vec<RandomCandidate>) -> Vec<Uuid> {
+    if candidates.len() <= 1 {
+        return candidates.into_iter().map(|c| c.track).collect();
+    }
+    let mut artist_counts: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
+    let mut release_counts: std::collections::HashMap<i64, usize> =
+        std::collections::HashMap::new();
+    for candidate in &candidates {
+        if let Some(artist) = candidate.artist {
+            *artist_counts.entry(artist).or_default() += 1;
+        }
+        if let Some(release) = candidate.release {
+            *release_counts.entry(release).or_default() += 1;
+        }
+    }
+    let mut entropy = vec![0u8; candidates.len() * 8];
+    getrandom::fill(&mut entropy).expect("OS entropy");
+    let mut pool: Vec<(RandomCandidate, u64)> = candidates
+        .into_iter()
+        .enumerate()
+        .map(|(idx, candidate)| {
+            let start = idx * 8;
+            let key = u64::from_le_bytes(entropy[start..start + 8].try_into().expect("8 bytes"));
+            (candidate, key)
+        })
+        .collect();
+
+    let mut ordered = Vec::with_capacity(pool.len());
+    let mut last_artist: Option<i64> = None;
+    let mut last_release: Option<i64> = None;
+
+    while !pool.is_empty() {
+        let mut best_idx = 0usize;
+        let mut best_score = (u8::MAX, 0usize, 0u64);
+        for (idx, (candidate, rand_key)) in pool.iter().enumerate() {
+            let artist_conflict = last_artist.is_some() && candidate.artist == last_artist;
+            let release_conflict = last_release.is_some() && candidate.release == last_release;
+            let tier = match (artist_conflict, release_conflict) {
+                (false, false) => 0,
+                (false, true) => 1,
+                (true, false) => 2,
+                (true, true) => 3,
+            };
+            let artist_rem = candidate
+                .artist
+                .and_then(|id| artist_counts.get(&id).copied())
+                .unwrap_or(0);
+            let release_rem = candidate
+                .release
+                .and_then(|id| release_counts.get(&id).copied())
+                .unwrap_or(0);
+            let weight = artist_rem.max(release_rem);
+            // Lower tier is better; within a tier, prefer higher remaining count, then random key.
+            let better = tier < best_score.0
+                || (tier == best_score.0
+                    && (weight > best_score.1
+                        || (weight == best_score.1 && *rand_key > best_score.2)));
+            if idx == 0 || better {
+                best_idx = idx;
+                best_score = (tier, weight, *rand_key);
+            }
+        }
+        let (chosen, _) = pool.swap_remove(best_idx);
+        if let Some(artist) = chosen.artist
+            && let Some(count) = artist_counts.get_mut(&artist)
+        {
+            *count = count.saturating_sub(1);
+        }
+        if let Some(release) = chosen.release
+            && let Some(count) = release_counts.get_mut(&release)
+        {
+            *count = count.saturating_sub(1);
+        }
+        last_artist = chosen.artist;
+        last_release = chosen.release;
+        ordered.push(chosen.track);
+    }
+
+    ordered
+}
+
 /// Random eligible Track public ids for an account.
 ///
 /// The selection samples candidate ids uniformly from the Track primary-key
 /// range instead of sorting the catalog with `ORDER BY random()`. Each attempt
 /// looks up at most `8 * remaining` (capped at 512) sampled ids through the
-/// primary-key index and applies the eligibility policy to that bounded set.
+/// primary-key index and applies the eligibility policy to that bounded set,
+/// deduplicating by canonical song `(primary_artist_id, canonical_title_key)`.
 /// Sampling stops after at most four attempts, so the work per request is
 /// bounded even when a filter is selective; `{ "items": [] }` is a valid result
-/// when too few eligible rows are sampled. A final bounded reorder randomizes
-/// both the returned subset and its order.
+/// when too few eligible rows are sampled. A final de-clumping reorder spaces
+/// repeated artists and releases apart while keeping the selection randomized.
 ///
 /// # Errors
 /// Returns [`StoreError::InvalidInput`] for an unknown canonical genre and
@@ -685,22 +796,7 @@ pub async fn random_tracks(
     }
     let limit = i64::from(filter.limit);
     let account_key = account_key(pool, account).await?;
-    let genre_id = match filter.genre {
-        None => None,
-        Some(name) => {
-            let key = crate::genres::normalize_key(name);
-            let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM genre WHERE name_key = $1")
-                .bind(&key)
-                .fetch_optional(pool)
-                .await?;
-            Some(
-                row.ok_or_else(|| {
-                    StoreError::InvalidInput(format!("unknown canonical genre {name:?}"))
-                })?
-                .0,
-            )
-        }
-    };
+    let genre_id = resolve_random_genre_id(pool, filter.genre).await?;
     let (low, high): (i64, i64) = sqlx::query_as(
         "SELECT COALESCE(min(id), 0)::bigint, COALESCE(max(id), 0)::bigint FROM track",
     )
@@ -715,12 +811,31 @@ pub async fn random_tracks(
              ($12::bigint + floor(random() * (($13::bigint - $12::bigint) + 1)))::bigint AS id \
            FROM generate_series(1, $14::int) \
          ) \
-         SELECT t.public_id FROM picks p JOIN track t ON t.id = p.id \
+         SELECT t.public_id, artist.artist_id, release.release_id, t.canonical_title_key \
+         FROM picks p \
+         JOIN track t ON t.id = p.id \
+         LEFT JOIN LATERAL ( \
+           SELECT c.artist_id \
+           FROM track_artist_credit c \
+           JOIN artist ar ON ar.id = c.artist_id \
+           WHERE c.track_id = t.id AND ar.retired_at IS NULL \
+           ORDER BY (c.role = 'primary_artist') DESC, c.position, c.id \
+           LIMIT 1 \
+         ) artist ON TRUE \
+         LEFT JOIN LATERAL ( \
+           SELECT r.id AS release_id \
+           FROM release_membership m \
+           JOIN release r ON r.id = m.release_id \
+           WHERE m.track_id = t.id AND r.retired_at IS NULL \
+           ORDER BY m.is_addition, r.id, m.disc_number, m.position, m.id \
+           LIMIT 1 \
+         ) release ON TRUE \
          WHERE {RANDOM_TRACK_ELIGIBLE} \
          ORDER BY random() LIMIT $15::bigint"
     );
-    let mut selected: Vec<Uuid> = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let mut selected: Vec<RandomCandidate> = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
+    let mut seen_songs: std::collections::HashSet<(i64, String)> = std::collections::HashSet::new();
     for _ in 0..RANDOM_TRACK_MAX_ATTEMPTS {
         let remaining = limit - i64::try_from(selected.len()).unwrap_or(limit);
         if remaining <= 0 {
@@ -729,53 +844,140 @@ pub async fn random_tracks(
         let sample = remaining
             .saturating_mul(8)
             .clamp(RANDOM_TRACK_SAMPLE_MIN, RANDOM_TRACK_SAMPLE_MAX);
-        let rows: Vec<(Uuid,)> = sqlx::query_as(sqlx::AssertSqlSafe(sample_sql.clone()))
-            .bind(account_key)
-            .bind(genre_id)
-            .bind(filter.from_year)
-            .bind(filter.to_year)
-            .bind(filter.exclude_disliked)
-            .bind(filter.favorite_only)
-            .bind(filter.min_rating)
-            .bind(filter.rating_source == RandomRatingSource::Community)
-            .bind(filter.min_community_rating_count)
-            .bind(filter.exclude_disliked_releases)
-            .bind(filter.exclude_disliked_artists)
-            .bind(low)
-            .bind(high)
-            .bind(i32::try_from(sample).unwrap_or(i32::MAX))
-            .bind(remaining)
-            .fetch_all(pool)
-            .await?;
-        for (public_id,) in rows {
-            if seen.insert(public_id) {
-                selected.push(public_id);
-                if i64::try_from(selected.len()).unwrap_or(i64::MAX) >= limit {
-                    break;
-                }
+        let rows: Vec<(Uuid, Option<i64>, Option<i64>, String)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sample_sql.clone()))
+                .bind(account_key)
+                .bind(genre_id)
+                .bind(filter.from_year)
+                .bind(filter.to_year)
+                .bind(filter.exclude_disliked)
+                .bind(filter.favorite_only)
+                .bind(filter.min_rating)
+                .bind(filter.rating_source == RandomRatingSource::Community)
+                .bind(filter.min_community_rating_count)
+                .bind(filter.exclude_disliked_releases)
+                .bind(filter.exclude_disliked_artists)
+                .bind(low)
+                .bind(high)
+                .bind(i32::try_from(sample).unwrap_or(i32::MAX))
+                .bind(remaining)
+                .fetch_all(pool)
+                .await?;
+        for (track, artist, release, canonical_title_key) in rows {
+            if !seen_ids.insert(track) {
+                continue;
+            }
+            if let Some(aid) = artist
+                && !seen_songs.insert((aid, canonical_title_key))
+            {
+                continue;
+            }
+            selected.push(RandomCandidate {
+                track,
+                artist,
+                release,
+            });
+            if i64::try_from(selected.len()).unwrap_or(i64::MAX) >= limit {
+                break;
             }
         }
     }
-    if selected.len() <= 1 {
-        return Ok(selected);
-    }
-    // The candidate set is bounded; reordering it randomizes both the chosen
-    // subset and the order included in the response.
-    let ordered: Vec<(Uuid,)> = sqlx::query_as(
-        "SELECT t.public_id FROM track t \
-         WHERE t.public_id = ANY($1) ORDER BY random() LIMIT $2::bigint",
+    Ok(declump_random_tracks(selected))
+}
+
+fn seeded_random_tracks_sql() -> String {
+    format!(
+        "WITH eligible AS ( \
+           SELECT t.public_id, \
+                  CASE \
+                    WHEN artist.artist_id IS NOT NULL \
+                      THEN 'a:' || artist.artist_id::text || ':' || t.canonical_title_key \
+                    ELSE 't:' || t.public_id::text \
+                  END AS dedup_key, \
+                  COALESCE('a:' || artist.artist_id::text, 'ta:' || t.public_id::text) AS artist_group, \
+                  COALESCE('r:' || release.release_id::text, 'tr:' || t.public_id::text) AS release_group, \
+                  md5($12 || t.public_id::text) AS track_hash \
+           FROM track t \
+           LEFT JOIN LATERAL ( \
+             SELECT c.artist_id \
+             FROM track_artist_credit c \
+             JOIN artist ar ON ar.id = c.artist_id \
+             WHERE c.track_id = t.id AND ar.retired_at IS NULL \
+             ORDER BY (c.role = 'primary_artist') DESC, c.position, c.id \
+             LIMIT 1 \
+           ) artist ON TRUE \
+           LEFT JOIN LATERAL ( \
+             SELECT r.id AS release_id \
+             FROM release_membership m \
+             JOIN release r ON r.id = m.release_id \
+             WHERE m.track_id = t.id AND r.retired_at IS NULL \
+             ORDER BY m.is_addition, r.id, m.disc_number, m.position, m.id \
+             LIMIT 1 \
+           ) release ON TRUE \
+           WHERE {RANDOM_TRACK_ELIGIBLE} \
+         ), \
+         deduped AS ( \
+           SELECT DISTINCT ON (dedup_key) \
+                  public_id, artist_group, release_group, track_hash \
+           FROM eligible \
+           ORDER BY dedup_key, track_hash ASC, public_id ASC \
+         ), \
+         with_counts AS ( \
+           SELECT public_id, artist_group, release_group, track_hash, \
+                  COUNT(*) OVER (PARTITION BY artist_group) AS artist_count, \
+                  COUNT(*) OVER (PARTITION BY release_group) AS release_count \
+           FROM deduped \
+         ), \
+         grouped AS ( \
+           SELECT public_id, track_hash, \
+                  CASE WHEN artist_count >= release_count THEN artist_group ELSE release_group END AS primary_group, \
+                  CASE WHEN artist_count >= release_count THEN release_group ELSE artist_group END AS secondary_group \
+           FROM with_counts \
+         ), \
+         secondary_ranked AS ( \
+           SELECT public_id, track_hash, primary_group, \
+                  (ROW_NUMBER() OVER (PARTITION BY primary_group, secondary_group ORDER BY track_hash ASC, public_id ASC) - 1) AS sec_rank, \
+                  COUNT(*) OVER (PARTITION BY primary_group, secondary_group) AS sec_count, \
+                  DENSE_RANK() OVER (PARTITION BY primary_group ORDER BY md5($12 || 's:' || secondary_group) ASC, secondary_group ASC) AS sec_group_order \
+           FROM grouped \
+         ), \
+         secondary_phased AS ( \
+           SELECT public_id, track_hash, primary_group, \
+                  (sec_rank::double precision + ((sec_group_order::double precision - 0.5) / (MAX(sec_group_order) OVER (PARTITION BY primary_group))::double precision)) / sec_count::double precision AS sec_pos \
+           FROM secondary_ranked \
+         ), \
+         primary_ranked AS ( \
+           SELECT public_id, track_hash, \
+                  (ROW_NUMBER() OVER (PARTITION BY primary_group ORDER BY sec_pos ASC, track_hash ASC, public_id ASC) - 1) AS prim_rank, \
+                  COUNT(*) OVER (PARTITION BY primary_group) AS prim_count, \
+                  DENSE_RANK() OVER (ORDER BY md5($12 || 'p:' || primary_group) ASC, primary_group ASC) AS prim_group_order \
+           FROM secondary_phased \
+         ), \
+         scored_pos AS ( \
+           SELECT public_id, track_hash, \
+                  (prim_rank::double precision + ((prim_group_order::double precision - 0.5) / (MAX(prim_group_order) OVER ())::double precision)) / prim_count::double precision AS pos \
+           FROM primary_ranked \
+         ), \
+         scored AS ( \
+           SELECT public_id, \
+                  lpad(LEAST(GREATEST(floor(pos * 1000000000000000.0)::bigint, 0::bigint), 999999999999999::bigint)::text, 16, '0') || left(track_hash, 16) AS sort_key \
+           FROM scored_pos \
+         ) \
+         SELECT public_id, sort_key \
+         FROM scored \
+         WHERE ($13::text IS NULL OR (sort_key, public_id) > ($13::text, $14::uuid)) \
+         ORDER BY sort_key ASC, public_id ASC \
+         LIMIT $15::bigint"
     )
-    .bind(selected.as_slice())
-    .bind(limit)
-    .fetch_all(pool)
-    .await?;
-    Ok(ordered.into_iter().map(|(id,)| id).collect())
 }
 
 /// Deterministic, finite-window eligible Tracks for seeded random pagination.
 ///
-/// The ordering is `md5(seed || public_id), public_id`, so the same seed and
-/// filter set produce the same sequence. The cursor is a keyset `(hash, id)`
+/// Eligible Tracks are deduplicated by canonical song `(primary_artist_id,
+/// canonical_title_key)` so the same song never repeats within a mix session,
+/// then ordered with stratified spacing across primary artist/release groups
+/// (interleaving sub-groups within each primary group) using deterministic
+/// `md5` hashes derived from `seed`. The cursor is a keyset `(sort_key, id)`
 /// position rather than an offset, and the query fetches one extra row to prove
 /// whether a next page exists. Unlike the no-seed mix this intentionally sorts
 /// all eligible Tracks; callers must treat it as an explicit opt-in mode and keep
@@ -795,31 +997,8 @@ pub async fn seeded_random_tracks(
         return Ok(Vec::new());
     }
     let account_key = account_key(pool, account).await?;
-    let genre_id = match filter.genre {
-        None => None,
-        Some(name) => {
-            let key = crate::genres::normalize_key(name);
-            let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM genre WHERE name_key = $1")
-                .bind(&key)
-                .fetch_optional(pool)
-                .await?;
-            Some(
-                row.ok_or_else(|| {
-                    StoreError::InvalidInput(format!("unknown canonical genre {name:?}"))
-                })?
-                .0,
-            )
-        }
-    };
-    let sql = format!(
-        "SELECT t.public_id, md5($12 || t.public_id::text) AS sort_key \
-         FROM track t \
-         WHERE {RANDOM_TRACK_ELIGIBLE} \
-           AND ($13::text IS NULL OR \
-                (md5($12 || t.public_id::text), t.public_id) > ($13::text, $14::uuid)) \
-         ORDER BY md5($12 || t.public_id::text) ASC, t.public_id ASC \
-         LIMIT $15::bigint"
-    );
+    let genre_id = resolve_random_genre_id(pool, filter.genre).await?;
+    let sql = seeded_random_tracks_sql();
     let rows: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(account_key)
         .bind(genre_id)
@@ -1029,4 +1208,149 @@ pub async fn remove_release_dislike(
             .execute(pool)
             .await?;
     Ok(result.rows_affected() > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RandomCandidate, declump_random_tracks};
+    use sqlx::types::Uuid;
+    use std::collections::{HashMap, HashSet};
+
+    fn make_candidate(seed: u128, artist: Option<i64>, release: Option<i64>) -> RandomCandidate {
+        RandomCandidate {
+            track: Uuid::from_u128(seed),
+            artist,
+            release,
+        }
+    }
+
+    fn assert_no_adjacent_repeats(
+        ordered: &[Uuid],
+        by_id: &HashMap<Uuid, (Option<i64>, Option<i64>)>,
+    ) {
+        let mut prev_artist: Option<i64> = None;
+        let mut prev_release: Option<i64> = None;
+        for id in ordered {
+            let (artist, release) = by_id[id];
+            if let (Some(prev), Some(curr)) = (prev_artist, artist) {
+                assert_ne!(prev, curr, "adjacent same artist {curr}");
+            }
+            if let (Some(prev), Some(curr)) = (prev_release, release) {
+                assert_ne!(prev, curr, "adjacent same release {curr}");
+            }
+            prev_artist = artist;
+            prev_release = release;
+        }
+    }
+
+    #[test]
+    fn declump_balances_artists_and_releases() {
+        let mut candidates = Vec::new();
+        let mut seq = 1u128;
+        for artist in 1..=4 {
+            for release_offset in 0..2 {
+                let release = artist * 10 + release_offset;
+                for _ in 0..2 {
+                    candidates.push(make_candidate(seq, Some(artist), Some(release)));
+                    seq += 1;
+                }
+            }
+        }
+        let by_id: HashMap<_, _> = candidates
+            .iter()
+            .map(|c| (c.track, (c.artist, c.release)))
+            .collect();
+        let ordered = declump_random_tracks(candidates);
+        assert_eq!(ordered.len(), 16);
+        assert_eq!(ordered.iter().copied().collect::<HashSet<_>>().len(), 16);
+        assert_no_adjacent_repeats(&ordered, &by_id);
+    }
+
+    #[test]
+    fn declump_handles_skewed_50_25_25_artists() {
+        let mut candidates = Vec::new();
+        let mut seq = 100u128;
+        for idx in 0..8 {
+            candidates.push(make_candidate(seq, Some(1), Some(10 + (idx % 2))));
+            seq += 1;
+        }
+        for idx in 0..4 {
+            candidates.push(make_candidate(seq, Some(2), Some(20 + (idx % 2))));
+            seq += 1;
+        }
+        for idx in 0..4 {
+            candidates.push(make_candidate(seq, Some(3), Some(30 + (idx % 2))));
+            seq += 1;
+        }
+        let by_id: HashMap<_, _> = candidates
+            .iter()
+            .map(|c| (c.track, (c.artist, c.release)))
+            .collect();
+        let ordered = declump_random_tracks(candidates);
+        assert_eq!(ordered.len(), 16);
+        assert_no_adjacent_repeats(&ordered, &by_id);
+    }
+
+    #[test]
+    fn declump_separates_releases_for_single_artist() {
+        let mut candidates = Vec::new();
+        let mut seq = 200u128;
+        for release in [101, 102] {
+            for _ in 0..4 {
+                candidates.push(make_candidate(seq, Some(1), Some(release)));
+                seq += 1;
+            }
+        }
+        let by_id: HashMap<_, _> = candidates
+            .iter()
+            .map(|c| (c.track, (c.artist, c.release)))
+            .collect();
+        let ordered = declump_random_tracks(candidates);
+        assert_eq!(ordered.len(), 8);
+        let mut prev_release = None;
+        for id in ordered {
+            let (_, release) = by_id[&id];
+            if let (Some(prev), Some(curr)) = (prev_release, release) {
+                assert_ne!(prev, curr, "adjacent same release {curr} for single artist");
+            }
+            prev_release = release;
+        }
+    }
+
+    #[test]
+    fn declump_separates_various_artists_compilation() {
+        let mut candidates = Vec::new();
+        let mut seq = 300u128;
+        // 5 tracks on one compilation release by 5 distinct artists
+        for artist in 1..=5 {
+            candidates.push(make_candidate(seq, Some(artist), Some(999)));
+            seq += 1;
+        }
+        // 5 tracks from distinct artists/releases
+        for artist in 6..=10 {
+            candidates.push(make_candidate(seq, Some(artist), Some(1000 + artist)));
+            seq += 1;
+        }
+        let by_id: HashMap<_, _> = candidates
+            .iter()
+            .map(|c| (c.track, (c.artist, c.release)))
+            .collect();
+        let ordered = declump_random_tracks(candidates);
+        assert_eq!(ordered.len(), 10);
+        assert_no_adjacent_repeats(&ordered, &by_id);
+    }
+
+    #[test]
+    fn declump_does_not_treat_none_metadata_as_matching() {
+        let candidates = vec![
+            make_candidate(1, None, None),
+            make_candidate(2, None, None),
+            make_candidate(3, Some(1), None),
+            make_candidate(4, None, Some(1)),
+            make_candidate(5, Some(2), Some(2)),
+        ];
+        let ordered = declump_random_tracks(candidates);
+        assert_eq!(ordered.len(), 5);
+        assert_eq!(ordered.iter().copied().collect::<HashSet<_>>().len(), 5);
+    }
 }

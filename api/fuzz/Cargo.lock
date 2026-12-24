@@ -1260,7 +1260,7 @@ dependencies = [
 
 [[package]]
 name = "melodee-api"
-version = "1.18.0"
+version = "1.19.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1300,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "melodee-domain"
-version = "1.18.0"
+version = "1.19.0"
 dependencies = [
  "unicode-normalization",
  "uuid",

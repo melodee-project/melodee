@@ -43,10 +43,16 @@ impl ReleaseKind {
 pub enum ReleaseClassification {
     /// A studio collection.
     Studio,
+    /// An extended play (EP).
+    Ep,
+    /// A single (including maxi-singles).
+    Single,
     /// A live recording.
     Live,
     /// A compilation.
     Compilation,
+    /// A remix collection.
+    Remix,
     /// A soundtrack.
     Soundtrack,
     /// An original cast recording.
@@ -65,8 +71,11 @@ impl ReleaseClassification {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Studio => "studio",
+            Self::Ep => "ep",
+            Self::Single => "single",
             Self::Live => "live",
             Self::Compilation => "compilation",
+            Self::Remix => "remix",
             Self::Soundtrack => "soundtrack",
             Self::OriginalCast => "original_cast",
             Self::Classical => "classical",
@@ -80,8 +89,11 @@ impl ReleaseClassification {
     pub fn all() -> &'static [Self] {
         &[
             Self::Studio,
+            Self::Ep,
+            Self::Single,
             Self::Live,
             Self::Compilation,
+            Self::Remix,
             Self::Soundtrack,
             Self::OriginalCast,
             Self::Classical,

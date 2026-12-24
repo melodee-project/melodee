@@ -116,6 +116,9 @@ pub fn map_classification(primary: Option<&str>, secondary_types: &[String]) -> 
     if has_sec("Live") {
         return Some("live".to_owned());
     }
+    if has_sec("Remix") {
+        return Some("remix".to_owned());
+    }
     if has_sec("Compilation") {
         return Some("compilation".to_owned());
     }
@@ -126,7 +129,9 @@ pub fn map_classification(primary: Option<&str>, secondary_types: &[String]) -> 
         return Some("spoken_word".to_owned());
     }
     match primary.map(str::to_ascii_lowercase).as_deref() {
-        Some("album" | "ep" | "single") => Some("studio".to_owned()),
+        Some("album") => Some("studio".to_owned()),
+        Some("ep") => Some("ep".to_owned()),
+        Some("single") => Some("single".to_owned()),
         _ => None,
     }
 }

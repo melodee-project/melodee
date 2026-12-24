@@ -1,7 +1,7 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.18.0** by `scripts/admin_inventory.py`.
-Total: **165** administrative operations.
+Generated from OpenAPI **1.19.0** by `scripts/admin_inventory.py`.
+Total: **167** administrative operations.
 
 | Scope | Count |
 |---|---:|
@@ -9,10 +9,10 @@ Total: **165** administrative operations.
 | `catalog.admin.write` | 60 |
 | `interactive-only` | 32 |
 | `operations.read` | 11 |
-| `operations.write` | 12 |
+| `operations.write` | 13 |
 | `providers.read` | 1 |
 | `providers.write` | 1 |
-| `reporting.read` | 12 |
+| `reporting.read` | 13 |
 
 | Operation ID | Method | Path | Scope | Capability |
 |---|---|---|---|---|
@@ -72,6 +72,7 @@ Total: **165** administrative operations.
 | `adminRestoreArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/restore` | `catalog.admin.write` | `admin_catalog` |
 | `getAuthMailDiagnostics` | GET | `/api/v1/admin/auth/mail-diagnostics` | `interactive-only` | `admin_accounts` |
 | `adminGetConfiguration` | GET | `/api/v1/admin/configuration` | `operations.read` | `admin_jobs` |
+| `adminUpdatePurgeExtensions` | PUT | `/api/v1/admin/configuration/purge-extensions` | `operations.write` | `admin_jobs` |
 | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | `catalog.admin.read` | `admin_catalog` |
 | `adminImportCorrections` | POST | `/api/v1/admin/corrections/import` | `catalog.admin.write` | `admin_catalog` |
 | `adminGetDoctor` | GET | `/api/v1/admin/doctor` | `operations.read` | `admin_jobs` |
@@ -142,6 +143,7 @@ Total: **165** administrative operations.
 | `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin_reports` |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin_reports` |
 | `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin_reports` |
+| `adminReportHighlights` | GET | `/api/v1/admin/reports/highlights` | `reporting.read` | `admin_reports` |
 | `adminReportIngestion` | GET | `/api/v1/admin/reports/ingestion` | `reporting.read` | `admin_reports` |
 | `adminReportJobs` | GET | `/api/v1/admin/reports/jobs` | `reporting.read` | `admin_reports` |
 | `adminReportProviders` | GET | `/api/v1/admin/reports/providers` | `reporting.read` | `admin_reports` |

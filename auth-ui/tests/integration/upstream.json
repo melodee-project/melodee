@@ -5,15 +5,15 @@
     "sourcePath": "../api",
     "tag": null,
     "commit": null,
-    "contractVersion": "1.18.0",
-    "artifactSha256": "46cd07dcd63431fba34b412c2fdc867dfb03f42d928f3538e9607839cb936fe3"
+    "contractVersion": "1.19.0",
+    "artifactSha256": "1388d2a5ed0fe8297ec203e14fc5e8d19ebd9435eb524109f7cc84d9293f4d10"
   },
   "cli": {
     "repository": "cli",
     "sourcePath": "../cli",
     "commit": null,
-    "version": "2026.12.12",
-    "pinnedContractVersion": "1.18.0",
+    "version": "2026.12.13",
+    "pinnedContractVersion": "1.19.0",
     "compatibleWithPinnedApi": true,
     "note": "The CLI vendors the same 1.18.0 contract artifact. Joint CLI device-authorization verification remains separate work; this suite exercises the browser grant with tests/integration/device-client.mjs, a deterministic native client of the API."
   },

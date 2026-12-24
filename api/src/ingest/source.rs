@@ -590,26 +590,19 @@ fn describe_with_probe(
     }
     audio.sort_by(|left, right| left.1.cmp(&right.1));
 
-    let cue = sidecars
-        .get("cue")
-        .and_then(|paths| paths.first())
-        .map(|path| parse_cue(&read_sidecar(path, "cue")?))
-        .transpose()?;
+    let cue = select_cue_sheet(sidecars.get("cue").map_or(&[], Vec::as_slice), &audio)?;
     let nfo = sidecars
         .get("nfo")
         .and_then(|paths| paths.first())
         .map(|path| parse_nfo(&read_sidecar(path, "nfo")?))
         .transpose()?;
-    let m3us: Vec<M3uPlaylist> = sidecars
-        .get("m3u")
-        .map(|paths| {
-            paths
-                .iter()
-                .map(|path| parse_m3u(&read_sidecar(path, "m3u")?))
-                .collect::<Result<Vec<_>, _>>()
-        })
-        .transpose()?
-        .unwrap_or_default();
+    let m3us: Vec<M3uPlaylist> = sidecars.get("m3u").map_or_default(|paths| {
+        paths
+            .iter()
+            .filter_map(|path| read_sidecar(path, "m3u").ok())
+            .filter_map(|text| parse_m3u(&text).ok())
+            .collect()
+    });
     let m3u = merge_m3u_playlists(&m3us);
     let sfv = sidecars
         .get("sfv")
@@ -992,9 +985,10 @@ fn describe_with_probe(
         }
     }
     // A compilation with different track Artists has no single main Artist from
-    // tags; only a unanimous Artist can be promoted, and Various Artists is never
-    // inferred from disagreement.
-    if main_artist_claims.is_empty() && !track_artists.is_empty() {
+    // tags; only a unanimous Artist can be promoted. On a single-file CUE
+    // image, the container's single embedded ARTIST tag cannot represent every
+    // split track and must not override or conflict with the CUE sheet PERFORMER.
+    if single_file_split.is_none() && main_artist_claims.is_empty() && !track_artists.is_empty() {
         let first = track_artists[0].clone();
         if track_artists
             .iter()
@@ -1065,6 +1059,23 @@ fn describe_with_probe(
         Some(value) if is_various_marker(&value) => (Some("Various Artists".to_owned()), true),
         other => (other, false),
     };
+    // When no album-level main Artist was supplied anywhere (tags, sidecars, or
+    // directory name) and the tracks carry multiple distinct Artists, infer a
+    // Various Artists compilation rather than failing as source.incomplete.
+    if main_artist.is_none()
+        && !release_conflicts.contains(&"main_artist")
+        && track_artists.len() >= 2
+    {
+        let first = &track_artists[0];
+        if track_artists
+            .iter()
+            .skip(1)
+            .any(|artist| !artist_equivalent(artist, first))
+        {
+            main_artist = Some("Various Artists".to_owned());
+            various_artists = true;
+        }
+    }
     let mut year = choose(
         "release_year",
         [
@@ -1555,9 +1566,10 @@ fn describe_with_probe(
                 );
             }
         }
-        if let Some(idx) = audio
-            .iter()
-            .position(|(_, relative, _)| relative == &track.relative_path)
+        if track.segment.is_none()
+            && let Some(idx) = audio
+                .iter()
+                .position(|(_, relative, _)| relative == &track.relative_path)
             && let Some(embedded) = embedded_tags.get(idx)
         {
             add_track_text_claim(
@@ -2353,9 +2365,8 @@ pub fn expected_committed_tracks(root: &Path) -> Option<usize> {
     if audio.is_empty() {
         return None;
     }
-    if let Some(cue_path) = sidecars.get("cue").and_then(|paths| paths.first())
-        && let Ok(text) = read_sidecar(cue_path, "cue")
-        && let Ok(sheet) = parse_cue(&text)
+    if let Ok(Some(sheet)) =
+        select_cue_sheet(sidecars.get("cue").map_or(&[], Vec::as_slice), &audio)
         && sheet.single_file
         && audio.len() == 1
         && cue_references_audio(&sheet, &audio[0].0)
@@ -2364,6 +2375,61 @@ pub fn expected_committed_tracks(root: &Path) -> Option<usize> {
         return Some(sheet.tracks.len());
     }
     Some(audio.len())
+}
+
+fn select_cue_sheet(
+    cue_paths: &[PathBuf],
+    audio: &[(PathBuf, String, FileIdentity)],
+) -> Result<Option<CueSheet>, SourceError> {
+    if cue_paths.is_empty() {
+        return Ok(None);
+    }
+    let mut parsed: Vec<CueSheet> = Vec::new();
+    let mut first_error: Option<SourceError> = None;
+    for path in cue_paths {
+        match read_sidecar(path, "cue").and_then(|text| parse_cue(&text)) {
+            Ok(sheet) => parsed.push(sheet),
+            Err(error) => {
+                first_error.get_or_insert(error);
+            }
+        }
+    }
+    if parsed.is_empty() {
+        return Err(first_error.expect("at least one cue path failed"));
+    }
+    if audio.len() == 1
+        && let Some(matched) = parsed
+            .iter()
+            .find(|sheet| sheet.single_file && cue_references_audio(sheet, &audio[0].0))
+    {
+        return Ok(Some(matched.clone()));
+    }
+    if audio.len() > 1 {
+        let audio_names: Vec<String> = audio
+            .iter()
+            .filter_map(|(path, _, _)| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .map(ToOwned::to_owned)
+            })
+            .collect();
+        if let Some(matched) = parsed.iter().find(|sheet| {
+            !sheet.single_file
+                && sheet.tracks.iter().any(|track| {
+                    track.file.as_deref().is_some_and(|file| {
+                        audio_names
+                            .iter()
+                            .any(|name| name.eq_ignore_ascii_case(file))
+                    })
+                })
+        }) {
+            return Ok(Some(matched.clone()));
+        }
+        if let Some(non_single) = parsed.iter().find(|sheet| !sheet.single_file) {
+            return Ok(Some(non_single.clone()));
+        }
+    }
+    Ok(parsed.into_iter().next())
 }
 
 fn safe_relative(path: &Path) -> Result<String, SourceError> {
@@ -2477,6 +2543,8 @@ pub fn release_classification_for_type(value: Option<&str>) -> ReleaseClassifica
     let lower = value.trim().to_ascii_lowercase();
     if lower.contains("live") {
         ReleaseClassification::Live
+    } else if lower.contains("remix") {
+        ReleaseClassification::Remix
     } else if lower.contains("compil") || lower.contains("greatest hits") {
         ReleaseClassification::Compilation
     } else if lower.contains("soundtrack") || lower == "ost" {
@@ -2487,14 +2555,15 @@ pub fn release_classification_for_type(value: Option<&str>) -> ReleaseClassifica
         ReleaseClassification::Classical
     } else if lower.contains("spoken") || lower.contains("audiobook") {
         ReleaseClassification::SpokenWord
+    } else if lower == "ep" || lower.contains("extended play") {
+        ReleaseClassification::Ep
+    } else if lower.contains("single") || lower.contains("maxi") {
+        ReleaseClassification::Single
     } else if lower.contains("studio")
         || lower.contains("album")
-        || lower == "ep"
-        || lower.contains("single")
         || lower == "lp"
         || lower == "cd"
         || lower == "cds"
-        || lower.contains("maxi")
     {
         ReleaseClassification::Studio
     } else {
@@ -2838,6 +2907,12 @@ fn choose_text<const N: usize>(
             None => chosen = Some((value, source)),
             Some((first, _)) if !MetadataEquivalence::field_equivalent(field, first, &value) => {
                 conflicts.push(field);
+            }
+            Some((first, _)) if field == "release_title" && value.len() < first.len() => {
+                // When two equivalent release titles agree (e.g. "One By One (BVCM-35132)"
+                // in a CUE sheet vs "One By One" in embedded tags), prefer the cleaner
+                // title without trailing edition/catalog markers.
+                chosen = Some((value, source));
             }
             Some(_) => {}
         }
@@ -4291,6 +4366,63 @@ FILE "album.flac" WAVE
         assert_eq!(source.year, Some(1999));
         let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
     }
+
+    #[test]
+    fn unsafe_m3u8_is_ignored_when_audio_tags_are_valid() {
+        let root = temporary_root("unsafe-m3u8").join("Rkomi - A Milano EP (2026)");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("01 - SOTTERRANEO.flac"), b"fixture").expect("audio");
+        std::fs::write(
+            root.join("A Milano.m3u8"),
+            "D:\\Musica\\XIta 2026\\2026 - Rkomi - A Milano\\01 - SOTTERRANEO.flac\n",
+        )
+        .expect("m3u8");
+        let probe = |_: &Path| {
+            Ok(tags::EmbeddedTags {
+                title: Some("SOTTERRANEO".to_owned()),
+                artist: Some("Rkomi".to_owned()),
+                album_artist: Some("Rkomi".to_owned()),
+                album: Some("A Milano".to_owned()),
+                year: Some(2026),
+                track_number: Some(1),
+                ..tags::EmbeddedTags::default()
+            })
+        };
+        let source = describe_with_probe(&root, &probe).expect("unsafe m3u8 should not fail");
+        assert!(!source.sidecars.m3u);
+        assert_eq!(source.title.as_deref(), Some("A Milano"));
+        assert_eq!(source.main_artist.as_deref(), Some("Rkomi"));
+        assert_eq!(source.tracks[0].title.as_deref(), Some("SOTTERRANEO"));
+        let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
+
+    #[test]
+    fn selects_matching_cue_when_multiple_cue_files_exist() {
+        let root = temporary_root("multi-cue").join("Artist - Album (2007)");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("Album.wv"), b"fixture").expect("audio");
+        std::fs::write(
+            root.join("Album.cue"),
+            "PERFORMER \"Artist\"\nTITLE \"Album\"\nREM DATE 2007\n\
+             FILE \"Album.wav\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 01 00:00:00\n\
+               TRACK 02 AUDIO\n    TITLE \"Two\"\n    INDEX 01 03:00:00\n",
+        )
+        .expect("wav cue");
+        std::fs::write(
+            root.join("Album.wv.cue"),
+            "PERFORMER \"Artist\"\nTITLE \"Album\"\nREM DATE 2007\n\
+             FILE \"Album.wv\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 01 00:00:00\n\
+               TRACK 02 AUDIO\n    TITLE \"Two\"\n    INDEX 01 03:00:00\n",
+        )
+        .expect("wv cue");
+        let probe = |_: &Path| Ok(tags::EmbeddedTags::default());
+        let source = describe_with_probe(&root, &probe).expect("multi cue describe");
+        assert_eq!(source.tracks.len(), 2);
+        assert!(source.tracks[0].segment.is_some());
+        assert!(source.tracks[1].segment.is_some());
+        assert_eq!(expected_committed_tracks(&root), Some(2));
+        let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
 }
 
 #[cfg(test)]
@@ -4303,6 +4435,18 @@ mod release_classification_tests {
         assert_eq!(
             release_classification_for_type(Some("Album")),
             ReleaseClassification::Studio
+        );
+        assert_eq!(
+            release_classification_for_type(Some("EP")),
+            ReleaseClassification::Ep
+        );
+        assert_eq!(
+            release_classification_for_type(Some("Single")),
+            ReleaseClassification::Single
+        );
+        assert_eq!(
+            release_classification_for_type(Some("Remix")),
+            ReleaseClassification::Remix
         );
         assert_eq!(
             release_classification_for_type(Some("Live")),

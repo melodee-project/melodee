@@ -1,4 +1,7 @@
 import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
+import { IconArrowDown, IconArrowUp, IconArrowsSort } from "@tabler/icons-react";
+
+export type SortDirection = "asc" | "desc";
 
 export type Column<T> = {
   key: string;
@@ -7,6 +10,8 @@ export type Column<T> = {
   numeric?: boolean;
   width?: string;
   srOnlyHeader?: boolean;
+  /** Whether clicking this column header triggers sorting via `onSort`. */
+  sortable?: boolean;
 };
 
 export type DataTableProps<T> = {
@@ -29,6 +34,12 @@ export type DataTableProps<T> = {
   onToggleRow?: (row: T, checked: boolean) => void;
   /** Toggle every rendered row. */
   onToggleAll?: (checked: boolean) => void;
+  /** Currently sorted column key. */
+  sortKey?: string | null;
+  /** Currently sorted column direction. */
+  sortDirection?: SortDirection;
+  /** Called when a sortable column header is clicked. */
+  onSort?: (key: string) => void;
 };
 
 /**
@@ -53,6 +64,9 @@ export function DataTable<T>({
   selectedKeys,
   onToggleRow,
   onToggleAll,
+  sortKey,
+  sortDirection,
+  onSort,
 }: DataTableProps<T>) {
   const captionId = useId();
   const selectAllRef = useRef<HTMLInputElement>(null);
@@ -99,20 +113,62 @@ export function DataTable<T>({
                   />
                 </th>
               ) : null}
-              {columns.map((column) => (
-                <th
-                  key={column.key}
-                  scope="col"
-                  className={column.numeric ? "numeric" : undefined}
-                  style={column.width ? { width: column.width } : undefined}
-                >
-                  {column.srOnlyHeader ? (
-                    <span className="visually-hidden">{column.header}</span>
-                  ) : (
-                    column.header
-                  )}
-                </th>
-              ))}
+              {columns.map((column) => {
+                const isSortable = Boolean(column.sortable && onSort);
+                const isSorted = isSortable && sortKey === column.key;
+                const ariaSort = isSortable
+                  ? isSorted
+                    ? sortDirection === "asc"
+                      ? "ascending"
+                      : "descending"
+                    : "none"
+                  : undefined;
+                return (
+                  <th
+                    key={column.key}
+                    scope="col"
+                    aria-sort={ariaSort}
+                    className={column.numeric ? "numeric" : undefined}
+                    style={column.width ? { width: column.width } : undefined}
+                  >
+                    {column.srOnlyHeader ? (
+                      <span className="visually-hidden">{column.header}</span>
+                    ) : isSortable ? (
+                      <button
+                        type="button"
+                        onClick={() => onSort?.(column.key)}
+                        style={{
+                          all: "unset",
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                          justifyContent: column.numeric ? "flex-end" : "flex-start",
+                          width: "100%",
+                          color: isSorted ? "var(--text)" : "inherit",
+                        }}
+                      >
+                        <span>{column.header}</span>
+                        {isSorted ? (
+                          sortDirection === "asc" ? (
+                            <IconArrowUp size={13} aria-hidden="true" />
+                          ) : (
+                            <IconArrowDown size={13} aria-hidden="true" />
+                          )
+                        ) : (
+                          <IconArrowsSort
+                            size={13}
+                            aria-hidden="true"
+                            style={{ opacity: 0.45 }}
+                          />
+                        )}
+                      </button>
+                    ) : (
+                      column.header
+                    )}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>

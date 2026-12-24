@@ -20,7 +20,7 @@ pub const AUTO_INGEST_MAX_ALBUMS: usize = 1000;
 // scan (job.scan.limit) and stalls ingestion entirely.
 pub const AUTO_INGEST_MAX_ENTRIES: usize = 4_000_000;
 /// Maximum drop-directory nesting depth searched for release directories.
-pub const AUTO_INGEST_MAX_DEPTH: usize = 4;
+pub const AUTO_INGEST_MAX_DEPTH: usize = 6;
 /// Maximum truly empty directories removed during one auto-ingest scan (ADR-0091).
 pub(crate) const MAX_EMPTY_DIRS_PER_SCAN: usize = 1_000;
 /// Ingest child priority, matching the manually submitted ingest endpoint.
@@ -86,6 +86,8 @@ pub struct AutoIngestScan {
     pub video_only_skipped: usize,
     /// Video files deleted from music-bearing directories.
     pub video_files_deleted: usize,
+    /// Files immediately purged because their extension matched the configured purge list.
+    pub purge_files_deleted: usize,
     /// Music-bearing directories skipped because video deletion failed.
     pub video_delete_failures: usize,
     /// First stable failure reason, for the scan audit.
@@ -258,12 +260,63 @@ pub fn scan_auto_ingest_drop_with_policy<S: std::hash::BuildHasher>(
     )
 }
 
+/// Whether a filename matches any extension in the configured immediate-purge
+/// list (handles both `name.ext` and dotfile markers like `.blackbeard-album`).
+#[must_use]
+pub fn matches_purge_extension(
+    file_name: &str,
+    purge_extensions: &std::collections::BTreeSet<String>,
+) -> bool {
+    if purge_extensions.is_empty() || file_name == ".melodee-volume" || file_name == ".consumed" {
+        return false;
+    }
+    if let Some(ext) = std::path::Path::new(file_name)
+        .extension()
+        .and_then(|value| value.to_str())
+        && purge_extensions.contains(&ext.to_ascii_lowercase())
+    {
+        return true;
+    }
+    if let Some(dot_name) = file_name.strip_prefix('.')
+        && !dot_name.contains('.')
+        && purge_extensions.contains(&dot_name.to_ascii_lowercase())
+    {
+        return true;
+    }
+    false
+}
+
 /// Scan the drop with stable-handled, ignored-path and classification policy.
-#[allow(clippy::too_many_lines)] // explicit bounded walk and video policy
+#[allow(clippy::too_many_lines)] // explicit bounded walk and video/purge policy
 pub fn scan_auto_ingest_drop_with_state<S, I>(
     volume_root: &std::path::Path,
     drop_directory: &str,
     delete_videos: bool,
+    stable_handled: &std::collections::HashMap<String, String, S>,
+    ignored_paths: &std::collections::HashSet<String, I>,
+) -> Result<AutoIngestScan, &'static str>
+where
+    S: std::hash::BuildHasher,
+    I: std::hash::BuildHasher,
+{
+    let empty_purge = std::collections::BTreeSet::new();
+    scan_auto_ingest_drop_with_purge(
+        volume_root,
+        drop_directory,
+        delete_videos,
+        &empty_purge,
+        stable_handled,
+        ignored_paths,
+    )
+}
+
+/// Scan the drop with stable-handled, ignored-path, video and immediate-purge policy.
+#[allow(clippy::too_many_lines)] // explicit bounded walk and video/purge policy
+pub fn scan_auto_ingest_drop_with_purge<S, I>(
+    volume_root: &std::path::Path,
+    drop_directory: &str,
+    delete_videos: bool,
+    purge_extensions: &std::collections::BTreeSet<String>,
     stable_handled: &std::collections::HashMap<String, String, S>,
     ignored_paths: &std::collections::HashSet<String, I>,
 ) -> Result<AutoIngestScan, &'static str>
@@ -326,12 +379,19 @@ where
             }
             let name = entry.file_name();
             let name = name.to_string_lossy().into_owned();
-            if name.starts_with('.') {
-                continue;
-            }
             let metadata =
                 std::fs::symlink_metadata(entry.path()).map_err(|_| "job.source.unsafe")?;
             if metadata.file_type().is_symlink() {
+                continue;
+            }
+            if metadata.is_file()
+                && matches_purge_extension(&name, purge_extensions)
+                && std::fs::remove_file(entry.path()).is_ok()
+            {
+                scan.purge_files_deleted = scan.purge_files_deleted.saturating_add(1);
+                continue;
+            }
+            if name.starts_with('.') {
                 continue;
             }
             if metadata.is_file() {

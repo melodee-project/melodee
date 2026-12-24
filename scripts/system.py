@@ -41,9 +41,12 @@ OPTIONAL_SETTINGS = {'MELODEE_STORAGE_GID', 'MELODEE_APP_DB_PASSWORD', 'MELODEE_
                      'MELODEE_DB_TLS_CA_PATH', 'MELODEE_EDGE_MODE', 'MELODEE_EDGE_PORT',
                      'MELODEE_API_UID', 'MELODEE_API_GID',
                      'MELODEE_JOB_MAX_SLOTS', 'MELODEE_ARTWORK_MAX_BYTES',
+                     'MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS',
                      'MELODEE_LOG_FILTER', 'MELODEE_LOG_BUFFER_CAPACITY',
                      'MELODEE_DEFAULT_PAGE_SIZE', 'MELODEE_MAX_PAGE_SIZE',
                      'MELODEE_AUTO_INGEST_DELETE_VIDEOS',
+                     'MELODEE_AUTO_INGEST_PURGE_EXTENSIONS',
+                     'MELODEE_SPOKEN_WORD_DELETE',
                      'MELODEE_DEVICE_CLIENT_IDS',
                      'MELODEE_DROP_JANITOR_ENFORCE', 'MELODEE_DROP_JANITOR_SETTLE_SECS',
                      'MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS',
@@ -66,6 +69,7 @@ DEVICE_CLIENT_IDS_VALUE_RE = re.compile(r'[A-Za-z0-9_./:@,-]*\Z')
 # Drop-janitor file-type lists are comma-separated lowercase extensions (with an
 # optional leading dot); the comma is structural, and nothing else is accepted.
 JANITOR_EXTENSION_LIST_KEYS = {
+    'MELODEE_AUTO_INGEST_PURGE_EXTENSIONS',
     'MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS',
     'MELODEE_DROP_JANITOR_RESIDUE_EXTENSIONS',
     'MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS',
@@ -314,6 +318,13 @@ def validate_settings(values: dict[str, str]) -> None:
             or not 1 <= int(artwork_max_bytes) <= 536_870_912):
         raise Failure(
             'MELODEE_ARTWORK_MAX_BYTES must be an integer from 1 through 536870912 bytes.'
+        )
+    artwork_daily_requests = values.get('MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS', '')
+    if artwork_daily_requests and (
+            not artwork_daily_requests.isdigit()
+            or not 0 <= int(artwork_daily_requests) <= 100_000):
+        raise Failure(
+            'MELODEE_ARTWORK_PROVIDER_DAILY_REQUESTS must be an integer from 0 (unlimited) through 100000.'
         )
     if not HOST_RE.fullmatch(values['MELODEE_HOSTNAME']):
         raise Failure('Hostname must be a lowercase DNS name, without scheme, port or path.')

@@ -22,18 +22,20 @@ import { adminContinuation } from "../../shared/return-to";
 export function ReleaseMergeDialog({
   opened,
   source,
+  initialTarget = null,
   onClose,
   onMerged,
 }: {
   opened: boolean;
   source: Release;
+  initialTarget?: Release | null;
   onClose: () => void;
   onMerged: (result: ReleaseMergeResult) => void;
 }) {
   const { notify } = useToast();
   const [query, setQuery] = useState("");
   const [debounced] = useDebouncedValue(query.trim(), 250);
-  const [target, setTarget] = useState<Release | null>(null);
+  const [target, setTarget] = useState<Release | null>(initialTarget);
   const [reason, setReason] = useState("");
   const [attempted, setAttempted] = useState(false);
   const [result, setResult] = useState<ReleaseMergeResult | null>(null);
@@ -60,7 +62,7 @@ export function ReleaseMergeDialog({
   const invalid = !preview.data || invalidReason;
   const reset = () => {
     setQuery("");
-    setTarget(null);
+    setTarget(initialTarget);
     setReason("");
     setAttempted(false);
     setResult(null);

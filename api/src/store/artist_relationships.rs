@@ -324,9 +324,9 @@ pub async fn create_relationship(
             "actor must not be blank".to_owned(),
         ));
     }
-    if input.evidence_summary.trim().is_empty() || input.evidence_summary.chars().count() > 2000 {
+    if input.evidence_summary.chars().count() > 2000 {
         return Err(StoreError::InvalidInput(
-            "evidence_summary must be 1..=2000 characters".to_owned(),
+            "evidence_summary must be at most 2000 characters".to_owned(),
         ));
     }
     PartialDate::validate_range(input.start, input.end).map_err(StoreError::InvalidInput)?;
@@ -390,19 +390,22 @@ pub async fn create_relationship(
         }
     })?;
 
-    sqlx::query(
-        "INSERT INTO artist_relationship_evidence \
-         (relationship_id, source_kind, source_ref, evidence_summary, confidence, recorded_by) \
-         VALUES ($1, $2, $3, $4, $5, $6)",
-    )
-    .bind(inserted)
-    .bind(input.evidence_source_kind.as_str())
-    .bind(input.evidence_source_ref.as_deref())
-    .bind(input.evidence_summary.trim())
-    .bind(input.evidence_confidence.as_deref())
-    .bind(actor.trim())
-    .execute(&mut *tx)
-    .await?;
+    let trimmed_summary = input.evidence_summary.trim();
+    if !trimmed_summary.is_empty() {
+        sqlx::query(
+            "INSERT INTO artist_relationship_evidence \
+             (relationship_id, source_kind, source_ref, evidence_summary, confidence, recorded_by) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(inserted)
+        .bind(input.evidence_source_kind.as_str())
+        .bind(input.evidence_source_ref.as_deref())
+        .bind(trimmed_summary)
+        .bind(input.evidence_confidence.as_deref())
+        .bind(actor.trim())
+        .execute(&mut *tx)
+        .await?;
+    }
 
     let detail = format!(
         "type={} source={} target={} status={} source_kind={}",

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "distribution_version": "1.18.0",
+  "distribution_version": "1.19.0",
   "status": "candidate",
   "status_note": "Minor 1.18.0 adds the optional local MusicBrainz PostgreSQL mirror and Release/Artist lookup workflows (ADR-0104), explicit native playback presence, seeded random Track pagination and opt-in playlist dynamic counts (ADR-0105), unified server log viewing, configurable pagination defaults, redirected manual artwork URL fetching (ADR-0103), and streamlined catalog curation authorization (ADR-0102). Admin UI and CLI advance to 2026.12.12 and Auth UI advances to 2026.12.3. Component images are published to GHCR and pinned by registry-confirmed multi-arch index digest for this release. Qualification status is unchanged (candidate).",
   "platforms": [
@@ -10,25 +10,25 @@
   "components": {
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
-      "source_version": "1.18.0",
+      "source_version": "1.19.0",
       "image": "ghcr.io/melodee-project/melodee-api:1.18.0@sha256:3073d422f6002bb1458ff1dcc8dc9d8cfa54a43692411f5945c84a3b27af73d5",
       "env": "MELODEE_API_IMAGE"
     },
     "admin-ui": {
       "repository": "ghcr.io/melodee-project/melodee-admin-ui",
-      "source_version": "2026.12.12",
+      "source_version": "2026.12.13",
       "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.12@sha256:c9c6bce0505e38f09371a1cc212a3171e75cdea5e17ec80f3199785370769dbc",
       "env": "MELODEE_ADMIN_UI_IMAGE"
     },
     "auth-ui": {
       "repository": "ghcr.io/melodee-project/melodee-auth-ui",
-      "source_version": "2026.12.3",
+      "source_version": "2026.12.4",
       "image": "ghcr.io/melodee-project/melodee-auth-ui:2026.12.3@sha256:5d04a49543a7fc36bad468454f3f2a8620fa599672224c021046011e6f178b24",
       "env": "MELODEE_AUTH_UI_IMAGE"
     },
     "cli": {
       "repository": "ghcr.io/melodee-project/melodee-cli",
-      "source_version": "2026.12.12",
+      "source_version": "2026.12.13",
       "image": "ghcr.io/melodee-project/melodee-cli:2026.12.12@sha256:6934f371a81d218ab34210f81858d067e1800d91cd0433811ca6eea35aef5924",
       "env": "MELODEE_CLI_IMAGE"
     },

@@ -83,7 +83,7 @@ pub const FIELDS: [FieldSpec; 23] = [
         scope: "catalog",
         cost: "related",
         sortable: false,
-        description: "studio, live, compilation, soundtrack, original_cast, classical, spoken_word or other.",
+        description: "studio, ep, single, live, compilation, remix, soundtrack, original_cast, classical, spoken_word or other.",
     },
     FieldSpec {
         name: "artist.name",

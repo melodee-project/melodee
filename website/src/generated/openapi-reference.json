@@ -2,9 +2,9 @@
   "schema": 1,
   "status": "imported",
   "title": "Melodee Native API",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "openapi": "3.1.0",
-  "description": "Melodee native API. Release 1.18.0: a MINOR release over the published 1.17.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0102, ADR-0103, ADR-0104, ADR-0105. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+  "description": "Melodee native API. Release 1.19.0: a MINOR release over the published 1.18.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0014, ADR-0016, ADR-0090, ADR-0094, ADR-0097. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
   "license": {
     "name": "MIT",
     "identifier": "MIT"
@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "46cd07dcd63431fba34b412c2fdc867dfb03f42d928f3538e9607839cb936fe3"
+    "sha256": "1388d2a5ed0fe8297ec203e14fc5e8d19ebd9435eb524109f7cc84d9293f4d10"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 165
+      "count": 167
     },
     {
       "name": "favorites",
@@ -75,8 +75,8 @@
       "count": 2
     }
   ],
-  "pathCount": 274,
-  "operationCount": 336,
+  "pathCount": 276,
+  "operationCount": 338,
   "operations": [
     {
       "method": "GET",
@@ -4044,6 +4044,61 @@
         {
           "status": "403",
           "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/configuration/purge-extensions",
+      "operationId": "adminUpdatePurgeExtensions",
+      "anchor": "operation-adminupdatepurgeextensions",
+      "tag": "admin",
+      "summary": "Update inbound immediate-purge file extensions",
+      "description": "Update MELODEE_AUTO_INGEST_PURGE_EXTENSIONS live in the database without restarting the API. Rejects invalid extension tokens and audio extensions. Requires admin_jobs capability or operations.write scope.",
+      "deprecated": false,
+      "security": "cookieSession, bearerAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "UpdatePurgeExtensionsRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Updated purge extensions setting",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid extension list or audio extension rejected",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Insufficient capability",
           "contentTypes": [
             "application/json"
           ]
@@ -8460,6 +8515,42 @@
           "status": "404",
           "description": "Not found",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/highlights",
+      "operationId": "adminReportHighlights",
+      "anchor": "operation-adminreporthighlights",
+      "tag": "admin",
+      "summary": "Library records and listening highlights",
+      "description": "Returns notable catalog records and listening highlights (artist with most releases/tracks, release with most tracks, longest release/track, oldest/newest release, and most played artist/release/track). Requires admin_reports capability or reporting.read scope.",
+      "deprecated": false,
+      "security": "cookieSession, bearerAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Library highlights report",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication required",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Insufficient capability",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },

@@ -9,7 +9,7 @@
 
 use axum::Json;
 use axum::extract::{Extension, State};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{ApiError, Authenticated, require_capability};
 use crate::http::AppState;
@@ -92,7 +92,7 @@ fn section(key: &str, title: &str, values: Vec<ConfigurationValueDto>) -> Config
 }
 
 #[allow(clippy::too_many_lines)] // one explicit projection of the environment
-fn report() -> ConfigurationReportDto {
+fn report(purge_override: Option<String>) -> ConfigurationReportDto {
     use crate::config as env;
     ConfigurationReportDto {
         generated_at_millis: i64::try_from(super::system_now_ms()).unwrap_or(i64::MAX),
@@ -250,6 +250,19 @@ fn report() -> ConfigurationReportDto {
                 "Ingestion and operations",
                 vec![
                     value(env::ENV_AUTO_INGEST_DELETE_VIDEOS, false),
+                    {
+                        let mut item = value(env::ENV_AUTO_INGEST_PURGE_EXTENSIONS, false);
+                        if let Some(raw) = purge_override {
+                            let trimmed = raw.trim().to_owned();
+                            item.configured = !trimmed.is_empty();
+                            item.value = (!trimmed.is_empty()).then_some(trimmed);
+                        }
+                        item.note = Some(
+                            "Editable live in Admin UI (overrides startup env without restart)."
+                                .to_owned(),
+                        );
+                        item
+                    },
                     value(env::ENV_SPOKEN_WORD_DELETE, false),
                     value(env::ENV_DROP_JANITOR_ENFORCE, false),
                     value(env::ENV_DROP_JANITOR_SETTLE_SECS, false),
@@ -281,11 +294,72 @@ fn report() -> ConfigurationReportDto {
     }
 }
 
+/// Request body for `PUT /api/v1/admin/configuration/purge-extensions`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdatePurgeExtensionsRequest {
+    /// Comma-separated file extensions to purge (empty clears the list).
+    pub extensions: String,
+}
+
+/// Response body for `PUT /api/v1/admin/configuration/purge-extensions`.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PurgeExtensionsSettingDto {
+    /// Setting key (`MELODEE_AUTO_INGEST_PURGE_EXTENSIONS`).
+    pub key: String,
+    /// Normalized comma-separated string stored in the database.
+    pub value: String,
+    /// Normalized individual extensions.
+    pub extensions: Vec<String>,
+}
+
 /// `GET /api/v1/admin/configuration`
 pub async fn configuration(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
 ) -> Result<Json<ConfigurationReportDto>, ApiError> {
     require_capability(&state, &authenticated, CAPABILITY).await?;
-    Ok(Json(report()))
+    let purge_override = if let Some(api) = state.api() {
+        crate::store::operations::get_runtime_setting(
+            api.pool(),
+            crate::config::ENV_AUTO_INGEST_PURGE_EXTENSIONS,
+        )
+        .await
+        .ok()
+        .flatten()
+    } else {
+        None
+    };
+    Ok(Json(report(purge_override)))
+}
+
+/// `PUT /api/v1/admin/configuration/purge-extensions`
+pub async fn update_purge_extensions(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Json(body): Json<UpdatePurgeExtensionsRequest>,
+) -> Result<Json<PurgeExtensionsSettingDto>, ApiError> {
+    require_capability(&state, &authenticated, CAPABILITY).await?;
+    let api = state
+        .api()
+        .ok_or_else(|| ApiError::unavailable("database unavailable"))?;
+    let parsed = crate::config::parse_purge_extensions_str(&body.extensions)
+        .map_err(|reason| ApiError::bad_request("invalid_input", reason))?;
+    let extensions: Vec<String> = parsed.into_iter().collect();
+    let normalized = extensions.join(",");
+    let actor = authenticated.account_public();
+    crate::store::operations::set_runtime_setting(
+        api.pool(),
+        crate::config::ENV_AUTO_INGEST_PURGE_EXTENSIONS,
+        &normalized,
+        Some(&actor),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(Json(PurgeExtensionsSettingDto {
+        key: crate::config::ENV_AUTO_INGEST_PURGE_EXTENSIONS.to_owned(),
+        value: normalized,
+        extensions,
+    }))
 }

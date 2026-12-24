@@ -85,6 +85,7 @@ async fn main() -> ExitCode {
             shutdown,
             settings.job_max_slots(),
             settings.auto_ingest_delete_videos(),
+            settings.auto_ingest_purge_extensions().clone(),
             settings.spoken_word_delete(),
             settings.drop_janitor().clone(),
             settings.artwork_remote().clone(),
@@ -311,11 +312,13 @@ async fn storage_command(args: &[String]) -> ExitCode {
 /// All concurrency, scheduler and cancellation logic lives in
 /// [`melodee_api::jobs_runtime::run_worker`]; this binary only registers the
 /// handler set and the process shutdown token.
+#[allow(clippy::too_many_arguments)] // binary entrypoint wiring independent validated Settings fields into LibraryHandlers
 async fn worker_loop(
     pool: sqlx::PgPool,
     shutdown: melodee_api::cancel::CancellationToken,
     max_slots: usize,
     auto_ingest_delete_videos: bool,
+    auto_ingest_purge_extensions: std::collections::BTreeSet<String>,
     spoken_word_delete: bool,
     drop_janitor: melodee_api::ingest::janitor::JanitorPolicy,
     artwork_remote: melodee_api::artwork_providers::ArtworkRemoteSettings,
@@ -323,6 +326,7 @@ async fn worker_loop(
     let handlers = Arc::new(
         LibraryHandlers::new()
             .with_delete_videos(auto_ingest_delete_videos)
+            .with_purge_extensions(auto_ingest_purge_extensions)
             .with_delete_excluded_content(spoken_word_delete)
             .with_janitor(drop_janitor)
             .with_artwork_settings(artwork_remote),

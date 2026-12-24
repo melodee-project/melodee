@@ -1847,3 +1847,39 @@ pub async fn prune_operational_history_with(
     .rows_affected();
     Ok(report)
 }
+
+/// Read a durable runtime operational setting override from `runtime_setting`.
+///
+/// # Errors
+/// Returns [`StoreError`] on database failure.
+pub async fn get_runtime_setting(pool: &PgPool, key: &str) -> Result<Option<String>, StoreError> {
+    let row: Option<(String,)> = sqlx::query_as("SELECT value FROM runtime_setting WHERE key = $1")
+        .bind(key)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.map(|(value,)| value))
+}
+
+/// Upsert a durable runtime operational setting override into `runtime_setting`.
+///
+/// # Errors
+/// Returns [`StoreError`] on database failure.
+pub async fn set_runtime_setting(
+    pool: &PgPool,
+    key: &str,
+    value: &str,
+    actor: Option<&str>,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO runtime_setting (key, value, updated_at, updated_by) \
+         VALUES ($1, $2, now(), $3) \
+         ON CONFLICT (key) DO UPDATE \
+         SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by",
+    )
+    .bind(key)
+    .bind(value)
+    .bind(actor)
+    .execute(pool)
+    .await?;
+    Ok(())
+}

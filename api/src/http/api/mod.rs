@@ -1058,6 +1058,10 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
             "/api/v1/admin/configuration",
             get(configuration::configuration),
         )
+        .route(
+            "/api/v1/admin/configuration/purge-extensions",
+            put(configuration::update_purge_extensions),
+        )
         .route("/api/v1/admin/doctor", get(doctor::doctor))
         .route("/api/v1/admin/logs", get(logs::list))
         .route("/api/v1/admin/now-playing", get(now_playing::admin_list))
@@ -1391,6 +1395,7 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
             axum::routing::delete(providers::reset),
         )
         .route("/api/v1/admin/reports/catalog", get(reports::catalog))
+        .route("/api/v1/admin/reports/highlights", get(reports::highlights))
         .route(
             "/api/v1/admin/reports/completeness",
             get(reports::completeness),
@@ -1954,6 +1959,9 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         // operations administration must not imply report-store authority.
         return (method == "GET").then_some("reporting.read");
     }
+    if path == "/api/v1/admin/configuration/purge-extensions" {
+        return (method == "PUT").then_some("operations.write");
+    }
     if path == "/api/v1/admin/configuration"
         || path == "/api/v1/admin/doctor"
         || path == "/api/v1/admin/logs"
@@ -2216,6 +2224,7 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
         || path.starts_with("/api/v1/admin/notifications")
         || path == "/api/v1/admin/metrics"
         || path == "/api/v1/admin/configuration"
+        || path == "/api/v1/admin/configuration/purge-extensions"
         || path == "/api/v1/admin/doctor"
         || path == "/api/v1/admin/logs"
     {

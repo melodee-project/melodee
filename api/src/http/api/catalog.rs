@@ -1195,7 +1195,7 @@ fn decode_random_cursor(value: &str) -> Result<RandomCursorPayload, ApiError> {
     }
     let payload: RandomCursorPayload = serde_json::from_slice(&bytes)
         .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
-    if payload.v != 1
+    if payload.v != 2
         || payload.fingerprint.len() != 64
         || payload.key.len() != 32
         || sqlx::types::Uuid::parse_str(&payload.id).is_err()
@@ -1361,7 +1361,7 @@ pub async fn random_tracks(
                 return Err(ApiError::internal("seeded random page was empty"));
             };
             Some(encode_random_cursor(&RandomCursorPayload {
-                v: 1,
+                v: 2,
                 fingerprint,
                 key: last.sort_key.clone(),
                 id: last.public_id.to_string(),

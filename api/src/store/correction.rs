@@ -532,8 +532,11 @@ pub async fn update_release_classification(
 ) -> Result<i64, StoreError> {
     let allowed = [
         "studio",
+        "ep",
+        "single",
         "live",
         "compilation",
+        "remix",
         "soundtrack",
         "original_cast",
         "classical",

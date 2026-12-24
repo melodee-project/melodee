@@ -978,6 +978,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/reports/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library records and listening highlights
+         * @description Returns notable catalog records and listening highlights (artist with most releases/tracks, release with most tracks, longest release/track, oldest/newest release, and most played artist/release/track). Requires admin_reports capability or reporting.read scope.
+         */
+        get: operations["adminReportHighlights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reports/catalog": {
         parameters: {
             query?: never;
@@ -4252,6 +4272,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/configuration/purge-extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update inbound immediate-purge file extensions
+         * @description Update MELODEE_AUTO_INGEST_PURGE_EXTENSIONS live in the database without restarting the API. Rejects invalid extension tokens and audio extensions. Requires admin_jobs capability or operations.write scope.
+         */
+        put: operations["adminUpdatePurgeExtensions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/doctor": {
         parameters: {
             query?: never;
@@ -5455,6 +5495,61 @@ export interface components {
             host: string;
             consecutiveFailures: number;
             openedUntilMs?: number | null;
+        };
+        ArtistHighlight: {
+            /** Format: uuid */
+            artistId: string;
+            artistName: string;
+            /** Format: int64 */
+            releaseCount: number;
+            /** Format: int64 */
+            trackCount: number;
+            /** Format: int64 */
+            playCount: number;
+        };
+        ReleaseHighlight: {
+            /** Format: uuid */
+            releaseId: string;
+            releaseTitle: string;
+            /** Format: uuid */
+            artistId: string;
+            artistName: string;
+            originalYear: number;
+            /** Format: int64 */
+            trackCount: number;
+            /** Format: int64 */
+            totalDurationMs: number;
+            /** Format: int64 */
+            playCount: number;
+        };
+        TrackHighlight: {
+            /** Format: uuid */
+            trackId: string;
+            trackTitle: string;
+            /** Format: uuid */
+            releaseId?: string | null;
+            releaseTitle?: string | null;
+            /** Format: uuid */
+            artistId?: string | null;
+            artistName?: string | null;
+            /** Format: int64 */
+            durationMs: number;
+            /** Format: int64 */
+            playCount: number;
+        };
+        ReportHighlights: {
+            artistMostReleases?: components["schemas"]["ArtistHighlight"] | null;
+            artistMostTracks?: components["schemas"]["ArtistHighlight"] | null;
+            releaseMostTracks?: components["schemas"]["ReleaseHighlight"] | null;
+            longestRelease?: components["schemas"]["ReleaseHighlight"] | null;
+            longestTrack?: components["schemas"]["TrackHighlight"] | null;
+            oldestRelease?: components["schemas"]["ReleaseHighlight"] | null;
+            newestRelease?: components["schemas"]["ReleaseHighlight"] | null;
+            mostPlayedArtist?: components["schemas"]["ArtistHighlight"] | null;
+            mostPlayedRelease?: components["schemas"]["ReleaseHighlight"] | null;
+            mostPlayedTrack?: components["schemas"]["TrackHighlight"] | null;
+            /** Format: date-time */
+            generatedAt: string;
         };
         ReportCatalog: {
             artists: number;
@@ -7383,7 +7478,7 @@ export interface components {
             /** Format: uuid */
             mainArtistId?: string;
             /** @enum {string} */
-            classification?: "studio" | "live" | "compilation" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
+            classification?: "studio" | "ep" | "single" | "live" | "compilation" | "remix" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
             /** @enum {string} */
             kind?: "real" | "virtual";
             musicbrainzReleaseId?: string;
@@ -8311,7 +8406,7 @@ export interface components {
             notes?: string;
             evidenceSourceKind?: string;
             evidenceSourceRef?: string;
-            evidenceSummary: string;
+            evidenceSummary?: string;
             evidenceConfidence?: string;
         };
         UpdateArtistRelationshipRequest: {
@@ -8347,7 +8442,7 @@ export interface components {
             /** Format: uuid */
             mainArtistId?: string;
             /** @enum {string} */
-            classification?: "studio" | "live" | "compilation" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
+            classification?: "studio" | "ep" | "single" | "live" | "compilation" | "remix" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
         };
         TagProjection: {
             title?: string | null;
@@ -8412,6 +8507,15 @@ export interface components {
             title: string;
             values: components["schemas"]["ConfigurationValue"][];
             key: string;
+        };
+        UpdatePurgeExtensionsRequest: {
+            /** @description Comma-separated non-audio file extensions to immediately purge from inbound drops (empty clears the list). */
+            extensions: string;
+        };
+        PurgeExtensionsSetting: {
+            key: string;
+            value: string;
+            extensions: string[];
         };
         ConfigurationReport: {
             /** Format: int64 */
@@ -9081,6 +9185,7 @@ export interface components {
             state: "pending" | "running" | "succeeded" | "skipped" | "failed" | "needs_review" | "cancelled";
             attempts: number;
             outcomeCode?: string | null;
+            outcomeDetail?: string | null;
             provider?: string | null;
             /** Format: uuid */
             resultArtworkId?: string | null;
@@ -12787,6 +12892,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    adminReportHighlights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Library highlights report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportHighlights"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };
@@ -24973,6 +25116,57 @@ export interface operations {
                 };
             };
             /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminUpdatePurgeExtensions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePurgeExtensionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated purge extensions setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurgeExtensionsSetting"];
+                };
+            };
+            /** @description Invalid extension list or audio extension rejected */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient capability */
             403: {
                 headers: {
                     [name: string]: unknown;

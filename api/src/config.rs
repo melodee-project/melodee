@@ -133,6 +133,8 @@ pub const DEFAULT_JOB_MAX_SLOTS: usize = 4;
 pub const ENV_AUTO_INGEST_DELETE_VIDEOS: &str = "MELODEE_AUTO_INGEST_DELETE_VIDEOS";
 /// Default for [`ENV_AUTO_INGEST_DELETE_VIDEOS`]: delete videos in mixed folders.
 pub const DEFAULT_AUTO_INGEST_DELETE_VIDEOS: bool = true;
+/// Optional comma-separated file extensions to immediately purge from inbound drops.
+pub const ENV_AUTO_INGEST_PURGE_EXTENSIONS: &str = "MELODEE_AUTO_INGEST_PURGE_EXTENSIONS";
 
 /// Delete excluded content (spoken word) from the inbound drop (ADR-0084).
 ///
@@ -185,6 +187,8 @@ pub struct Settings {
     pub job_max_slots: usize,
     /// Whether the watcher deletes video files from music-bearing drop folders.
     pub auto_ingest_delete_videos: bool,
+    /// File extensions immediately purged from inbound drops during scan.
+    pub auto_ingest_purge_extensions: std::collections::BTreeSet<String>,
     /// Delete excluded (spoken-word) source files from the drop (ADR-0084).
     pub spoken_word_delete: bool,
     /// Drop-janitor policy (report-only by default; enforce is owner-gated).
@@ -243,6 +247,12 @@ impl Settings {
     #[must_use]
     pub fn auto_ingest_delete_videos(&self) -> bool {
         self.auto_ingest_delete_videos
+    }
+
+    /// Configured extensions to immediately purge from inbound drops.
+    #[must_use]
+    pub fn auto_ingest_purge_extensions(&self) -> &std::collections::BTreeSet<String> {
+        &self.auto_ingest_purge_extensions
     }
 
     /// Whether excluded (spoken-word) source files are deleted from the drop.
@@ -391,6 +401,7 @@ impl Settings {
         let log_buffer_capacity = parse_log_buffer_capacity(&vars)?;
         let (default_page_size, max_page_size) = parse_pagination(&vars)?;
         let auto_ingest_delete_videos = parse_auto_ingest_delete_videos(&vars)?;
+        let auto_ingest_purge_extensions = parse_auto_ingest_purge_extensions(&vars)?;
         let spoken_word_delete =
             parse_optional_bool(&vars, ENV_SPOKEN_WORD_DELETE, DEFAULT_SPOKEN_WORD_DELETE)?;
         let drop_janitor = parse_drop_janitor(&vars)?;
@@ -490,6 +501,7 @@ impl Settings {
             db_max_connections,
             job_max_slots,
             auto_ingest_delete_videos,
+            auto_ingest_purge_extensions,
             spoken_word_delete,
             drop_janitor,
             smtp,
@@ -1437,6 +1449,50 @@ fn parse_auto_ingest_delete_videos(
             value: value.to_owned(),
         }),
     }
+}
+
+/// Parse and validate a comma-separated list of immediate-purge extensions.
+///
+/// Empty input returns an empty set. Audio extensions are rejected so music
+/// files can never be purged by a configuration typo.
+///
+/// # Errors
+/// Returns a human-readable reason string if any entry is invalid or is an audio extension.
+pub fn parse_purge_extensions_str(raw: &str) -> Result<std::collections::BTreeSet<String>, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(std::collections::BTreeSet::new());
+    }
+    let audio_exts = crate::ingest::inbound::scan::auto_ingest_audio_extensions();
+    let mut extensions = std::collections::BTreeSet::new();
+    for part in trimmed.split(',') {
+        let candidate = part.trim().trim_start_matches('.').to_ascii_lowercase();
+        if candidate.is_empty()
+            || candidate.len() > 32
+            || !candidate
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+        {
+            return Err(format!("{part:?} is not a valid file extension"));
+        }
+        if audio_exts.contains(&candidate.as_str()) {
+            return Err(format!("audio extension {candidate:?} cannot be purged"));
+        }
+        extensions.insert(candidate);
+    }
+    Ok(extensions)
+}
+
+fn parse_auto_ingest_purge_extensions(
+    vars: &std::collections::BTreeMap<String, String>,
+) -> Result<std::collections::BTreeSet<String>, ConfigError> {
+    let Some(raw) = vars.get(ENV_AUTO_INGEST_PURGE_EXTENSIONS) else {
+        return Ok(std::collections::BTreeSet::new());
+    };
+    parse_purge_extensions_str(raw).map_err(|reason| ConfigError::InvalidCapacity {
+        variable: ENV_AUTO_INGEST_PURGE_EXTENSIONS,
+        reason,
+    })
 }
 
 fn parse_drop_janitor(

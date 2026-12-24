@@ -23,7 +23,15 @@ function CardShell({ to, className, children, label }: CardShellProps) {
 }
 
 /** Reusable Artist identity card. The name is the accessible link text. */
-export function ArtistCard({ artist, to }: { artist: Artist; to?: string }) {
+export function ArtistCard({
+  artist,
+  to,
+  eyebrow = "Artist",
+}: {
+  artist: Pick<Artist, "id" | "name">;
+  to?: string;
+  eyebrow?: string;
+}) {
   return (
     <CardShell
       className="media-card artist-card"
@@ -34,7 +42,7 @@ export function ArtistCard({ artist, to }: { artist: Artist; to?: string }) {
         <ArtworkThumbnail ownerKind="artist" ownerId={artist.id} />
       </div>
       <div className="media-card-body">
-        <span className="media-card-eyebrow">Artist</span>
+        <span className="media-card-eyebrow">{eyebrow}</span>
         <strong className="media-card-title">{artist.name}</strong>
       </div>
     </CardShell>

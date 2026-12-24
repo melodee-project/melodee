@@ -166,6 +166,10 @@ const SystemLogsPage = lazyPage(
   () => import("../features/system/SystemLogsPage"),
   "SystemLogsPage",
 );
+const StatisticsPage = lazyPage(
+  () => import("../features/reports/StatisticsPage"),
+  "StatisticsPage",
+);
 const ReportCatalogPage = lazyPage(
   () => import("../features/reports/ReportCatalogPage"),
   "ReportCatalogPage",
@@ -355,6 +359,7 @@ export const router = createBrowserRouter(
         { path: "storage/assets/:assetId", element: <AssetDetailPage /> },
         { path: "library/artwork/maintenance", element: <ArtworkMaintenancePage /> },
         { path: "library/artwork/:ownerKind/:ownerId", element: <ArtworkPage /> },
+        { path: "reports/statistics", element: <StatisticsPage /> },
         { path: "reports/catalog", element: <ReportCatalogPage /> },
         { path: "reports/completeness", element: <ReportCompletenessPage /> },
         {
