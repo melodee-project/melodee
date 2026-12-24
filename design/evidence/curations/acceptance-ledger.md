@@ -40,10 +40,10 @@ HTTP transports only. No production database, NAS or media was touched.
 | T24 | CUR-14 | `curation_examples...` asserts sales/readers overlap intersection 3 and union 10; `api_v1` Curation admin test covers planner and saved views | PASS (API); daily snapshot and fulfillment-cause replay remains |
 | T25 | CUR-15 | `curations::combined_entry_split_preserves_the_parent_rank`; `curations::portable_import...`; `curations::qualification_policy_preview...`; parser suite; `curation_examples...` round-trips all four portable fixtures | PASS (API/store); reference post-merge split not independently repeated in the fixture test |
 
-## Final gates executed at commit `0392836`
+## Final gates executed at commit `9436db0`
 
 - `make check`: PASS — 4 component gates (`api`, `admin-ui`, `auth-ui`, `cli`).
-- Full API gate: PASS — 41 checks, including the Curation database suite.
+- Full API gate: PASS — 41 checks, including the Curation database suite and fixture acceptance test.
 - CLI gate: PASS — 18 checks.
 - Admin UI gate: PASS with Node `22.23.4` / npm `10.9.8`.
 - `make contracts-check`, `make versions`, CI hardening and ADR checks: PASS.
