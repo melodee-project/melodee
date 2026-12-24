@@ -21,6 +21,11 @@ pub enum Command {
         #[command(subcommand)]
         command: ReportsCommand,
     },
+    /// Import, review, activate and inspect Curation lists.
+    Curation {
+        #[command(subcommand)]
+        command: CurationCommand,
+    },
     /// Inspect and control durable jobs and schedules.
     Jobs {
         #[command(subcommand)]
@@ -155,6 +160,8 @@ pub enum ReportsCommand {
     /// Release completeness gaps between observed source counts and committed
     /// catalog memberships (ADR-0053).
     Completeness(CompletenessArgs),
+    /// Distinct missing Release references across Curations.
+    CurationMissing(CurationMissingArgs),
     /// Releases with no current primary artwork.
     MissingReleaseArtwork(ReportArgs),
     /// Artists with no current artist image.
@@ -203,6 +210,19 @@ pub struct CompletenessArgs {
     pub out: Option<PathBuf>,
 }
 
+#[derive(clap::Args, Debug)]
+pub struct CurationMissingArgs {
+    /// Minimum distinct Curation count.
+    #[arg(long)]
+    pub min_curations: Option<u32>,
+    /// Include explicitly Ignored references.
+    #[arg(long)]
+    pub include_ignored: bool,
+    /// Write output to a file.
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+}
+
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub enum SnapshotKind {
     Catalog,
@@ -222,6 +242,318 @@ impl SnapshotKind {
             Self::Providers => "providers",
         }
     }
+}
+
+#[derive(Subcommand, Debug)]
+pub enum CurationCommand {
+    /// Create a reviewed import from a URL, file or pasted text.
+    Import(CurationImportArgs),
+    /// Show a staged import and its extraction diagnostics.
+    Preview {
+        /// Import public id.
+        id: String,
+    },
+    /// Show one Curation summary.
+    Get {
+        /// Curation public id.
+        id: String,
+    },
+    /// Publish one reviewed import revision.
+    Apply {
+        /// Import public id.
+        id: String,
+        /// Reviewed draft revision.
+        #[arg(long)]
+        revision: i64,
+        /// Confirm publication.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List Curations.
+    List(CurationListArgs),
+    /// Inspect Curation entries.
+    Show(CurationShowArgs),
+    /// Archive a Curation while retaining its history.
+    Archive {
+        /// Curation public id.
+        id: String,
+        /// Current Curation revision.
+        #[arg(long)]
+        revision: i64,
+        /// Confirm archive.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Restore an archived Curation.
+    Restore {
+        /// Curation public id.
+        id: String,
+        /// Current Curation revision.
+        #[arg(long)]
+        revision: i64,
+        /// Confirm restore.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Export the active edition as portable JSON.
+    Export {
+        /// Curation public id.
+        id: String,
+        /// Write the portable document to a file.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Update Curation metadata from a JSON body.
+    Update {
+        /// Curation public id.
+        id: String,
+        /// JSON body file.
+        #[arg(long)]
+        data_file: PathBuf,
+        /// Confirm the mutation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List immutable editions.
+    EditionList {
+        /// Curation public id.
+        id: String,
+    },
+    /// Activate one reviewed edition.
+    EditionActivate {
+        /// Curation public id.
+        id: String,
+        /// Edition public id.
+        edition: String,
+        /// Current Curation revision.
+        #[arg(long)]
+        revision: i64,
+        /// Confirm activation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List Curation sources.
+    SourceList,
+    /// Show one Curation source.
+    SourceShow {
+        /// Source public id.
+        id: String,
+    },
+    /// Create a Curation source from a JSON body.
+    SourceCreate {
+        /// JSON body file.
+        #[arg(long)]
+        data_file: PathBuf,
+        /// Confirm creation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Update a Curation source from a JSON body.
+    SourceUpdate {
+        /// Source public id.
+        id: String,
+        /// JSON body file.
+        #[arg(long)]
+        data_file: PathBuf,
+        /// Confirm the mutation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List imports.
+    ImportList,
+    /// Cancel a staged import.
+    ImportCancel {
+        /// Import public id.
+        id: String,
+        /// Confirm cancellation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Show one reference identity and its memberships.
+    Reference {
+        /// Reference public id.
+        id: String,
+    },
+    /// Set shared Wanted/Ignored preference from a JSON body.
+    Preference {
+        /// Reference public id.
+        id: String,
+        /// JSON body file.
+        #[arg(long)]
+        data_file: PathBuf,
+        /// Confirm the mutation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Merge this reference into another from a JSON body.
+    MergeReference {
+        /// Source reference public id.
+        id: String,
+        /// JSON body file.
+        #[arg(long)]
+        data_file: PathBuf,
+        /// Confirm the merge.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Reverse a reference merge from a JSON body.
+    SplitReference {
+        /// Reference public id.
+        id: String,
+        /// JSON body file.
+        #[arg(long)]
+        data_file: PathBuf,
+        /// Confirm the split.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Split one combined entry from a JSON body.
+    SplitEntry {
+        /// Curation public id.
+        curation: String,
+        /// Entry public id.
+        entry: String,
+        /// JSON body file.
+        #[arg(long)]
+        data_file: PathBuf,
+        /// Confirm the split.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Read one qualification policy.
+    PolicyGet {
+        /// Scope kind (default instance).
+        #[arg(long)]
+        scope_kind: Option<String>,
+        /// Source or Curation public id.
+        #[arg(long)]
+        scope_id: Option<String>,
+    },
+    /// Save a qualification policy from a JSON body.
+    PolicySet {
+        /// JSON body file.
+        #[arg(long)]
+        data_file: PathBuf,
+        /// Confirm the mutation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Preview a qualification policy from a JSON body.
+    PolicyPreview {
+        /// JSON body file.
+        #[arg(long)]
+        data_file: PathBuf,
+    },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum CurationImportKind {
+    Url,
+    Paste,
+    Json,
+    Csv,
+    Tsv,
+    Html,
+    Markdown,
+    Xlsx,
+}
+
+impl CurationImportKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Url => "url",
+            Self::Paste => "paste",
+            Self::Json => "json",
+            Self::Csv => "csv",
+            Self::Tsv => "tsv",
+            Self::Html => "html",
+            Self::Markdown => "markdown",
+            Self::Xlsx => "xlsx",
+        }
+    }
+}
+
+#[derive(clap::Args, Debug)]
+pub struct CurationImportArgs {
+    /// Public document URL.
+    #[arg(long)]
+    pub url: Option<String>,
+    /// Local UTF-8 text input.
+    #[arg(long)]
+    pub file: Option<PathBuf>,
+    /// Pasted text.
+    #[arg(long)]
+    pub text: Option<String>,
+    /// Explicit input format.
+    #[arg(long, value_enum)]
+    pub kind: Option<CurationImportKind>,
+    /// Metadata JSON file for formats that do not carry metadata.
+    #[arg(long)]
+    pub metadata_file: Option<PathBuf>,
+    /// Curation title override.
+    #[arg(long)]
+    pub title: Option<String>,
+    /// Source key override.
+    #[arg(long)]
+    pub source_key: Option<String>,
+    /// Curation key override.
+    #[arg(long)]
+    pub curation_key: Option<String>,
+    /// Source display-name override.
+    #[arg(long)]
+    pub source_name: Option<String>,
+    /// Ordering override.
+    #[arg(long)]
+    pub ordering: Option<String>,
+    /// Suggest scoring for this import.
+    #[arg(long)]
+    pub scoring: bool,
+    /// Show the staged import after creation.
+    #[arg(long)]
+    pub preview: bool,
+}
+
+#[derive(clap::Args, Debug)]
+pub struct CurationListArgs {
+    /// Source public id.
+    #[arg(long)]
+    pub source_id: Option<String>,
+    /// State filter.
+    #[arg(long)]
+    pub state: Option<String>,
+    /// Search text.
+    #[arg(long)]
+    pub q: Option<String>,
+}
+
+#[derive(clap::Args, Debug)]
+pub struct CurationShowArgs {
+    /// Curation public id.
+    pub id: String,
+    /// Top-N published-rank cutoff.
+    #[arg(long)]
+    pub top: Option<i32>,
+    /// Collection status filter.
+    #[arg(long)]
+    pub status: Option<String>,
+    /// Shared preference filter.
+    #[arg(long)]
+    pub preference: Option<String>,
+    /// Tab selection.
+    #[arg(long)]
+    pub tab: Option<String>,
+    /// Search text.
+    #[arg(long)]
+    pub q: Option<String>,
+    /// Sort key.
+    #[arg(long)]
+    pub sort: Option<String>,
+    /// Page length.
+    #[arg(long)]
+    pub limit: Option<i64>,
+    /// Page offset.
+    #[arg(long)]
+    pub offset: Option<i64>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -1687,6 +2019,53 @@ fn report(client: &ApiClient, path: &str, args: &ReportArgs, output: Output) -> 
     }
 }
 
+fn curation_missing(
+    client: &ApiClient,
+    args: &CurationMissingArgs,
+    output: Output,
+) -> Result<Outcome> {
+    let mut query = vec![
+        (
+            "minCurations".to_owned(),
+            args.min_curations.unwrap_or(1).to_string(),
+        ),
+        (
+            "includeIgnored".to_owned(),
+            args.include_ignored.to_string(),
+        ),
+    ];
+    if matches!(output, Output::Csv) {
+        query.push(("format".to_owned(), "csv".to_owned()));
+        let response = client
+            .admin_stream("api/v1/admin/reports/curation-missing", &query, "text/csv")
+            .map_err(forbidden_context)?;
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        if !content_type.starts_with("text/csv") {
+            return Err(CliError::contract("report response is not text/csv"));
+        }
+        write_stream(response, args.out.as_deref())?;
+        return Ok(Outcome::Written);
+    }
+    query.push(("format".to_owned(), "json".to_owned()));
+    let value = call(
+        client,
+        "GET",
+        "api/v1/admin/reports/curation-missing",
+        &query,
+        None,
+    )?;
+    if let Some(path) = &args.out {
+        write_value_file(path, &value, output)?;
+        Ok(Outcome::Written)
+    } else {
+        Ok(Outcome::Report(value))
+    }
+}
+
 fn completeness(client: &ApiClient, args: &CompletenessArgs, output: Output) -> Result<Outcome> {
     let mut query = Vec::new();
     if let Some(value) = &args.after {
@@ -1730,6 +2109,7 @@ fn completeness(client: &ApiClient, args: &CompletenessArgs, output: Output) -> 
 pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outcome> {
     match command {
         Command::Reports { command } => run_reports(command, client, output),
+        Command::Curation { command } => run_curation(command, client, output),
         Command::Jobs { command } => run_jobs(command, client, output),
         Command::Storage { command } => run_storage(command, client),
         Command::Catalog { command } => run_catalog(command, client),
@@ -1819,6 +2199,496 @@ pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outc
     }
 }
 
+fn curation_cli_slug(value: &str, fallback: &str) -> String {
+    let mut output = String::new();
+    let mut separator = false;
+    for character in value.to_ascii_lowercase().chars() {
+        if character.is_ascii_alphanumeric() {
+            if separator && !output.is_empty() {
+                output.push('-');
+            }
+            output.push(character);
+            separator = false;
+        } else {
+            separator = true;
+        }
+        if output.len() >= 80 {
+            break;
+        }
+    }
+    let trimmed = output.trim_matches('-').to_owned();
+    if trimmed.is_empty() {
+        fallback.to_owned()
+    } else {
+        trimmed
+    }
+}
+
+fn run_curation(command: &CurationCommand, client: &ApiClient, output: Output) -> Result<Outcome> {
+    match command {
+        CurationCommand::Import(args) => curation_import(client, args, output),
+        CurationCommand::Preview { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/curation-imports/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
+        CurationCommand::Get { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/curations/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
+        CurationCommand::Apply { id, revision, yes } => {
+            confirm("publish Curation import", id, *yes)?;
+            let value = call(
+                client,
+                "POST",
+                &format!("api/v1/admin/curation-imports/{}/apply", public_id(id)?),
+                &[],
+                Some(&json!({"expectedRevision": revision})),
+            )?;
+            Ok(Outcome::Report(value))
+        }
+        CurationCommand::List(args) => {
+            let mut query = Vec::new();
+            if let Some(value) = &args.source_id {
+                query.push(("sourceId".to_owned(), value.clone()));
+            }
+            if let Some(value) = &args.state {
+                query.push(("state".to_owned(), value.clone()));
+            }
+            if let Some(value) = &args.q {
+                query.push(("q".to_owned(), value.clone()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/curations",
+                &query,
+                None,
+            )?))
+        }
+        CurationCommand::Show(args) => {
+            let mut query = Vec::new();
+            if let Some(value) = args.top {
+                query.push(("rankLte".to_owned(), value.to_string()));
+            }
+            for (key, value) in [
+                ("status", args.status.as_ref()),
+                ("preference", args.preference.as_ref()),
+                ("tab", args.tab.as_ref()),
+                ("q", args.q.as_ref()),
+                ("sort", args.sort.as_ref()),
+            ] {
+                if let Some(value) = value {
+                    query.push((key.to_owned(), value.clone()));
+                }
+            }
+            if let Some(value) = args.limit {
+                query.push(("limit".to_owned(), value.to_string()));
+            }
+            if let Some(value) = args.offset {
+                query.push(("offset".to_owned(), value.to_string()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                &format!("api/v1/admin/curations/{}/entries", public_id(&args.id)?),
+                &query,
+                None,
+            )?))
+        }
+        CurationCommand::Archive { id, revision, yes } => {
+            confirm("archive Curation", id, *yes)?;
+            let value = call(
+                client,
+                "POST",
+                &format!("api/v1/admin/curations/{}/archive", public_id(id)?),
+                &[],
+                Some(&json!({"expectedRevision": revision})),
+            )?;
+            Ok(Outcome::Report(value))
+        }
+        CurationCommand::Restore { id, revision, yes } => {
+            confirm("restore Curation", id, *yes)?;
+            let value = call(
+                client,
+                "POST",
+                &format!("api/v1/admin/curations/{}/restore", public_id(id)?),
+                &[],
+                Some(&json!({"expectedRevision": revision})),
+            )?;
+            Ok(Outcome::Report(value))
+        }
+        CurationCommand::Export { id, out } => {
+            let value = call(
+                client,
+                "GET",
+                &format!("api/v1/admin/curations/{}/export", public_id(id)?),
+                &[],
+                None,
+            )?;
+            if let Some(path) = out {
+                write_value_file(path, &value, Output::Json)?;
+                Ok(Outcome::Written)
+            } else {
+                Ok(Outcome::Report(value))
+            }
+        }
+        CurationCommand::Update { id, data_file, yes } => {
+            confirm("update Curation", id, *yes)?;
+            let body = read_json_file(data_file, 1024 * 1024)?;
+            Ok(Outcome::Report(call(
+                client,
+                "PATCH",
+                &format!("api/v1/admin/curations/{}", public_id(id)?),
+                &[],
+                Some(&body),
+            )?))
+        }
+        CurationCommand::EditionList { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/curations/{}/editions", public_id(id)?),
+            &[],
+            None,
+        )?)),
+        CurationCommand::EditionActivate {
+            id,
+            edition,
+            revision,
+            yes,
+        } => {
+            confirm("activate Curation edition", edition, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!(
+                    "api/v1/admin/curations/{}/editions/{}/activate",
+                    public_id(id)?,
+                    public_id(edition)?
+                ),
+                &[],
+                Some(&json!({"expectedRevision": revision})),
+            )?))
+        }
+        CurationCommand::SourceList => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/curation-sources",
+            &[],
+            None,
+        )?)),
+        CurationCommand::SourceShow { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/curation-sources/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
+        CurationCommand::SourceCreate { data_file, yes } => {
+            confirm("create Curation source", "new source", *yes)?;
+            let body = read_json_file(data_file, 1024 * 1024)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/curation-sources",
+                &[],
+                Some(&body),
+            )?))
+        }
+        CurationCommand::SourceUpdate { id, data_file, yes } => {
+            confirm("update Curation source", id, *yes)?;
+            let body = read_json_file(data_file, 1024 * 1024)?;
+            Ok(Outcome::Report(call(
+                client,
+                "PATCH",
+                &format!("api/v1/admin/curation-sources/{}", public_id(id)?),
+                &[],
+                Some(&body),
+            )?))
+        }
+        CurationCommand::ImportList => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/curation-imports",
+            &[],
+            None,
+        )?)),
+        CurationCommand::ImportCancel { id, yes } => {
+            confirm("cancel Curation import", id, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/curation-imports/{}/cancel", public_id(id)?),
+                &[],
+                None,
+            )?))
+        }
+        CurationCommand::Reference { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/curation-references/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
+        CurationCommand::Preference { id, data_file, yes } => {
+            confirm("set Curation preference", id, *yes)?;
+            let body = read_json_file(data_file, 1024 * 1024)?;
+            Ok(Outcome::Report(call(
+                client,
+                "PUT",
+                &format!(
+                    "api/v1/admin/curation-references/{}/preference",
+                    public_id(id)?
+                ),
+                &[],
+                Some(&body),
+            )?))
+        }
+        CurationCommand::MergeReference { id, data_file, yes } => {
+            confirm("merge Curation references", id, *yes)?;
+            let body = read_json_file(data_file, 1024 * 1024)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/curation-references/{}/merge", public_id(id)?),
+                &[],
+                Some(&body),
+            )?))
+        }
+        CurationCommand::SplitReference { id, data_file, yes } => {
+            confirm("split Curation reference", id, *yes)?;
+            let body = read_json_file(data_file, 1024 * 1024)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/curation-references/{}/split", public_id(id)?),
+                &[],
+                Some(&body),
+            )?))
+        }
+        CurationCommand::SplitEntry {
+            curation,
+            entry,
+            data_file,
+            yes,
+        } => {
+            confirm("split Curation entry", entry, *yes)?;
+            let body = read_json_file(data_file, 1024 * 1024)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!(
+                    "api/v1/admin/curations/{}/entries/{}/split",
+                    public_id(curation)?,
+                    public_id(entry)?
+                ),
+                &[],
+                Some(&body),
+            )?))
+        }
+        CurationCommand::PolicyGet {
+            scope_kind,
+            scope_id,
+        } => {
+            let mut query = Vec::new();
+            if let Some(value) = scope_kind {
+                query.push(("scopeKind".to_owned(), value.clone()));
+            }
+            if let Some(value) = scope_id {
+                query.push(("scopeId".to_owned(), value.clone()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/curation-policies",
+                &query,
+                None,
+            )?))
+        }
+        CurationCommand::PolicySet { data_file, yes } => {
+            confirm("set Curation policy", "qualification policy", *yes)?;
+            let body = read_json_file(data_file, 1024 * 1024)?;
+            Ok(Outcome::Report(call(
+                client,
+                "PUT",
+                "api/v1/admin/curation-policies",
+                &[],
+                Some(&body),
+            )?))
+        }
+        CurationCommand::PolicyPreview { data_file } => {
+            let body = read_json_file(data_file, 1024 * 1024)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/curation-policies/preview",
+                &[],
+                Some(&body),
+            )?))
+        }
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn curation_import(
+    client: &ApiClient,
+    args: &CurationImportArgs,
+    output: Output,
+) -> Result<Outcome> {
+    let selected = usize::from(args.url.is_some())
+        + usize::from(args.file.is_some())
+        + usize::from(args.text.is_some());
+    if selected != 1 {
+        return Err(CliError::input(
+            "specify exactly one of --url, --file or --text",
+        ));
+    }
+    let file_name = args
+        .file
+        .as_ref()
+        .and_then(|path| path.file_name())
+        .and_then(|name| name.to_str())
+        .map(str::to_owned);
+    let inferred_kind = if args.url.is_some() {
+        CurationImportKind::Url
+    } else if let Some(kind) = args.kind {
+        kind
+    } else if let Some(path) = &args.file {
+        match path
+            .extension()
+            .and_then(|value| value.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("json") => CurationImportKind::Json,
+            Some("csv") => CurationImportKind::Csv,
+            Some("tsv") => CurationImportKind::Tsv,
+            Some("html") | Some("htm") => CurationImportKind::Html,
+            Some("md") | Some("markdown") => CurationImportKind::Markdown,
+            Some("xlsx") => CurationImportKind::Xlsx,
+            _ => CurationImportKind::Paste,
+        }
+    } else {
+        CurationImportKind::Paste
+    };
+    let input_kind = args.kind.unwrap_or(inferred_kind);
+    if args.url.is_some() && !matches!(input_kind, CurationImportKind::Url) {
+        return Err(CliError::input("--url requires input kind url"));
+    }
+    if args.file.is_some() && matches!(input_kind, CurationImportKind::Url) {
+        return Err(CliError::input("--file cannot use input kind url"));
+    }
+    let mut body = json!({"inputKind": input_kind.as_str()});
+    if let Some(url) = &args.url {
+        body["url"] = json!(url);
+    }
+    if let Some(path) = &args.file {
+        body["fileName"] = json!(file_name.clone().unwrap_or_else(|| "input".to_owned()));
+        if matches!(input_kind, CurationImportKind::Xlsx) {
+            use base64::Engine as _;
+            let bytes = fs::read(path).map_err(|error| {
+                CliError::input(format!("cannot read {}: {error}", path.display()))
+            })?;
+            body["fileBase64"] = json!(base64::engine::general_purpose::STANDARD.encode(bytes));
+        } else {
+            let text = fs::read_to_string(path).map_err(|error| {
+                CliError::input(format!("cannot read {}: {error}", path.display()))
+            })?;
+            body["text"] = json!(text);
+        }
+    }
+    if let Some(text) = &args.text {
+        body["text"] = json!(text);
+    }
+    let metadata = if let Some(path) = &args.metadata_file {
+        Some(read_json_file(path, 1024 * 1024)?)
+    } else if matches!(
+        input_kind,
+        CurationImportKind::Url | CurationImportKind::Json
+    ) {
+        if args.title.is_none()
+            && args.source_key.is_none()
+            && args.curation_key.is_none()
+            && args.source_name.is_none()
+            && args.ordering.is_none()
+            && !args.scoring
+        {
+            None
+        } else {
+            let default_title = args
+                .title
+                .clone()
+                .unwrap_or_else(|| "Imported Curation".to_owned());
+            Some(json!({
+                "sourceKey": args.source_key.clone().unwrap_or_else(|| "local".to_owned()),
+                "sourceName": args.source_name.clone().unwrap_or_else(|| "Local import".to_owned()),
+                "curationKey": args.curation_key.clone().unwrap_or_else(|| curation_cli_slug(&default_title, "curation")),
+                "editionKey": "initial",
+                "title": default_title,
+                "classification": "editorial",
+                "ordering": args.ordering.clone().unwrap_or_else(|| "unranked".to_owned()),
+                "scoringSuggested": args.scoring,
+                "tags": [],
+                "exclusions": []
+            }))
+        }
+    } else {
+        let default_title = args
+            .title
+            .clone()
+            .or_else(|| {
+                args.file
+                    .as_ref()
+                    .and_then(|path| path.file_stem())
+                    .and_then(|value| value.to_str())
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|| "Imported Curation".to_owned());
+        Some(json!({
+            "sourceKey": args.source_key.clone().unwrap_or_else(|| "local".to_owned()),
+            "sourceName": args.source_name.clone().unwrap_or_else(|| "Local import".to_owned()),
+            "curationKey": args.curation_key.clone().unwrap_or_else(|| curation_cli_slug(&default_title, "curation")),
+            "editionKey": "initial",
+            "title": default_title,
+            "classification": "editorial",
+            "ordering": args.ordering.clone().unwrap_or_else(|| "unranked".to_owned()),
+            "scoringSuggested": args.scoring,
+            "tags": [],
+            "exclusions": []
+        }))
+    };
+    if let Some(metadata) = metadata {
+        body["metadata"] = metadata;
+    }
+    let created = call(
+        client,
+        "POST",
+        "api/v1/admin/curation-imports",
+        &[],
+        Some(&body),
+    )?;
+    if args.preview {
+        let id = created["id"]
+            .as_str()
+            .ok_or_else(|| CliError::contract("import response has no id"))?;
+        let detailed = call(
+            client,
+            "GET",
+            &format!("api/v1/admin/curation-imports/{}", public_id(id)?),
+            &[],
+            None,
+        )?;
+        return Ok(Outcome::Report(detailed));
+    }
+    let _ = output;
+    Ok(Outcome::Report(created))
+}
+
 fn run_reports(command: &ReportsCommand, client: &ApiClient, output: Output) -> Result<Outcome> {
     match command {
         ReportsCommand::Catalog(args) => {
@@ -1838,6 +2708,7 @@ fn run_reports(command: &ReportsCommand, client: &ApiClient, output: Output) -> 
             report(client, "api/v1/admin/reports/quality", args, output)
         }
         ReportsCommand::Completeness(args) => completeness(client, args, output),
+        ReportsCommand::CurationMissing(args) => curation_missing(client, args, output),
         ReportsCommand::MissingReleaseArtwork(args) => report(
             client,
             "api/v1/admin/reports/releases/missing-artwork",
@@ -4709,6 +5580,40 @@ fn coverage_command(id: &str) -> &'static str {
         "adminReportCatalog" => "admin reports catalog",
         "adminReportIngestion" => "admin reports ingestion",
         "adminReportCompleteness" => "admin reports completeness",
+        "adminReportCurationMissing" => "admin reports curation-missing ...",
+        "adminListCurations" => "admin curation list ...",
+        "adminCreateCurationImport" => "admin curation import ...",
+        "adminGetCurationImport" => "admin curation preview ID",
+        "adminApplyCurationImport" => "admin curation apply ID --revision N --yes",
+        "adminListCurationEntries" => "admin curation show ID ...",
+        "adminArchiveCuration" => "admin curation archive ID --revision N --yes",
+        "adminRestoreCuration" => "admin curation restore ID --revision N --yes",
+        "adminExportCuration" => "admin curation export ID [--out FILE]",
+        "adminGetCuration" => "admin curation get ID",
+        "adminUpdateCuration" => "admin curation update ID --data-file FILE --yes",
+        "adminListCurationEditions" => "admin curation edition-list ID",
+        "adminActivateCurationEdition" => {
+            "admin curation edition-activate ID EDITION --revision N --yes"
+        }
+        "adminSplitCurationEntry" => {
+            "admin curation split-entry CURATION ENTRY --data-file FILE --yes"
+        }
+        "adminListCurationSources" => "admin curation source-list",
+        "adminCreateCurationSource" => "admin curation source-create --data-file FILE --yes",
+        "adminGetCurationSource" => "admin curation source-show ID",
+        "adminUpdateCurationSource" => "admin curation source-update ID --data-file FILE --yes",
+        "adminListCurationImports" => "admin curation import-list",
+        "adminCancelCurationImport" => "admin curation import-cancel ID --yes",
+        "adminGetCurationReference" => "admin curation reference ID",
+        "adminSetCurationPreference" => "admin curation preference ID --data-file FILE --yes",
+        "adminMergeCurationReferences" => {
+            "admin curation merge-reference ID --data-file FILE --yes"
+        }
+        "adminSplitCurationReference" => "admin curation split-reference ID --data-file FILE --yes",
+        "adminGetCurationPolicy" => "admin curation policy-get ...",
+        "adminSetCurationPolicy" => "admin curation policy-set --data-file FILE --yes",
+        "adminPreviewCurationPolicy" => "admin curation policy-preview --data-file FILE",
+
         "adminReportStorage" => "admin reports storage",
         "adminReportJobs" => "admin reports jobs",
         "adminReportProviders" => "admin reports providers",

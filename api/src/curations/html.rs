@@ -3,7 +3,7 @@
 //! The parser never executes scripts, loads subresources or treats page
 //! numbering as a rank unless the page explicitly declares ranked semantics.
 
-use scraper::{ElementRef, Html, Selector};
+use tl::{NodeHandle, Parser, ParserOptions, VDom};
 
 use crate::curations::import::{
     CreditOrder, DraftRow, ImportError, ParsedEnvelope, parse_credit_line,
@@ -45,47 +45,65 @@ pub struct HtmlDocument {
     pub tiers: Vec<String>,
 }
 
+impl HtmlDocument {
+    /// Candidate rows.
+    #[must_use]
+    pub fn rows(&self) -> &[DraftRow] {
+        &self.parsed.rows
+    }
+}
+
 fn normalized_text(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn text_of(element: ElementRef<'_>) -> String {
-    normalized_text(&element.text().collect::<Vec<_>>().join(" "))
+fn text_of(handle: NodeHandle, parser: &Parser<'_>) -> String {
+    handle
+        .get(parser)
+        .map_or_default(|node| normalized_text(&node.inner_text(parser)))
 }
 
-fn selector(value: &str) -> Result<Selector, ImportError> {
-    Selector::parse(value).map_err(|_| ImportError::Unsupported("invalid extraction selector".to_owned()))
+fn attr(handle: NodeHandle, parser: &Parser<'_>, key: &str) -> Option<String> {
+    let node = handle.get(parser)?;
+    let tag = node.as_tag()?;
+    tag.attributes()
+        .get(key)?
+        .map(|value| value.as_utf8_str().into_owned())
 }
 
-fn document_title(document: &Html) -> Option<String> {
-    let title = selector("title").ok()?;
-    let heading = selector("h1").ok()?;
-    document
-        .select(&heading)
-        .next()
-        .map(text_of)
-        .or_else(|| document.select(&title).next().map(text_of))
-        .filter(|value| !value.is_empty())
+fn query_all(dom: &VDom<'_>, selector: &str) -> Vec<NodeHandle> {
+    dom.query_selector(selector)
+        .map_or_default(Iterator::collect)
 }
 
-fn context_text(document: &Html) -> String {
-    let Ok(selector) = selector("title, h1, h2, p, p + p") else {
-        return String::new();
-    };
-    document
-        .select(&selector)
-        .take(20)
-        .map(text_of)
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
+fn document_title(dom: &VDom<'_>, parser: &Parser<'_>) -> Option<String> {
+    for selector in ["h1", "title"] {
+        if let Some(handle) = query_all(dom, selector).into_iter().next() {
+            let text = text_of(handle, parser);
+            if !text.is_empty() {
+                return Some(text);
+            }
+        }
+    }
+    None
 }
 
-fn infer_ordering(document: &Html, declared: Option<&'static str>) -> String {
+fn context_text(dom: &VDom<'_>, parser: &Parser<'_>) -> String {
+    let mut text = String::new();
+    for selector in ["title", "h1", "h2", "p"] {
+        for handle in query_all(dom, selector).into_iter().take(20) {
+            text.push_str(&text_of(handle, parser));
+            text.push(' ');
+        }
+    }
+    text.to_ascii_lowercase()
+}
+
+fn infer_ordering(dom: &VDom<'_>, parser: &Parser<'_>, declared: Option<&'static str>) -> String {
     if let Some(declared) = declared {
         return declared.to_owned();
     }
-    let context = context_text(document);
+    let context = context_text(dom, parser);
     if context.contains("chronological") || context.contains("sequence only") {
         "chronological".to_owned()
     } else if context.contains("ranked") || context.contains("ranking") {
@@ -95,70 +113,109 @@ fn infer_ordering(document: &Html, declared: Option<&'static str>) -> String {
     }
 }
 
-fn tier_badge(element: ElementRef<'_>) -> Option<String> {
-    let selector = selector("strong, em").ok()?;
-    for badge in element.select(&selector) {
-        let text = text_of(badge);
-        let lower = text.to_lowercase();
-        let is_tier = (lower.starts_with("top ") && lower[4..].chars().all(|c| c.is_ascii_digit()))
-            || lower.contains("tier")
-            || lower.contains("honorable")
-            || lower.contains("honourable")
-            || lower.contains("runner");
-        if is_tier && text.chars().count() <= 150 {
-            return Some(text);
+fn tier_pattern(lower: &str) -> Option<(usize, usize)> {
+    for prefix in ["top ", "tier "] {
+        if let Some(start) = lower.find(prefix) {
+            let mut end = start + prefix.len();
+            while end < lower.len() && lower.as_bytes()[end].is_ascii_alphanumeric() {
+                end += 1;
+            }
+            if end > start + prefix.len() {
+                return Some((start, end));
+            }
+        }
+    }
+    for phrase in ["honorable mention", "honourable mention", "runner-up"] {
+        if let Some(start) = lower.find(phrase) {
+            return Some((start, start + phrase.len()));
         }
     }
     None
 }
 
-fn list_items(document: &Html) -> Vec<ElementRef<'_>> {
-    for query in ["main ol > li", "article ol > li", "ol > li"] {
-        let Ok(selector) = selector(query) else {
-            continue;
-        };
-        let items = document.select(&selector).collect::<Vec<_>>();
+fn extract_tier(text: &str) -> Option<(String, String)> {
+    let lower = text.to_ascii_lowercase();
+    let (start, end) = tier_pattern(&lower)?;
+    let tier = text.get(start..end)?.trim().to_owned();
+    if tier.is_empty() || tier.chars().count() > 150 {
+        return None;
+    }
+    let credit = format!("{} {}", &text[..start], &text[end..]);
+    Some((tier, normalized_text(&credit)))
+}
+
+fn collect_descendants(
+    handle: NodeHandle,
+    parser: &Parser<'_>,
+    tag_name: &str,
+    out: &mut Vec<NodeHandle>,
+) {
+    let Some(node) = handle.get(parser) else {
+        return;
+    };
+    let Some(tag) = node.as_tag() else {
+        return;
+    };
+    if tag.name().as_utf8_str() == tag_name {
+        out.push(handle);
+    }
+    let children = tag.children();
+    let children = children.top();
+    for index in 0..children.len() {
+        if let Some(child) = children.get(index) {
+            collect_descendants(*child, parser, tag_name, out);
+        }
+    }
+}
+
+fn list_items(dom: &VDom<'_>, parser: &Parser<'_>) -> Vec<NodeHandle> {
+    let mut items = Vec::new();
+    for selector in ["main", "article"] {
+        for scope in query_all(dom, selector) {
+            collect_descendants(scope, parser, "li", &mut items);
+        }
         if !items.is_empty() {
             return items;
         }
     }
-    Vec::new()
+    query_all(dom, "li")
 }
 
-fn list_start(document: &Html) -> i32 {
-    selector("ol")
-        .ok()
-        .and_then(|selector| document.select(&selector).next())
-        .and_then(|element| element.value().attr("start"))
+fn list_start(dom: &VDom<'_>, parser: &Parser<'_>) -> i32 {
+    query_all(dom, "ol")
+        .into_iter()
+        .find_map(|handle| attr(handle, parser, "start"))
         .and_then(|value| value.trim().parse::<i32>().ok())
         .filter(|value| *value >= 1)
         .unwrap_or(1)
 }
 
 fn explicit_count(context: &str) -> Option<i32> {
-    let tokens: Vec<&str> = context.split_whitespace().collect();
-    for window in tokens.windows(2) {
-        if window[0].eq_ignore_ascii_case("top")
-            && let Ok(value) = window[1]
-                .trim_matches(|character: char| !character.is_ascii_digit())
-                .parse::<i32>()
-            && (1..=1_000_000).contains(&value)
+    let (start, end) = tier_pattern(context)?;
+    context
+        .get(start..end)?
+        .trim()
+        .strip_prefix("top ")?
+        .parse::<i32>()
+        .ok()
+        .filter(|value| (1..=1_000_000).contains(value))
+}
+
+fn next_page(dom: &VDom<'_>, parser: &Parser<'_>) -> Option<String> {
+    for handle in query_all(dom, "a") {
+        let Some(rel) = attr(handle, parser, "rel") else {
+            continue;
+        };
+        if rel
+            .split_whitespace()
+            .any(|value| value.eq_ignore_ascii_case("next"))
         {
-            return Some(value);
+            return attr(handle, parser, "href")
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty());
         }
     }
     None
-}
-
-fn next_page(document: &Html) -> Option<String> {
-    let selector = selector("a[rel=next], a[rel~=next]").ok()?;
-    document
-        .select(&selector)
-        .next()
-        .and_then(|anchor| anchor.value().attr("href"))
-        .map(str::trim)
-        .filter(|href| !href.is_empty())
-        .map(str::to_owned)
 }
 
 /// Extract ordered-list rows from static HTML. The caller supplies a source
@@ -176,14 +233,16 @@ pub fn parse_html(bytes: &[u8], options: HtmlOptions) -> Result<HtmlDocument, Im
         return Err(ImportError::TooLarge);
     }
     let text = std::str::from_utf8(bytes).map_err(|_| ImportError::InvalidUtf8)?;
-    let document = Html::parse_document(text);
-    let title = document_title(&document);
-    let ordering = infer_ordering(&document, options.ordering);
-    let context = context_text(&document);
+    let dom = tl::parse(text, ParserOptions::default())
+        .map_err(|_| ImportError::Unsupported("the document could not be parsed".to_owned()))?;
+    let parser = dom.parser();
+    let title = document_title(&dom, parser);
+    let ordering = infer_ordering(&dom, parser, options.ordering);
+    let context = context_text(&dom, parser);
     let expected_size = explicit_count(&context);
-    let next_page = next_page(&document);
-    let start = list_start(&document);
-    let items = list_items(&document);
+    let next_page = next_page(&dom, parser);
+    let start = list_start(&dom, parser);
+    let items = list_items(&dom, parser);
     if items.is_empty() {
         return Err(ImportError::Unsupported(
             "the document contains no supported ordered list".to_owned(),
@@ -193,11 +252,12 @@ pub fn parse_html(bytes: &[u8], options: HtmlOptions) -> Result<HtmlDocument, Im
     let mut rows = Vec::with_capacity(items.len());
     let mut tiers = Vec::new();
     for (index, item) in items.into_iter().enumerate() {
-        let full_text = text_of(item);
+        let full_text = text_of(item, parser);
         if full_text.is_empty() {
             continue;
         }
-        let tier = tier_badge(item);
+        let extracted = extract_tier(&full_text);
+        let tier = extracted.as_ref().map(|(tier, _)| tier.clone());
         if let Some(tier) = &tier
             && !tiers.contains(tier)
         {
@@ -205,10 +265,9 @@ pub fn parse_html(bytes: &[u8], options: HtmlOptions) -> Result<HtmlDocument, Im
         }
         let position = start.saturating_add(i32::try_from(index).unwrap_or(i32::MAX - 1));
         let line = position;
-        let credit_text = tier.as_ref().map_or_else(
-            || full_text.clone(),
-            |badge| full_text.replace(badge, "").trim().to_owned(),
-        );
+        let credit_text = extracted
+            .as_ref()
+            .map_or_else(|| full_text.clone(), |(_, credit)| credit.clone());
         let mut row: DraftRow = parse_credit_line(
             &credit_text,
             position,
@@ -219,10 +278,8 @@ pub fn parse_html(bytes: &[u8], options: HtmlOptions) -> Result<HtmlDocument, Im
         row.raw_excerpt = full_text;
         row.tier = tier;
         if ordering == "ranked" {
-            let value = item
-                .value()
-                .attr("value")
-                .and_then(|value| value.trim().parse::<i32>().ok());
+            let value =
+                attr(item, parser, "value").and_then(|value| value.trim().parse::<i32>().ok());
             row.source_rank = value.or(Some(position));
         } else {
             row.source_rank = None;
@@ -252,19 +309,13 @@ pub fn parse_html(bytes: &[u8], options: HtmlOptions) -> Result<HtmlDocument, Im
 /// operator. This is intentionally short and never includes page content.
 #[must_use]
 pub fn unsupported_reason(bytes: &[u8]) -> &'static str {
-    if bytes.windows(6).any(|window| window.eq_ignore_ascii_case(b"<script")) {
+    if bytes
+        .windows(6)
+        .any(|window| window.eq_ignore_ascii_case(b"<script"))
+    {
         "the page requires active content; use clipboard or file fallback"
     } else {
         "no supported static Curation structure was found"
-    }
-}
-
-
-impl HtmlDocument {
-    /// Candidate rows, with the internal parsed envelope kept private.
-    #[must_use]
-    pub fn rows(&self) -> &[DraftRow] {
-        &self.parsed.rows
     }
 }
 
@@ -290,7 +341,13 @@ mod tests {
         assert_eq!(document.parsed.rows[0].printed_artist, "North Window");
         assert_eq!(document.parsed.rows[0].printed_release, "Paper Satellites");
         assert_eq!(document.parsed.rows[0].printed_year, Some(1980));
-        assert!(!document.parsed.rows.iter().any(|row| row.printed_artist == "Other Artist"));
+        assert!(
+            !document
+                .parsed
+                .rows
+                .iter()
+                .any(|row| row.printed_artist == "Other Artist")
+        );
         assert_eq!(document.ordering_hint.as_deref(), Some("ranked"));
     }
 
@@ -308,7 +365,13 @@ mod tests {
         assert_eq!(document.rows().len(), 2);
         assert_eq!(document.parsed.rows[0].source_position, Some(323));
         assert_eq!(document.parsed.rows[1].source_position, Some(324));
-        assert!(document.parsed.rows.iter().all(|row| row.source_rank.is_none()));
+        assert!(
+            document
+                .parsed
+                .rows
+                .iter()
+                .all(|row| row.source_rank.is_none())
+        );
         assert_eq!(document.parsed.rows[0].tier.as_deref(), Some("Top 1000"));
         assert_eq!(document.parsed.rows[0].printed_artist, "The Beatles");
         assert_eq!(document.parsed.rows[0].printed_release, "The White Album");
@@ -323,4 +386,3 @@ mod tests {
         assert_eq!(document.ordering_hint.as_deref(), Some("unranked"));
     }
 }
-

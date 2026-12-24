@@ -24349,3 +24349,244 @@ async fn seeded_random_tracks_continue_cleanly_past_100_items() {
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn curation_admin_source_import_curation_and_missing_report_work_end_to_end() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-admin", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "test-source",
+                "displayName": "Test Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+    assert_eq!(source["sourceKey"], "test-source");
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | North Window | Paper Satellites | 1980 |\n| 2 | The Intervals | Signal Fires | 1980 |\n",
+                "metadata": {
+                    "sourceKey": "test-source",
+                    "sourceName": "Test Source",
+                    "curationKey": "test-list",
+                    "editionKey": "initial",
+                    "title": "Test List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    assert_eq!(applied["unchanged"], false);
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["title"], "Test List");
+    assert_eq!(detail["entryCount"], 2);
+    let (status, page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}/entries?rankLte=10"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["entries"].as_array().expect("entries").len(), 2);
+    assert_eq!(page["counts"]["missing"], 2);
+    let (status, missing) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curation-missing?minCurations=1",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{missing}");
+    assert_eq!(missing["total"], 2);
+    let (status, response, body) = harness
+        .call(
+            "GET",
+            "/api/v1/admin/reports/curation-missing?minCurations=1&format=csv",
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let text = String::from_utf8(body).expect("csv");
+    assert!(
+        text.starts_with("Artist,Release,Year,CurationCount\n"),
+        "{text}"
+    );
+    assert!(text.contains("North Window"), "{text}");
+    assert!(text.contains("Paper Satellites"), "{text}");
+    let _ = response;
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn curation_admin_reads_allow_admin_reports_but_writes_require_admin_catalog() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-auth", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_b, "admin_reports", "test")
+        .await
+        .expect("grant admin_reports");
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/curations",
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curation-missing",
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_b),
+            Some(json!({
+                "sourceKey": "read-only",
+                "displayName": "Read Only",
+                "provenanceKind": "editorial"
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_b),
+            Some(json!({"inputKind": "paste", "text": "x"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn curation_xlsx_upload_is_parsed_in_memory_and_published() {
+    use base64::Engine as _;
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-xlsx", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let mut workbook = rust_xlsxwriter::Workbook::new();
+    let sheet = workbook.add_worksheet();
+    for (column, value) in ["Rank", "Artist", "Release", "Year"].iter().enumerate() {
+        sheet
+            .write_string(0, u16::try_from(column).expect("column"), *value)
+            .expect("header");
+    }
+    sheet.write_number(1, 0, 1.0).expect("rank");
+    sheet.write_string(1, 1, "North Window").expect("artist");
+    sheet
+        .write_string(1, 2, "Paper Satellites")
+        .expect("release");
+    sheet.write_number(1, 3, 1980.0).expect("year");
+    sheet.write_number(2, 0, 2.0).expect("rank");
+    sheet.write_string(2, 1, "The Intervals").expect("artist");
+    sheet.write_string(2, 2, "Signal Fires").expect("release");
+    sheet.write_number(2, 3, 1980.0).expect("year");
+    let bytes = workbook.save_to_buffer().expect("xlsx bytes");
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "xlsx",
+                "fileName": "test.xlsx",
+                "fileBase64": base64::engine::general_purpose::STANDARD.encode(bytes),
+                "metadata": {
+                    "sourceKey": "xlsx-source",
+                    "sourceName": "XLSX Source",
+                    "curationKey": "xlsx-list",
+                    "editionKey": "initial",
+                    "title": "XLSX List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["entryCount"], 2);
+    harness.cleanup().await;
+}

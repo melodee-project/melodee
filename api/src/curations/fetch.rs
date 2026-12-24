@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use reqwest::Url;
-use reqwest::header::{CONTENT_TYPE, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED, LOCATION};
+use reqwest::header::{
+    CONTENT_TYPE, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED, LOCATION,
+};
 
 use crate::provider_artwork::validate_url;
 
@@ -173,21 +175,16 @@ impl CurationFetchSettings {
             )?;
         }
         if let Some(raw) = value(ENV_MAX_TOTAL_BYTES) {
-            settings.max_total_bytes = parse_bounded(
-                ENV_MAX_TOTAL_BYTES,
-                &raw,
-                1024,
-                u64::MAX / 4,
-            )?;
+            settings.max_total_bytes =
+                parse_bounded(ENV_MAX_TOTAL_BYTES, &raw, 1024, u64::MAX / 4)?;
         }
         if let Some(raw) = value(ENV_MAX_PAGES) {
             settings.max_pages = u32::try_from(parse_bounded(ENV_MAX_PAGES, &raw, 1, 100)?)
                 .unwrap_or(DEFAULT_MAX_PAGES);
         }
         if let Some(raw) = value(ENV_MAX_REDIRECTS) {
-            settings.max_redirects =
-                u32::try_from(parse_bounded(ENV_MAX_REDIRECTS, &raw, 0, 20)?)
-                    .unwrap_or(DEFAULT_MAX_REDIRECTS);
+            settings.max_redirects = u32::try_from(parse_bounded(ENV_MAX_REDIRECTS, &raw, 0, 20)?)
+                .unwrap_or(DEFAULT_MAX_REDIRECTS);
         }
         if let Some(raw) = value(ENV_TIMEOUT_SECS) {
             settings.timeout_secs = parse_bounded(ENV_TIMEOUT_SECS, &raw, 1, 300)?;
@@ -196,13 +193,9 @@ impl CurationFetchSettings {
             settings.run_timeout_secs = parse_bounded(ENV_RUN_TIMEOUT_SECS, &raw, 1, 1800)?;
         }
         if let Some(raw) = value(ENV_PER_ORIGIN_CONCURRENCY) {
-            settings.per_origin_concurrency = u32::try_from(parse_bounded(
-                ENV_PER_ORIGIN_CONCURRENCY,
-                &raw,
-                1,
-                64,
-            )?)
-            .unwrap_or(DEFAULT_PER_ORIGIN_CONCURRENCY);
+            settings.per_origin_concurrency =
+                u32::try_from(parse_bounded(ENV_PER_ORIGIN_CONCURRENCY, &raw, 1, 64)?)
+                    .unwrap_or(DEFAULT_PER_ORIGIN_CONCURRENCY);
         }
         if settings.max_page_bytes > settings.max_total_bytes {
             return Err(CurationFetchConfigError {
@@ -308,31 +301,25 @@ pub async fn fetch_document(
         return Err(CurationFetchError::Disabled);
     }
     let requested_url = sanitize_url(url)?;
-    let mut current =
-        Url::parse(&requested_url).map_err(|_| CurationFetchError::Blocked("malformed URL".to_owned()))?;
+    let mut current = Url::parse(&requested_url)
+        .map_err(|_| CurationFetchError::Blocked("malformed URL".to_owned()))?;
     let mut hops = 0_u32;
     let timeout = Duration::from_secs(settings.timeout_secs);
     loop {
-        let (host, port, allowlisted) =
-            validate_url(&current, &settings.allowed_hosts).map_err(|error| {
-                CurationFetchError::Blocked(format!("{error:?}"))
-            })?;
+        let (host, port, allowlisted) = validate_url(&current, &settings.allowed_hosts)
+            .map_err(|error| CurationFetchError::Blocked(format!("{error:?}")))?;
         let lookup_name = host
             .strip_prefix('[')
             .and_then(|value| value.strip_suffix(']'))
             .unwrap_or(host.as_str());
-        let resolved: Vec<std::net::SocketAddr> = tokio::time::timeout(
-            timeout,
-            tokio::net::lookup_host((lookup_name, port)),
-        )
-        .await
-        .map_err(|_| CurationFetchError::Timeout)?
-        .map_err(|error| CurationFetchError::Fetch(error.to_string()))?
-        .collect();
+        let resolved: Vec<std::net::SocketAddr> =
+            tokio::time::timeout(timeout, tokio::net::lookup_host((lookup_name, port)))
+                .await
+                .map_err(|_| CurationFetchError::Timeout)?
+                .map_err(|error| CurationFetchError::Fetch(error.to_string()))?
+                .collect();
         if resolved.is_empty() {
-            return Err(CurationFetchError::Fetch(
-                "host did not resolve".to_owned(),
-            ));
+            return Err(CurationFetchError::Fetch("host did not resolve".to_owned()));
         }
         let loopback_allowed = allowlisted
             && (lookup_name.eq_ignore_ascii_case("localhost")
@@ -439,9 +426,10 @@ pub async fn fetch_document(
             .map(str::to_owned);
         let mut body = Vec::new();
         let mut stream = response.bytes_stream();
-        while let Some(chunk) = tokio::time::timeout(timeout, futures_util::StreamExt::next(&mut stream))
-            .await
-            .map_err(|_| CurationFetchError::Timeout)?
+        while let Some(chunk) =
+            tokio::time::timeout(timeout, futures_util::StreamExt::next(&mut stream))
+                .await
+                .map_err(|_| CurationFetchError::Timeout)?
         {
             let chunk = chunk.map_err(|error| CurationFetchError::Fetch(error.to_string()))?;
             if body.len().saturating_add(chunk.len())
@@ -467,7 +455,8 @@ pub async fn fetch_document(
 }
 
 fn sanitize_url(url: &str) -> Result<String, CurationFetchError> {
-    let parsed = Url::parse(url).map_err(|_| CurationFetchError::Blocked("malformed URL".to_owned()))?;
+    let parsed =
+        Url::parse(url).map_err(|_| CurationFetchError::Blocked("malformed URL".to_owned()))?;
     if parsed.username() != "" || parsed.password().is_some() {
         return Err(CurationFetchError::Blocked(
             "credentials are not allowed".to_owned(),
@@ -475,7 +464,6 @@ fn sanitize_url(url: &str) -> Result<String, CurationFetchError> {
     }
     Ok(parsed.to_string())
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -520,7 +508,10 @@ mod tests {
             allowed_hosts: vec!["127.0.0.1".to_owned()],
             ..CurationFetchSettings::default()
         };
-        match fetch_document(&settings, &url, None, None).await.expect("fetch") {
+        match fetch_document(&settings, &url, None, None)
+            .await
+            .expect("fetch")
+        {
             FetchOutcome::Modified(page) => {
                 assert!(String::from_utf8_lossy(&page.body).contains("Paper Satellites"));
                 assert_eq!(page.content_type, "text/html");

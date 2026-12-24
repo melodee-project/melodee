@@ -167,6 +167,7 @@ pub struct PortableCuration {
 
 /// Imported Curation metadata, before review and publication.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImportMetadata {
     /// Stable source key.
     pub source_key: String,
@@ -216,6 +217,7 @@ pub struct ImportMetadata {
 
 /// One staged source row. Invalid rows remain present with diagnostics.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DraftRow {
     /// One-based source line/entry number.
     pub line_number: i32,
@@ -298,12 +300,18 @@ impl fmt::Display for ImportError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Empty => formatter.write_str("import input is empty"),
-            Self::TooLarge => formatter.write_str("import input or entry count exceeds the configured limit"),
+            Self::TooLarge => {
+                formatter.write_str("import input or entry count exceeds the configured limit")
+            }
             Self::InvalidUtf8 => formatter.write_str("import input is not valid UTF-8 text"),
             Self::Unsupported(detail) => write!(formatter, "unsupported import: {detail}"),
-            Self::InvalidPortable(detail) => write!(formatter, "invalid portable Curation: {detail}"),
+            Self::InvalidPortable(detail) => {
+                write!(formatter, "invalid portable Curation: {detail}")
+            }
             Self::InvalidWorkbook(detail) => write!(formatter, "invalid workbook: {detail}"),
-            Self::InvalidDelimited(detail) => write!(formatter, "invalid delimited input: {detail}"),
+            Self::InvalidDelimited(detail) => {
+                write!(formatter, "invalid delimited input: {detail}")
+            }
         }
     }
 }
@@ -332,8 +340,11 @@ fn valid_key(key: &str) -> bool {
     if !(first.is_ascii_lowercase() || first.is_ascii_digit()) || key.len() > 100 {
         return false;
     }
-    key.chars()
-        .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || matches!(character, '.' | '-'))
+    key.chars().all(|character| {
+        character.is_ascii_lowercase()
+            || character.is_ascii_digit()
+            || matches!(character, '.' | '-')
+    })
 }
 
 fn valid_date(value: &str) -> bool {
@@ -411,13 +422,19 @@ fn metadata_from_portable(
         )));
     }
     if !valid_key(&envelope.source_key) {
-        return Err(ImportError::InvalidPortable("sourceKey is invalid".to_owned()));
+        return Err(ImportError::InvalidPortable(
+            "sourceKey is invalid".to_owned(),
+        ));
     }
     if !valid_key(&envelope.curation_key) {
-        return Err(ImportError::InvalidPortable("curationKey is invalid".to_owned()));
+        return Err(ImportError::InvalidPortable(
+            "curationKey is invalid".to_owned(),
+        ));
     }
     if !valid_key(&envelope.edition_key) {
-        return Err(ImportError::InvalidPortable("editionKey is invalid".to_owned()));
+        return Err(ImportError::InvalidPortable(
+            "editionKey is invalid".to_owned(),
+        ));
     }
     if envelope.source_name.trim().is_empty() || envelope.source_name.chars().count() > 500 {
         return Err(ImportError::InvalidPortable(
@@ -590,7 +607,10 @@ fn validate_rank_and_position(
                 "rank must be between 1 and 10000000",
             ));
         }
-        if matches!(ordering, Some("chronological" | "alphabetical" | "unranked")) {
+        if matches!(
+            ordering,
+            Some("chronological" | "alphabetical" | "unranked")
+        ) {
             diagnostics.push(Diagnostic::new(
                 "rank_not_allowed",
                 Some(row.line_number),
@@ -658,7 +678,11 @@ fn validate_rank_and_position(
     }
 }
 
-fn row_from_portable(entry: PortableEntry, line: i32, diagnostics: &mut Vec<Diagnostic>) -> DraftRow {
+fn row_from_portable(
+    entry: PortableEntry,
+    line: i32,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> DraftRow {
     let targets = entry.targets.unwrap_or_default();
     DraftRow {
         line_number: line,
@@ -725,7 +749,9 @@ fn validate_envelope(value: &Value) -> Result<(), ImportError> {
                 index + 1
             )));
         };
-        for field in ["position", "rank", "artist", "release", "year", "tier", "raw"] {
+        for field in [
+            "position", "rank", "artist", "release", "year", "tier", "raw",
+        ] {
             if !entry.contains_key(field) {
                 return Err(ImportError::InvalidPortable(format!(
                     "entry {} is missing required field {field}",
@@ -783,8 +809,8 @@ fn apply_row_diagnostics_to_rows(rows: &mut [DraftRow], diagnostics: &[Diagnosti
 pub fn parse_portable_json(bytes: &[u8]) -> Result<ParsedEnvelope, ImportError> {
     check_size(bytes)?;
     let text = std::str::from_utf8(strip_bom(bytes)).map_err(|_| ImportError::InvalidUtf8)?;
-    let value: Value =
-        serde_json::from_str(text).map_err(|error| ImportError::InvalidPortable(error.to_string()))?;
+    let value: Value = serde_json::from_str(text)
+        .map_err(|error| ImportError::InvalidPortable(error.to_string()))?;
     validate_envelope(&value)?;
     let envelope: PortableCuration = serde_json::from_value(value)
         .map_err(|error| ImportError::InvalidPortable(error.to_string()))?;
@@ -793,7 +819,11 @@ pub fn parse_portable_json(bytes: &[u8]) -> Result<ParsedEnvelope, ImportError> 
     let metadata = metadata_from_portable(envelope.clone(), &mut diagnostics)?;
     let mut rows = Vec::with_capacity(envelope.entries.len());
     for (index, entry) in envelope.entries.into_iter().enumerate() {
-        rows.push(row_from_portable(entry, i32::try_from(index + 1).unwrap_or(i32::MAX), &mut diagnostics));
+        rows.push(row_from_portable(
+            entry,
+            i32::try_from(index + 1).unwrap_or(i32::MAX),
+            &mut diagnostics,
+        ));
     }
     if ordering == "ranked" && !rows.iter().any(|row| row.source_rank.is_some()) {
         diagnostics.push(Diagnostic::new(
@@ -827,7 +857,9 @@ fn header_key(value: &str) -> String {
 
 fn column_index(headers: &[String], names: &[&str]) -> Option<usize> {
     headers.iter().position(|header| {
-        names.iter().any(|name| header_key(header) == header_key(name))
+        names
+            .iter()
+            .any(|name| header_key(header) == header_key(name))
     })
 }
 
@@ -863,19 +895,18 @@ fn values_to_row(
             .trim()
             .to_owned()
     };
-    let source_position = if let Ok(position) =
-        parse_optional_i32(&get(&["position", "pos", "source position"]))
-    {
-        position
-    } else {
-        diagnostics.push(Diagnostic::new(
-            "invalid_position",
-            Some(line),
-            Some("position"),
-            "position is not an integer",
-        ));
-        None
-    };
+    let source_position =
+        if let Ok(position) = parse_optional_i32(&get(&["position", "pos", "source position"])) {
+            position
+        } else {
+            diagnostics.push(Diagnostic::new(
+                "invalid_position",
+                Some(line),
+                Some("position"),
+                "position is not an integer",
+            ));
+            None
+        };
     let source_rank = if let Ok(rank) = parse_optional_i32(&get(&["rank", "published rank"])) {
         rank
     } else {
@@ -965,6 +996,8 @@ fn rows_from_table(
     data_rows: &[Vec<String>],
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Vec<DraftRow> {
+    let has_position_column =
+        column_index(header, &["position", "pos", "source position"]).is_some();
     let mut rows = Vec::new();
     for (index, values) in data_rows.iter().enumerate() {
         if values.iter().all(|value| value.trim().is_empty()) {
@@ -972,6 +1005,9 @@ fn rows_from_table(
         }
         let line = i32::try_from(index + 2).unwrap_or(i32::MAX);
         let mut row = values_to_row(values, line, header, diagnostics);
+        if !has_position_column && row.source_position.is_none() {
+            row.source_position = Some(i32::try_from(index + 1).unwrap_or(i32::MAX));
+        }
         validate_rank_and_position(&mut row, None, diagnostics);
         rows.push(row);
     }
@@ -1009,7 +1045,9 @@ pub fn parse_delimited(bytes: &[u8], delimiter: u8) -> Result<ParsedEnvelope, Im
         .map(String::from)
         .collect::<Vec<_>>();
     if headers.is_empty() {
-        return Err(ImportError::InvalidDelimited("the header row is empty".to_owned()));
+        return Err(ImportError::InvalidDelimited(
+            "the header row is empty".to_owned(),
+        ));
     }
     let mut diagnostics = Vec::new();
     let mut data_rows = Vec::new();
@@ -1061,16 +1099,14 @@ fn split_table_row(line: &str) -> Vec<String> {
 fn is_table_separator(line: &str) -> bool {
     let trimmed = line.trim().trim_matches('|');
     !trimmed.is_empty()
-        && trimmed
-            .split('|')
-            .all(|cell| {
-                let cell = cell.trim();
-                !cell.is_empty()
-                    && cell
-                        .chars()
-                        .all(|character| matches!(character, '-' | ':' | ' '))
-                    && cell.contains('-')
-            })
+        && trimmed.split('|').all(|cell| {
+            let cell = cell.trim();
+            !cell.is_empty()
+                && cell
+                    .chars()
+                    .all(|character| matches!(character, '-' | ':' | ' '))
+                && cell.contains('-')
+        })
 }
 
 pub(crate) fn parse_credit_line(
@@ -1202,7 +1238,13 @@ pub fn parse_markdown(bytes: &[u8]) -> Result<ParsedEnvelope, ImportError> {
             .map(|(index, item)| {
                 let position = i32::try_from(index + 1).unwrap_or(i32::MAX);
                 let line = position;
-                parse_credit_line(&item, position, line, CreditOrder::ArtistFirst, &mut diagnostics)
+                parse_credit_line(
+                    &item,
+                    position,
+                    line,
+                    CreditOrder::ArtistFirst,
+                    &mut diagnostics,
+                )
             })
             .collect()
     };
@@ -1272,17 +1314,18 @@ pub fn parse_workbook(
     let range = workbook
         .worksheet_range(&selected)
         .map_err(|error| ImportError::InvalidWorkbook(error.to_string()))?;
-    let formula_rows = workbook
-        .worksheet_formula(&selected)
-        .ok()
-        .map_or_else(HashSet::new, |formulas| {
-            formulas
-                .rows()
-                .enumerate()
-                .filter(|(_, row)| row.iter().any(|formula| !formula.trim().is_empty()))
-                .map(|(index, _)| i32::try_from(index + 2).unwrap_or(i32::MAX))
-                .collect::<HashSet<i32>>()
-        });
+    let formula_rows =
+        workbook
+            .worksheet_formula(&selected)
+            .ok()
+            .map_or_else(HashSet::new, |formulas| {
+                formulas
+                    .rows()
+                    .enumerate()
+                    .filter(|(_, row)| row.iter().any(|formula| !formula.trim().is_empty()))
+                    .map(|(index, _)| i32::try_from(index + 2).unwrap_or(i32::MAX))
+                    .collect::<HashSet<i32>>()
+            });
     let mut diagnostics = Vec::new();
     let mut raw_rows = Vec::new();
     for (row_index, row) in range.rows().enumerate() {
@@ -1335,15 +1378,31 @@ mod tests {
         let parsed = parse_delimited(csv, b',').expect("parse");
         assert_eq!(parsed.rows.len(), 3);
         assert_eq!(parsed.rows[2].printed_release, "Blue, Again");
-        assert!(parsed.diagnostics.iter().any(|item| item.code == "missing_artist"));
-        assert!(parsed.diagnostics.iter().any(|item| item.code == "duplicate_position"));
-        assert!(parsed.diagnostics.iter().any(|item| item.code == "invalid_rank"));
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|item| item.code == "missing_artist")
+        );
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|item| item.code == "duplicate_position")
+        );
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|item| item.code == "invalid_rank")
+        );
         assert!(parsed.metadata.is_none());
     }
 
     #[test]
     fn tsv_handles_embedded_newlines_and_bom() {
-        let tsv = "\u{feff}Position\tRank\tArtist\tRelease\tYear\n1\t1\tLumière\tÉté Indien\t1980\n";
+        let tsv =
+            "\u{feff}Position\tRank\tArtist\tRelease\tYear\n1\t1\tLumière\tÉté Indien\t1980\n";
         let parsed = parse_delimited(tsv.as_bytes(), b'\t').expect("parse");
         assert_eq!(parsed.rows[0].printed_artist, "Lumière");
         assert_eq!(parsed.rows[0].printed_year, Some(1980));
@@ -1395,9 +1454,24 @@ mod tests {
         }"#;
         let parsed = parse_portable_json(json).expect("parse");
         assert_eq!(parsed.rows.len(), 2);
-        assert!(parsed.diagnostics.iter().any(|item| item.code == "invalid_year"));
-        assert!(parsed.diagnostics.iter().any(|item| item.code == "invalid_rank"));
-        assert!(parsed.diagnostics.iter().any(|item| item.code == "duplicate_position"));
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|item| item.code == "invalid_year")
+        );
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|item| item.code == "invalid_rank")
+        );
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|item| item.code == "duplicate_position")
+        );
     }
 
     #[test]
@@ -1427,7 +1501,9 @@ mod tests {
         sheet.write_number(1, 0, 1.0).expect("position");
         sheet.write_number(1, 1, 1.0).expect("rank");
         sheet.write_string(1, 2, "North Window").expect("artist");
-        sheet.write_string(1, 3, "Paper Satellites").expect("release");
+        sheet
+            .write_string(1, 3, "Paper Satellites")
+            .expect("release");
         sheet.write_number(1, 4, 1980.0).expect("year");
         let bytes = workbook.save_to_buffer().expect("xlsx bytes");
         let parsed = parse_workbook(&bytes, None).expect("parse workbook");
@@ -1449,7 +1525,9 @@ mod tests {
         sheet.write_number(1, 0, 1.0).expect("position");
         sheet.write_formula(1, 1, "=1+1").expect("formula");
         sheet.write_string(1, 2, "North Window").expect("artist");
-        sheet.write_string(1, 3, "Paper Satellites").expect("release");
+        sheet
+            .write_string(1, 3, "Paper Satellites")
+            .expect("release");
         sheet.write_number(1, 4, 1980.0).expect("year");
         let bytes = workbook.save_to_buffer().expect("xlsx bytes");
         let parsed = parse_workbook(&bytes, None).expect("parse workbook");

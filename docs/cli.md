@@ -124,3 +124,35 @@ gates; the x86_64 container path is exercised where the runtime is available.
 
 A fully pinned disposable candidate requires `./melodee --system-candidate ...`.
 This is not a switch to bypass authentication or trust verification.
+
+
+## Curations
+
+Curation administration uses the same native API and capability/scope rules as
+other administrative commands. The CLI never reads PostgreSQL or media storage
+directly.
+
+```sh
+# Create a reviewed import from a URL, paste, CSV/TSV/JSON/Markdown/HTML or XLSX.
+melodee admin curation import --url "https://example.test/ranked.html" --preview
+melodee admin curation import --file ranked.csv --preview
+
+# Review and publish the exact revision.
+melodee admin curation preview IMPORT_ID
+melodee admin curation apply IMPORT_ID --revision 1 --yes
+
+# Inspect and manage Curations, references and editions.
+melodee admin curation list
+melodee admin curation get CURATION_ID
+melodee admin curation show CURATION_ID --top 10 --status missing
+melodee admin curation edition-list CURATION_ID
+melodee admin curation archive CURATION_ID --revision 4 --yes
+
+# Deduplicated missing Releases: JSON or exact four-column CSV.
+melodee admin reports curation-missing --min-curations 2 -o csv --out missing.csv
+```
+
+Complex bodies (reference merge, qualification policy, preference and source
+updates) are supplied with `--data-file FILE`; mutations require `--yes`.
+See [Curations](curations.md) for the model, Acclaim arithmetic, permissions,
+matching and network policy.

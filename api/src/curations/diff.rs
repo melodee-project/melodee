@@ -60,7 +60,13 @@ pub struct EditionChange {
 fn summary(entry: &EditionEntry) -> String {
     format!(
         "{} — {} ({}) rank={:?} tier={:?}",
-        entry.artist, entry.release, entry.year.map_or_else(|| "unknown".to_owned(), |year| year.to_string()), entry.rank, entry.tier
+        entry.artist,
+        entry.release,
+        entry
+            .year
+            .map_or_else(|| "unknown".to_owned(), |year| year.to_string()),
+        entry.rank,
+        entry.tier
     )
 }
 
@@ -69,9 +75,19 @@ fn summary(entry: &EditionEntry) -> String {
 /// The result is deterministic and ordered by key, then kind.
 #[must_use]
 pub fn compare_editions(before: &[EditionEntry], after: &[EditionEntry]) -> Vec<EditionChange> {
-    let before_map: BTreeMap<&str, &EditionEntry> = before.iter().map(|entry| (entry.key.as_str(), entry)).collect();
-    let after_map: BTreeMap<&str, &EditionEntry> = after.iter().map(|entry| (entry.key.as_str(), entry)).collect();
-    let mut keys = before_map.keys().chain(after_map.keys()).copied().collect::<Vec<_>>();
+    let before_map: BTreeMap<&str, &EditionEntry> = before
+        .iter()
+        .map(|entry| (entry.key.as_str(), entry))
+        .collect();
+    let after_map: BTreeMap<&str, &EditionEntry> = after
+        .iter()
+        .map(|entry| (entry.key.as_str(), entry))
+        .collect();
+    let mut keys = before_map
+        .keys()
+        .chain(after_map.keys())
+        .copied()
+        .collect::<Vec<_>>();
     keys.sort_unstable();
     keys.dedup();
     let mut changes = Vec::new();
@@ -169,9 +185,25 @@ mod tests {
             entry("r5", 7, Some(5), "Luminous"),
         ];
         let changes = compare_editions(&before, &after);
-        assert!(changes.iter().any(|change| change.kind == EditionChangeKind::Added));
-        assert!(changes.iter().any(|change| change.kind == EditionChangeKind::RankChanged));
-        assert!(changes.iter().any(|change| change.kind == EditionChangeKind::EvidenceChanged));
-        assert!(changes.iter().any(|change| change.kind == EditionChangeKind::Moved));
+        assert!(
+            changes
+                .iter()
+                .any(|change| change.kind == EditionChangeKind::Added)
+        );
+        assert!(
+            changes
+                .iter()
+                .any(|change| change.kind == EditionChangeKind::RankChanged)
+        );
+        assert!(
+            changes
+                .iter()
+                .any(|change| change.kind == EditionChangeKind::EvidenceChanged)
+        );
+        assert!(
+            changes
+                .iter()
+                .any(|change| change.kind == EditionChangeKind::Moved)
+        );
     }
 }

@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::types::Uuid;
 use sqlx::{PgPool, Postgres, Row, Transaction};
 
-use crate::store::curations::{GenerationResult, rebuild_scores_in_tx};
 use crate::store::StoreError;
+use crate::store::curations::{GenerationResult, rebuild_scores_in_tx};
 use crate::store::operations;
 
 /// Configurable acquisition qualification policy. Missing keys use the safe
@@ -121,13 +121,12 @@ pub async fn set_preference(
         ));
     }
     let mut tx = pool.begin().await?;
-    let reference = sqlx::query(
-        "SELECT id FROM curation_reference WHERE public_id = $1 FOR UPDATE",
-    )
-    .bind(reference_public_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(StoreError::NotFound)?;
+    let reference =
+        sqlx::query("SELECT id FROM curation_reference WHERE public_id = $1 FOR UPDATE")
+            .bind(reference_public_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(StoreError::NotFound)?;
     let reference_id: i64 = reference.get("id");
     let current: Option<(String, i64)> = sqlx::query_as(
         "SELECT preference, revision FROM curation_preference WHERE reference_id = $1 FOR UPDATE",
@@ -337,7 +336,11 @@ async fn auto_match_references_in_tx(
             .await?;
             if rows.len() == 1 {
                 let row = &rows[0];
-                Some((row.get("id"), row.get("public_id"), row.get("main_artist_id")))
+                Some((
+                    row.get("id"),
+                    row.get("public_id"),
+                    row.get("main_artist_id"),
+                ))
             } else {
                 None
             }
@@ -375,7 +378,11 @@ async fn auto_match_references_in_tx(
             .await?;
             if rows.len() == 1 {
                 let row = &rows[0];
-                Some((row.get("id"), row.get("public_id"), row.get("main_artist_id")))
+                Some((
+                    row.get("id"),
+                    row.get("public_id"),
+                    row.get("main_artist_id"),
+                ))
             } else {
                 None
             }
@@ -415,7 +422,11 @@ async fn effective_policy_tx(
     source_id: i64,
 ) -> Result<QualificationPolicy, StoreError> {
     let mut merged = serde_json::Map::new();
-    for (kind, id) in [("instance", 0_i64), ("source", source_id), ("curation", curation_id)] {
+    for (kind, id) in [
+        ("instance", 0_i64),
+        ("source", source_id),
+        ("curation", curation_id),
+    ] {
         let value: Option<serde_json::Value> = sqlx::query_scalar(
             "SELECT policy FROM qualification_policy WHERE scope_kind = $1 AND scope_id = $2",
         )
@@ -522,12 +533,11 @@ async fn release_collection_state(
     if system_key.as_deref() == Some("various_artists") && !policy.allow_various_artists {
         return Ok("unavailable");
     }
-    let members: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM release_membership WHERE release_id = $1",
-    )
-    .bind(release_id)
-    .fetch_one(&mut **tx)
-    .await?;
+    let members: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM release_membership WHERE release_id = $1")
+            .bind(release_id)
+            .fetch_one(&mut **tx)
+            .await?;
     if members == 0 {
         return Ok("unavailable");
     }
@@ -607,9 +617,9 @@ async fn recompute_collection_in_tx(
             let release_id: Option<i64> = target.get("release_id");
             let state = match review_state.as_str() {
                 "confirmed" | "auto_linked" => match release_id {
-                    Some(release_id) => {
-                        release_collection_state(tx, release_id, &policy).await?.to_owned()
-                    }
+                    Some(release_id) => release_collection_state(tx, release_id, &policy)
+                        .await?
+                        .to_owned(),
                     None => "missing".to_owned(),
                 },
                 "ambiguous" => "ambiguous".to_owned(),
@@ -778,11 +788,9 @@ pub(crate) async fn reconcile_in_tx(
     let linked_references = auto_match_references_in_tx(tx).await?;
     let (observations, events) = recompute_collection_in_tx(tx).await?;
     let generation = rebuild_scores_in_tx(tx, actor).await?;
-    sqlx::query(
-        "UPDATE curation_reconcile_watermark SET processed_at = now() WHERE id = 1",
-    )
-    .execute(&mut **tx)
-    .await?;
+    sqlx::query("UPDATE curation_reconcile_watermark SET processed_at = now() WHERE id = 1")
+        .execute(&mut **tx)
+        .await?;
     Ok(ReconcileResult {
         linked_references,
         observations,
@@ -1172,7 +1180,10 @@ pub async fn split_combined_entry(
             scope: format!("curation_entry:{entry_public_id}"),
         });
     }
-    if !matches!(review_state.as_str(), "combined_review" | "unresolved" | "ambiguous") {
+    if !matches!(
+        review_state.as_str(),
+        "combined_review" | "unresolved" | "ambiguous"
+    ) {
         return Err(StoreError::InvalidState {
             entity: "curation_entry_target",
             state: review_state,
@@ -1275,7 +1286,10 @@ pub async fn split_merged_reference(
         let Some(entry_id) = target.get("entryId").and_then(serde_json::Value::as_i64) else {
             continue;
         };
-        let Some(subposition) = target.get("subposition").and_then(serde_json::Value::as_i64) else {
+        let Some(subposition) = target
+            .get("subposition")
+            .and_then(serde_json::Value::as_i64)
+        else {
             continue;
         };
         let state = target
@@ -1428,8 +1442,9 @@ pub async fn get_qualification_policy(
     .await?;
     match row {
         Some((value, revision)) => {
-            let policy = serde_json::from_value(value)
-                .map_err(|error| StoreError::InvalidInput(format!("invalid qualification policy: {error}")))?;
+            let policy = serde_json::from_value(value).map_err(|error| {
+                StoreError::InvalidInput(format!("invalid qualification policy: {error}"))
+            })?;
             Ok((policy, revision))
         }
         None => Ok((QualificationPolicy::default(), 0)),
@@ -1451,22 +1466,20 @@ pub async fn set_qualification_policy(
 ) -> Result<i64, StoreError> {
     validate_policy_scope(scope_kind, scope_id)?;
     if scope_kind == "source" {
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM curation_source WHERE id = $1)",
-        )
-        .bind(scope_id)
-        .fetch_one(pool)
-        .await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM curation_source WHERE id = $1)")
+                .bind(scope_id)
+                .fetch_one(pool)
+                .await?;
         if !exists {
             return Err(StoreError::NotFound);
         }
     } else if scope_kind == "curation" {
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM curation WHERE id = $1)",
-        )
-        .bind(scope_id)
-        .fetch_one(pool)
-        .await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM curation WHERE id = $1)")
+                .bind(scope_id)
+                .fetch_one(pool)
+                .await?;
         if !exists {
             return Err(StoreError::NotFound);
         }

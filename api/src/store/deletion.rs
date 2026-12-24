@@ -660,9 +660,7 @@ fn finish(mut cleanup: Cleanup) -> DeletionOutcome {
 }
 
 async fn request_curation_reconcile(pool: &PgPool, actor: &str) {
-    if let Err(error) =
-        crate::store::curation_collection::enqueue_reconcile(pool, actor).await
-    {
+    if let Err(error) = crate::store::curation_collection::enqueue_reconcile(pool, actor).await {
         tracing::warn!(
             code = error.reason_code(),
             "could not request Curation reconciliation after catalog deletion"

@@ -6,9 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
-use melodee_domain::acclaim::{
-    RankInput, Weight, competition_ranks, contribution_micros,
-};
+use melodee_domain::acclaim::{RankInput, Weight, competition_ranks, contribution_micros};
 use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::text::search_key;
 use serde::Serialize;
@@ -127,13 +125,16 @@ fn semantic_digest(metadata: &ImportMetadata, rows: &[DraftRow]) -> Result<Strin
 }
 
 fn input_json<T: Serialize>(value: &T) -> Result<Value, StoreError> {
-    serde_json::to_value(value)
-        .map_err(|error| StoreError::InvalidInput(format!("cannot serialize import evidence: {error}")))
+    serde_json::to_value(value).map_err(|error| {
+        StoreError::InvalidInput(format!("cannot serialize import evidence: {error}"))
+    })
 }
 
 fn normalize_key(value: &str) -> String {
-    search_key(value)
-        .map_or_else(|| value.trim().to_lowercase(), |key| key.as_str().to_owned())
+    search_key(value).map_or_else(
+        || value.trim().to_lowercase(),
+        |key| key.as_str().to_owned(),
+    )
 }
 
 fn parse_uuid(value: Option<&str>) -> Option<Uuid> {
@@ -141,7 +142,10 @@ fn parse_uuid(value: Option<&str>) -> Option<Uuid> {
 }
 
 fn weight_from_scaled(value: i32) -> Weight {
-    u32::try_from(value).ok().and_then(|value| Weight::from_scaled(value).ok()).unwrap_or(Weight::ZERO)
+    u32::try_from(value)
+        .ok()
+        .and_then(|value| Weight::from_scaled(value).ok())
+        .unwrap_or(Weight::ZERO)
 }
 
 fn validate_publish_rows(rows: &[DraftRow]) -> Result<(), StoreError> {
@@ -225,31 +229,27 @@ fn validate_publish_rows(rows: &[DraftRow]) -> Result<(), StoreError> {
 /// # Errors
 /// Returns [`StoreError`] for invalid structure, serialization or database
 /// failure.
-pub async fn create_import(
-    pool: &PgPool,
-    input: NewImport,
-) -> Result<CreatedImport, StoreError> {
+pub async fn create_import(pool: &PgPool, input: NewImport) -> Result<CreatedImport, StoreError> {
     if input.rows.is_empty() && input.input_kind != "url" {
-        return Err(StoreError::InvalidInput("an import needs at least one row".to_owned()));
+        return Err(StoreError::InvalidInput(
+            "an import needs at least one row".to_owned(),
+        ));
     }
     let mut tx = pool.begin().await?;
     let public_id = PublicId::<kind::CurationImport>::generate().as_uuid();
     let metadata = input_json(&input.metadata)?;
     let diagnostics = input_json(&input.diagnostics)?;
-    let source_id: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM curation_source WHERE source_key = $1",
-    )
-    .bind(&input.metadata.source_key)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let source_id: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM curation_source WHERE source_key = $1")
+            .bind(&input.metadata.source_key)
+            .fetch_optional(&mut *tx)
+            .await?;
     let curation_id: Option<i64> = if let Some(source_id) = source_id {
-        sqlx::query_scalar(
-            "SELECT id FROM curation WHERE source_id = $1 AND curation_key = $2",
-        )
-        .bind(source_id)
-        .bind(&input.metadata.curation_key)
-        .fetch_optional(&mut *tx)
-        .await?
+        sqlx::query_scalar("SELECT id FROM curation WHERE source_id = $1 AND curation_key = $2")
+            .bind(source_id)
+            .bind(&input.metadata.curation_key)
+            .fetch_optional(&mut *tx)
+            .await?
     } else {
         None
     };
@@ -319,8 +319,9 @@ pub async fn create_import(
 
 fn row_from_db(row: &sqlx::postgres::PgRow) -> Result<DraftRow, StoreError> {
     let targets: Value = row.try_get("targets")?;
-    let targets: Vec<PortableTarget> = serde_json::from_value(targets)
-        .map_err(|error| StoreError::InvalidInput(format!("stored import targets are invalid: {error}")))?;
+    let targets: Vec<PortableTarget> = serde_json::from_value(targets).map_err(|error| {
+        StoreError::InvalidInput(format!("stored import targets are invalid: {error}"))
+    })?;
     Ok(DraftRow {
         line_number: row.try_get("line_number")?,
         source_position: row.try_get("source_position")?,
@@ -332,9 +333,15 @@ fn row_from_db(row: &sqlx::postgres::PgRow) -> Result<DraftRow, StoreError> {
         printed_year: row.try_get("printed_year")?,
         raw_excerpt: row.try_get("raw_excerpt")?,
         page_locator: row.try_get("page_locator")?,
-        mb_release_group_id: row.try_get::<Option<Uuid>, _>("mb_release_group_id")?.map(|value| value.to_string()),
-        mb_release_id: row.try_get::<Option<Uuid>, _>("mb_release_id")?.map(|value| value.to_string()),
-        mb_artist_id: row.try_get::<Option<Uuid>, _>("mb_artist_id")?.map(|value| value.to_string()),
+        mb_release_group_id: row
+            .try_get::<Option<Uuid>, _>("mb_release_group_id")?
+            .map(|value| value.to_string()),
+        mb_release_id: row
+            .try_get::<Option<Uuid>, _>("mb_release_id")?
+            .map(|value| value.to_string()),
+        mb_artist_id: row
+            .try_get::<Option<Uuid>, _>("mb_artist_id")?
+            .map(|value| value.to_string()),
         diagnostic: row.try_get("diagnostic")?,
         excluded_reason: row.try_get("excluded_reason")?,
         note: row.try_get("note")?,
@@ -347,7 +354,17 @@ async fn load_import_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     public_id: Uuid,
     lock: bool,
-) -> Result<(i64, i64, String, ImportMetadata, Vec<DraftRow>, Vec<Diagnostic>), StoreError> {
+) -> Result<
+    (
+        i64,
+        i64,
+        String,
+        ImportMetadata,
+        Vec<DraftRow>,
+        Vec<Diagnostic>,
+    ),
+    StoreError,
+> {
     let query = if lock {
         "SELECT id, source_id, curation_id, status, draft_revision, metadata, diagnostics \
          FROM curation_import_run WHERE public_id = $1 FOR UPDATE"
@@ -364,11 +381,14 @@ async fn load_import_in_tx(
     let status: String = row.get("status");
     let revision: i64 = row.get("draft_revision");
     let metadata_value: Value = row.get("metadata");
-    let metadata: ImportMetadata = serde_json::from_value(metadata_value)
-        .map_err(|error| StoreError::InvalidInput(format!("stored import metadata is invalid: {error}")))?;
+    let metadata: ImportMetadata = serde_json::from_value(metadata_value).map_err(|error| {
+        StoreError::InvalidInput(format!("stored import metadata is invalid: {error}"))
+    })?;
     let diagnostics_value: Value = row.get("diagnostics");
-    let diagnostics: Vec<Diagnostic> = serde_json::from_value(diagnostics_value)
-        .map_err(|error| StoreError::InvalidInput(format!("stored import diagnostics are invalid: {error}")))?;
+    let diagnostics: Vec<Diagnostic> =
+        serde_json::from_value(diagnostics_value).map_err(|error| {
+            StoreError::InvalidInput(format!("stored import diagnostics are invalid: {error}"))
+        })?;
     let rows = sqlx::query(
         "SELECT line_number, source_position, source_rank, raw_rank_label, tier, \
                 printed_artist, printed_release, printed_year, raw_excerpt, page_locator, \
@@ -403,12 +423,11 @@ pub async fn get_import(pool: &PgPool, public_id: Uuid) -> Result<ImportRecord, 
     .bind(public_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let error_code: Option<String> = sqlx::query_scalar(
-        "SELECT error_code FROM curation_import_run WHERE public_id = $1",
-    )
-    .bind(public_id)
-    .fetch_one(&mut *tx)
-    .await?;
+    let error_code: Option<String> =
+        sqlx::query_scalar("SELECT error_code FROM curation_import_run WHERE public_id = $1")
+            .bind(public_id)
+            .fetch_one(&mut *tx)
+            .await?;
     tx.commit().await?;
     Ok(ImportRecord {
         public_id,
@@ -639,12 +658,11 @@ async fn insert_edition_entries_tx(
     edition_public_id: Uuid,
     rows: &[DraftRow],
 ) -> Result<(i64, i64), StoreError> {
-    let edition_id: i64 = sqlx::query_scalar(
-        "SELECT id FROM curation_edition WHERE public_id = $1",
-    )
-    .bind(edition_public_id)
-    .fetch_one(&mut **tx)
-    .await?;
+    let edition_id: i64 =
+        sqlx::query_scalar("SELECT id FROM curation_edition WHERE public_id = $1")
+            .bind(edition_public_id)
+            .fetch_one(&mut **tx)
+            .await?;
     let mut entry_count = 0_i64;
     let mut target_count = 0_i64;
     for row in rows {
@@ -713,7 +731,11 @@ async fn insert_edition_entries_tx(
             .bind(entry_id)
             .bind(i16::try_from(index + 1).unwrap_or(i16::MAX))
             .bind(reference_id)
-            .bind(if targets.len() > 1 { "combined_review" } else { "confirmed" })
+            .bind(if targets.len() > 1 {
+                "combined_review"
+            } else {
+                "confirmed"
+            })
             .bind(if targets.len() > 1 {
                 "explicit multi-target import requires reviewed subpositions"
             } else {
@@ -724,14 +746,12 @@ async fn insert_edition_entries_tx(
             target_count += 1;
         }
     }
-    sqlx::query(
-        "UPDATE curation_edition SET entry_count = $2, target_count = $3 WHERE id = $1",
-    )
-    .bind(edition_id)
-    .bind(entry_count)
-    .bind(target_count)
-    .execute(&mut **tx)
-    .await?;
+    sqlx::query("UPDATE curation_edition SET entry_count = $2, target_count = $3 WHERE id = $1")
+        .bind(edition_id)
+        .bind(entry_count)
+        .bind(target_count)
+        .execute(&mut **tx)
+        .await?;
     Ok((entry_count, target_count))
 }
 
@@ -851,7 +871,9 @@ pub(crate) async fn rebuild_scores_in_tx(
             let rank: Option<i32> = entry.get("published_rank");
             let entry_id: Option<i64> = entry.get("entry_id");
             let public_id: Uuid = entry.get("reference_public_id");
-            let current = best.entry(reference_id).or_insert((None, entry_id, public_id));
+            let current = best
+                .entry(reference_id)
+                .or_insert((None, entry_id, public_id));
             if current.0.is_none() {
                 current.0 = rank;
             } else if let Some(rank) = rank {
@@ -863,9 +885,8 @@ pub(crate) async fn rebuild_scores_in_tx(
         for (reference_id, (best_rank, entry_id, public_id)) in best {
             let curation_weight = weight_from_scaled(curation_weight);
             let source_weight = weight_from_scaled(source_weight);
-            let scored = scoring_enabled
-                && curation_weight.scaled() > 0
-                && source_weight.scaled() > 0;
+            let scored =
+                scoring_enabled && curation_weight.scaled() > 0 && source_weight.scaled() > 0;
             let score_micros = contribution_micros(
                 curation_weight,
                 source_weight,
@@ -955,7 +976,9 @@ pub(crate) async fn rebuild_scores_in_tx(
             reference_id: aggregate.public_id,
             score_micros: aggregate.score_micros,
             curation_count: u32::try_from(aggregate.curation_count).unwrap_or(0),
-            best_rank: aggregate.best_rank.and_then(|rank| u32::try_from(rank).ok()),
+            best_rank: aggregate
+                .best_rank
+                .and_then(|rank| u32::try_from(rank).ok()),
         })
         .collect();
     let ranks: HashMap<Uuid, u32> = competition_ranks(ranked)
@@ -1055,13 +1078,11 @@ pub async fn publish_import(
             .bind(import_id)
             .execute(&mut *tx)
             .await?;
-            sqlx::query(
-                "UPDATE curation_import_run SET curation_id = $2 WHERE id = $1",
-            )
-            .bind(import_id)
-            .bind(curation_id)
-            .execute(&mut *tx)
-            .await?;
+            sqlx::query("UPDATE curation_import_run SET curation_id = $2 WHERE id = $1")
+                .bind(import_id)
+                .bind(curation_id)
+                .execute(&mut *tx)
+                .await?;
             tx.commit().await?;
             return Ok(PublishOutcome::Unchanged {
                 curation_public_id,
@@ -1070,7 +1091,10 @@ pub async fn publish_import(
         }
         return Err(StoreError::InvalidState {
             entity: "curation_edition",
-            state: format!("edition_key {} already has different content", metadata.edition_key),
+            state: format!(
+                "edition_key {} already has different content",
+                metadata.edition_key
+            ),
         });
     }
 
@@ -1083,7 +1107,8 @@ pub async fn publish_import(
         actor,
     )
     .await?;
-    let (entry_count, target_count) = insert_edition_entries_tx(&mut tx, edition_public_id, &rows).await?;
+    let (entry_count, target_count) =
+        insert_edition_entries_tx(&mut tx, edition_public_id, &rows).await?;
     let is_partial = metadata
         .expected_size
         .is_some_and(|expected| i64::from(expected) != entry_count);
@@ -1173,13 +1198,11 @@ pub async fn activate_edition(
     actor: &str,
 ) -> Result<GenerationResult, StoreError> {
     let mut tx = pool.begin().await?;
-    let row = sqlx::query(
-        "SELECT id, revision FROM curation WHERE public_id = $1 FOR UPDATE",
-    )
-    .bind(curation_public_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(StoreError::NotFound)?;
+    let row = sqlx::query("SELECT id, revision FROM curation WHERE public_id = $1 FOR UPDATE")
+        .bind(curation_public_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::NotFound)?;
     let curation_id: i64 = row.get("id");
     let revision: i64 = row.get("revision");
     if revision != expected_revision {
@@ -1230,13 +1253,12 @@ pub async fn archive_curation(
     actor: &str,
 ) -> Result<GenerationResult, StoreError> {
     let mut tx = pool.begin().await?;
-    let row = sqlx::query(
-        "SELECT id, revision, state FROM curation WHERE public_id = $1 FOR UPDATE",
-    )
-    .bind(curation_public_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(StoreError::NotFound)?;
+    let row =
+        sqlx::query("SELECT id, revision, state FROM curation WHERE public_id = $1 FOR UPDATE")
+            .bind(curation_public_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(StoreError::NotFound)?;
     let revision: i64 = row.get("revision");
     if revision != expected_revision {
         return Err(StoreError::RevisionConflict {
@@ -1383,8 +1405,10 @@ pub async fn export_portable(
     let mut portable_entries = Vec::with_capacity(entries.len());
     for entry in entries {
         let targets_value: Value = entry.get("targets");
-        let targets: Vec<PortableTarget> = serde_json::from_value(targets_value)
-            .map_err(|error| StoreError::InvalidInput(format!("export targets are invalid: {error}")))?;
+        let targets: Vec<PortableTarget> =
+            serde_json::from_value(targets_value).map_err(|error| {
+                StoreError::InvalidInput(format!("export targets are invalid: {error}"))
+            })?;
         portable_entries.push(PortableEntry {
             position: entry.get("position"),
             rank: entry.get("published_rank"),
@@ -1402,7 +1426,11 @@ pub async fn export_portable(
             musicbrainz_artist_id: entry
                 .get::<Option<Uuid>, _>("mb_artist_id")
                 .map(|value| value.to_string()),
-            targets: if targets.is_empty() { None } else { Some(targets) },
+            targets: if targets.is_empty() {
+                None
+            } else {
+                Some(targets)
+            },
             note: entry.get("note"),
         });
     }
@@ -1439,8 +1467,9 @@ pub async fn export_portable(
         updated: edition.get("updated_date"),
         published: edition.get("published_date"),
         genre: row.get("genre"),
-        tags: serde_json::from_value(tags_value)
-            .map_err(|error| StoreError::InvalidInput(format!("export tags are invalid: {error}")))?,
+        tags: serde_json::from_value(tags_value).map_err(|error| {
+            StoreError::InvalidInput(format!("export tags are invalid: {error}"))
+        })?,
         expected_size: edition.get("expected_size"),
         weight_suggested,
         description: row.get("description"),
@@ -1485,8 +1514,9 @@ pub async fn load_import_job(pool: &PgPool, public_id: Uuid) -> Result<ImportJob
     .await?
     .ok_or(StoreError::NotFound)?;
     let metadata_value: Value = row.get("metadata");
-    let metadata: ImportMetadata = serde_json::from_value(metadata_value)
-        .map_err(|error| StoreError::InvalidInput(format!("stored import metadata is invalid: {error}")))?;
+    let metadata: ImportMetadata = serde_json::from_value(metadata_value).map_err(|error| {
+        StoreError::InvalidInput(format!("stored import metadata is invalid: {error}"))
+    })?;
     Ok(ImportJob {
         public_id,
         input_kind: row.get("input_kind"),

@@ -86,7 +86,7 @@ serde_json = { version = "1.0.154", features = ["arbitrary_precision"] }
 # Bounded Curation imports (ADR-0107): pure-Rust CSV/TSV, Markdown and XLSX
 # readers. None execute document content or start a browser/runtime.
 csv = "1.4.0"
-scraper = "0.29.0"
+tl = "0.7.8"
 pulldown-cmark = "0.13.6"
 calamine = "0.40.0"
 # Opaque MQL keyset cursors (S4 C1). Mature MIT/Apache-2.0; already resolved as a

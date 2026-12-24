@@ -63,6 +63,11 @@ def classify(path: str, method: str) -> tuple[str, str]:
             if method == "GET"
             else ("operations.write", "admin_jobs")
         )
+    if path.startswith("/api/v1/admin/curations") or path.startswith(
+        "/api/v1/admin/curation-"
+    ):
+        read = method == "GET" or (method == "POST" and path.endswith("/preview"))
+        return ("catalog.admin.read" if read else "catalog.admin.write", "admin_catalog")
     if path == "/api/v1/admin/dynamic-playlists" or path.startswith(
         "/api/v1/admin/dynamic-playlists/"
     ):

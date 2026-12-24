@@ -80,7 +80,8 @@ impl Weight {
         }
         let mut fractional = 0_u32;
         for (index, byte) in fraction.bytes().enumerate() {
-            fractional += u32::from(byte - b'0') * 10_u32.pow(u32::try_from(3 - index).unwrap_or(0));
+            fractional +=
+                u32::from(byte - b'0') * 10_u32.pow(u32::try_from(3 - index).unwrap_or(0));
         }
         let scaled = whole
             .checked_mul(10_000)
@@ -113,9 +114,13 @@ pub enum AcclaimError {
 impl core::fmt::Display for AcclaimError {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::WeightSyntax => formatter.write_str("weight must be a plain decimal with at most 4 decimals"),
+            Self::WeightSyntax => {
+                formatter.write_str("weight must be a plain decimal with at most 4 decimals")
+            }
             Self::WeightOutOfRange => formatter.write_str("weight must be between 0 and 10"),
-            Self::RankOutOfRange => formatter.write_str("published rank must be between 1 and 10000000"),
+            Self::RankOutOfRange => {
+                formatter.write_str("published rank must be between 1 and 10000000")
+            }
             Self::ArithmeticOverflow => formatter.write_str("acclaim arithmetic overflow"),
         }
     }
@@ -154,10 +159,7 @@ pub fn contribution_micros(
             .checked_mul(u128::from(effective))
             .ok_or(AcclaimError::ArithmeticOverflow)?;
         let squared = x.checked_mul(x).ok_or(AcclaimError::ArithmeticOverflow)?;
-        let numerator = U256::from_u128(squared)
-            .mul_pow10(48)
-            .div_small(rank)
-            .0;
+        let numerator = U256::from_u128(squared).mul_pow10(48).div_small(rank).0;
         total = total.add(numerator.isqrt());
     }
     let rounded = total.add(U256::from_u64(5).mul_pow10(25));
@@ -165,9 +167,7 @@ pub fn contribution_micros(
     for _ in 0..26 {
         quotient = quotient.div_small(10).0;
     }
-    let value = quotient
-        .to_u64()
-        .ok_or(AcclaimError::ArithmeticOverflow)?;
+    let value = quotient.to_u64().ok_or(AcclaimError::ArithmeticOverflow)?;
     i64::try_from(value).map_err(|_| AcclaimError::ArithmeticOverflow)
 }
 
@@ -447,23 +447,59 @@ mod tests {
         assert_eq!(weight("10").scaled(), 100_000);
         assert_eq!(weight("0.0001").scaled(), 1);
         assert_eq!(weight("2.3456").scaled(), 23_456);
-        assert!(matches!(Weight::parse("-1"), Err(AcclaimError::WeightSyntax)));
-        assert!(matches!(Weight::parse("1.00001"), Err(AcclaimError::WeightSyntax)));
-        assert!(matches!(Weight::parse("10.0001"), Err(AcclaimError::WeightOutOfRange)));
+        assert!(matches!(
+            Weight::parse("-1"),
+            Err(AcclaimError::WeightSyntax)
+        ));
+        assert!(matches!(
+            Weight::parse("1.00001"),
+            Err(AcclaimError::WeightSyntax)
+        ));
+        assert!(matches!(
+            Weight::parse("10.0001"),
+            Err(AcclaimError::WeightOutOfRange)
+        ));
     }
 
     #[test]
     fn formula_matches_the_published_examples() {
         let one = Weight::ONE;
-        assert_eq!(contribution_micros(one, one, Some(1), true).expect("score"), 100_000_000);
-        assert_eq!(contribution_micros(one, one, Some(2), true).expect("score"), 73_639_610);
-        assert_eq!(contribution_micros(one, one, Some(3), true).expect("score"), 61_961_524);
-        assert_eq!(contribution_micros(one, one, Some(4), true).expect("score"), 55_000_000);
-        assert_eq!(contribution_micros(one, one, Some(9), true).expect("score"), 40_000_000);
-        assert_eq!(contribution_micros(one, one, Some(10), true).expect("score"), 38_460_499);
-        assert_eq!(contribution_micros(one, one, None, true).expect("score"), 10_000_000);
-        assert_eq!(contribution_micros(one, one, Some(1), false).expect("score"), 0);
-        assert_eq!(contribution_micros(Weight::ZERO, one, Some(1), true).expect("score"), 0);
+        assert_eq!(
+            contribution_micros(one, one, Some(1), true).expect("score"),
+            100_000_000
+        );
+        assert_eq!(
+            contribution_micros(one, one, Some(2), true).expect("score"),
+            73_639_610
+        );
+        assert_eq!(
+            contribution_micros(one, one, Some(3), true).expect("score"),
+            61_961_524
+        );
+        assert_eq!(
+            contribution_micros(one, one, Some(4), true).expect("score"),
+            55_000_000
+        );
+        assert_eq!(
+            contribution_micros(one, one, Some(9), true).expect("score"),
+            40_000_000
+        );
+        assert_eq!(
+            contribution_micros(one, one, Some(10), true).expect("score"),
+            38_460_499
+        );
+        assert_eq!(
+            contribution_micros(one, one, None, true).expect("score"),
+            10_000_000
+        );
+        assert_eq!(
+            contribution_micros(one, one, Some(1), false).expect("score"),
+            0
+        );
+        assert_eq!(
+            contribution_micros(Weight::ZERO, one, Some(1), true).expect("score"),
+            0
+        );
         assert_eq!(
             contribution_micros(Weight::MAX, Weight::MAX, Some(1), true).expect("score"),
             10_000_000_000
@@ -473,29 +509,16 @@ mod tests {
     #[test]
     fn expected_totals_match_the_oracle_shape() {
         let one = Weight::ONE;
-        let contribution = |rank: Option<u32>| {
-            contribution_micros(one, one, rank, true).expect("score")
-        };
-        assert_eq!(
-            3 * contribution(Some(1)),
-            300_000_000
-        );
+        let contribution =
+            |rank: Option<u32>| contribution_micros(one, one, rank, true).expect("score");
+        assert_eq!(3 * contribution(Some(1)), 300_000_000);
         assert_eq!(
             2 * contribution(Some(2)) + contribution(Some(3)),
             209_240_744
         );
-        assert_eq!(
-            contribution(Some(4)) + contribution(Some(2)),
-            128_639_610
-        );
-        assert_eq!(
-            2 * contribution(Some(3)),
-            123_923_048
-        );
-        assert_eq!(
-            contribution(Some(7)) + contribution(Some(4)),
-            99_016_803
-        );
+        assert_eq!(contribution(Some(4)) + contribution(Some(2)), 128_639_610);
+        assert_eq!(2 * contribution(Some(3)), 123_923_048);
+        assert_eq!(contribution(Some(7)) + contribution(Some(4)), 99_016_803);
         assert_eq!(contribution(Some(5)), 50_249_224);
         assert_eq!(contribution(Some(6)), 46_742_346);
         assert_eq!(contribution(Some(8)), 41_819_805);
@@ -516,12 +539,35 @@ mod tests {
     fn competition_ranking_preserves_ties_and_stable_order() {
         let id = |value| Uuid::from_u128(value);
         let ranked = competition_ranks(vec![
-            RankInput { reference_id: id(4), score_micros: 50, curation_count: 1, best_rank: Some(1) },
-            RankInput { reference_id: id(3), score_micros: 100, curation_count: 2, best_rank: Some(2) },
-            RankInput { reference_id: id(2), score_micros: 100, curation_count: 2, best_rank: Some(2) },
-            RankInput { reference_id: id(1), score_micros: 75, curation_count: 1, best_rank: None },
+            RankInput {
+                reference_id: id(4),
+                score_micros: 50,
+                curation_count: 1,
+                best_rank: Some(1),
+            },
+            RankInput {
+                reference_id: id(3),
+                score_micros: 100,
+                curation_count: 2,
+                best_rank: Some(2),
+            },
+            RankInput {
+                reference_id: id(2),
+                score_micros: 100,
+                curation_count: 2,
+                best_rank: Some(2),
+            },
+            RankInput {
+                reference_id: id(1),
+                score_micros: 75,
+                curation_count: 1,
+                best_rank: None,
+            },
         ]);
-        assert_eq!(ranked.iter().map(|row| row.rank).collect::<Vec<_>>(), vec![1, 1, 3, 4]);
+        assert_eq!(
+            ranked.iter().map(|row| row.rank).collect::<Vec<_>>(),
+            vec![1, 1, 3, 4]
+        );
         assert_eq!(ranked[0].reference_id, id(2));
         assert_eq!(ranked[1].reference_id, id(3));
     }

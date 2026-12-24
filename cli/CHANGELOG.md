@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added `melodee admin curation` commands for URL/paste/file imports, import preview/apply/cancel, Curation list/show/update/archive/restore/export, edition activation, source management, reference preference/merge/split, entry splitting, qualification-policy preview/set and edition listing. Added `melodee admin reports curation-missing` with exact four-column CSV or JSON output (`ADR-0106`–`ADR-0109`).
+
 ## 2026.12.12 — MusicBrainz mirror, server logs, and contract 1.18.0 (2026-12-22)
 
 ### Changed

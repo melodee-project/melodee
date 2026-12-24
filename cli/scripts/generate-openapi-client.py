@@ -27,6 +27,15 @@ def scope_for(path: str, method: str):
     """
     if path.startswith("/api/v1/auth/"):
         return None
+    if path.startswith("/api/v1/admin/curations") or path.startswith(
+        "/api/v1/admin/curation-"
+    ) or path.startswith("/api/v1/admin/reports/curation") or path.startswith(
+        "/api/v1/admin/reports/acclaim"
+    ):
+        if path.startswith("/api/v1/admin/reports/"):
+            return "reporting.read"
+        read = method == "GET" or (method == "POST" and path.endswith("/preview"))
+        return "catalog.admin.read" if read else "catalog.admin.write"
     if path == "/api/v1/profile":
         return None
     if path == "/api/v1/admin/now-playing":

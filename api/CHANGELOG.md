@@ -8,6 +8,12 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Added
+
+- Added additive Curation schema migrations (`0124`, `0125`), Curation source/import/reference/policy/edition administration, deterministic entry pages, consolidated missing-Releases reporting and the bounded public-document fetch policy (`MELODEE_CURATION_FETCH_*`). Acclaim arithmetic is exact 256-bit integer micro-point math (`ADR-0106`–`ADR-0109`).
+- Registered `curation_import`, `curation_reconcile` and `curation_refresh_check` durable jobs, synchronous `curation_catalog_link` repointing during Release merge, collection reconciliation watermarking and Curation capability/scope authorization for reads (`admin_reports` or `admin_catalog`), writes (`admin_catalog`) and automation scopes (`ADR-0106`–`ADR-0109`).
+- Added reviewable Curation import support for CSV, TSV, JSON, Markdown, static HTML and in-memory XLSX parsing with bounded diagnostics, plus scheduled refresh and trusted-refresh thresholds (`ADR-0107`).
+
 ### Fixed
 
 - Normalized defined Windows-1252 C1 bytes (`0x80`–`0x9F`, leaving undefined

@@ -164,6 +164,10 @@ jobs:
         id: suite_artwork_manager
         continue-on-error: true
         run: cargo nextest run --test artwork_manager --no-fail-fast
+      - name: Curation import, reference, collection and reconciliation contract
+        id: suite_curations
+        continue-on-error: true
+        run: cargo nextest run --test curations --no-fail-fast
       - name: Fail if any database suite failed
         run: |
           failed=""

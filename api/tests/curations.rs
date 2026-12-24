@@ -121,7 +121,10 @@ async fn curation_schema_contains_no_binary_columns() {
     .fetch_all(&db.pool)
     .await
     .expect("query schema");
-    assert!(rows.is_empty(), "curation tables must not contain bytea: {rows:?}");
+    assert!(
+        rows.is_empty(),
+        "curation tables must not contain bytea: {rows:?}"
+    );
     db.cleanup().await;
 }
 
@@ -169,7 +172,10 @@ async fn portable_import_publishes_and_reimport_does_not_multiply_scores() {
         .await
         .expect("re-import");
     match outcome {
-        PublishOutcome::Unchanged { edition_public_id: existing, .. } => {
+        PublishOutcome::Unchanged {
+            edition_public_id: existing,
+            ..
+        } => {
             assert_eq!(existing, edition_public_id);
         }
         PublishOutcome::Published { .. } => panic!("identical content created a new edition"),
@@ -239,11 +245,12 @@ async fn new_edition_archive_restore_and_portable_export_preserve_history() {
     archive_curation(&db.pool, curation_public_id, revision, "test-admin")
         .await
         .expect("archive");
-    let archived_state: String = sqlx::query_scalar("SELECT state FROM curation WHERE public_id = $1")
-        .bind(curation_public_id)
-        .fetch_one(&db.pool)
-        .await
-        .expect("state");
+    let archived_state: String =
+        sqlx::query_scalar("SELECT state FROM curation WHERE public_id = $1")
+            .bind(curation_public_id)
+            .fetch_one(&db.pool)
+            .await
+            .expect("state");
     assert_eq!(archived_state, "archived");
     let archived_contributions: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM curation_contribution cc \
@@ -325,6 +332,7 @@ async fn invalid_rows_are_staged_but_cannot_be_published_until_repaired() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn reconciliation_links_a_corroborated_release_and_fulfills_wanted() {
     use melodee_api::store::curation_collection::{reconcile, set_preference};
     use melodee_domain::public_id::{PublicId, kind};
@@ -352,13 +360,26 @@ async fn reconciliation_links_a_corroborated_release_and_fulfills_wanted() {
     .expect("missing observation");
     assert_eq!(state, "missing");
 
-    let armed = set_preference(&db.pool, reference_public_id, "wanted", Some("list order"), 0, "test-admin")
-        .await
-        .expect("wanted");
+    let armed = set_preference(
+        &db.pool,
+        reference_public_id,
+        "wanted",
+        Some("list order"),
+        0,
+        "test-admin",
+    )
+    .await
+    .expect("wanted");
     assert_eq!(armed, 1);
 
-    let artist_key = search_key("North Window").expect("artist key").as_str().to_owned();
-    let release_key = search_key("Paper Satellites").expect("release key").as_str().to_owned();
+    let artist_key = search_key("North Window")
+        .expect("artist key")
+        .as_str()
+        .to_owned();
+    let release_key = search_key("Paper Satellites")
+        .expect("release key")
+        .as_str()
+        .to_owned();
     let artist_public = PublicId::<kind::Artist>::generate().as_uuid();
     let artist_id: i64 = sqlx::query_scalar(
         "INSERT INTO artist (public_id, kind, display_name, name_key) \
@@ -433,6 +454,7 @@ async fn reconciliation_links_a_corroborated_release_and_fulfills_wanted() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn reference_merge_moves_targets_preferences_and_redirects_once() {
     use melodee_api::store::curation_collection::{merge_references, set_preference};
 
@@ -440,13 +462,23 @@ async fn reference_merge_moves_targets_preferences_and_redirects_once() {
     let first = envelope("merge-a", 2).replace("Paper Satellites", "First Identity");
     let second = envelope("merge-b", 2).replace("Paper Satellites", "Second Identity");
     let (first_import, _) = import_envelope(&db, &first).await;
-    publish_import(&db.pool, first_import.public_id, first_import.revision, "test-admin")
-        .await
-        .expect("publish A");
+    publish_import(
+        &db.pool,
+        first_import.public_id,
+        first_import.revision,
+        "test-admin",
+    )
+    .await
+    .expect("publish A");
     let (second_import, _) = import_envelope(&db, &second).await;
-    publish_import(&db.pool, second_import.public_id, second_import.revision, "test-admin")
-        .await
-        .expect("publish B");
+    publish_import(
+        &db.pool,
+        second_import.public_id,
+        second_import.revision,
+        "test-admin",
+    )
+    .await
+    .expect("publish B");
     let target: (i64, Uuid, i64) = sqlx::query_as(
         "SELECT id, public_id, revision FROM curation_reference WHERE title = 'First Identity'",
     )
@@ -490,21 +522,19 @@ async fn reference_merge_moves_targets_preferences_and_redirects_once() {
     .await
     .expect("redirects");
     assert_eq!(redirects, 1);
-    let moved_targets: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM curation_entry_target WHERE reference_id = $1",
-    )
-    .bind(target.0)
-    .fetch_one(&db.pool)
-    .await
-    .expect("moved targets");
+    let moved_targets: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM curation_entry_target WHERE reference_id = $1")
+            .bind(target.0)
+            .fetch_one(&db.pool)
+            .await
+            .expect("moved targets");
     assert!(moved_targets >= 2);
-    let preference: String = sqlx::query_scalar(
-        "SELECT preference FROM curation_preference WHERE reference_id = $1",
-    )
-    .bind(target.0)
-    .fetch_one(&db.pool)
-    .await
-    .expect("moved preference");
+    let preference: String =
+        sqlx::query_scalar("SELECT preference FROM curation_preference WHERE reference_id = $1")
+            .bind(target.0)
+            .fetch_one(&db.pool)
+            .await
+            .expect("moved preference");
     assert_eq!(preference, "wanted");
 
     melodee_api::store::curation_collection::split_merged_reference(
@@ -523,13 +553,12 @@ async fn reference_merge_moves_targets_preferences_and_redirects_once() {
     .await
     .expect("redirects after split");
     assert_eq!(redirects, 0);
-    let retired: bool = sqlx::query_scalar(
-        "SELECT retired_at IS NOT NULL FROM curation_reference WHERE id = $1",
-    )
-    .bind(source.0)
-    .fetch_one(&db.pool)
-    .await
-    .expect("source retirement");
+    let retired: bool =
+        sqlx::query_scalar("SELECT retired_at IS NOT NULL FROM curation_reference WHERE id = $1")
+            .bind(source.0)
+            .fetch_one(&db.pool)
+            .await
+            .expect("source retirement");
     assert!(!retired);
     db.cleanup().await;
 }
@@ -590,7 +619,8 @@ async fn standalone_release_merge_repoints_a_curation_link_to_the_survivor() {
     .fetch_one(&db.pool)
     .await
     .expect("artist");
-    let (source_public, _source_id) = release(&db.pool, artist_id, "Paper Satellites", "source").await;
+    let (source_public, _source_id) =
+        release(&db.pool, artist_id, "Paper Satellites", "source").await;
     let (target_public, _target_id) =
         release(&db.pool, artist_id, "Paper Satellites Deluxe", "target").await;
 
@@ -651,7 +681,6 @@ async fn standalone_release_merge_repoints_a_curation_link_to_the_survivor() {
     db.cleanup().await;
 }
 
-
 #[tokio::test]
 async fn combined_entry_split_preserves_the_parent_rank() {
     use melodee_api::curations::import::PortableTarget;
@@ -704,13 +733,12 @@ async fn combined_entry_split_preserves_the_parent_rank() {
     )
     .await
     .expect("split combined entry");
-    let rank: i32 = sqlx::query_scalar(
-        "SELECT e.published_rank FROM curation_entry e WHERE e.public_id = $1",
-    )
-    .bind(entry.0)
-    .fetch_one(&db.pool)
-    .await
-    .expect("rank");
+    let rank: i32 =
+        sqlx::query_scalar("SELECT e.published_rank FROM curation_entry e WHERE e.public_id = $1")
+            .bind(entry.0)
+            .fetch_one(&db.pool)
+            .await
+            .expect("rank");
     assert_eq!(rank, entry.1);
     let targets: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM curation_entry_target t          JOIN curation_entry e ON e.id = t.entry_id WHERE e.public_id = $1",
@@ -724,6 +752,7 @@ async fn combined_entry_split_preserves_the_parent_rank() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn qualification_policy_preview_and_apply_change_collection_without_scores() {
     use melodee_api::store::curation_collection::{
         QualificationPolicy, preview_qualification_policy, set_qualification_policy,
@@ -758,7 +787,11 @@ async fn qualification_policy_preview_and_apply_change_collection_without_scores
          VALUES ($1, 'Paper Satellites', $2, 'real', 'compilation', $3, 1980, 'year') RETURNING id",
     )
     .bind(PublicId::<kind::Release>::generate().as_uuid())
-    .bind(search_key("Paper Satellites").expect("release key").as_str())
+    .bind(
+        search_key("Paper Satellites")
+            .expect("release key")
+            .as_str(),
+    )
     .bind(artist_id)
     .fetch_one(&db.pool)
     .await
@@ -841,8 +874,12 @@ async fn curation_reconcile_requests_coalesce_and_the_handler_completes_one_job(
     publish_import(&db.pool, created.public_id, created.revision, "test-admin")
         .await
         .expect("publish");
-    let first = enqueue_reconcile(&db.pool, "test-admin").await.expect("first request");
-    let second = enqueue_reconcile(&db.pool, "test-admin").await.expect("second request");
+    let first = enqueue_reconcile(&db.pool, "test-admin")
+        .await
+        .expect("first request");
+    let second = enqueue_reconcile(&db.pool, "test-admin")
+        .await
+        .expect("second request");
     assert_eq!(first, second);
     let queued: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM job WHERE kind = 'curation_reconcile' \
@@ -852,12 +889,11 @@ async fn curation_reconcile_requests_coalesce_and_the_handler_completes_one_job(
     .await
     .expect("queued jobs");
     assert_eq!(queued, 1);
-    let watermark: i64 = sqlx::query_scalar(
-        "SELECT watermark FROM curation_reconcile_watermark WHERE id = 1",
-    )
-    .fetch_one(&db.pool)
-    .await
-    .expect("watermark");
+    let watermark: i64 =
+        sqlx::query_scalar("SELECT watermark FROM curation_reconcile_watermark WHERE id = 1")
+            .fetch_one(&db.pool)
+            .await
+            .expect("watermark");
     assert_eq!(watermark, 2);
     let now = Timestamp::from_millis(
         u64::try_from(
@@ -897,8 +933,8 @@ async fn url_import_job_fetches_and_extracts_ranked_html() {
     use melodee_api::curations::import::ImportMetadata;
     use melodee_api::job_handlers::LibraryHandlers;
     use melodee_api::jobs_runtime::run_once_kind;
-    use melodee_api::store::jobs::enqueue_with_argument;
     use melodee_api::store::curations::get_import;
+    use melodee_api::store::jobs::enqueue_with_argument;
     use melodee_domain::jobs::{JobId, JobKind, ResourceClass};
     use melodee_domain::reporting::Timestamp;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -918,7 +954,10 @@ async fn url_import_job_fetches_and_extracts_ranked_html() {
         );
         socket.write_all(response.as_bytes()).await.expect("write");
     });
-    let url = format!("http://127.0.0.1:{}/digitaldreamdoor/best.html", address.port());
+    let url = format!(
+        "http://127.0.0.1:{}/digitaldreamdoor/best.html",
+        address.port()
+    );
 
     let db = TestDb::create().await;
     let metadata = ImportMetadata {
@@ -1042,7 +1081,10 @@ async fn scheduled_refresh_creates_review_draft_without_replacing_the_edition() 
         );
         socket.write_all(response.as_bytes()).await.expect("write");
     });
-    let url = format!("http://127.0.0.1:{}/digitaldreamdoor/refresh.html", address.port());
+    let url = format!(
+        "http://127.0.0.1:{}/digitaldreamdoor/refresh.html",
+        address.port()
+    );
 
     let db = TestDb::create().await;
     let (created, _) = import_envelope(&db, &envelope("refresh", 2)).await;
@@ -1166,7 +1208,10 @@ async fn trusted_refresh_auto_publishes_within_threshold_and_notifies_once() {
         );
         socket.write_all(response.as_bytes()).await.expect("write");
     });
-    let url = format!("http://127.0.0.1:{}/digitaldreamdoor/trusted.html", address.port());
+    let url = format!(
+        "http://127.0.0.1:{}/digitaldreamdoor/trusted.html",
+        address.port()
+    );
 
     let db = TestDb::create().await;
     let (created, _) = import_envelope(&db, &envelope("trusted", 2)).await;

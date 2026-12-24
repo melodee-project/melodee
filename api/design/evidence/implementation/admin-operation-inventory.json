@@ -1,16 +1,16 @@
 {
   "contractVersion": "1.19.0",
-  "artifactSha256": "1388d2a5ed0fe8297ec203e14fc5e8d19ebd9435eb524109f7cc84d9293f4d10",
-  "totalAdminOperations": 167,
+  "artifactSha256": "9a689fccc7c7f6b2f7a6e16b9c05e090d438b719b14e5498f6ffb2a759df6c2b",
+  "totalAdminOperations": 194,
   "byScope": {
-    "catalog.admin.read": 36,
-    "catalog.admin.write": 60,
+    "catalog.admin.read": 48,
+    "catalog.admin.write": 74,
     "interactive-only": 32,
     "operations.read": 11,
     "operations.write": 13,
     "providers.read": 1,
     "providers.write": 1,
-    "reporting.read": 13
+    "reporting.read": 14
   },
   "operations": [
     {
@@ -597,6 +597,266 @@
       "operationId": "adminImportCorrections",
       "method": "POST",
       "path": "/api/v1/admin/corrections/import",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListCurationImports",
+      "method": "GET",
+      "path": "/api/v1/admin/curation-imports",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCreateCurationImport",
+      "method": "POST",
+      "path": "/api/v1/admin/curation-imports",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetCurationImport",
+      "method": "GET",
+      "path": "/api/v1/admin/curation-imports/{import_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminApplyCurationImport",
+      "method": "POST",
+      "path": "/api/v1/admin/curation-imports/{import_id}/apply",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCancelCurationImport",
+      "method": "POST",
+      "path": "/api/v1/admin/curation-imports/{import_id}/cancel",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetCurationPolicy",
+      "method": "GET",
+      "path": "/api/v1/admin/curation-policies",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSetCurationPolicy",
+      "method": "PUT",
+      "path": "/api/v1/admin/curation-policies",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminPreviewCurationPolicy",
+      "method": "POST",
+      "path": "/api/v1/admin/curation-policies/preview",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetCurationReference",
+      "method": "GET",
+      "path": "/api/v1/admin/curation-references/{reference_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminMergeCurationReferences",
+      "method": "POST",
+      "path": "/api/v1/admin/curation-references/{reference_id}/merge",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSetCurationPreference",
+      "method": "PUT",
+      "path": "/api/v1/admin/curation-references/{reference_id}/preference",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSplitCurationReference",
+      "method": "POST",
+      "path": "/api/v1/admin/curation-references/{reference_id}/split",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListCurationSources",
+      "method": "GET",
+      "path": "/api/v1/admin/curation-sources",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCreateCurationSource",
+      "method": "POST",
+      "path": "/api/v1/admin/curation-sources",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetCurationSource",
+      "method": "GET",
+      "path": "/api/v1/admin/curation-sources/{source_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUpdateCurationSource",
+      "method": "PATCH",
+      "path": "/api/v1/admin/curation-sources/{source_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListCurations",
+      "method": "GET",
+      "path": "/api/v1/admin/curations",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetCuration",
+      "method": "GET",
+      "path": "/api/v1/admin/curations/{curation_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUpdateCuration",
+      "method": "PATCH",
+      "path": "/api/v1/admin/curations/{curation_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminArchiveCuration",
+      "method": "POST",
+      "path": "/api/v1/admin/curations/{curation_id}/archive",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListCurationEditions",
+      "method": "GET",
+      "path": "/api/v1/admin/curations/{curation_id}/editions",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminActivateCurationEdition",
+      "method": "POST",
+      "path": "/api/v1/admin/curations/{curation_id}/editions/{edition_id}/activate",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListCurationEntries",
+      "method": "GET",
+      "path": "/api/v1/admin/curations/{curation_id}/entries",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSplitCurationEntry",
+      "method": "POST",
+      "path": "/api/v1/admin/curations/{curation_id}/entries/{entry_id}/split",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminExportCuration",
+      "method": "GET",
+      "path": "/api/v1/admin/curations/{curation_id}/export",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminRestoreCuration",
+      "method": "POST",
+      "path": "/api/v1/admin/curations/{curation_id}/restore",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [
@@ -1277,6 +1537,16 @@
       "operationId": "adminReportCompleteness",
       "method": "GET",
       "path": "/api/v1/admin/reports/completeness",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReportCurationMissing",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/curation-missing",
       "scope": "reporting.read",
       "capability": "admin_reports",
       "tags": [

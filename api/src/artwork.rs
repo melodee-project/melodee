@@ -150,7 +150,9 @@ impl ArtworkPurpose {
         match owner {
             OwnerKind::Artist => Self::ArtistPortrait,
             OwnerKind::Release => Self::Front,
-            OwnerKind::Track | OwnerKind::Playlist | OwnerKind::Account | OwnerKind::Curation => Self::Other,
+            OwnerKind::Track | OwnerKind::Playlist | OwnerKind::Account | OwnerKind::Curation => {
+                Self::Other
+            }
         }
     }
 }

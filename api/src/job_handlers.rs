@@ -4999,13 +4999,20 @@ fn curation_slug(value: &str, fallback: &str) -> String {
         }
     }
     let trimmed = output.trim_matches('-').to_owned();
-    if trimmed.is_empty() { fallback.to_owned() } else { trimmed }
+    if trimmed.is_empty() {
+        fallback.to_owned()
+    } else {
+        trimmed
+    }
 }
 
 fn curation_valid_key(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 100
-        && value.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && value
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
         && value
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-'))
@@ -5048,7 +5055,9 @@ async fn curation_import_failure(
     let existing = crate::store::curations::get_import(context.pool(), import.public_id)
         .await
         .ok();
-    let rows = existing.as_ref().map_or_else(Vec::new, |record| record.rows.clone());
+    let rows = existing
+        .as_ref()
+        .map_or_else(Vec::new, |record| record.rows.clone());
     let diagnostics = existing.map_or_else(Vec::new, |record| record.diagnostics);
     let _ = crate::store::curations::replace_import_draft(
         context.pool(),
@@ -5125,7 +5134,11 @@ async fn handle_curation_import(
             return curation_import_failure(
                 context,
                 &import,
-                if transient { "fetch_failed" } else { "fetch_blocked" },
+                if transient {
+                    "fetch_failed"
+                } else {
+                    "fetch_blocked"
+                },
                 outcome,
             )
             .await;
@@ -5147,10 +5160,17 @@ async fn handle_curation_import(
         metadata.source_key = curation_slug(&host, "curation-source");
     }
     if metadata.source_name.trim().is_empty() {
-        metadata.source_name = if host.is_empty() { "Curations".to_owned() } else { host.clone() };
+        metadata.source_name = if host.is_empty() {
+            "Curations".to_owned()
+        } else {
+            host.clone()
+        };
     }
     if metadata.title.trim().is_empty() {
-        metadata.title = fetched.title.clone().unwrap_or_else(|| "Untitled Curation".to_owned());
+        metadata.title = fetched
+            .title
+            .clone()
+            .unwrap_or_else(|| "Untitled Curation".to_owned());
     }
     if metadata.curation_key.is_empty() || !curation_valid_key(&metadata.curation_key) {
         metadata.curation_key = curation_slug(&metadata.title, "curation");
@@ -5181,7 +5201,11 @@ async fn handle_curation_import(
     if metadata.expected_size.is_none() {
         metadata.expected_size = fetched.expected_size;
     }
-    let status = if fetched.diagnostics.is_empty() { "ready" } else { "staged" };
+    let status = if fetched.diagnostics.is_empty() {
+        "ready"
+    } else {
+        "staged"
+    };
     let _ = crate::store::curations::replace_import_draft(
         context.pool(),
         import.public_id,
@@ -5278,7 +5302,10 @@ async fn fetch_curation_pages(
                 code: "page_limit".to_owned(),
                 line: None,
                 field: None,
-                message: format!("pagination stopped at the configured {} pages", settings.max_pages),
+                message: format!(
+                    "pagination stopped at the configured {} pages",
+                    settings.max_pages
+                ),
             });
             break;
         }
@@ -5466,7 +5493,9 @@ async fn handle_curation_refresh_check(
     use crate::store::curations::{NewImport, PublishOutcome, create_import, publish_import};
 
     if !settings.enabled {
-        return HandlerOutcome::PermanentFailure("Curation document fetching is disabled".to_owned());
+        return HandlerOutcome::PermanentFailure(
+            "Curation document fetching is disabled".to_owned(),
+        );
     }
     let limit = i64::from(context.batch_size.max(1)).min(100);
     let sources = match curation_refresh_sources(context.pool(), limit).await {
@@ -5513,8 +5542,7 @@ async fn handle_curation_refresh_check(
                     .await;
                     continue;
                 }
-                let tags: Vec<String> =
-                    serde_json::from_value(source.tags).unwrap_or_default();
+                let tags: Vec<String> = serde_json::from_value(source.tags).unwrap_or_default();
                 let exclusions: Vec<String> =
                     serde_json::from_value(source.exclusions).unwrap_or_default();
                 let metadata = crate::curations::import::ImportMetadata {
@@ -5639,7 +5667,11 @@ async fn handle_curation_refresh_check(
                             last_error_code = $2, updated_at = now() WHERE id = $1",
                 )
                 .bind(source.source_id)
-                .bind(if transient { "fetch_failed" } else { "fetch_blocked" })
+                .bind(if transient {
+                    "fetch_failed"
+                } else {
+                    "fetch_blocked"
+                })
                 .execute(context.pool())
                 .await;
             }
@@ -5661,10 +5693,7 @@ impl JobHandler for LibraryHandlers {
     async fn handle(&self, context: &JobContext) -> HandlerOutcome {
         let curation_trigger = matches!(
             context.kind,
-            JobKind::Ingest
-                | JobKind::AutoIngest
-                | JobKind::Reconcile
-                | JobKind::ReviewReconcile
+            JobKind::Ingest | JobKind::AutoIngest | JobKind::Reconcile | JobKind::ReviewReconcile
         );
         let outcome = match context.kind {
             JobKind::Reassess => ReassessHandler::new().handle(context).await,
@@ -5706,17 +5735,13 @@ impl JobHandler for LibraryHandlers {
                     .await
                 {
                     Ok(_) => HandlerOutcome::Succeeded,
-                    Err(error) => {
-                        HandlerOutcome::TransientFailure(format!(
-                            "curation reconciliation failed: {}",
-                            error.reason_code()
-                        ))
-                    }
+                    Err(error) => HandlerOutcome::TransientFailure(format!(
+                        "curation reconciliation failed: {}",
+                        error.reason_code()
+                    )),
                 }
             }
-            JobKind::CurationImport => {
-                handle_curation_import(context, &self.curation_fetch).await
-            }
+            JobKind::CurationImport => handle_curation_import(context, &self.curation_fetch).await,
             JobKind::CurationRefreshCheck => {
                 handle_curation_refresh_check(context, &self.curation_fetch).await
             }
@@ -6990,7 +7015,12 @@ mod curation_fetch_tests {
             panic!("expected modified document");
         };
         assert_eq!(document.rows.len(), 1);
-        assert!(document.diagnostics.iter().any(|item| item.code == "page_loop"));
+        assert!(
+            document
+                .diagnostics
+                .iter()
+                .any(|item| item.code == "page_loop")
+        );
     }
 
     #[tokio::test]
