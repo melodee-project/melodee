@@ -4,6 +4,7 @@
 //! real `ffmpeg`/`ffprobe`/`fpcalc` tooling. Fixtures are generated sine tones, so
 //! no music or private data is committed.
 
+use melodee_api::curations::import::parse_portable_json;
 use melodee_api::ingest::pipeline::{
     self, CreditLine, MainArtistInput, ReleaseInput, TrackAction, TrackInput,
 };
@@ -12,6 +13,10 @@ use melodee_api::media::WorkDir;
 use melodee_api::storage::Volume;
 use melodee_api::store::Database;
 use melodee_api::store::catalog;
+use melodee_api::store::curation_collection::{merge_references, set_preference};
+use melodee_api::store::curations::{NewImport, create_import, publish_import};
+use melodee_api::store::deletion;
+
 use melodee_api::store::fingerprint as fingerprint_store;
 use melodee_api::store::ingest::{
     AssetFacts, AttemptFence, CommitTrackInput, LocationInput, MembershipInput, TrackTarget,
@@ -24,14 +29,15 @@ use melodee_api::store::storage::NewVolume;
 use melodee_domain::artist::ArtistKind;
 use melodee_domain::credit::CreditRole;
 use melodee_domain::ids::ReleaseId;
-use melodee_domain::jobs::JobKind;
+use melodee_domain::jobs::{JobId, JobKind};
 use melodee_domain::membership::{DiscNumber, TrackNumber};
 use melodee_domain::public_id::PublicId;
 use melodee_domain::release::{ReleaseClassification, ReleaseKind, ReleaseYear};
 use melodee_domain::reporting::{OperationId, SourceGeneration, Timestamp};
-use melodee_domain::text::DisplayText;
+use melodee_domain::text::{DisplayText, search_key};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use sqlx::{AssertSqlSafe, PgPool};
+use sqlx::types::Uuid;
+use sqlx::{AssertSqlSafe, PgPool, Row};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -260,6 +266,18 @@ impl Drop for Space {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.root);
     }
+}
+
+fn current_timestamp() -> Timestamp {
+    Timestamp::from_millis(
+        u64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis(),
+        )
+        .expect("millis"),
+    )
 }
 
 fn year(value: u16) -> ReleaseYear {
@@ -6945,6 +6963,484 @@ async fn single_file_cue_image_is_split_into_published_tracks_and_reuses_on_reim
     assert_eq!(reused.effects.tracks_created, 0, "{:?}", reused.tracks);
     assert_eq!(reused.effects.tracks_reused, 2, "{:?}", reused.tracks);
     assert_eq!(reused.effects.assets_reused, 2, "{:?}", reused.tracks);
+
+    db.cleanup().await;
+}
+
+async fn insert_available_curation_release(
+    pool: &PgPool,
+    artist: &str,
+    title: &str,
+    year: i16,
+) -> sqlx::types::Uuid {
+    let artist_key = search_key(artist)
+        .expect("artist search key")
+        .as_str()
+        .to_owned();
+    let release_key = search_key(title)
+        .expect("release search key")
+        .as_str()
+        .to_owned();
+    let artist_public = PublicId::<melodee_domain::kind::Artist>::generate().as_uuid();
+    let artist_id: i64 = sqlx::query_scalar(
+        "INSERT INTO artist (public_id, kind, display_name, name_key) \
+         VALUES ($1, 'group', $2, $3) RETURNING id",
+    )
+    .bind(artist_public)
+    .bind(artist)
+    .bind(&artist_key)
+    .fetch_one(pool)
+    .await
+    .expect("insert available artist");
+    let release_public = PublicId::<melodee_domain::kind::Release>::generate().as_uuid();
+    let release_id: i64 = sqlx::query_scalar(
+        "INSERT INTO release (public_id, title, title_key, release_kind, classification, \
+                              main_artist_id, original_year, year_precision) \
+         VALUES ($1, $2, $3, 'real', 'studio', $4, $5, 'year') RETURNING id",
+    )
+    .bind(release_public)
+    .bind(title)
+    .bind(&release_key)
+    .bind(artist_id)
+    .bind(year)
+    .fetch_one(pool)
+    .await
+    .expect("insert available release");
+    let track_public = PublicId::<melodee_domain::kind::Track>::generate().as_uuid();
+    let track_id: i64 = sqlx::query_scalar(
+        "INSERT INTO track (public_id, title, title_key) VALUES ($1, 'Track', 'track') RETURNING id",
+    )
+    .bind(track_public)
+    .fetch_one(pool)
+    .await
+    .expect("insert available track");
+    sqlx::query(
+        "INSERT INTO release_membership (public_id, release_id, track_id, disc_number, position) \
+         VALUES ($1, $2, $3, 1, 1)",
+    )
+    .bind(PublicId::<melodee_domain::kind::Membership>::generate().as_uuid())
+    .bind(release_id)
+    .bind(track_id)
+    .execute(pool)
+    .await
+    .expect("insert available membership");
+    release_public
+}
+
+async fn merge_curation_reference_title(pool: &PgPool, source_title: &str, target_title: &str) {
+    let target_rows = sqlx::query(
+        "SELECT public_id, revision FROM curation_reference \
+         WHERE title = $1 AND retired_at IS NULL ORDER BY id",
+    )
+    .bind(target_title)
+    .fetch_all(pool)
+    .await
+    .expect("target references");
+    let Some(first) = target_rows.first() else {
+        return;
+    };
+    let target_public: sqlx::types::Uuid = first.get("public_id");
+    let mut target_revision: i64 = first.get("revision");
+    for extra in target_rows.iter().skip(1) {
+        let source_public: sqlx::types::Uuid = extra.get("public_id");
+        let source_revision: i64 = extra.get("revision");
+        merge_references(
+            pool,
+            source_public,
+            target_public,
+            source_revision,
+            target_revision,
+            "test-admin",
+            "Fixture identity",
+        )
+        .await
+        .expect("merge target duplicate");
+        target_revision =
+            sqlx::query_scalar("SELECT revision FROM curation_reference WHERE public_id = $1")
+                .bind(target_public)
+                .fetch_one(pool)
+                .await
+                .expect("target revision");
+    }
+    let source_rows = sqlx::query(
+        "SELECT public_id, revision FROM curation_reference \
+         WHERE title = $1 AND retired_at IS NULL ORDER BY id",
+    )
+    .bind(source_title)
+    .fetch_all(pool)
+    .await
+    .expect("source references");
+    for source in source_rows {
+        let source_public: sqlx::types::Uuid = source.get("public_id");
+        let source_revision: i64 = source.get("revision");
+        let target_revision: i64 =
+            sqlx::query_scalar("SELECT revision FROM curation_reference WHERE public_id = $1")
+                .bind(target_public)
+                .fetch_one(pool)
+                .await
+                .expect("target revision");
+        merge_references(
+            pool,
+            source_public,
+            target_public,
+            source_revision,
+            target_revision,
+            "test-admin",
+            "Fixture identity",
+        )
+        .await
+        .expect("merge source reference");
+    }
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn watched_ingest_fulfills_wanted_curation_and_availability_reverses() {
+    use melodee_api::job_handlers::{AutoIngestHandler, LibraryHandlers};
+    use melodee_api::jobs_runtime;
+    use melodee_api::store::auto_ingest;
+
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "watcher-curation").await;
+    let mount = space.root.join("library").to_string_lossy().to_string();
+    sqlx::query("UPDATE storage_volume SET mount_path = $1 WHERE id = $2")
+        .bind(&mount)
+        .bind(space.volume_id)
+        .execute(&db.pool)
+        .await
+        .expect("mount path");
+    let at = Timestamp::from_millis(1_700_000_000_000);
+    auto_ingest::ensure_volume_watchers(&db.pool, at)
+        .await
+        .expect("seed watcher");
+
+    for (artist, title, year) in [
+        ("The Beatles", "The Beatles", 1968),
+        ("September Grid", "Pale Sunset", 1979),
+        ("Copper Lake", "Silent Roads", 1980),
+        ("Aster Vale", "Northbound", 1980),
+        ("Palm Theory", "Equal Light", 1978),
+        ("Little Comet", "Short Waves", 1980),
+    ] {
+        insert_available_curation_release(&db.pool, artist, title, year).await;
+    }
+
+    let fixtures = [
+        include_str!("../../design/curations/examples/sales-1980.melodee-curation.json"),
+        include_str!("../../design/curations/examples/editors.melodee-curation.json"),
+        include_str!("../../design/curations/examples/readers.melodee-curation.json"),
+        include_str!("../../design/curations/examples/chronology.melodee-curation.json"),
+    ];
+    for fixture in fixtures {
+        let parsed = parse_portable_json(fixture.as_bytes()).expect("portable fixture");
+        let metadata = parsed.metadata.expect("fixture metadata");
+        let created = create_import(
+            &db.pool,
+            NewImport {
+                metadata,
+                rows: parsed.rows.clone(),
+                diagnostics: parsed.diagnostics.clone(),
+                input_kind: "json".to_owned(),
+                input_url: None,
+                input_name: Some("fixture.melodee-curation.json".to_owned()),
+                content_digest: None,
+                requested_by: "test-admin".to_owned(),
+            },
+        )
+        .await
+        .expect("create fixture import");
+        publish_import(&db.pool, created.public_id, created.revision, "test-admin")
+            .await
+            .expect("publish fixture");
+    }
+    merge_curation_reference_title(&db.pool, "The White Album", "The Beatles").await;
+    merge_curation_reference_title(
+        &db.pool,
+        "Paper Satellites (Remastered)",
+        "Paper Satellites",
+    )
+    .await;
+    let paper_satellites: Uuid = sqlx::query_scalar(
+        "SELECT public_id FROM curation_reference WHERE title = 'Paper Satellites' \
+         AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("Paper Satellites reference");
+    let armed = set_preference(
+        &db.pool,
+        paper_satellites,
+        "wanted",
+        Some("Watched acquisition"),
+        0,
+        "test-admin",
+    )
+    .await
+    .expect("wanted");
+    assert_eq!(armed, 1);
+
+    let initial_targets: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_entry_target t \
+         JOIN curation_entry e ON e.id = t.entry_id \
+         JOIN curation c ON c.id = (SELECT curation_id FROM curation_edition WHERE id = e.edition_id) \
+         WHERE c.state = 'active' AND e.edition_id = c.active_edition_id \
+           AND t.review_state IN ('confirmed', 'auto_linked')",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("initial targets");
+    assert_eq!(initial_targets, 19);
+    let initial_available: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_collection_observation o \
+         JOIN curation c ON c.id = o.curation_id AND c.active_edition_id = o.edition_id \
+         WHERE c.state = 'active' AND o.state = 'in_library'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("initial available");
+    assert_eq!(initial_available, 11);
+    let initial_completed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation c WHERE c.state = 'active' \
+         AND c.active_edition_id IS NOT NULL \
+         AND NOT EXISTS (SELECT 1 FROM curation_collection_observation o \
+             WHERE o.curation_id = c.id AND o.edition_id = c.active_edition_id \
+               AND o.state IN ('missing', 'partial', 'unavailable'))",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("initial completed");
+    assert_eq!(initial_completed, 1);
+
+    let album = space
+        .root
+        .join("inbound/incoming/North Window - Paper Satellites");
+    Space::tagged_mp3(
+        &album,
+        "01 - Paper Satellites.mp3",
+        440,
+        &[
+            ("title", "Paper Satellites"),
+            ("artist", "North Window"),
+            ("album", "Paper Satellites"),
+            ("album_artist", "North Window"),
+            ("track", "1/1"),
+            ("date", "1980"),
+        ],
+    );
+    let scan_payload = serde_json::json!({
+        "action": "autoIngest",
+        "volume": space.volume.public_id().to_hyphenated(),
+    })
+    .to_string();
+    let enqueue_scan = |payload: String, at: Timestamp| {
+        let pool = db.pool.clone();
+        async move {
+            let job = JobId::generate();
+            melodee_api::store::jobs::enqueue_with_argument(
+                &pool,
+                job,
+                JobKind::AutoIngest,
+                0,
+                &[],
+                at,
+                &payload,
+            )
+            .await
+            .expect("enqueue scan");
+            let internal: i64 = sqlx::query_scalar("SELECT id FROM job WHERE public_id = $1")
+                .bind(job.public_id().as_uuid())
+                .fetch_one(&pool)
+                .await
+                .expect("scan job id");
+            let schedule_id: i64 =
+                sqlx::query_scalar("SELECT id FROM job_schedule WHERE kind = 'auto_ingest'")
+                    .fetch_one(&pool)
+                    .await
+                    .expect("watcher schedule");
+            sqlx::query(
+                "INSERT INTO job_schedule_occurrence (schedule_id, occurrence_at, job_id) \
+                 VALUES ($1, now(), $2)",
+            )
+            .bind(schedule_id)
+            .bind(internal)
+            .execute(&pool)
+            .await
+            .expect("occurrence");
+            let now = Timestamp::from_millis(
+                u64::try_from(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .expect("clock")
+                        .as_millis(),
+                )
+                .expect("millis"),
+            );
+            jobs_runtime::run_once_kind(
+                &pool,
+                "watcher-worker",
+                &AutoIngestHandler::new(),
+                now,
+                60_000,
+                JobKind::AutoIngest,
+            )
+            .await
+            .expect("scan run")
+            .expect("scan claimed")
+        }
+    };
+    let first_scan = enqueue_scan(scan_payload.clone(), at).await;
+    assert_eq!(first_scan.state, "succeeded", "{first_scan:?}");
+    let second_scan = enqueue_scan(scan_payload, Timestamp::from_millis(1_700_000_060_000)).await;
+    assert_eq!(second_scan.state, "succeeded", "{second_scan:?}");
+    let now = Timestamp::from_millis(
+        u64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis(),
+        )
+        .expect("millis"),
+    );
+    let ingest = jobs_runtime::run_once_kind(
+        &db.pool,
+        "ingest-worker",
+        &LibraryHandlers::new(),
+        now,
+        120_000,
+        JobKind::Ingest,
+    )
+    .await
+    .expect("ingest run")
+    .expect("ingest claimed");
+    assert_eq!(ingest.state, "succeeded", "{ingest:?}");
+    let reconcile = jobs_runtime::run_once_kind(
+        &db.pool,
+        "curation-worker",
+        &LibraryHandlers::new(),
+        current_timestamp(),
+        60_000,
+        JobKind::CurationReconcile,
+    )
+    .await
+    .expect("reconcile run")
+    .expect("reconcile claimed");
+    assert_eq!(reconcile.state, "succeeded", "{reconcile:?}");
+
+    let fulfilled: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_collection_observation o \
+         JOIN curation c ON c.id = o.curation_id AND c.active_edition_id = o.edition_id \
+         JOIN curation_reference r ON r.id = o.reference_id \
+         WHERE r.public_id = $1 AND o.state = 'in_library'",
+    )
+    .bind(paper_satellites)
+    .fetch_one(&db.pool)
+    .await
+    .expect("fulfilled observations");
+    assert_eq!(fulfilled, 3, "three Paper Satellites requirements");
+    let wanted_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_fulfillment_event WHERE event_kind = 'wanted_fulfilled'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("wanted events");
+    assert_eq!(wanted_events, 1);
+    let readers_completed: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM curation_collection_observation o \
+             JOIN curation c ON c.id = o.curation_id AND c.active_edition_id = o.edition_id \
+             WHERE c.title = 'Reader favourites' AND c.state = 'active' AND o.state = 'missing')",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("readers complete");
+    assert!(
+        readers_completed,
+        "Readers must complete after the watched ingest"
+    );
+    let completed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation c WHERE c.state = 'active' \
+         AND c.active_edition_id IS NOT NULL \
+         AND NOT EXISTS (SELECT 1 FROM curation_collection_observation o \
+             WHERE o.curation_id = c.id AND o.edition_id = c.active_edition_id \
+               AND o.state IN ('missing', 'partial', 'unavailable'))",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("completed Curations");
+    assert_eq!(completed, 2, "Chronology and Readers");
+    let preference: (String, bool) = sqlx::query_as(
+        "SELECT preference, fulfilled_at IS NOT NULL FROM curation_preference \
+         WHERE reference_id = (SELECT id FROM curation_reference WHERE public_id = $1)",
+    )
+    .bind(paper_satellites)
+    .fetch_one(&db.pool)
+    .await
+    .expect("fulfilled preference");
+    assert_eq!(preference, ("neutral".to_owned(), true));
+    let score_before: i64 = sqlx::query_scalar(
+        "SELECT score_micros FROM curation_global_summary \
+         JOIN curation_score_generation g ON g.id = generation_id \
+         JOIN curation_reference r ON r.id = reference_id \
+         WHERE g.status = 'active' AND r.public_id = $1",
+    )
+    .bind(paper_satellites)
+    .fetch_one(&db.pool)
+    .await
+    .expect("score before reversal");
+    assert_eq!(score_before, 209_240_744);
+
+    let paper_release: sqlx::types::Uuid =
+        sqlx::query_scalar("SELECT public_id FROM release WHERE title = 'Paper Satellites'")
+            .fetch_one(&db.pool)
+            .await
+            .expect("Paper Satellites release");
+    deletion::delete_release(
+        &db.pool,
+        PublicId::<melodee_domain::kind::Release>::from_uuid(paper_release),
+        true,
+        "test-admin",
+    )
+    .await
+    .expect("delete watched release");
+    let reconcile = jobs_runtime::run_once_kind(
+        &db.pool,
+        "curation-worker",
+        &LibraryHandlers::new(),
+        current_timestamp(),
+        60_000,
+        JobKind::CurationReconcile,
+    )
+    .await
+    .expect("reversal reconcile")
+    .expect("reversal reconcile claimed");
+    assert_eq!(reconcile.state, "succeeded", "{reconcile:?}");
+    let reversed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_collection_observation o \
+         JOIN curation_reference r ON r.id = o.reference_id \
+         WHERE r.public_id = $1 AND o.state = 'missing'",
+    )
+    .bind(paper_satellites)
+    .fetch_one(&db.pool)
+    .await
+    .expect("reversed observations");
+    assert_eq!(reversed, 3);
+    let score_after: i64 = sqlx::query_scalar(
+        "SELECT score_micros FROM curation_global_summary \
+         JOIN curation_score_generation g ON g.id = generation_id \
+         JOIN curation_reference r ON r.id = reference_id \
+         WHERE g.status = 'active' AND r.public_id = $1",
+    )
+    .bind(paper_satellites)
+    .fetch_one(&db.pool)
+    .await
+    .expect("score after reversal");
+    assert_eq!(score_after, score_before, "availability changes no Acclaim");
+    let wanted_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_fulfillment_event WHERE event_kind = 'wanted_fulfilled'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("wanted events after reversal");
+    assert_eq!(wanted_events, 1, "reversal creates no duplicate event");
 
     db.cleanup().await;
 }
