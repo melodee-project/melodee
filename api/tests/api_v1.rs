@@ -25584,3 +25584,225 @@ async fn curation_scale_qualification() {
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines, clippy::format_push_string)] // one explicit 100-target fixture through import, preference and report; Markdown rows are built textually
+async fn curation_completion_excludes_ignored_references_and_labels_zero_eligible() {
+    use melodee_api::store::curation_collection::set_preference;
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-completion-adjust", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "t14-source",
+                "displayName": "T14 Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+
+    for index in 0..87 {
+        insert_available_curation_release(
+            &harness.db.pool,
+            &format!("T14 Artist {index}"),
+            &format!("T14 Release {index}"),
+            1980,
+        )
+        .await;
+    }
+    let mut markdown =
+        String::from("| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n");
+    for index in 0..100 {
+        markdown.push_str(&format!(
+            "| {} | T14 Artist {index} | T14 Release {index} | 1980 |\n",
+            index + 1
+        ));
+    }
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": markdown,
+                "metadata": {
+                    "sourceKey": "t14-source",
+                    "sourceName": "T14 Source",
+                    "curationKey": "t14-completion",
+                    "editionKey": "initial",
+                    "title": "T14 Completion",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+
+    let ignored_references: Vec<sqlx::types::Uuid> = sqlx::query_scalar(
+        "SELECT r.public_id FROM curation_reference r \
+         JOIN curation_entry_target t ON t.reference_id = r.id \
+         JOIN curation_entry e ON e.id = t.entry_id \
+         JOIN curation_edition ed ON ed.id = e.edition_id \
+         JOIN curation c ON c.id = ed.curation_id \
+         WHERE c.public_id = $1 AND r.title = ANY($2) \
+         ORDER BY r.title",
+    )
+    .bind(sqlx::types::Uuid::parse_str(curation_id).expect("curation uuid"))
+    .bind(
+        (87..97)
+            .map(|index| format!("T14 Release {index}"))
+            .collect::<Vec<_>>(),
+    )
+    .fetch_all(&harness.db.pool)
+    .await
+    .expect("ignored references");
+    assert_eq!(ignored_references.len(), 10);
+    for reference in ignored_references {
+        set_preference(
+            &harness.db.pool,
+            reference,
+            "ignored",
+            Some("T14 ignored gap"),
+            0,
+            "test-admin",
+        )
+        .await
+        .expect("ignore reference");
+    }
+
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["targetCount"], 100);
+    assert_eq!(detail["inLibrary"], 87);
+    assert_eq!(detail["ignored"], 10);
+    let (status, completion) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curations/completion",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{completion}");
+    let rows = completion.as_array().expect("completion");
+    let row = rows
+        .iter()
+        .find(|row| row["title"] == "T14 Completion")
+        .expect("T14 completion row");
+    assert_eq!(row["targets"], 100);
+    assert_eq!(row["inLibrary"], 87);
+    assert_eq!(row["ignored"], 10);
+    assert_eq!(row["actualPercent"], 87.0);
+    assert_eq!(row["adjustedPercent"], 96.7);
+
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | T14 Zero Artist | T14 Zero Release | 1980 |\n",
+                "metadata": {
+                    "sourceKey": "t14-source",
+                    "sourceName": "T14 Source",
+                    "curationKey": "t14-zero",
+                    "editionKey": "initial",
+                    "title": "T14 Zero Eligible",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("zero import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let zero_curation_id = applied["curationId"].as_str().expect("zero curation id");
+    let zero_reference: sqlx::types::Uuid = sqlx::query_scalar(
+        "SELECT r.public_id FROM curation_reference r \
+         JOIN curation_entry_target t ON t.reference_id = r.id \
+         JOIN curation_entry e ON e.id = t.entry_id \
+         JOIN curation_edition ed ON ed.id = e.edition_id \
+         JOIN curation c ON c.id = ed.curation_id \
+         WHERE c.public_id = $1",
+    )
+    .bind(sqlx::types::Uuid::parse_str(zero_curation_id).expect("zero curation uuid"))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("zero reference");
+    set_preference(
+        &harness.db.pool,
+        zero_reference,
+        "ignored",
+        Some("T14 zero eligible"),
+        0,
+        "test-admin",
+    )
+    .await
+    .expect("ignore zero reference");
+    let (status, completion) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curations/completion",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{completion}");
+    let zero_row = completion
+        .as_array()
+        .expect("completion")
+        .iter()
+        .find(|row| row["title"] == "T14 Zero Eligible")
+        .expect("zero completion row");
+    assert_eq!(zero_row["targets"], 1);
+    assert_eq!(zero_row["ignored"], 1);
+    assert_eq!(zero_row["actualPercent"], 0.0);
+    assert!(zero_row["adjustedPercent"].is_null());
+
+    harness.cleanup().await;
+}

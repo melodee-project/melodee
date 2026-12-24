@@ -179,6 +179,8 @@ pub struct CurationDto {
     pub ambiguous: i64,
     /// Wanted references in the active edition.
     pub wanted: i64,
+    /// Ignored references in the active edition.
+    pub ignored: i64,
 }
 
 fn curation_dto(row: &sqlx::postgres::PgRow) -> CurationDto {
@@ -210,6 +212,7 @@ fn curation_dto(row: &sqlx::postgres::PgRow) -> CurationDto {
         unresolved: row.get("unresolved"),
         ambiguous: row.get("ambiguous"),
         wanted: row.get("wanted"),
+        ignored: row.get("ignored"),
     }
 }
 
@@ -242,7 +245,11 @@ SELECT c.public_id::text AS public_id, c.curation_key, c.title, c.classification
        (SELECT count(*)::bigint FROM curation_collection_observation o \
          JOIN curation_preference p ON p.reference_id = o.reference_id \
          WHERE o.curation_id = c.id AND o.edition_id = c.active_edition_id \
-           AND p.preference = 'wanted') AS wanted \
+           AND p.preference = 'wanted') AS wanted, \
+       (SELECT count(*)::bigint FROM curation_collection_observation o \
+         JOIN curation_preference p ON p.reference_id = o.reference_id \
+         WHERE o.curation_id = c.id AND o.edition_id = c.active_edition_id \
+           AND p.preference = 'ignored') AS ignored \
 FROM curation c \
 JOIN curation_source s ON s.id = c.source_id \
 LEFT JOIN curation_edition e ON e.id = c.active_edition_id";

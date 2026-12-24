@@ -1179,6 +1179,7 @@ export const curationDetail = {
   unresolved: 0,
   ambiguous: 0,
   wanted: 0,
+  ignored: 0,
 };
 
 export const curationSource = {

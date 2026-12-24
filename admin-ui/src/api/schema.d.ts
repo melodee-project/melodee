@@ -10410,6 +10410,7 @@ export interface components {
             unresolved: number;
             ambiguous: number;
             wanted: number;
+            ignored: number;
         };
         CurationEntryCounts: {
             all: number;
@@ -10779,6 +10780,8 @@ export interface components {
             unresolved: number;
             /** Format: int64 */
             ambiguous: number;
+            /** Format: int64 */
+            ignored: number;
             actualPercent?: number | null;
             adjustedPercent?: number | null;
         };

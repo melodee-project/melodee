@@ -160,9 +160,12 @@ function CurationMedia({ curationId }: { curationId: string }) {
 
 function CompletionBars({ curation }: { curation: Curation }) {
   const total = curation.targetCount;
+  const eligible = Math.max(0, total - curation.ignored);
   const actual = total > 0 ? Math.round((curation.inLibrary / total) * 100) : 0;
   const adjusted =
-    total > 0 ? Math.round(((curation.inLibrary + curation.partial) / total) * 100) : 0;
+    eligible > 0
+      ? Math.round(((curation.inLibrary + curation.partial) / eligible) * 100)
+      : 0;
   return (
     <div className="curation-completion">
       <div>
@@ -181,12 +184,16 @@ function CompletionBars({ curation }: { curation: Curation }) {
       <div>
         <div className="curation-completion-label">
           <span>Adjusted</span>
-          <strong>{total > 0 ? `${adjusted}%` : "No targets"}</strong>
+          <strong>{eligible > 0 ? `${adjusted}%` : "No eligible targets"}</strong>
         </div>
         <div
           className="curation-bar adjusted"
           role="img"
-          aria-label={`Adjusted completion ${adjusted}%`}
+          aria-label={
+            eligible > 0
+              ? `Adjusted completion ${adjusted}%`
+              : "Adjusted completion unavailable: no eligible targets"
+          }
         >
           <span style={{ width: `${adjusted}%` }} />
         </div>
@@ -451,6 +458,10 @@ export function CurationDetailPage() {
               <div>
                 <strong>{curation.wanted}</strong>
                 <span>wanted</span>
+              </div>
+              <div>
+                <strong>{curation.ignored}</strong>
+                <span>ignored</span>
               </div>
               <div>
                 <strong>{curation.partial}</strong>

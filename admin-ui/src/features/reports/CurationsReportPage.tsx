@@ -151,6 +151,7 @@ function CompletionReport() {
     },
     { key: "partial", header: "Partial", numeric: true, render: (row) => row.partial },
     { key: "missing", header: "Missing", numeric: true, render: (row) => row.missing },
+    { key: "ignored", header: "Ignored", numeric: true, render: (row) => row.ignored },
     {
       key: "actual",
       header: "Actual",

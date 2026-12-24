@@ -191,3 +191,7 @@ carries overview, completion, overlap, by-Artist, missing-Artist, decade/genre,
 source, progress and acquisition-planner views plus per-account saved views.
 **Library → Curations → Sources** also edits the instance qualification policy
 and previews its classification impact before saving.
+
+Actual completion is available targets divided by all targets. Adjusted completion
+includes partial targets and excludes references explicitly marked Ignored; a
+zero eligible denominator is reported as unavailable rather than 0%.

@@ -887,9 +887,11 @@ pub struct CompletionRow {
     pub unresolved: i64,
     /// Ambiguous targets.
     pub ambiguous: i64,
+    /// Targets explicitly ignored by preference.
+    pub ignored: i64,
     /// Actual completion percent.
     pub actual_percent: Option<f64>,
-    /// Adjusted completion percent including partial targets.
+    /// Adjusted completion percent including partial targets and excluding ignored.
     pub adjusted_percent: Option<f64>,
 }
 
@@ -927,8 +929,9 @@ pub async fn completion(
                     unavailable: row.unavailable,
                     unresolved: row.unresolved,
                     ambiguous: row.ambiguous,
+                    ignored: row.ignored,
                     actual_percent: percent(row.in_library, total),
-                    adjusted_percent: percent(row.in_library + row.partial, total),
+                    adjusted_percent: percent(row.in_library + row.partial, total - row.ignored),
                 }
             })
             .collect(),

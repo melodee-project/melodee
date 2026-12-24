@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Curation detail and `melodee admin reports curation-completion` responses include ignored counts; adjusted completion excludes explicitly Ignored references (`ADR-0106`, `ADR-0109`).
 
 ### Added
 

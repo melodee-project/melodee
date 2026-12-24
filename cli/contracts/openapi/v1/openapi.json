@@ -17135,6 +17135,9 @@
           },
           "wanted": {
             "type": "integer"
+          },
+          "ignored": {
+            "type": "integer"
           }
         },
         "required": [
@@ -17157,7 +17160,8 @@
           "unavailable",
           "unresolved",
           "ambiguous",
-          "wanted"
+          "wanted",
+          "ignored"
         ]
       },
       "CurationEntryCounts": {
@@ -18587,6 +18591,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "ignored": {
+            "type": "integer",
+            "format": "int64"
+          },
           "actualPercent": {
             "type": [
               "number",
@@ -18611,7 +18619,8 @@
           "missing",
           "unavailable",
           "unresolved",
-          "ambiguous"
+          "ambiguous",
+          "ignored"
         ]
       },
       "CurationAppearanceRow": {

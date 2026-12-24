@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+- Curation completion now excludes explicitly Ignored references, exposes ignored counts and labels a zero eligible denominator; a 100-target 87-available/10-ignored scenario verifies actual 87% versus adjusted 96.7% (`ADR-0106`, `ADR-0109`).
 
 ### Added
 
