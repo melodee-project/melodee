@@ -1480,6 +1480,80 @@ const server = createServer(async (request, response) => {
       return;
     }
 
+    // -------------------------------------------------------------- curations
+    if (method === "GET" && pathname === "/api/v1/admin/curations") {
+      respond(200, empty ? [] : [data.curationDetail]);
+      return;
+    }
+    if (
+      method === "GET" &&
+      /^\/api\/v1\/admin\/curations\/[^/]+\/entries$/.test(pathname)
+    ) {
+      respond(200, data.curationEntryPage);
+      return;
+    }
+    if (
+      method === "GET" &&
+      /^\/api\/v1\/admin\/curations\/[^/]+\/editions$/.test(pathname)
+    ) {
+      respond(200, []);
+      return;
+    }
+    if (method === "GET" && /^\/api\/v1\/admin\/curations\/[^/]+$/.test(pathname)) {
+      respond(200, data.curationDetail);
+      return;
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/curation-sources") {
+      respond(200, empty ? [] : [data.curationSource]);
+      return;
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/curation-policies") {
+      respond(200, data.curationPolicy);
+      return;
+    }
+    if (
+      method === "GET" &&
+      /^\/api\/v1\/admin\/curation-references\/[^/]+$/.test(pathname)
+    ) {
+      respond(200, data.curationReference);
+      return;
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/reports/curation-missing") {
+      respond(200, data.curationMissingReport);
+      return;
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/reports/acclaim") {
+      respond(200, data.curationAcclaimReport);
+      return;
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/reports/curations/overview") {
+      respond(200, data.curationOverview);
+      return;
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/reports/curations/views") {
+      respond(200, []);
+      return;
+    }
+    if (
+      method === "GET" &&
+      [
+        "completion",
+        "appearances",
+        "missing-artists",
+        "by-artist",
+        "decade-genre",
+        "overlap",
+        "sources",
+      ].some((suffix) => pathname === `/api/v1/admin/reports/curations/${suffix}`)
+    ) {
+      respond(200, []);
+      return;
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/reports/curations/progress") {
+      respond(200, { items: [], events: [] });
+      return;
+    }
+
     // --------------------------------------------------------------- reports
     if (method === "GET" && pathname.startsWith("/api/v1/admin/reports/")) {
       const reports = empty ? emptyReports() : null;

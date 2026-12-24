@@ -755,7 +755,7 @@ table caption {
 }
 .error-details {
   margin-top: 12px;
-  color: var(--subtle);
+  color: var(--muted);
   font-size: 11px;
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
@@ -1797,8 +1797,8 @@ p a,
   z-index: 2;
   top: 14px;
   left: 14px;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   accent-color: var(--accent);
 }
 .release-grid .release-card {
@@ -2398,4 +2398,9 @@ p a,
   border-radius: var(--radius-sm);
   background: var(--surface-alt);
   font-size: 12px;
+}
+
+/* Table rows use a slightly darker subtle tone so dense metadata remains legible. */
+.selectable .subtle {
+  color: var(--muted);
 }

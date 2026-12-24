@@ -1,8 +1,8 @@
 {
   "schema": "melodee-admin-ui-axe-report/1",
-  "generatedAt": "2026-12-24T19:42:55.544Z",
+  "generatedAt": "2026-12-24T20:28:14.602Z",
   "standard": "wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa",
-  "seriousOrCritical": 4,
+  "seriousOrCritical": 0,
   "routes": [
     {
       "theme": "light",
@@ -49,19 +49,8 @@
       "name": "artists",
       "route": "/library/artists",
       "pageErrors": [],
-      "violations": [
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "help": "Elements must meet minimum color contrast ratio thresholds",
-          "nodes": [
-            [
-              ".selectable:nth-child(1) > td:nth-child(5) > .subtle"
-            ]
-          ]
-        }
-      ],
-      "seriousOrCritical": 1
+      "violations": [],
+      "seriousOrCritical": 0
     },
     {
       "theme": "light",
@@ -76,22 +65,56 @@
       "name": "artist-detail",
       "route": "/library/artists/9b571248-0000-4000-8000-000000000200",
       "pageErrors": [],
-      "violations": [
-        {
-          "id": "target-size",
-          "impact": "serious",
-          "help": "All touch targets must be 24px large, or leave sufficient space",
-          "nodes": [
-            [
-              ".release-card-shell[draggable=\"true\"]:nth-child(1) > .release-select[type=\"checkbox\"]"
-            ],
-            [
-              ".release-card-shell[draggable=\"true\"]:nth-child(2) > .release-select[type=\"checkbox\"]"
-            ]
-          ]
-        }
-      ],
-      "seriousOrCritical": 1
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curations",
+      "route": "/library/curations",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curation-detail",
+      "route": "/library/curations/d65ee48c-0000-4000-8000-000000001100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curation-import",
+      "route": "/library/curations/import",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curation-sources",
+      "route": "/library/curations/sources",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curation-reviews",
+      "route": "/library/curations/reviews",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curation-reference",
+      "route": "/library/curations/references/a40a6db0-0000-4000-8000-000000001200",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
     },
     {
       "theme": "light",
@@ -242,19 +265,8 @@
       "name": "schedules",
       "route": "/operations/schedules",
       "pageErrors": [],
-      "violations": [
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "help": "Elements must meet minimum color contrast ratio thresholds",
-          "nodes": [
-            [
-              ".error-details"
-            ]
-          ]
-        }
-      ],
-      "seriousOrCritical": 1
+      "violations": [],
+      "seriousOrCritical": 0
     },
     {
       "theme": "light",
@@ -332,6 +344,22 @@
       "theme": "light",
       "name": "report-catalog",
       "route": "/reports/catalog",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-acclaim",
+      "route": "/reports/acclaim",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-curations",
+      "route": "/reports/curations",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
@@ -621,22 +649,56 @@
       "name": "artist-detail",
       "route": "/library/artists/9b571248-0000-4000-8000-000000000200",
       "pageErrors": [],
-      "violations": [
-        {
-          "id": "target-size",
-          "impact": "serious",
-          "help": "All touch targets must be 24px large, or leave sufficient space",
-          "nodes": [
-            [
-              ".release-card-shell[draggable=\"true\"]:nth-child(1) > .release-select[type=\"checkbox\"]"
-            ],
-            [
-              ".release-card-shell[draggable=\"true\"]:nth-child(2) > .release-select[type=\"checkbox\"]"
-            ]
-          ]
-        }
-      ],
-      "seriousOrCritical": 1
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curations",
+      "route": "/library/curations",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curation-detail",
+      "route": "/library/curations/d65ee48c-0000-4000-8000-000000001100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curation-import",
+      "route": "/library/curations/import",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curation-sources",
+      "route": "/library/curations/sources",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curation-reviews",
+      "route": "/library/curations/reviews",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curation-reference",
+      "route": "/library/curations/references/a40a6db0-0000-4000-8000-000000001200",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
     },
     {
       "theme": "dark",
@@ -866,6 +928,22 @@
       "theme": "dark",
       "name": "report-catalog",
       "route": "/reports/catalog",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-acclaim",
+      "route": "/reports/acclaim",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-curations",
+      "route": "/reports/curations",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
