@@ -218,6 +218,8 @@ pub struct Settings {
     pub trusted_proxies: Vec<TrustedProxy>,
     /// Artwork discovery providers (disabled by default).
     pub artwork_remote: crate::artwork_providers::ArtworkRemoteSettings,
+    /// Dedicated public document fetch policy for Curation imports.
+    pub curation_fetch: crate::curations::fetch::CurationFetchSettings,
     /// Default pagination page size for API list endpoints.
     pub default_page_size: u32,
     /// Maximum pagination page size for API list endpoints.
@@ -333,6 +335,12 @@ impl Settings {
     #[must_use]
     pub fn artwork_remote(&self) -> &crate::artwork_providers::ArtworkRemoteSettings {
         &self.artwork_remote
+    }
+
+    /// Effective Curation document fetch policy.
+    #[must_use]
+    pub fn curation_fetch(&self) -> &crate::curations::fetch::CurationFetchSettings {
+        &self.curation_fetch
     }
 
     /// Maximum source image bytes accepted for artwork upload and fetch paths.
@@ -474,6 +482,11 @@ impl Settings {
         };
         let artwork_remote =
             crate::artwork_providers::ArtworkRemoteSettings::from_variables(&vars)?;
+        let curation_fetch = crate::curations::fetch::CurationFetchSettings::from_variables(&vars)
+            .map_err(|error| ConfigError::InvalidCapacity {
+                variable: error.variable,
+                reason: error.reason,
+            })?;
         let trusted_proxies = match vars.get(ENV_TRUSTED_PROXIES).map(|value| value.trim()) {
             None | Some("") => Vec::new(),
             Some(value) => value
@@ -516,6 +529,7 @@ impl Settings {
             auth_browser_return_url,
             trusted_proxies,
             artwork_remote,
+            curation_fetch,
             default_page_size,
             max_page_size,
         })

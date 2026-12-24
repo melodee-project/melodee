@@ -889,3 +889,374 @@ async fn curation_reconcile_requests_coalesce_and_the_handler_completes_one_job(
     assert!(processed);
     db.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn url_import_job_fetches_and_extracts_ranked_html() {
+    use melodee_api::curations::fetch::CurationFetchSettings;
+    use melodee_api::curations::import::ImportMetadata;
+    use melodee_api::job_handlers::LibraryHandlers;
+    use melodee_api::jobs_runtime::run_once_kind;
+    use melodee_api::store::jobs::enqueue_with_argument;
+    use melodee_api::store::curations::get_import;
+    use melodee_domain::jobs::{JobId, JobKind, ResourceClass};
+    use melodee_domain::reporting::Timestamp;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind mock server");
+    let address = listener.local_addr().expect("mock address");
+    let body = include_str!("../../design/curations/examples/ranked.html");
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.expect("accept");
+        let mut buffer = [0_u8; 4096];
+        let _ = socket.read(&mut buffer).await;
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        socket.write_all(response.as_bytes()).await.expect("write");
+    });
+    let url = format!("http://127.0.0.1:{}/digitaldreamdoor/best.html", address.port());
+
+    let db = TestDb::create().await;
+    let metadata = ImportMetadata {
+        source_key: String::new(),
+        source_name: String::new(),
+        curation_key: String::new(),
+        edition_key: String::new(),
+        title: String::new(),
+        classification: String::new(),
+        ordering: String::new(),
+        scoring_suggested: false,
+        curator: None,
+        source_url: None,
+        period: None,
+        market: None,
+        criteria: None,
+        updated: None,
+        published: None,
+        genre: None,
+        tags: Vec::new(),
+        expected_size: None,
+        weight_suggested: None,
+        description: None,
+        exclusions: Vec::new(),
+        extensions: None,
+    };
+    let created = create_import(
+        &db.pool,
+        NewImport {
+            metadata,
+            rows: Vec::new(),
+            diagnostics: Vec::new(),
+            input_kind: "url".to_owned(),
+            input_url: Some(url.clone()),
+            input_name: None,
+            content_digest: None,
+            requested_by: "test-admin".to_owned(),
+        },
+    )
+    .await
+    .expect("create URL import");
+    let job = JobId::generate();
+    let now = Timestamp::from_millis(
+        u64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis(),
+        )
+        .expect("millis"),
+    );
+    enqueue_with_argument(
+        &db.pool,
+        job,
+        JobKind::CurationImport,
+        0,
+        &[ResourceClass::Cpu],
+        now,
+        &format!("{{\"importId\":\"{}\"}}", created.public_id),
+    )
+    .await
+    .expect("enqueue import job");
+    let fetch = CurationFetchSettings {
+        allowed_hosts: vec!["127.0.0.1".to_owned()],
+        ..CurationFetchSettings::default()
+    };
+    let report = run_once_kind(
+        &db.pool,
+        "test-worker",
+        &LibraryHandlers::new().with_curation_fetch(fetch),
+        now,
+        60_000,
+        JobKind::CurationImport,
+    )
+    .await
+    .expect("run import job")
+    .expect("claimed import job");
+    assert_eq!(report.state, "succeeded");
+    let record = get_import(&db.pool, created.public_id)
+        .await
+        .expect("stored import");
+    assert_eq!(record.status, "ready");
+    assert_eq!(record.rows.len(), 3);
+    assert_eq!(record.metadata.ordering, "ranked");
+    assert_eq!(record.rows[0].source_rank, Some(1));
+    assert_eq!(record.rows[1].source_rank, Some(2));
+    assert_eq!(record.rows[2].source_rank, Some(2));
+    assert_eq!(record.rows[0].printed_artist, "North Window");
+    let curations: i64 = sqlx::query_scalar("SELECT count(*) FROM curation")
+        .fetch_one(&db.pool)
+        .await
+        .expect("curation count");
+    assert_eq!(curations, 0);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn scheduled_refresh_creates_review_draft_without_replacing_the_edition() {
+    use melodee_api::curations::fetch::CurationFetchSettings;
+    use melodee_api::job_handlers::LibraryHandlers;
+    use melodee_api::jobs_runtime::run_once_kind;
+    use melodee_api::store::jobs::enqueue;
+    use melodee_domain::jobs::{JobId, JobKind, ResourceClass};
+    use melodee_domain::public_id::{PublicId, kind};
+    use melodee_domain::reporting::Timestamp;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind mock server");
+    let address = listener.local_addr().expect("mock address");
+    let body = include_str!("../../design/curations/examples/ranked.html");
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.expect("accept");
+        let mut buffer = [0_u8; 4096];
+        let _ = socket.read(&mut buffer).await;
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        socket.write_all(response.as_bytes()).await.expect("write");
+    });
+    let url = format!("http://127.0.0.1:{}/digitaldreamdoor/refresh.html", address.port());
+
+    let db = TestDb::create().await;
+    let (created, _) = import_envelope(&db, &envelope("refresh", 2)).await;
+    let melodee_api::store::curations::PublishOutcome::Published {
+        curation_public_id,
+        edition_public_id,
+        ..
+    } = publish_import(&db.pool, created.public_id, created.revision, "test-admin")
+        .await
+        .expect("publish")
+    else {
+        panic!("initial edition must publish");
+    };
+    let source_id: i64 = sqlx::query_scalar(
+        "SELECT s.id FROM curation_source s JOIN curation c ON c.source_id = s.id \
+         WHERE c.public_id = $1",
+    )
+    .bind(curation_public_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("source");
+    let schedule_id: i64 = sqlx::query_scalar(
+        "INSERT INTO job_schedule (public_id, kind, interval_ms, next_run_at, updated_by) \
+         VALUES ($1, 'curation_refresh_check', 3600000, now(), 'test') RETURNING id",
+    )
+    .bind(PublicId::<kind::Job>::generate().as_uuid())
+    .fetch_one(&db.pool)
+    .await
+    .expect("schedule");
+    sqlx::query(
+        "UPDATE curation_source SET canonical_origin = $2, refresh_schedule_id = $3, \
+                trusted_refresh = FALSE, last_content_digest = 'old' WHERE id = $1",
+    )
+    .bind(source_id)
+    .bind(&url)
+    .bind(schedule_id)
+    .execute(&db.pool)
+    .await
+    .expect("configure source");
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM curation_import_run")
+        .fetch_one(&db.pool)
+        .await
+        .expect("imports before");
+    let now = Timestamp::from_millis(
+        u64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis(),
+        )
+        .expect("millis"),
+    );
+    let job = JobId::generate();
+    enqueue(
+        &db.pool,
+        job,
+        JobKind::CurationRefreshCheck,
+        0,
+        &[ResourceClass::Cpu],
+        now,
+    )
+    .await
+    .expect("enqueue refresh");
+    let fetch = CurationFetchSettings {
+        allowed_hosts: vec!["127.0.0.1".to_owned()],
+        ..CurationFetchSettings::default()
+    };
+    let report = run_once_kind(
+        &db.pool,
+        "test-worker",
+        &LibraryHandlers::new().with_curation_fetch(fetch),
+        now,
+        60_000,
+        JobKind::CurationRefreshCheck,
+    )
+    .await
+    .expect("run refresh")
+    .expect("claimed refresh");
+    assert_eq!(report.state, "succeeded");
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM curation_import_run")
+        .fetch_one(&db.pool)
+        .await
+        .expect("imports after");
+    assert_eq!(after, before + 1);
+    let active: Uuid = sqlx::query_scalar(
+        "SELECT e.public_id FROM curation_edition e JOIN curation c ON c.id = e.curation_id \
+         WHERE c.public_id = $1 AND c.active_edition_id = e.id",
+    )
+    .bind(curation_public_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("active edition");
+    assert_eq!(active, edition_public_id);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn trusted_refresh_auto_publishes_within_threshold_and_notifies_once() {
+    use melodee_api::curations::fetch::CurationFetchSettings;
+    use melodee_api::job_handlers::LibraryHandlers;
+    use melodee_api::jobs_runtime::run_once_kind;
+    use melodee_api::store::jobs::enqueue;
+    use melodee_domain::jobs::{JobId, JobKind, ResourceClass};
+    use melodee_domain::public_id::{PublicId, kind};
+    use melodee_domain::reporting::Timestamp;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind mock server");
+    let address = listener.local_addr().expect("mock address");
+    let body = include_str!("../../design/curations/examples/ranked.html");
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.expect("accept");
+        let mut buffer = [0_u8; 4096];
+        let _ = socket.read(&mut buffer).await;
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        socket.write_all(response.as_bytes()).await.expect("write");
+    });
+    let url = format!("http://127.0.0.1:{}/digitaldreamdoor/trusted.html", address.port());
+
+    let db = TestDb::create().await;
+    let (created, _) = import_envelope(&db, &envelope("trusted", 2)).await;
+    let melodee_api::store::curations::PublishOutcome::Published {
+        curation_public_id,
+        edition_public_id: first_edition,
+        ..
+    } = publish_import(&db.pool, created.public_id, created.revision, "test-admin")
+        .await
+        .expect("publish")
+    else {
+        panic!("initial edition must publish");
+    };
+    let source_id: i64 = sqlx::query_scalar(
+        "SELECT s.id FROM curation_source s JOIN curation c ON c.source_id = s.id \
+         WHERE c.public_id = $1",
+    )
+    .bind(curation_public_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("source");
+    let schedule_id: i64 = sqlx::query_scalar(
+        "INSERT INTO job_schedule (public_id, kind, interval_ms, next_run_at, updated_by) \
+         VALUES ($1, 'curation_refresh_check', 3600000, now(), 'test') RETURNING id",
+    )
+    .bind(PublicId::<kind::Job>::generate().as_uuid())
+    .fetch_one(&db.pool)
+    .await
+    .expect("schedule");
+    sqlx::query(
+        "UPDATE curation_source SET canonical_origin = $2, refresh_schedule_id = $3, \
+                trusted_refresh = TRUE, trusted_max_delta_pct = 10, \
+                last_content_digest = 'old' WHERE id = $1",
+    )
+    .bind(source_id)
+    .bind(&url)
+    .bind(schedule_id)
+    .execute(&db.pool)
+    .await
+    .expect("configure source");
+    let now = Timestamp::from_millis(
+        u64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis(),
+        )
+        .expect("millis"),
+    );
+    enqueue(
+        &db.pool,
+        JobId::generate(),
+        JobKind::CurationRefreshCheck,
+        0,
+        &[ResourceClass::Cpu],
+        now,
+    )
+    .await
+    .expect("enqueue refresh");
+    let fetch = CurationFetchSettings {
+        allowed_hosts: vec!["127.0.0.1".to_owned()],
+        ..CurationFetchSettings::default()
+    };
+    let report = run_once_kind(
+        &db.pool,
+        "test-worker",
+        &LibraryHandlers::new().with_curation_fetch(fetch),
+        now,
+        60_000,
+        JobKind::CurationRefreshCheck,
+    )
+    .await
+    .expect("run refresh")
+    .expect("claimed refresh");
+    assert_eq!(report.state, "succeeded");
+    let active: Uuid = sqlx::query_scalar(
+        "SELECT e.public_id FROM curation_edition e JOIN curation c ON c.id = e.curation_id \
+         WHERE c.public_id = $1 AND c.active_edition_id = e.id",
+    )
+    .bind(curation_public_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("active edition");
+    assert_ne!(active, first_edition);
+    let notifications: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM notification_event WHERE event_kind = 'curation.refresh'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("notifications");
+    assert_eq!(notifications, 1);
+    db.cleanup().await;
+}

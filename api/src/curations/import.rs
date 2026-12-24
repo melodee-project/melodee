@@ -266,6 +266,15 @@ pub struct ParsedEnvelope {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+/// Credit ordering declared by a source template.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreditOrder {
+    /// `Artist — Release (Year)`.
+    ArtistFirst,
+    /// `Release — Artist (Year)`.
+    TitleFirst,
+}
+
 /// Import failure categories. Row-level repairs are diagnostics, not errors.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImportError {
@@ -1064,7 +1073,13 @@ fn is_table_separator(line: &str) -> bool {
             })
 }
 
-fn parse_credit_line(text: &str, position: i32, line: i32, diagnostics: &mut Vec<Diagnostic>) -> DraftRow {
+pub(crate) fn parse_credit_line(
+    text: &str,
+    position: i32,
+    line: i32,
+    order: CreditOrder,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> DraftRow {
     let text = text.trim();
     let mut year = None;
     let without_year = if let Some(open) = text.rfind('(')
@@ -1080,12 +1095,16 @@ fn parse_credit_line(text: &str, position: i32, line: i32, diagnostics: &mut Vec
     } else {
         text
     };
-    let (artist, release) = if let Some((left, right)) = without_year.split_once(" — ") {
+    let (first, second) = if let Some((left, right)) = without_year.split_once(" — ") {
         (left.trim(), right.trim())
     } else if let Some((left, right)) = without_year.split_once(" - ") {
         (left.trim(), right.trim())
     } else {
         ("", without_year.trim())
+    };
+    let (artist, release) = match order {
+        CreditOrder::ArtistFirst => (first, second),
+        CreditOrder::TitleFirst => (second, first),
     };
     let mut row = DraftRow {
         line_number: line,
@@ -1183,7 +1202,7 @@ pub fn parse_markdown(bytes: &[u8]) -> Result<ParsedEnvelope, ImportError> {
             .map(|(index, item)| {
                 let position = i32::try_from(index + 1).unwrap_or(i32::MAX);
                 let line = position;
-                parse_credit_line(&item, position, line, &mut diagnostics)
+                parse_credit_line(&item, position, line, CreditOrder::ArtistFirst, &mut diagnostics)
             })
             .collect()
     };

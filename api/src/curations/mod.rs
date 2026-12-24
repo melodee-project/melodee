@@ -4,10 +4,13 @@
 //! is untrusted evidence and never executable configuration.
 
 pub mod diff;
+pub mod fetch;
+pub mod html;
 pub mod import;
 
+pub use html::{HtmlDocument, HtmlOptions, parse_html};
 pub use import::{
-    Diagnostic, DraftRow, ImportError, ImportMetadata, ParsedEnvelope, PortableCuration,
-    PortableEntry, PortableTarget, parse_delimited, parse_markdown, parse_portable_json,
-    parse_workbook,
+    CreditOrder, Diagnostic, DraftRow, ImportError, ImportMetadata, ParsedEnvelope,
+    PortableCuration, PortableEntry, PortableTarget, parse_delimited, parse_markdown,
+    parse_portable_json, parse_workbook,
 };

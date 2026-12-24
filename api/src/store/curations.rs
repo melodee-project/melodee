@@ -229,7 +229,7 @@ pub async fn create_import(
     pool: &PgPool,
     input: NewImport,
 ) -> Result<CreatedImport, StoreError> {
-    if input.rows.is_empty() {
+    if input.rows.is_empty() && input.input_kind != "url" {
         return Err(StoreError::InvalidInput("an import needs at least one row".to_owned()));
     }
     let mut tx = pool.begin().await?;
@@ -447,13 +447,15 @@ async fn ensure_source_tx(
     let public_id = PublicId::<kind::CurationSource>::generate().as_uuid();
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO curation_source \
-         (public_id, source_key, display_name, provenance_kind, weight_scaled, revision) \
-         VALUES ($1, $2, $3, $4, 10000, 1) RETURNING id",
+         (public_id, source_key, display_name, provenance_kind, canonical_origin, \
+          weight_scaled, revision) \
+         VALUES ($1, $2, $3, $4, $5, 10000, 1) RETURNING id",
     )
     .bind(public_id)
     .bind(&metadata.source_key)
     .bind(&metadata.source_name)
     .bind(&metadata.classification)
+    .bind(metadata.source_url.as_deref())
     .fetch_one(&mut **tx)
     .await?;
     Ok((id, 10_000, true))
@@ -1447,4 +1449,136 @@ pub async fn export_portable(
         })?,
         extensions: None,
     })
+}
+
+/// Import staging facts needed by a background fetch/parse job.
+#[derive(Debug, Clone)]
+pub struct ImportJob {
+    /// Import public identity.
+    pub public_id: Uuid,
+    /// Input category.
+    pub input_kind: String,
+    /// Requested URL, when applicable.
+    pub input_url: Option<String>,
+    /// Metadata already supplied by the review form.
+    pub metadata: ImportMetadata,
+    /// Requesting actor.
+    pub requested_by: String,
+    /// Source row, when already known.
+    pub source_id: Option<i64>,
+    /// Curation row, when already known.
+    pub curation_id: Option<i64>,
+}
+
+/// Read an import for background processing.
+///
+/// # Errors
+/// Returns [`StoreError::NotFound`] for an unknown import or an invalid stored
+/// metadata object.
+pub async fn load_import_job(pool: &PgPool, public_id: Uuid) -> Result<ImportJob, StoreError> {
+    let row = sqlx::query(
+        "SELECT input_kind, input_url, metadata, requested_by, source_id, curation_id \
+         FROM curation_import_run WHERE public_id = $1",
+    )
+    .bind(public_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(StoreError::NotFound)?;
+    let metadata_value: Value = row.get("metadata");
+    let metadata: ImportMetadata = serde_json::from_value(metadata_value)
+        .map_err(|error| StoreError::InvalidInput(format!("stored import metadata is invalid: {error}")))?;
+    Ok(ImportJob {
+        public_id,
+        input_kind: row.get("input_kind"),
+        input_url: row.get("input_url"),
+        metadata,
+        requested_by: row.get("requested_by"),
+        source_id: row.get("source_id"),
+        curation_id: row.get("curation_id"),
+    })
+}
+
+/// Replace a staged import's parsed rows and diagnostics after a background
+/// fetch, or record its failed terminal attempt. No Curation or catalog row is
+/// created.
+///
+/// # Errors
+/// Returns [`StoreError::NotFound`] for an unknown import and
+/// [`StoreError::InvalidInput`] for malformed evidence.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+pub async fn replace_import_draft(
+    pool: &PgPool,
+    public_id: Uuid,
+    metadata: &ImportMetadata,
+    rows: &[DraftRow],
+    diagnostics: &[Diagnostic],
+    content_digest: Option<&str>,
+    status: &str,
+    error_code: Option<&str>,
+    input_url: Option<&str>,
+) -> Result<i64, StoreError> {
+    if !matches!(status, "staged" | "ready" | "failed") {
+        return Err(StoreError::InvalidInput(
+            "only staged, ready or failed import states can be written by a parse job".to_owned(),
+        ));
+    }
+    let mut tx = pool.begin().await?;
+    let row = sqlx::query(
+        "UPDATE curation_import_run \
+         SET metadata = $2, diagnostics = $3, content_digest = $4, status = $5, \
+             error_code = $6, input_url = COALESCE($7, input_url), \
+             draft_revision = draft_revision + 1, updated_at = now(), \
+             completed_at = CASE WHEN $5 IN ('failed', 'ready') THEN now() ELSE NULL END \
+         WHERE public_id = $1 RETURNING id, draft_revision",
+    )
+    .bind(public_id)
+    .bind(input_json(metadata)?)
+    .bind(input_json(&diagnostics.to_vec())?)
+    .bind(content_digest)
+    .bind(status)
+    .bind(error_code)
+    .bind(input_url)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(StoreError::NotFound)?;
+    let import_id: i64 = row.get("id");
+    let revision: i64 = row.get("draft_revision");
+    sqlx::query("DELETE FROM curation_import_row WHERE import_id = $1")
+        .bind(import_id)
+        .execute(&mut *tx)
+        .await?;
+    for row in rows {
+        sqlx::query(
+            "INSERT INTO curation_import_row \
+             (import_id, line_number, source_position, source_rank, raw_rank_label, tier, \
+              printed_artist, printed_release, printed_year, raw_excerpt, page_locator, \
+              mb_release_group_id, mb_release_id, mb_artist_id, diagnostic, excluded_reason, \
+              note, targets, included, revision) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, \
+                     $17, $18, $19, 1)",
+        )
+        .bind(import_id)
+        .bind(row.line_number)
+        .bind(row.source_position)
+        .bind(row.source_rank)
+        .bind(row.raw_rank_label.as_deref())
+        .bind(row.tier.as_deref())
+        .bind(&row.printed_artist)
+        .bind(&row.printed_release)
+        .bind(row.printed_year)
+        .bind(&row.raw_excerpt)
+        .bind(row.page_locator.as_deref())
+        .bind(parse_uuid(row.mb_release_group_id.as_deref()))
+        .bind(parse_uuid(row.mb_release_id.as_deref()))
+        .bind(parse_uuid(row.mb_artist_id.as_deref()))
+        .bind(row.diagnostic.as_deref())
+        .bind(row.excluded_reason.as_deref())
+        .bind(row.note.as_deref())
+        .bind(input_json(&row.targets)?)
+        .bind(row.included)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(revision)
 }

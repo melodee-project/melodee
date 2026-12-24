@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use sqlx::types::Uuid;
 
 /// Supported operational event categories.
-pub const EVENT_KINDS: [&str; 15] = [
+pub const EVENT_KINDS: [&str; 18] = [
     "test",
     "job.failure",
     "ingestion.completed",
@@ -27,6 +27,9 @@ pub const EVENT_KINDS: [&str; 15] = [
     "notifications.recovered",
     "security.auth_event",
     "security.capability_changed",
+    "curation.refresh",
+    "curation.completed",
+    "curation.wanted",
 ];
 
 /// Telegram delivery configuration.

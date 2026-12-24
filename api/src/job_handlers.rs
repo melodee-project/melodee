@@ -4342,6 +4342,7 @@ pub struct LibraryHandlers {
     delete_excluded_content: bool,
     janitor: crate::ingest::janitor::JanitorPolicy,
     artwork_settings: crate::artwork_providers::ArtworkRemoteSettings,
+    curation_fetch: crate::curations::fetch::CurationFetchSettings,
 }
 
 impl LibraryHandlers {
@@ -4355,6 +4356,7 @@ impl LibraryHandlers {
             delete_excluded_content: false,
             janitor: crate::ingest::janitor::JanitorPolicy::report_only(),
             artwork_settings: crate::artwork_providers::ArtworkRemoteSettings::default(),
+            curation_fetch: crate::curations::fetch::CurationFetchSettings::default(),
         }
     }
 
@@ -4398,6 +4400,16 @@ impl LibraryHandlers {
         settings: crate::artwork_providers::ArtworkRemoteSettings,
     ) -> Self {
         self.artwork_settings = settings;
+        self
+    }
+
+    /// Configure the dedicated Curation document fetch policy.
+    #[must_use]
+    pub fn with_curation_fetch(
+        mut self,
+        settings: crate::curations::fetch::CurationFetchSettings,
+    ) -> Self {
+        self.curation_fetch = settings;
         self
     }
 }
@@ -4969,6 +4981,682 @@ async fn enrich_source_from_musicbrainz_mirror(
     ))
 }
 
+fn curation_slug(value: &str, fallback: &str) -> String {
+    let mut output = String::new();
+    let mut separator = false;
+    for character in value.to_ascii_lowercase().chars() {
+        if character.is_ascii_alphanumeric() {
+            if separator && !output.is_empty() {
+                output.push('-');
+            }
+            output.push(character);
+            separator = false;
+        } else {
+            separator = true;
+        }
+        if output.len() >= 80 {
+            break;
+        }
+    }
+    let trimmed = output.trim_matches('-').to_owned();
+    if trimmed.is_empty() { fallback.to_owned() } else { trimmed }
+}
+
+fn curation_valid_key(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 100
+        && value.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && value
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-'))
+}
+
+fn curation_digest_hex(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    let mut output = String::with_capacity(64);
+    for byte in sha2::Sha256::digest(bytes) {
+        use std::fmt::Write as _;
+        let _ = write!(output, "{byte:02x}");
+    }
+    output
+}
+
+fn curation_host(url: &str) -> String {
+    reqwest::Url::parse(url)
+        .ok()
+        .and_then(|parsed| parsed.host_str().map(str::to_ascii_lowercase))
+        .unwrap_or_default()
+}
+
+fn curation_html_options(url: &str) -> crate::curations::html::HtmlOptions {
+    if url.to_ascii_lowercase().contains("digitaldreamdoor") {
+        crate::curations::html::HtmlOptions {
+            credit_order: crate::curations::import::CreditOrder::TitleFirst,
+            ordering: None,
+        }
+    } else {
+        crate::curations::html::HtmlOptions::default()
+    }
+}
+
+async fn curation_import_failure(
+    context: &JobContext,
+    import: &crate::store::curations::ImportJob,
+    error_code: &str,
+    outcome: HandlerOutcome,
+) -> HandlerOutcome {
+    let existing = crate::store::curations::get_import(context.pool(), import.public_id)
+        .await
+        .ok();
+    let rows = existing.as_ref().map_or_else(Vec::new, |record| record.rows.clone());
+    let diagnostics = existing.map_or_else(Vec::new, |record| record.diagnostics);
+    let _ = crate::store::curations::replace_import_draft(
+        context.pool(),
+        import.public_id,
+        &import.metadata,
+        &rows,
+        &diagnostics,
+        None,
+        "failed",
+        Some(error_code),
+        import.input_url.as_deref(),
+    )
+    .await;
+    outcome
+}
+
+#[allow(clippy::too_many_lines)]
+async fn handle_curation_import(
+    context: &JobContext,
+    settings: &crate::curations::fetch::CurationFetchSettings,
+) -> HandlerOutcome {
+    let Some(argument) = crate::store::jobs::argument(context.pool(), context.internal_id)
+        .await
+        .ok()
+        .flatten()
+    else {
+        return HandlerOutcome::PermanentFailure("curation import job has no argument".to_owned());
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&argument) else {
+        return HandlerOutcome::PermanentFailure("curation import argument is invalid".to_owned());
+    };
+    let Some(import_id) = value
+        .get("importId")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|value| sqlx::types::Uuid::parse_str(value).ok())
+    else {
+        return HandlerOutcome::PermanentFailure("curation import id is invalid".to_owned());
+    };
+    let Ok(import) = crate::store::curations::load_import_job(context.pool(), import_id).await
+    else {
+        return HandlerOutcome::PermanentFailure("curation import does not exist".to_owned());
+    };
+    if import.input_kind != "url" {
+        return HandlerOutcome::Succeeded;
+    }
+    let Some(url) = import.input_url.clone() else {
+        return curation_import_failure(
+            context,
+            &import,
+            "missing_url",
+            HandlerOutcome::PermanentFailure("curation import has no URL".to_owned()),
+        )
+        .await;
+    };
+    let options = curation_html_options(&url);
+    let fetched = match fetch_curation_pages(settings, &url, options, None, None).await {
+        Ok(CurationDocumentOutcome::Modified(document)) => document,
+        Ok(CurationDocumentOutcome::NotModified) => {
+            return HandlerOutcome::PermanentFailure(
+                "initial curation fetch unexpectedly returned not modified".to_owned(),
+            );
+        }
+        Err(CurationDocumentError::Fetch(error)) => {
+            let transient = matches!(
+                error,
+                crate::curations::fetch::CurationFetchError::Fetch(_)
+                    | crate::curations::fetch::CurationFetchError::Timeout
+            );
+            let outcome = if transient {
+                HandlerOutcome::TransientFailure(format!("curation fetch failed: {error}"))
+            } else {
+                HandlerOutcome::PermanentFailure(format!("curation fetch blocked: {error}"))
+            };
+            return curation_import_failure(
+                context,
+                &import,
+                if transient { "fetch_failed" } else { "fetch_blocked" },
+                outcome,
+            )
+            .await;
+        }
+        Err(CurationDocumentError::Parse(error)) => {
+            return curation_import_failure(
+                context,
+                &import,
+                "extract_failed",
+                HandlerOutcome::PermanentFailure(format!("curation extraction failed: {error}")),
+            )
+            .await;
+        }
+    };
+    let host = curation_host(&fetched.final_url);
+    let digest = fetched.digest.clone();
+    let mut metadata = import.metadata.clone();
+    if metadata.source_key.is_empty() || !curation_valid_key(&metadata.source_key) {
+        metadata.source_key = curation_slug(&host, "curation-source");
+    }
+    if metadata.source_name.trim().is_empty() {
+        metadata.source_name = if host.is_empty() { "Curations".to_owned() } else { host.clone() };
+    }
+    if metadata.title.trim().is_empty() {
+        metadata.title = fetched.title.clone().unwrap_or_else(|| "Untitled Curation".to_owned());
+    }
+    if metadata.curation_key.is_empty() || !curation_valid_key(&metadata.curation_key) {
+        metadata.curation_key = curation_slug(&metadata.title, "curation");
+    }
+    if metadata.edition_key.is_empty() || !curation_valid_key(&metadata.edition_key) {
+        metadata.edition_key = String::from("initial");
+    }
+    if !matches!(
+        metadata.classification.as_str(),
+        "editorial" | "commercial" | "community" | "award" | "aggregate" | "personal"
+    ) {
+        metadata.classification = String::from("editorial");
+    }
+    if metadata.ordering.is_empty()
+        || !matches!(
+            metadata.ordering.as_str(),
+            "ranked" | "chronological" | "alphabetical" | "unranked" | "custom"
+        )
+    {
+        metadata.ordering = fetched
+            .ordering_hint
+            .clone()
+            .unwrap_or_else(|| "unranked".to_owned());
+    }
+    if metadata.source_url.is_none() {
+        metadata.source_url = Some(fetched.final_url.clone());
+    }
+    if metadata.expected_size.is_none() {
+        metadata.expected_size = fetched.expected_size;
+    }
+    let status = if fetched.diagnostics.is_empty() { "ready" } else { "staged" };
+    let _ = crate::store::curations::replace_import_draft(
+        context.pool(),
+        import.public_id,
+        &metadata,
+        &fetched.rows,
+        &fetched.diagnostics,
+        Some(&digest),
+        status,
+        None,
+        Some(&fetched.final_url),
+    )
+    .await;
+    if let Some(source_id) = import.source_id {
+        let _ = sqlx::query(
+            "UPDATE curation_source SET last_checked_at = now(), last_succeeded_at = now(), \
+                    last_etag = $2, last_modified_header = $3, last_content_digest = $4, \
+                    last_error_code = NULL, updated_at = now() WHERE id = $1",
+        )
+        .bind(source_id)
+        .bind(fetched.etag.as_deref())
+        .bind(fetched.last_modified.as_deref())
+        .bind(&digest)
+        .execute(context.pool())
+        .await;
+    }
+    HandlerOutcome::Succeeded
+}
+
+struct FetchedCurationDocument {
+    rows: Vec<crate::curations::import::DraftRow>,
+    diagnostics: Vec<crate::curations::import::Diagnostic>,
+    title: Option<String>,
+    ordering_hint: Option<String>,
+    expected_size: Option<i32>,
+    final_url: String,
+    etag: Option<String>,
+    last_modified: Option<String>,
+    digest: String,
+}
+
+enum CurationDocumentOutcome {
+    Modified(FetchedCurationDocument),
+    NotModified,
+}
+
+#[derive(Debug)]
+enum CurationDocumentError {
+    Fetch(crate::curations::fetch::CurationFetchError),
+    Parse(crate::curations::import::ImportError),
+}
+
+#[allow(clippy::too_many_lines)]
+async fn fetch_curation_pages(
+    settings: &crate::curations::fetch::CurationFetchSettings,
+    url: &str,
+    options: crate::curations::html::HtmlOptions,
+    if_none_match: Option<&str>,
+    if_modified_since: Option<&str>,
+) -> Result<CurationDocumentOutcome, CurationDocumentError> {
+    use crate::curations::fetch::{FetchOutcome, fetch_document};
+    use crate::curations::html::parse_html;
+    use sha2::Digest;
+
+    let first = match fetch_document(settings, url, if_none_match, if_modified_since)
+        .await
+        .map_err(CurationDocumentError::Fetch)?
+    {
+        FetchOutcome::NotModified { .. } => {
+            return Ok(CurationDocumentOutcome::NotModified);
+        }
+        FetchOutcome::Modified(page) => page,
+    };
+    let mut document = parse_html(&first.body, options).map_err(CurationDocumentError::Parse)?;
+    let first_final = first.final_url.clone();
+    let first_origin = reqwest::Url::parse(&first_final)
+        .ok()
+        .map(|value| value.origin());
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(&first.body);
+    let mut total_bytes = first.body.len();
+    let mut next = document.next_page.clone();
+    let mut visited = std::collections::HashSet::new();
+    visited.insert(first_final.clone());
+    let mut rows = std::mem::take(&mut document.parsed.rows);
+    let mut diagnostics = std::mem::take(&mut document.parsed.diagnostics);
+    let mut page_count = 1_u32;
+    let title = document.title.clone();
+    let ordering_hint = document.ordering_hint.clone();
+    let expected_size = document.expected_size;
+    let mut base = reqwest::Url::parse(&first_final).ok();
+    while let Some(link) = next.take() {
+        if page_count >= settings.max_pages {
+            diagnostics.push(crate::curations::import::Diagnostic {
+                code: "page_limit".to_owned(),
+                line: None,
+                field: None,
+                message: format!("pagination stopped at the configured {} pages", settings.max_pages),
+            });
+            break;
+        }
+        let Some(current) = base.clone() else {
+            break;
+        };
+        let Ok(next_url) = current.join(&link) else {
+            diagnostics.push(crate::curations::import::Diagnostic {
+                code: "page_url_invalid".to_owned(),
+                line: None,
+                field: None,
+                message: "next-page link is not a valid URL".to_owned(),
+            });
+            break;
+        };
+        if visited.contains(next_url.as_str()) {
+            diagnostics.push(crate::curations::import::Diagnostic {
+                code: "page_loop".to_owned(),
+                line: None,
+                field: None,
+                message: "pagination repeated a previously fetched page".to_owned(),
+            });
+            break;
+        }
+        if first_origin.is_some()
+            && next_url.origin() != first_origin.clone().unwrap_or(next_url.origin())
+        {
+            diagnostics.push(crate::curations::import::Diagnostic {
+                code: "page_origin_changed".to_owned(),
+                line: None,
+                field: None,
+                message: "pagination left the approved origin".to_owned(),
+            });
+            break;
+        }
+        let page = match fetch_document(settings, next_url.as_str(), None, None).await {
+            Ok(FetchOutcome::Modified(page)) => page,
+            Ok(FetchOutcome::NotModified { .. }) => {
+                diagnostics.push(crate::curations::import::Diagnostic {
+                    code: "page_not_modified".to_owned(),
+                    line: None,
+                    field: None,
+                    message: "a pagination request returned not modified".to_owned(),
+                });
+                break;
+            }
+            Err(error) => {
+                diagnostics.push(crate::curations::import::Diagnostic {
+                    code: "page_fetch_failed".to_owned(),
+                    line: None,
+                    field: None,
+                    message: format!("a later page could not be fetched: {error}"),
+                });
+                break;
+            }
+        };
+        if total_bytes.saturating_add(page.body.len())
+            > usize::try_from(settings.max_total_bytes).unwrap_or(usize::MAX)
+        {
+            return Err(CurationDocumentError::Fetch(
+                crate::curations::fetch::CurationFetchError::TooLarge,
+            ));
+        }
+        total_bytes = total_bytes.saturating_add(page.body.len());
+        hasher.update(&page.body);
+        visited.insert(next_url.to_string());
+        base = reqwest::Url::parse(&page.final_url).ok();
+        let mut part = match parse_html(&page.body, options) {
+            Ok(part) => part,
+            Err(error) => {
+                diagnostics.push(crate::curations::import::Diagnostic {
+                    code: "page_extract_failed".to_owned(),
+                    line: None,
+                    field: None,
+                    message: format!("a later page had no extractable rows: {error}"),
+                });
+                break;
+            }
+        };
+        let mut running = rows
+            .iter()
+            .filter_map(|row| row.source_position)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+        for row in &mut part.parsed.rows {
+            row.source_position = Some(running);
+            row.line_number = running;
+            row.page_locator = Some(format!("page {}", page_count + 1));
+            running = running.saturating_add(1);
+        }
+        rows.extend(part.parsed.rows);
+        diagnostics.extend(part.parsed.diagnostics);
+        next = part.next_page;
+        page_count += 1;
+    }
+    if let Some(expected) = expected_size
+        && i64::try_from(rows.len()).ok() != Some(i64::from(expected))
+    {
+        diagnostics.push(crate::curations::import::Diagnostic {
+            code: "page_count_mismatch".to_owned(),
+            line: None,
+            field: None,
+            message: format!(
+                "the source declared {expected} rows but {} were extracted",
+                rows.len()
+            ),
+        });
+    }
+    let digest = curation_digest_hex(&hasher.finalize());
+    Ok(CurationDocumentOutcome::Modified(FetchedCurationDocument {
+        rows,
+        diagnostics,
+        title,
+        ordering_hint,
+        expected_size,
+        final_url: first_final,
+        etag: first.etag,
+        last_modified: first.last_modified,
+        digest,
+    }))
+}
+
+fn curation_weight_text(scaled: i32) -> Option<String> {
+    let scaled = u32::try_from(scaled).ok()?;
+    melodee_domain::acclaim::Weight::from_scaled(scaled)
+        .ok()
+        .map(|weight| {
+            let value = weight.scaled();
+            format!("{}.{:04}", value / 10_000, value % 10_000)
+        })
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct CurationRefreshSource {
+    source_id: i64,
+    source_key: String,
+    source_name: String,
+    classification: String,
+    canonical_origin: String,
+    trusted_refresh: bool,
+    trusted_max_delta_pct: i32,
+    last_etag: Option<String>,
+    last_modified_header: Option<String>,
+    last_content_digest: Option<String>,
+    curation_key: String,
+    title: String,
+    ordering: String,
+    scoring_enabled: bool,
+    weight_scaled: i32,
+    genre: Option<String>,
+    period: Option<String>,
+    market: Option<String>,
+    criteria: Option<String>,
+    description: Option<String>,
+    tags: serde_json::Value,
+    exclusions: serde_json::Value,
+    edition_key: String,
+    curator: Option<String>,
+    edition_source_url: Option<String>,
+    published_date: Option<String>,
+    updated_date: Option<String>,
+    expected_size: Option<i32>,
+    entry_count: i32,
+}
+
+async fn curation_refresh_sources(
+    pool: &sqlx::PgPool,
+    limit: i64,
+) -> Result<Vec<CurationRefreshSource>, crate::store::StoreError> {
+    let rows = sqlx::query_as::<_, CurationRefreshSource>(
+        "SELECT DISTINCT ON (s.id)                 s.id AS source_id, s.source_key, s.display_name AS source_name,                 s.provenance_kind AS classification, s.canonical_origin, s.trusted_refresh,                 s.trusted_max_delta_pct::integer AS trusted_max_delta_pct, s.last_etag,                 s.last_modified_header, s.last_content_digest,                 c.curation_key, c.title, c.ordering, c.scoring_enabled, c.weight_scaled,                 c.genre, c.period, c.market, c.criteria, c.description, c.tags, c.exclusions,                 e.edition_key, e.curator, e.source_url AS edition_source_url,                 e.published_date::text AS published_date, e.updated_date::text AS updated_date,                 e.expected_size, e.entry_count          FROM curation_source s          JOIN job_schedule js ON js.id = s.refresh_schedule_id          JOIN curation c ON c.source_id = s.id          JOIN curation_edition e ON e.id = c.active_edition_id          WHERE s.archived_at IS NULL AND s.canonical_origin IS NOT NULL            AND c.state = 'active'            AND (s.last_checked_at IS NULL                 OR s.last_checked_at <= now() - (js.interval_ms * interval '1 millisecond'))          ORDER BY s.id, c.id          LIMIT $1",
+    )
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+#[allow(clippy::too_many_lines)]
+async fn handle_curation_refresh_check(
+    context: &JobContext,
+    settings: &crate::curations::fetch::CurationFetchSettings,
+) -> HandlerOutcome {
+    use crate::store::curations::{NewImport, PublishOutcome, create_import, publish_import};
+
+    if !settings.enabled {
+        return HandlerOutcome::PermanentFailure("Curation document fetching is disabled".to_owned());
+    }
+    let limit = i64::from(context.batch_size.max(1)).min(100);
+    let sources = match curation_refresh_sources(context.pool(), limit).await {
+        Ok(sources) => sources,
+        Err(error) => {
+            return HandlerOutcome::TransientFailure(format!(
+                "could not load Curation refresh sources: {}",
+                error.reason_code()
+            ));
+        }
+    };
+    for source in sources {
+        let options = curation_html_options(&source.canonical_origin);
+        let outcome = fetch_curation_pages(
+            settings,
+            &source.canonical_origin,
+            options,
+            source.last_etag.as_deref(),
+            source.last_modified_header.as_deref(),
+        )
+        .await;
+        match outcome {
+            Ok(CurationDocumentOutcome::NotModified) => {
+                let _ = sqlx::query(
+                    "UPDATE curation_source SET last_checked_at = now(), last_succeeded_at = now(), \
+                            last_error_code = NULL, updated_at = now() WHERE id = $1",
+                )
+                .bind(source.source_id)
+                .execute(context.pool())
+                .await;
+            }
+            Ok(CurationDocumentOutcome::Modified(document)) => {
+                let digest = document.digest.clone();
+                if source.last_content_digest.as_deref() == Some(digest.as_str()) {
+                    let _ = sqlx::query(
+                        "UPDATE curation_source SET last_checked_at = now(), last_succeeded_at = now(), \
+                                last_etag = $2, last_modified_header = $3, last_error_code = NULL, \
+                                updated_at = now() WHERE id = $1",
+                    )
+                    .bind(source.source_id)
+                    .bind(document.etag.as_deref())
+                    .bind(document.last_modified.as_deref())
+                    .execute(context.pool())
+                    .await;
+                    continue;
+                }
+                let tags: Vec<String> =
+                    serde_json::from_value(source.tags).unwrap_or_default();
+                let exclusions: Vec<String> =
+                    serde_json::from_value(source.exclusions).unwrap_or_default();
+                let metadata = crate::curations::import::ImportMetadata {
+                    source_key: source.source_key.clone(),
+                    source_name: source.source_name.clone(),
+                    curation_key: source.curation_key.clone(),
+                    edition_key: format!("refresh-{}", &digest[..digest.len().min(16)]),
+                    title: source.title.clone(),
+                    classification: source.classification.clone(),
+                    ordering: source.ordering.clone(),
+                    scoring_suggested: source.scoring_enabled,
+                    curator: source.curator.clone(),
+                    source_url: source
+                        .edition_source_url
+                        .clone()
+                        .or_else(|| Some(source.canonical_origin.clone())),
+                    period: source.period.clone(),
+                    market: source.market.clone(),
+                    criteria: source.criteria.clone(),
+                    updated: source.updated_date.clone(),
+                    published: source.published_date.clone(),
+                    genre: source.genre.clone(),
+                    tags,
+                    expected_size: document.expected_size.or(source.expected_size),
+                    weight_suggested: curation_weight_text(source.weight_scaled),
+                    description: source.description.clone(),
+                    exclusions,
+                    extensions: None,
+                };
+                let delta_ok = i64::from(source.entry_count) > 0
+                    && i64::try_from(document.rows.len()).is_ok_and(|new_count| {
+                        let difference = (new_count - i64::from(source.entry_count)).abs();
+                        difference * 100
+                            <= i64::from(source.trusted_max_delta_pct)
+                                * i64::from(source.entry_count)
+                    });
+                let ordering_unchanged = document
+                    .ordering_hint
+                    .as_deref()
+                    .is_none_or(|hint| hint == source.ordering);
+                let trusted = source.trusted_refresh
+                    && document.diagnostics.is_empty()
+                    && ordering_unchanged
+                    && delta_ok;
+                let input = NewImport {
+                    metadata: metadata.clone(),
+                    rows: document.rows.clone(),
+                    diagnostics: document.diagnostics.clone(),
+                    input_kind: "url".to_owned(),
+                    input_url: Some(document.final_url.clone()),
+                    input_name: None,
+                    content_digest: Some(digest.clone()),
+                    requested_by: "curation-refresh".to_owned(),
+                };
+                let Ok(created) = create_import(context.pool(), input).await else {
+                    let _ = sqlx::query(
+                        "UPDATE curation_source SET last_checked_at = now(), \
+                                last_error_code = 'draft_failed', updated_at = now() WHERE id = $1",
+                    )
+                    .bind(source.source_id)
+                    .execute(context.pool())
+                    .await;
+                    continue;
+                };
+                let dedupe = format!("curation_refresh:{}:{digest}", source.source_id);
+                if trusted {
+                    if let Ok(PublishOutcome::Published { .. }) = publish_import(
+                        context.pool(),
+                        created.public_id,
+                        created.revision,
+                        "curation-refresh",
+                    )
+                    .await
+                    {
+                        let _ = crate::notify::enqueue(
+                            context.pool(),
+                            "curation.refresh",
+                            "info",
+                            &format!(
+                                "Curation source {} changed and was refreshed under its trusted limits.",
+                                source.source_name
+                            ),
+                            Some(&dedupe),
+                        )
+                        .await;
+                    }
+                } else {
+                    let _ = crate::notify::enqueue(
+                        context.pool(),
+                        "curation.refresh",
+                        "warning",
+                        &format!(
+                            "Curation source {} changed and requires review before activation.",
+                            source.source_name
+                        ),
+                        Some(&format!("{dedupe}:review")),
+                    )
+                    .await;
+                }
+                let _ = sqlx::query(
+                    "UPDATE curation_source SET last_checked_at = now(), last_succeeded_at = now(), \
+                            last_etag = $2, last_modified_header = $3, last_content_digest = $4, \
+                            last_error_code = NULL, updated_at = now() WHERE id = $1",
+                )
+                .bind(source.source_id)
+                .bind(document.etag.as_deref())
+                .bind(document.last_modified.as_deref())
+                .bind(&digest)
+                .execute(context.pool())
+                .await;
+                let _ = &source.edition_key;
+                let _ = &document.title;
+            }
+            Err(CurationDocumentError::Fetch(error)) => {
+                let transient = matches!(
+                    error,
+                    crate::curations::fetch::CurationFetchError::Fetch(_)
+                        | crate::curations::fetch::CurationFetchError::Timeout
+                );
+                let _ = sqlx::query(
+                    "UPDATE curation_source SET last_checked_at = now(), \
+                            last_error_code = $2, updated_at = now() WHERE id = $1",
+                )
+                .bind(source.source_id)
+                .bind(if transient { "fetch_failed" } else { "fetch_blocked" })
+                .execute(context.pool())
+                .await;
+            }
+            Err(CurationDocumentError::Parse(_)) => {
+                let _ = sqlx::query(
+                    "UPDATE curation_source SET last_checked_at = now(), \
+                            last_error_code = 'extract_failed', updated_at = now() WHERE id = $1",
+                )
+                .bind(source.source_id)
+                .execute(context.pool())
+                .await;
+            }
+        }
+    }
+    HandlerOutcome::Succeeded
+}
+
 impl JobHandler for LibraryHandlers {
     async fn handle(&self, context: &JobContext) -> HandlerOutcome {
         let curation_trigger = matches!(
@@ -5026,10 +5714,11 @@ impl JobHandler for LibraryHandlers {
                     }
                 }
             }
-            JobKind::CurationImport | JobKind::CurationRefreshCheck => {
-                HandlerOutcome::PermanentFailure(
-                    "curation import and refresh are not available in this build".to_owned(),
-                )
+            JobKind::CurationImport => {
+                handle_curation_import(context, &self.curation_fetch).await
+            }
+            JobKind::CurationRefreshCheck => {
+                handle_curation_refresh_check(context, &self.curation_fetch).await
             }
         };
         if outcome == HandlerOutcome::Succeeded
@@ -6258,5 +6947,101 @@ mod tests {
                 "job.source.unsafe"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod curation_fetch_tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn multipage_fetch_stops_a_repeated_page() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let address = listener.local_addr().expect("address");
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut buffer = vec![0_u8; 8192];
+            let _ = socket.read(&mut buffer).await;
+            let body = "<main><ol><li>North Window — Paper Satellites (1980)</li></ol><a rel=\"next\" href=\"/page1\">Next</a></main>";
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(response.as_bytes()).await.expect("write");
+        });
+        let url = format!("http://127.0.0.1:{}/page1", address.port());
+        let settings = crate::curations::fetch::CurationFetchSettings {
+            allowed_hosts: vec!["127.0.0.1".to_owned()],
+            ..crate::curations::fetch::CurationFetchSettings::default()
+        };
+        let outcome = fetch_curation_pages(
+            &settings,
+            &url,
+            crate::curations::html::HtmlOptions::default(),
+            None,
+            None,
+        )
+        .await
+        .expect("crawl");
+        let CurationDocumentOutcome::Modified(document) = outcome else {
+            panic!("expected modified document");
+        };
+        assert_eq!(document.rows.len(), 1);
+        assert!(document.diagnostics.iter().any(|item| item.code == "page_loop"));
+    }
+
+    #[tokio::test]
+    async fn multipage_fetch_keeps_global_positions_and_detects_no_false_loop() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let address = listener.local_addr().expect("address");
+        tokio::spawn(async move {
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().await.expect("accept");
+                let mut buffer = vec![0_u8; 8192];
+                let read = socket.read(&mut buffer).await.expect("read");
+                let request = String::from_utf8_lossy(&buffer[..read]);
+                let path = request
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .unwrap_or("");
+                let body = if path.contains("page2") {
+                    "<main><ol><li>The Intervals — Signal Fires (1980)</li></ol></main>".to_owned()
+                } else {
+                    "<main><ol><li>North Window — Paper Satellites (1980)</li></ol><a rel=\"next\" href=\"/page2\">Next</a></main>".to_owned()
+                };
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(response.as_bytes()).await.expect("write");
+            }
+        });
+        let url = format!("http://127.0.0.1:{}/page1", address.port());
+        let settings = crate::curations::fetch::CurationFetchSettings {
+            allowed_hosts: vec!["127.0.0.1".to_owned()],
+            ..crate::curations::fetch::CurationFetchSettings::default()
+        };
+        let outcome = fetch_curation_pages(
+            &settings,
+            &url,
+            crate::curations::html::HtmlOptions::default(),
+            None,
+            None,
+        )
+        .await
+        .expect("crawl");
+        let CurationDocumentOutcome::Modified(document) = outcome else {
+            panic!("expected modified document");
+        };
+        assert_eq!(document.rows.len(), 2);
+        assert_eq!(document.diagnostics.len(), 0);
+        assert_eq!(document.rows[1].source_position, Some(2));
+        assert_eq!(document.rows[1].page_locator.as_deref(), Some("page 2"));
     }
 }
