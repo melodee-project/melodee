@@ -3,6 +3,7 @@
 //! Uses a disposable PostgreSQL database and a generated local audio fixture.
 //! No sockets: the router is exercised in-process through `tower::oneshot`.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
@@ -10,6 +11,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
+use csv::Reader;
 use melodee_api::http::{AppState, BuildInfo, NativeApi, VolumeRegistry, router_with_state};
 use melodee_api::ingest::pipeline::{self, CreditLine, MainArtistInput, ReleaseInput, TrackInput};
 use melodee_api::media::WorkDir;
@@ -24,9 +26,10 @@ use melodee_domain::membership::{DiscNumber, TrackNumber};
 use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::release::{ReleaseClassification, ReleaseKind, ReleaseYear};
 use melodee_domain::reporting::{OperationId, SourceGeneration, Timestamp};
+use melodee_domain::text::search_key;
 use serde_json::{Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use sqlx::{AssertSqlSafe, PgPool};
+use sqlx::{AssertSqlSafe, PgPool, Row};
 use tower::ServiceExt;
 
 const TEST_POOL_MAX_CONNECTIONS: u32 = 8;
@@ -24772,5 +24775,487 @@ async fn curation_xlsx_upload_is_parsed_in_memory_and_published() {
         .await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["entryCount"], 2);
+    harness.cleanup().await;
+}
+
+async fn insert_available_curation_release(
+    pool: &PgPool,
+    artist: &str,
+    title: &str,
+    year: i16,
+) -> sqlx::types::Uuid {
+    let artist_key = search_key(artist)
+        .expect("artist search key")
+        .as_str()
+        .to_owned();
+    let release_key = search_key(title)
+        .expect("release search key")
+        .as_str()
+        .to_owned();
+    let artist_public = PublicId::<kind::Artist>::generate().as_uuid();
+    let artist_id: i64 = sqlx::query_scalar(
+        "INSERT INTO artist (public_id, kind, display_name, name_key) \
+         VALUES ($1, 'group', $2, $3) RETURNING id",
+    )
+    .bind(artist_public)
+    .bind(artist)
+    .bind(&artist_key)
+    .fetch_one(pool)
+    .await
+    .expect("insert available artist");
+    let release_public = PublicId::<kind::Release>::generate().as_uuid();
+    let release_id: i64 = sqlx::query_scalar(
+        "INSERT INTO release (public_id, title, title_key, release_kind, classification, \
+                              main_artist_id, original_year, year_precision) \
+         VALUES ($1, $2, $3, 'real', 'studio', $4, $5, 'year') RETURNING id",
+    )
+    .bind(release_public)
+    .bind(title)
+    .bind(&release_key)
+    .bind(artist_id)
+    .bind(year)
+    .fetch_one(pool)
+    .await
+    .expect("insert available release");
+    let track_public = PublicId::<kind::Track>::generate().as_uuid();
+    let track_id: i64 = sqlx::query_scalar(
+        "INSERT INTO track (public_id, title, title_key) VALUES ($1, 'Track', 'track') RETURNING id",
+    )
+    .bind(track_public)
+    .fetch_one(pool)
+    .await
+    .expect("insert available track");
+    sqlx::query(
+        "INSERT INTO release_membership (public_id, release_id, track_id, disc_number, position) \
+         VALUES ($1, $2, $3, 1, 1)",
+    )
+    .bind(PublicId::<kind::Membership>::generate().as_uuid())
+    .bind(release_id)
+    .bind(track_id)
+    .execute(pool)
+    .await
+    .expect("insert available membership");
+    release_public
+}
+
+async fn merge_curation_reference_title(
+    harness: &Harness,
+    token: &str,
+    source_title: &str,
+    target_title: &str,
+) -> Option<String> {
+    let target_rows = sqlx::query(
+        "SELECT public_id::text AS public_id, revision FROM curation_reference \
+         WHERE title = $1 AND retired_at IS NULL ORDER BY id",
+    )
+    .bind(target_title)
+    .fetch_all(&harness.db.pool)
+    .await
+    .expect("target references");
+    let first = target_rows.first()?;
+    let target_public: String = first.get("public_id");
+    let target_revision: i64 = first.get("revision");
+    for extra in target_rows.iter().skip(1) {
+        let source_public: String = extra.get("public_id");
+        let source_revision: i64 = extra.get("revision");
+        let (status, body) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/admin/curation-references/{source_public}/merge"),
+                Some(token),
+                Some(json!({
+                    "targetReferenceId": target_public,
+                    "sourceRevision": source_revision,
+                    "targetRevision": target_revision,
+                    "reason": "Fixture identity"
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let source_rows = sqlx::query(
+        "SELECT public_id::text AS public_id, revision FROM curation_reference \
+         WHERE title = $1 AND retired_at IS NULL ORDER BY id",
+    )
+    .bind(source_title)
+    .fetch_all(&harness.db.pool)
+    .await
+    .expect("source references");
+    for source in &source_rows {
+        let source_public: String = source.get("public_id");
+        let source_revision: i64 = source.get("revision");
+        let target_revision: i64 = sqlx::query_scalar(
+            "SELECT revision FROM curation_reference WHERE public_id = $1::uuid",
+        )
+        .bind(&target_public)
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("target revision");
+        let (status, body) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/admin/curation-references/{source_public}/merge"),
+                Some(token),
+                Some(json!({
+                    "targetReferenceId": target_public,
+                    "sourceRevision": source_revision,
+                    "targetRevision": target_revision,
+                    "reason": "Fixture identity"
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let _ = source_revision;
+    }
+    Some(target_public)
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn curation_examples_match_expected_reports_and_wanted_cards() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-fixtures", 1, 3).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+
+    let beatles_release =
+        insert_available_curation_release(&harness.db.pool, "The Beatles", "The Beatles", 1968)
+            .await;
+    for (artist, title, year) in [
+        ("September Grid", "Pale Sunset", 1979),
+        ("Copper Lake", "Silent Roads", 1980),
+        ("Aster Vale", "Northbound", 1980),
+        ("Palm Theory", "Equal Light", 1978),
+        ("Little Comet", "Short Waves", 1980),
+    ] {
+        insert_available_curation_release(&harness.db.pool, artist, title, year).await;
+    }
+
+    let fixtures = [
+        (
+            "sales-1980",
+            include_str!("../../design/curations/examples/sales-1980.melodee-curation.json"),
+        ),
+        (
+            "editors",
+            include_str!("../../design/curations/examples/editors.melodee-curation.json"),
+        ),
+        (
+            "readers",
+            include_str!("../../design/curations/examples/readers.melodee-curation.json"),
+        ),
+        (
+            "chronology",
+            include_str!("../../design/curations/examples/chronology.melodee-curation.json"),
+        ),
+    ];
+    let mut curation_ids = HashMap::new();
+    for (name, fixture) in fixtures {
+        let document: Value = serde_json::from_str(fixture).expect("fixture JSON");
+        let metadata = json!({
+            "sourceKey": document["sourceKey"],
+            "sourceName": document["sourceName"],
+            "curationKey": document["curationKey"],
+            "editionKey": document["editionKey"],
+            "title": document["title"],
+            "classification": document["classification"],
+            "ordering": document["ordering"],
+            "scoringSuggested": document["scoringSuggested"],
+            "period": document.get("period").cloned().unwrap_or(Value::Null),
+            "tags": document.get("tags").cloned().unwrap_or_else(|| json!([])),
+            "exclusions": document.get("exclusions").cloned().unwrap_or_else(|| json!([])),
+        });
+        let (status, created) = harness
+            .json(
+                "POST",
+                "/api/v1/admin/curation-imports",
+                Some(&harness.token_a),
+                Some(json!({
+                    "inputKind": "json",
+                    "fileName": format!("{name}.melodee-curation.json"),
+                    "text": fixture,
+                    "metadata": metadata
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{name}: {created}");
+        let import_id = created["id"].as_str().expect("import id");
+        let (status, applied) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+                Some(&harness.token_a),
+                Some(json!({"expectedRevision": created["revision"]})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{name}: {applied}");
+        curation_ids.insert(
+            name,
+            applied["curationId"]
+                .as_str()
+                .expect("curation id")
+                .to_owned(),
+        );
+    }
+
+    // The fixture's deliberate alternate claims are reviewed decisions, never
+    // unconditional string merges.
+    let beatles_reference = merge_curation_reference_title(
+        &harness,
+        &harness.token_a,
+        "The White Album",
+        "The Beatles",
+    )
+    .await
+    .expect("Beatles target");
+    let paper_reference = merge_curation_reference_title(
+        &harness,
+        &harness.token_a,
+        "Paper Satellites (Remastered)",
+        "Paper Satellites",
+    )
+    .await
+    .expect("Paper Satellites target");
+
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/curation-references/{paper_reference}/preference"),
+            Some(&harness.token_a),
+            Some(json!({
+                "preference": "wanted",
+                "reason": "Fixture acquisition target",
+                "expectedRevision": 0
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, overview) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curations/overview",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    assert_eq!(overview["activeCurations"], 4);
+    assert_eq!(overview["distinctReleases"], 10);
+    assert_eq!(overview["fullySatisfied"], 6);
+    assert_eq!(overview["outstanding"], 4);
+    assert_eq!(overview["completedCurations"], 1);
+    assert_eq!(overview["wanted"], 1);
+
+    let (status, _, bytes) = harness
+        .call(
+            "GET",
+            "/api/v1/admin/reports/curation-missing?minCurations=1&format=csv",
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        String::from_utf8(bytes).expect("missing CSV"),
+        include_str!("../../design/curations/examples/expected-missing.csv"),
+    );
+    let (status, missing) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curation-missing?minCurations=2",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{missing}");
+    assert_eq!(missing["total"], 3);
+
+    let (status, acclaim) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/acclaim?limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{acclaim}");
+    assert_eq!(acclaim["total"], 10);
+    let expected = include_str!("../../design/curations/examples/expected-acclaim.csv");
+    let mut reader = Reader::from_reader(expected.as_bytes());
+    let mut expected_rows = Vec::new();
+    for record in reader.records() {
+        let record = record.expect("expected acclaim record");
+        expected_rows.push(record);
+    }
+    let items = acclaim["items"].as_array().expect("acclaim items");
+    assert_eq!(items.len(), expected_rows.len());
+    for (item, expected) in items.iter().zip(expected_rows.iter()) {
+        assert_eq!(
+            item["rank"],
+            expected
+                .get(0)
+                .expect("expected rank")
+                .parse::<i64>()
+                .expect("rank")
+        );
+        assert_eq!(item["title"], expected.get(2).expect("expected title"));
+        assert_eq!(item["score"], expected.get(6).expect("expected score"));
+        assert_eq!(
+            item["displayScore"],
+            expected.get(7).expect("expected display")
+        );
+    }
+    let beatles = items
+        .iter()
+        .find(|item| item["title"] == "The Beatles")
+        .expect("Beatles acclaim");
+    assert_eq!(beatles["rank"], 1);
+    assert_eq!(beatles["score"], "300.000000");
+    assert_eq!(beatles["firstPlaces"], 3);
+
+    let editors = curation_ids["editors"].clone();
+    let readers = curation_ids["readers"].clone();
+    let (status, selected) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/reports/acclaim?scoreScope=selected&curationId={editors}&curationId={readers}&limit=10"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{selected}");
+    let selected_beatles = selected["items"]
+        .as_array()
+        .expect("selected items")
+        .iter()
+        .find(|item| item["title"] == "The Beatles")
+        .expect("selected Beatles");
+    assert_eq!(selected_beatles["score"], "200.000000");
+    let (status, filtered) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/reports/acclaim?scoreScope=global&curationId={editors}&curationId={readers}&limit=10"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{filtered}");
+    let filtered_beatles = filtered["items"]
+        .as_array()
+        .expect("filtered items")
+        .iter()
+        .find(|item| item["title"] == "The Beatles")
+        .expect("filtered Beatles");
+    assert_eq!(filtered_beatles["score"], "300.000000");
+
+    let (status, missing_acclaim) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/acclaim?missing=true&limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{missing_acclaim}");
+    assert_eq!(missing_acclaim["items"][0]["title"], "Paper Satellites");
+
+    let sales = curation_ids["sales-1980"].clone();
+    let (status, missing_page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{sales}/entries?rankLte=10&tab=missing&sort=score"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{missing_page}");
+    assert_eq!(missing_page["counts"]["all"], 10);
+    assert_eq!(missing_page["counts"]["inLibrary"], 6);
+    assert_eq!(missing_page["counts"]["missing"], 4);
+    assert_eq!(missing_page["counts"]["wanted"], 1);
+    assert_eq!(
+        missing_page["entries"]
+            .as_array()
+            .expect("missing entries")
+            .len(),
+        4
+    );
+    let (status, search_page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{sales}/entries?rankLte=10&q=Paper&sort=position"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{search_page}");
+    assert_eq!(search_page["entries"].as_array().expect("search").len(), 1);
+    assert_eq!(search_page["entries"][0]["release"], "Paper Satellites");
+    assert_eq!(search_page["entries"][0]["rank"], 2);
+
+    let (status, overlap) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curations/overlap",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{overlap}");
+    let pair = overlap
+        .as_array()
+        .expect("overlap")
+        .iter()
+        .find(|row| {
+            (row["leftId"] == sales.as_str() && row["rightId"] == curation_ids["readers"].as_str())
+                || (row["rightId"] == sales.as_str()
+                    && row["leftId"] == curation_ids["readers"].as_str())
+        })
+        .expect("sales/readers overlap");
+    assert_eq!(pair["intersection"], 3);
+    assert_eq!(pair["union"], 10);
+
+    let (status, cards) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/releases/{beatles_release}/curations"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cards}");
+    assert_eq!(cards["total"], 4);
+    let beatles_reference = cards["items"][0]["referenceId"]
+        .as_str()
+        .unwrap_or(&beatles_reference);
+    let (status, explanation) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/reports/acclaim/{beatles_reference}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{explanation}");
+    assert_eq!(explanation["curationCount"], 4);
+    assert_eq!(explanation["scoringCount"], 3);
+    assert_eq!(explanation["firstPlaces"], 3);
+    assert_eq!(explanation["score"], "300.000000");
+    assert_eq!(
+        explanation["contributions"]
+            .as_array()
+            .expect("contributions")
+            .len(),
+        4
+    );
+
     harness.cleanup().await;
 }

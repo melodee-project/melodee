@@ -1,0 +1,57 @@
+# Curation acceptance evidence ledger (working)
+
+This is the S9 working ledger, not the final completion report. It records the
+tests that currently provide evidence and the remaining gaps. A `PASS` entry
+means the named command was run against a disposable PostgreSQL database and
+the assertion passed; it does not claim coverage of every UI journey in
+`ACCEPTANCE.md`.
+
+Environment: disposable PostgreSQL created by `api/scripts/dev-db.sh`; synthetic
+catalog, synthetic fixtures under `design/curations/examples/`, and local mock
+HTTP transports only. No production database, NAS or media was touched.
+
+## Executed evidence
+
+| Test | Requirement | Concrete evidence | Current result |
+|---|---|---|---|
+| T01 | CUR-01/02 | `api/src/curations/html.rs` ranked/chronological tests; `curations::url_import_job_fetches_and_extracts_ranked_html` | PASS (API/store parser and bounded fetch) |
+| T02 | CUR-01/11 | `api/src/curations/import.rs` CSV/TSV/Markdown/XLSX tests; `curations::invalid_rows_are_staged_but_cannot_be_published_until_repaired`; `api_v1::curation_xlsx_upload_is_parsed_in_memory_and_published` | PASS (API/store) |
+| T03 | CUR-02/12 | `curations::portable_import_publishes_and_reimport_does_not_multiply_scores`; `curations::new_edition_archive_restore_and_portable_export_preserve_history` | PASS (API/store) |
+| T04 | CUR-03/05 | `api_v1::curation_examples_match_expected_reports_and_wanted_cards` asserts pre-tab counts, missing-tab rows, search and rank preservation | PASS (API); grid/UI journey not yet exercised |
+| T05 | CUR-04 | `curations::reconciliation_links_a_corroborated_release_and_fulfills_wanted`; fixture merge decisions in `curation_examples...` | PARTIAL (corroboration and explicit merge; broader alias/relationship matrix open) |
+| T06 | CUR-04/08 | `curations::reference_merge_moves_targets_preferences_and_redirects_once`; `curations::combined_entry_split_preserves_the_parent_rank` | PASS (API/store); durable rejected-candidate replay remains |
+| T07 | CUR-05/10 | `api_v1::curation_examples_match_expected_reports_and_wanted_cards` compares the full CSV byte-for-byte to `examples/expected-missing.csv`, including quoting/Unicode/blank year; minimum-two returns three rows | PASS (API; UI/CLI parity not yet captured) |
+| T08 | CUR-05/09 | Fixture `Paper Satellites` count 3 after declared alternate-title merges; expected missing CSV count assertions | PARTIAL (duplicate unmet source-row variant not independently exercised) |
+| T09 | CUR-06 | `acclaim.rs` expected-score test; `curation_examples...` compares every ranked row to `examples/expected-acclaim.csv` and asserts six-place/display forms | PASS (API/store) |
+| T10 | CUR-06/10 | `curation_examples...` asserts selected Editors+Readers score `200.000000` for The Beatles while global-filtered score remains `300.000000` | PASS (API); tied boundary-at-ten variant not independently exercised |
+| T11 | CUR-07 | `curation_examples...` asserts The Beatles has four cards, three scored memberships, three first places and 300.00 | PARTIAL (0/1/9/10/37 and historical 37-card expansion not exercised) |
+| T12 | CUR-08/09 | `curations::reconciliation_links_a_corroborated_release_and_fulfills_wanted`; `curation_examples...` sets Wanted and observes it | PARTIAL (watch-directory synthetic ingest journey not yet captured) |
+| T13 | CUR-08/11 | `curations::standalone_release_merge_repoints_a_curation_link_to_the_survivor`; `curations::curation_reconcile_requests_coalesce_and_the_handler_completes_one_job` | PASS (API/store) |
+| T14 | CUR-09 | `curations::qualification_policy_preview_and_apply_change_collection_without_scores` | PARTIAL (87/100 adjusted math and zero-denominator journey not yet captured) |
+| T15 | CUR-03/10 | `admin-ui` live overflow sweep: `0` failures across 195 checks; live axe sweep currently reports four pre-existing serious findings on `artists`, `artist-detail` and `schedules` | GAP (accessibility/visual acceptance not green) |
+| T16 | CUR-10/11 | `api_v1` Curation read/write authorization test; existing edition/revision conflicts | PARTIAL (page/export change while paging not yet captured) |
+| T17 | CUR-11 | `security::every_published_admin_operation_is_behaviorally_authorized`; Curation read/write capability test | PASS |
+| T18 | CUR-01/11 | `api/src/curations/fetch.rs` allowlisted bounded fetch test; `curations::trusted_refresh_auto_publishes_within_threshold_and_notifies_once` | PARTIAL (unsafe destination/redirect/DNS/timeout matrix not yet captured) |
+| T19 | CUR-11/12 | Existing stale-preview/revision-conflict and coalesced-job tests | PARTIAL (parallel edit/cancel/retry matrix not yet captured) |
+| T20 | CUR-08/11 | Not yet executed | GAP (550k/1,000/500k workload, query plans, backup/restore and rebuild) |
+| T21 | CUR-02/04/06 | `curations::combined_entry_split_preserves_the_parent_rank` | PASS (API/store) |
+| T22 | CUR-06/10 | `curation_examples...` asserts top-global and missing-filtered Acclaim preserve global rank and distinct cohorts | PASS (API) |
+| T23 | CUR-13 | `curations::url_import_job_fetches_and_extracts_ranked_html`; `curations::scheduled_refresh_creates_review_draft_without_replacing_the_edition`; trusted-refresh notification test | PASS (API/store) |
+| T24 | CUR-14 | `curation_examples...` asserts sales/readers overlap intersection 3 and union 10; `api_v1` Curation admin test covers planner and saved views | PASS (API); daily snapshot and fulfillment-cause replay remains |
+| T25 | CUR-15 | `curations::combined_entry_split_preserves_the_parent_rank`; `curations::portable_import...`; `curations::qualification_policy_preview...`; parser suite; `curation_examples...` round-trips all four portable fixtures | PASS (API/store); reference post-merge split not independently repeated in the fixture test |
+
+## Final gates executed at commit `f69d2fb`
+
+- `make check`: PASS — 4 component gates (`api`, `admin-ui`, `auth-ui`, `cli`).
+- Full API gate: PASS — 41 checks, including the Curation database suite.
+- CLI gate: PASS — 18 checks.
+- Admin UI gate: PASS with Node `22.23.4` / npm `10.9.8`.
+- `make contracts-check`, `make versions`, CI hardening and ADR checks: PASS.
+- `test:overflow`: PASS — 0 failures across 195 checks.
+
+## Remaining qualification work
+
+The S9 completion condition is not met. The specific remaining items are the
+T15 accessibility/visual journey, the T20 scale and backup/restore workload,
+the live watched-directory T12 journey, the broader T05/T06/T14/T16/T18/T19
+edge-case matrices and a final all-test ledger after those are addressed.
