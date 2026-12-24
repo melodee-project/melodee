@@ -25259,3 +25259,322 @@ async fn curation_examples_match_expected_reports_and_wanted_cards() {
 
     harness.cleanup().await;
 }
+
+async fn seed_curation_scale(harness: &Harness) {
+    let mut conn = harness
+        .db
+        .pool
+        .acquire()
+        .await
+        .expect("scale seed connection");
+    let statements = [
+        "INSERT INTO artist (public_id, kind, display_name, name_key) \
+         SELECT gen_random_uuid(), 'group', 'Scale Artist ' || g, 'scale-artist-' || g \
+         FROM generate_series(1, 50000) g",
+        "CREATE TEMP TABLE scale_artists AS \
+         SELECT id, row_number() OVER (ORDER BY id) AS n FROM artist",
+        "INSERT INTO release (public_id, title, title_key, release_kind, classification, \
+                              main_artist_id, original_year, year_precision) \
+         SELECT gen_random_uuid(), 'Scale Release ' || g, 'scale-release-' || g, 'real', \
+                'studio', a.id, 1980, 'year' \
+         FROM generate_series(1, 100000) g \
+         JOIN scale_artists a ON a.n = ((g - 1) % 50000) + 1",
+        "CREATE TEMP TABLE scale_releases AS \
+         SELECT id, row_number() OVER (ORDER BY id) AS n FROM release \
+         WHERE title LIKE 'Scale Release %'",
+        "INSERT INTO track (public_id, title, title_key) \
+         SELECT gen_random_uuid(), 'Scale Track ' || g, 'scale-track-' || g \
+         FROM generate_series(1, 550000) g",
+        "CREATE TEMP TABLE scale_tracks AS \
+         SELECT id, row_number() OVER (ORDER BY id) AS n FROM track \
+         WHERE title LIKE 'Scale Track %'",
+        "INSERT INTO release_membership (public_id, release_id, track_id, disc_number, position) \
+         SELECT gen_random_uuid(), r.id, t.id, 1, ((g - 1) / 100000) + 1 \
+         FROM generate_series(1, 550000) g \
+         JOIN scale_releases r ON r.n = ((g - 1) % 100000) + 1 \
+         JOIN scale_tracks t ON t.n = g",
+        "INSERT INTO curation_source (public_id, source_key, display_name, provenance_kind, weight_scaled) \
+         SELECT gen_random_uuid(), 'scale-source-' || g, 'Scale Source ' || g, 'editorial', 10000 \
+         FROM generate_series(1, 10) g",
+        "CREATE TEMP TABLE scale_sources AS \
+         SELECT id, row_number() OVER (ORDER BY id) AS n FROM curation_source",
+        "INSERT INTO curation (public_id, source_id, curation_key, title, classification, ordering, \
+                               state, scoring_enabled, weight_scaled) \
+         SELECT gen_random_uuid(), s.id, 'scale-curation-' || g, 'Scale Curation ' || g, \
+                'editorial', 'ranked', 'active', true, 10000 \
+         FROM generate_series(1, 1000) g \
+         JOIN scale_sources s ON s.n = ((g - 1) % 10) + 1",
+        "CREATE TEMP TABLE scale_curations AS \
+         SELECT id, row_number() OVER (ORDER BY id) AS n FROM curation",
+        "INSERT INTO curation_edition (public_id, curation_id, edition_key, content_digest, \
+                                       parser_version, entry_count, target_count, published_by) \
+         SELECT gen_random_uuid(), c.id, 'scale-edition', 'scale-digest-' || g, 'scale', 500, 500, 'scale' \
+         FROM generate_series(1, 1000) g JOIN scale_curations c ON c.n = g",
+        "UPDATE curation SET active_edition_id = e.id \
+         FROM curation_edition e WHERE e.curation_id = curation.id",
+        "CREATE TEMP TABLE scale_editions AS \
+         SELECT e.id AS edition_id, e.curation_id, row_number() OVER (ORDER BY e.id) AS n \
+         FROM curation_edition e",
+        "INSERT INTO curation_reference (public_id, preferred_artist, artist_key, title, title_key, \
+                                         canonical_title_key, original_year) \
+         SELECT gen_random_uuid(), 'Scale Artist ' || g, 'scale-artist-' || g, \
+                'Scale Release ' || g, 'scale-release-' || g, 'scale-release-' || g, 1980 \
+         FROM generate_series(0, 99999) g",
+        "CREATE TEMP TABLE scale_references AS \
+         SELECT id, row_number() OVER (ORDER BY id) - 1 AS n FROM curation_reference",
+        "INSERT INTO curation_entry (public_id, edition_id, position, published_rank, \
+                                     printed_artist, printed_release, printed_year, raw_excerpt) \
+         SELECT gen_random_uuid(), e.edition_id, p, p, 'Scale Artist ' || p, \
+                'Scale Release ' || p, 1980, 'Scale evidence ' || p \
+         FROM scale_editions e CROSS JOIN generate_series(1, 500) p",
+        "CREATE TEMP TABLE scale_entries AS \
+         SELECT en.id AS entry_id, en.edition_id, en.position, e.curation_id, e.n AS curation_n \
+         FROM curation_entry en JOIN scale_editions e ON e.edition_id = en.edition_id",
+        "INSERT INTO curation_entry_target (entry_id, subposition, reference_id, review_state) \
+         SELECT se.entry_id, 1, sr.id, 'confirmed' \
+         FROM scale_entries se JOIN scale_references sr \
+           ON sr.n = CASE WHEN se.position = 1 AND se.curation_n <= 37 THEN 0 \
+                          ELSE (((se.curation_n - 1) * 500 + se.position) % 99999) + 1 END",
+        "INSERT INTO curation_collection_observation (curation_id, edition_id, reference_id, state) \
+         SELECT se.curation_id, se.edition_id, t.reference_id, \
+                CASE WHEN (se.entry_id % 10) < 8 THEN 'in_library' ELSE 'missing' END \
+         FROM scale_entries se JOIN curation_entry_target t ON t.entry_id = se.entry_id",
+        "INSERT INTO curation_score_generation (public_id, status, profile_version, input_version) \
+         VALUES (gen_random_uuid(), 'active', 'scale', 'scale')",
+        "INSERT INTO curation_contribution (generation_id, curation_id, reference_id, entry_id, \
+                                            eligible_rank, edition_target_count, source_id, \
+                                            curation_weight_scaled, source_weight_scaled, score_micros, \
+                                            inclusion_state) \
+         SELECT g.id, se.curation_id, t.reference_id, se.entry_id, se.position, 500, c.source_id, \
+                10000, 10000, 1000000, 'scored' \
+         FROM scale_entries se \
+         JOIN curation_entry_target t ON t.entry_id = se.entry_id \
+         JOIN curation c ON c.id = se.curation_id \
+         CROSS JOIN curation_score_generation g WHERE g.status = 'active'",
+        "INSERT INTO curation_global_summary (generation_id, reference_id, score_micros, rank, \
+                                              curation_count, scoring_count, publisher_count, \
+                                              first_places, top_ten_count, best_rank) \
+         SELECT generation_id, reference_id, sum(score_micros), \
+                row_number() OVER (ORDER BY sum(score_micros) DESC, reference_id), \
+                count(*), count(*), 1, 0, 0, min(eligible_rank) \
+         FROM curation_contribution GROUP BY generation_id, reference_id",
+    ];
+    for statement in statements {
+        sqlx::query(AssertSqlSafe(statement))
+            .execute(&mut *conn)
+            .await
+            .expect(statement);
+    }
+    sqlx::query(
+        "INSERT INTO curation_catalog_link (reference_id, release_id, last_release_public_id, link_origin) \
+         SELECT r.id, rel.id, rel.public_id, 'automatic' \
+         FROM curation_reference r JOIN scale_references sr ON sr.id = r.id \
+         JOIN release rel ON rel.public_id = $1 WHERE sr.n = 0",
+    )
+    .bind(harness.release_id.as_uuid())
+    .execute(&mut *conn)
+    .await
+    .expect("scale catalog link");
+}
+
+fn percentile(mut samples: Vec<f64>, fraction: f64) -> f64 {
+    samples.sort_by(|left, right| left.partial_cmp(right).expect("finite latency"));
+    let index = ((samples.len() - 1) as f64 * fraction).round() as usize;
+    samples[index]
+}
+
+async fn measure_requests(
+    harness: &Harness,
+    label: &str,
+    path: &str,
+    samples: usize,
+) -> (f64, f64) {
+    let mut timings = Vec::with_capacity(samples);
+    for _ in 0..samples {
+        let started = std::time::Instant::now();
+        let (status, body) = harness
+            .json("GET", path, Some(&harness.token_a), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{label}: {body}");
+        timings.push(started.elapsed().as_secs_f64() * 1000.0);
+    }
+    let p50 = percentile(timings.clone(), 0.50);
+    let p95 = percentile(timings, 0.95);
+    println!("scale {label} samples={samples} p50_ms={p50:.3} p95_ms={p95:.3}");
+    (p50, p95)
+}
+
+#[tokio::test]
+#[ignore = "T20 synthetic scale qualification; run explicitly"]
+#[allow(clippy::too_many_lines)]
+async fn curation_scale_qualification() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-scale", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    seed_curation_scale(&harness).await;
+
+    let _ = measure_requests(
+        &harness,
+        "acclaim-global",
+        "/api/v1/admin/reports/acclaim?limit=50",
+        100,
+    )
+    .await;
+    let _ = measure_requests(
+        &harness,
+        "missing",
+        "/api/v1/admin/reports/curation-missing?format=json",
+        100,
+    )
+    .await;
+    let first_curation: String =
+        sqlx::query_scalar("SELECT public_id::text FROM curation ORDER BY id LIMIT 1")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("first scale curation");
+    let _ = measure_requests(
+        &harness,
+        "curation-detail",
+        &format!("/api/v1/admin/curations/{first_curation}"),
+        100,
+    )
+    .await;
+    let _ = measure_requests(
+        &harness,
+        "cards-37",
+        &format!(
+            "/api/v1/admin/releases/{}/curations?limit=1000",
+            harness.release_id
+        ),
+        100,
+    )
+    .await;
+    let selected_curations: Vec<String> =
+        sqlx::query_scalar("SELECT public_id::text FROM curation ORDER BY id LIMIT 20")
+            .fetch_all(&harness.db.pool)
+            .await
+            .expect("selected scale curations");
+    let mut selected_path = "/api/v1/admin/reports/acclaim?scoreScope=selected&limit=50".to_owned();
+    for curation in &selected_curations {
+        selected_path.push_str("&curationId=");
+        selected_path.push_str(curation);
+    }
+    let _ = measure_requests(&harness, "selected-20", &selected_path, 100).await;
+
+    for (label, sql) in [
+        (
+            "acclaim-global",
+            "EXPLAIN (ANALYZE, BUFFERS) SELECT r.public_id::text, gs.score_micros, gs.rank \
+             FROM curation_global_summary gs JOIN curation_reference r ON r.id = gs.reference_id \
+             WHERE gs.generation_id = (SELECT id FROM curation_score_generation WHERE status = 'active') \
+             ORDER BY gs.rank ASC NULLS LAST, gs.score_micros DESC, \
+                      gs.curation_count DESC, gs.best_rank ASC NULLS LAST, r.public_id LIMIT 50",
+        ),
+        (
+            "missing",
+            "EXPLAIN (ANALYZE, BUFFERS) SELECT r.public_id, m.curation_count, m.best_rank \
+             FROM (SELECT o.reference_id, count(DISTINCT o.curation_id)::bigint AS curation_count, \
+                          min(e.published_rank) AS best_rank \
+                   FROM curation_collection_observation o \
+                   JOIN curation c ON c.id = o.curation_id AND c.active_edition_id = o.edition_id \
+                   JOIN curation_entry e ON e.edition_id = o.edition_id \
+                   JOIN curation_entry_target t ON t.entry_id = e.id AND t.reference_id = o.reference_id \
+                   WHERE c.state = 'active' AND o.state = 'missing' \
+                     AND e.excluded_reason IS NULL AND t.review_state IN ('confirmed', 'auto_linked') \
+                   GROUP BY o.reference_id) m \
+             JOIN curation_reference r ON r.id = m.reference_id \
+             ORDER BY m.curation_count DESC, r.preferred_artist, r.title LIMIT 100",
+        ),
+        (
+            "selected-20",
+            "EXPLAIN (ANALYZE, BUFFERS) WITH agg AS ( \
+                SELECT cc.reference_id, sum(cc.score_micros)::bigint AS score_micros, count(*) AS curation_count \
+                FROM curation_contribution cc WHERE cc.generation_id = (SELECT id FROM curation_score_generation WHERE status = 'active') \
+                  AND cc.curation_id IN (SELECT id FROM curation ORDER BY id LIMIT 20) \
+                GROUP BY cc.reference_id HAVING sum(cc.score_micros) > 0) \
+             SELECT reference_id, score_micros, curation_count FROM agg ORDER BY score_micros DESC LIMIT 50",
+        ),
+    ] {
+        let rows = sqlx::query(AssertSqlSafe(sql))
+            .fetch_all(&harness.db.pool)
+            .await
+            .expect(label);
+        let lines: Vec<String> = rows
+            .iter()
+            .map(|row| row.get::<String, _>("QUERY PLAN"))
+            .collect();
+        println!("scale plan {label}:\n{}", lines.join("\n"));
+    }
+
+    let base = std::env::var("MELODEE_TEST_DATABASE_URL").expect("test database URL");
+    let (base_without_query, base_query) = base
+        .split_once('?')
+        .map_or((base.as_str(), ""), |(path, query)| (path, query));
+    let base_without_name = base_without_query
+        .rsplit_once('/')
+        .map_or(base_without_query, |(prefix, _)| prefix);
+    let with_database = |database: &str| {
+        if base_query.is_empty() {
+            format!("{base_without_name}/{database}")
+        } else {
+            format!("{base_without_name}/{database}?{base_query}")
+        }
+    };
+    let dump_path = std::env::temp_dir().join(format!(
+        "melodee-curation-scale-{}.dump",
+        std::process::id()
+    ));
+    let dump_database = harness.db.name.clone();
+    let dump_url = with_database(&dump_database);
+    let dump_status = Command::new("pg_dump")
+        .args(["--format=custom", "--file"])
+        .arg(&dump_path)
+        .arg(&dump_url)
+        .status()
+        .expect("pg_dump");
+    assert!(dump_status.success(), "pg_dump failed");
+    let restore_database = format!(
+        "melodee_scale_{}",
+        PublicId::<kind::StorageVolume>::generate().to_hyphenated()
+    );
+    sqlx::query(AssertSqlSafe(format!(
+        "CREATE DATABASE \"{restore_database}\""
+    )))
+    .execute(&harness.db.admin)
+    .await
+    .expect("create restore database");
+    let restore_url = with_database(&restore_database);
+    let restore_status = Command::new("pg_restore")
+        .args(["--no-owner", "--dbname"])
+        .arg(&restore_url)
+        .arg(&dump_path)
+        .status()
+        .expect("pg_restore");
+    assert!(restore_status.success(), "pg_restore failed");
+    let restore_pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&restore_url)
+        .await
+        .expect("restore connection");
+    let restored_tracks: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM track WHERE title LIKE 'Scale Track %'")
+            .fetch_one(&restore_pool)
+            .await
+            .expect("restored track count");
+    assert_eq!(
+        restored_tracks, 550_000,
+        "restore preserves synthetic Tracks"
+    );
+    restore_pool.close().await;
+    let _ = std::fs::remove_file(&dump_path);
+    let _ = sqlx::query(AssertSqlSafe(format!(
+        "DROP DATABASE \"{restore_database}\" WITH (FORCE)"
+    )))
+    .execute(&harness.db.admin)
+    .await;
+
+    harness.cleanup().await;
+}

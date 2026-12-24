@@ -1154,7 +1154,7 @@ export const artistMergeHistory = [
 export const curationDetail = {
   id: ids.curations[0],
   curationKey: "test-curation",
-  title: "Test Curation",
+  title: "Test Curation with a Deliberately Long Editorial Title for Narrow Screens",
   classification: "editorial",
   ordering: "ranked",
   genre: "Progressive Metal",
