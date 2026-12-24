@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed EAC "gaps appended" `.cue` track-to-file binding, made malformed/unsafe
+  `.m3u`/`.m3u8` playlists non-fatal during ingest discovery, selected the
+  audio-matching `.cue` when multiple `.cue` files exist, expanded title
+  equivalence for trailing release-year and hyphenated numeric catalog markers,
+  raised `AUTO_INGEST_MAX_DEPTH` from `4` to `6`, and bumped
+  `INBOUND_SOURCE_REVISION` to re-evaluate previously held drops (`ADR-0090`,
+  `ADR-0094`, `ADR-0097`).
 - Fixed `GET /api/v1/tracks/random` (both seeded and unseeded modes) to
   deduplicate eligible Tracks by canonical song `(primary artist,
   canonical_title_key)` so duplicate/remaster/compilation rows for the same

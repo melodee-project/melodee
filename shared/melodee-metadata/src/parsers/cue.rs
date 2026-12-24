@@ -265,6 +265,8 @@ impl MetadataParser for CueParser {
                             .at(Location::Line { line: line_number }),
                         );
                     } else {
+                        track.file.clone_from(&current_file);
+                        track.file_safe = current_file_safe;
                         track.index01_frames = Some(frames);
                     }
                     if let Some(previous) = last_index
@@ -468,3 +470,48 @@ fn parse_cue_frames(value: &str) -> Option<u64> {
 // without exposing a second parser.
 #[allow(dead_code)]
 const _: fn(&str) -> Option<u64> = parse_cue_frames;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn binds_eac_gaps_appended_tracks_to_their_index01_file() {
+        let cue = concat!(
+            "TITLE \"East Meets West\"\n",
+            "PERFORMER \"Ahmed Abdul-Malik\"\n",
+            "REM DATE \"1959\"\n",
+            "FILE \"01 - E-lail (The Night).flac\" WAVE\n",
+            "  TRACK 01 AUDIO\n",
+            "    TITLE \"E-lail (The Night)\"\n",
+            "    INDEX 01 00:00:00\n",
+            "  TRACK 02 AUDIO\n",
+            "    TITLE \"La Ibky (Don't Cry)\"\n",
+            "    INDEX 00 04:19:25\n",
+            "FILE \"02 - La Ibky (Don't Cry).flac\" WAVE\n",
+            "    INDEX 01 00:00:00\n",
+        );
+        let output = CueParser.parse(
+            &ParserInput {
+                name: "East Meets West.cue",
+                extension: "cue",
+                text: cue,
+                role: crate::model::InputRole::Ordinary,
+            },
+            &ParseContext::default(),
+        );
+        let Structure::Cue(structure) = output.structure else {
+            panic!("expected cue structure");
+        };
+        assert!(!structure.single_file);
+        assert_eq!(structure.tracks.len(), 2);
+        assert_eq!(
+            structure.tracks[0].file.as_deref(),
+            Some("01 - E-lail (The Night).flac")
+        );
+        assert_eq!(
+            structure.tracks[1].file.as_deref(),
+            Some("02 - La Ibky (Don't Cry).flac")
+        );
+    }
+}

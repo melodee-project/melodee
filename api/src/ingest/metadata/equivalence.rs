@@ -94,9 +94,10 @@ impl MetadataEquivalence {
                 if trimmed.ends_with(close)
                     && let Some(start) = trimmed.rfind(open)
                 {
+                    let head = trimmed[..start].trim_end();
                     let inner = &trimmed[start + 1..trimmed.len() - 1];
-                    if is_grouped_edition_or_release_marker(inner) {
-                        trimmed[..start].trim_end().clone_into(&mut key);
+                    if !head.is_empty() && is_grouped_edition_or_release_marker(inner) {
+                        head.clone_into(&mut key);
                         changed = true;
                         break;
                     }
@@ -202,6 +203,12 @@ pub(crate) fn is_grouped_edition_or_release_marker(value: &str) -> bool {
     if trimmed.is_empty() {
         return false;
     }
+    if trimmed.len() == 4
+        && let Ok(year) = trimmed.parse::<u16>()
+        && (1900..=2100).contains(&year)
+    {
+        return true;
+    }
     let lower = trimmed.to_ascii_lowercase();
     if is_catalog_number_marker(trimmed) {
         return true;
@@ -255,7 +262,22 @@ pub(crate) fn is_catalog_number_marker(value: &str) -> bool {
     }
     let letters = trimmed.bytes().filter(u8::is_ascii_alphabetic).count();
     let digits = trimmed.bytes().filter(u8::is_ascii_digit).count();
-    letters >= 2 && digits >= 2
+    if letters >= 2 && digits >= 2 {
+        return true;
+    }
+    // Purely numeric hyphenated catalog numbers like `2138-2` (no spaces).
+    if letters == 0
+        && words.len() == 1
+        && let Some((left, right)) = trimmed.split_once('-')
+        && !left.is_empty()
+        && !right.is_empty()
+        && left.bytes().all(|b| b.is_ascii_digit())
+        && right.bytes().all(|b| b.is_ascii_digit())
+        && (2..=12).contains(&digits)
+    {
+        return true;
+    }
+    false
 }
 
 #[cfg(test)]
@@ -292,6 +314,19 @@ mod tests {
             "Gatecrashing [Japan]",
             "Gatecrashing"
         ));
+        assert!(MetadataEquivalence::title_equivalent(
+            "Penguin (2138-2)",
+            "Penguin"
+        ));
+        assert!(MetadataEquivalence::title_equivalent(
+            "Claudia [2017]",
+            "Claudia"
+        ));
+        assert!(MetadataEquivalence::title_equivalent(
+            "E Je Ka Jo (1984)",
+            "E Je Ka Jo"
+        ));
+        assert_eq!(MetadataEquivalence::normalized_title_key("(1984)"), "(1984)");
         assert!(!MetadataEquivalence::title_equivalent(
             "Love Scenes",
             "Blind Faith"

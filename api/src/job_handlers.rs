@@ -5391,6 +5391,31 @@ mod tests {
     }
 
     #[test]
+    fn scan_discovers_releases_nested_at_depth_five() {
+        let fixture = WatcherFixture::create();
+        fixture.write(
+            "inbound/incoming/Artist/01. Studio Albums/2009 - Album/Edition/CD 1/01.mp3",
+            b"audio",
+        );
+        let scan = scan_auto_ingest_drop_with_policy(
+            &fixture.root.join("library"),
+            "incoming",
+            true,
+            &std::collections::HashMap::new(),
+        )
+        .expect("scan");
+        let paths: Vec<&str> = scan
+            .candidates
+            .iter()
+            .map(|candidate| candidate.source_path.as_str())
+            .collect();
+        assert_eq!(
+            paths,
+            vec!["incoming/Artist/01. Studio Albums/2009 - Album/Edition/CD 1"]
+        );
+    }
+
+    #[test]
     fn scan_skips_video_only_directories_and_deletes_videos_from_mixed_releases() {
         let fixture = WatcherFixture::create();
         // Video-only subtree: no candidate, and no file is deleted.

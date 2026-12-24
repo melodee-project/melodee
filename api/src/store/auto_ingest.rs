@@ -27,7 +27,7 @@ pub const AUTO_INGEST_INTERVAL_MS: i64 = 60_000;
 /// Bump this when directory/filename/sidecar parsing or classification changes;
 /// terminal-failure states written by an older revision are no longer treated as
 /// stable-handled and are re-evaluated once (ADR-0094).
-pub const INBOUND_SOURCE_REVISION: i32 = 1;
+pub const INBOUND_SOURCE_REVISION: i32 = 2;
 
 /// Default drop-janitor cycle interval (one hour). The janitor is bounded per
 /// cycle, so a large drop drains across successive cycles (ADR-0067 §9).

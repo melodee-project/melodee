@@ -20,7 +20,7 @@ pub const AUTO_INGEST_MAX_ALBUMS: usize = 1000;
 // scan (job.scan.limit) and stalls ingestion entirely.
 pub const AUTO_INGEST_MAX_ENTRIES: usize = 4_000_000;
 /// Maximum drop-directory nesting depth searched for release directories.
-pub const AUTO_INGEST_MAX_DEPTH: usize = 4;
+pub const AUTO_INGEST_MAX_DEPTH: usize = 6;
 /// Maximum truly empty directories removed during one auto-ingest scan (ADR-0091).
 pub(crate) const MAX_EMPTY_DIRS_PER_SCAN: usize = 1_000;
 /// Ingest child priority, matching the manually submitted ingest endpoint.

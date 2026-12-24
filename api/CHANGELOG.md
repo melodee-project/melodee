@@ -10,6 +10,12 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- Fixed EAC "gaps appended" `.cue` track-to-file binding in `CueParser`, made
+  unreadable/unsafe `.m3u`/`.m3u8` playlists non-fatal in `source::describe`,
+  added `select_cue_sheet` for multi-CUE releases, treated trailing 4-digit
+  years and numeric hyphenated catalog numbers (`2138-2`) as equivalent title
+  markers in `MetadataEquivalence`, raised `AUTO_INGEST_MAX_DEPTH` to `6`, and
+  bumped `INBOUND_SOURCE_REVISION` to `2` (`ADR-0090`, `ADR-0094`, `ADR-0097`).
 - Updated `GET /api/v1/tracks/random` (`seeded_random_tracks` and
   `random_tracks` in `api/src/store/listener.rs`) to deduplicate canonical
   songs by `(primary_artist_id, canonical_title_key)` (`ADR-0061`) and
