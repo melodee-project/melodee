@@ -338,7 +338,7 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 336);
+        assert_eq!(ids.len(), 338);
     }
 }
 

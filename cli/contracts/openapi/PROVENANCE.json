@@ -5,9 +5,9 @@
   "sourcePath": "api/openapi/v1/openapi.json",
   "openapi": "3.1.0",
   "apiMajor": "1",
-  "artifactSha256": "8f8e35c79c521f2889ccd5d28a6b34663c71aa96af1d64a9391cdcaa21d4ffa0",
-  "artifactBytes": 1040985,
-  "contractVersion": "1.18.0",
+  "artifactSha256": "1388d2a5ed0fe8297ec203e14fc5e8d19ebd9435eb524109f7cc84d9293f4d10",
+  "artifactBytes": 1042847,
+  "contractVersion": "1.19.0",
   "surface": {
     "paths": 276,
     "operations": 338,

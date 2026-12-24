@@ -228,7 +228,7 @@ export function ArtistRelationshipsPanel({
                       padding: "0.6rem 0.75rem",
                       borderRadius: "var(--radius-sm, 6px)",
                       border: isSelected
-                        ? "1px solid var(--accent-primary, #6c5ce7)"
+                        ? "1px solid var(--accent-primary, var(--mantine-color-violet-6))"
                         : "1px solid var(--border-subtle, rgba(255,255,255,0.12))",
                     }}
                   >

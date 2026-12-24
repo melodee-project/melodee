@@ -22,6 +22,9 @@ def classify(path: str, method: str) -> tuple[str, str]:
     if path in ("/api/v1/admin/configuration", "/api/v1/admin/doctor", "/api/v1/admin/logs"):
         return (("operations.read", "admin_jobs") if method == "GET"
                 else ("interactive-only", "admin_jobs"))
+    if path == "/api/v1/admin/configuration/purge-extensions":
+        return (("operations.write", "admin_jobs") if method == "PUT"
+                else ("interactive-only", "admin_jobs"))
     if path == "/api/v1/admin/musicbrainz/status":
         return ("operations.read", "admin_catalog")
     if path == "/api/v1/admin/musicbrainz/sync":

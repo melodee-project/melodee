@@ -1,13 +1,13 @@
 {
-  "contractVersion": "1.18.0",
-  "artifactSha256": "8f8e35c79c521f2889ccd5d28a6b34663c71aa96af1d64a9391cdcaa21d4ffa0",
+  "contractVersion": "1.19.0",
+  "artifactSha256": "1388d2a5ed0fe8297ec203e14fc5e8d19ebd9435eb524109f7cc84d9293f4d10",
   "totalAdminOperations": 167,
   "byScope": {
     "catalog.admin.read": 36,
-    "catalog.admin.write": 61,
+    "catalog.admin.write": 60,
     "interactive-only": 32,
     "operations.read": 11,
-    "operations.write": 12,
+    "operations.write": 13,
     "providers.read": 1,
     "providers.write": 1,
     "reporting.read": 13
@@ -577,8 +577,8 @@
       "operationId": "adminUpdatePurgeExtensions",
       "method": "PUT",
       "path": "/api/v1/admin/configuration/purge-extensions",
-      "scope": "catalog.admin.write",
-      "capability": "admin_catalog",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
       "tags": [
         "admin"
       ]

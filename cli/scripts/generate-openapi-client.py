@@ -35,6 +35,8 @@ def scope_for(path: str, method: str):
         return "reporting.read" if method == "GET" else None
     if path in ("/api/v1/admin/configuration", "/api/v1/admin/doctor", "/api/v1/admin/logs"):
         return "operations.read" if method == "GET" else None
+    if path == "/api/v1/admin/configuration/purge-extensions":
+        return "operations.write" if method == "PUT" else None
     if path == "/api/v1/admin/musicbrainz/status":
         return "operations.read" if method == "GET" else None
     if path == "/api/v1/admin/musicbrainz/sync":

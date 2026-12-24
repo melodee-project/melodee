@@ -590,10 +590,7 @@ fn describe_with_probe(
     }
     audio.sort_by(|left, right| left.1.cmp(&right.1));
 
-    let cue = select_cue_sheet(
-        sidecars.get("cue").map_or(&[], Vec::as_slice),
-        &audio,
-    )?;
+    let cue = select_cue_sheet(sidecars.get("cue").map_or(&[], Vec::as_slice), &audio)?;
     let nfo = sidecars
         .get("nfo")
         .and_then(|paths| paths.first())
@@ -2368,10 +2365,9 @@ pub fn expected_committed_tracks(root: &Path) -> Option<usize> {
     if audio.is_empty() {
         return None;
     }
-    if let Ok(Some(sheet)) = select_cue_sheet(
-        sidecars.get("cue").map_or(&[], Vec::as_slice),
-        &audio,
-    ) && sheet.single_file
+    if let Ok(Some(sheet)) =
+        select_cue_sheet(sidecars.get("cue").map_or(&[], Vec::as_slice), &audio)
+        && sheet.single_file
         && audio.len() == 1
         && cue_references_audio(&sheet, &audio[0].0)
         && single_file_segments(&sheet).is_ok()

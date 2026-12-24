@@ -146,8 +146,10 @@ ALLOWED_STORAGE_FILES = {
     # credential or enrollment secret.
     "src/shared/invite-draft.ts",
     "src/shared/artwork-search.ts",
+    "src/features/catalog/SearchOnMenu.tsx",
     # Test-only verification of the non-secret draft validation and cleanup.
     "src/shared/invite-draft.test.ts",
+    "src/features/catalog/SearchOnMenu.test.tsx",
     "src/features/session/SessionProvider.test.tsx",
     "src/test/setup.ts",
 }

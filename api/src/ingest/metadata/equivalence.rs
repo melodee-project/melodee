@@ -326,7 +326,10 @@ mod tests {
             "E Je Ka Jo (1984)",
             "E Je Ka Jo"
         ));
-        assert_eq!(MetadataEquivalence::normalized_title_key("(1984)"), "(1984)");
+        assert_eq!(
+            MetadataEquivalence::normalized_title_key("(1984)"),
+            "(1984)"
+        );
         assert!(!MetadataEquivalence::title_equivalent(
             "Love Scenes",
             "Blind Faith"

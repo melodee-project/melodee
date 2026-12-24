@@ -312,6 +312,7 @@ async fn storage_command(args: &[String]) -> ExitCode {
 /// All concurrency, scheduler and cancellation logic lives in
 /// [`melodee_api::jobs_runtime::run_worker`]; this binary only registers the
 /// handler set and the process shutdown token.
+#[allow(clippy::too_many_arguments)] // binary entrypoint wiring independent validated Settings fields into LibraryHandlers
 async fn worker_loop(
     pool: sqlx::PgPool,
     shutdown: melodee_api::cancel::CancellationToken,

@@ -369,10 +369,10 @@ fn administrative_inventory_is_complete_and_scope_classified() {
         "administrative operations must not shrink without an explicit contract change: {admin_count}"
     );
     assert_eq!(inventory["totalAdminOperations"], admin_count);
-    assert_eq!(inventory["byScope"]["operations.write"], 12);
+    assert_eq!(inventory["byScope"]["operations.write"], 13);
     assert_eq!(inventory["byScope"]["operations.read"], 11);
     assert_eq!(inventory["byScope"]["interactive-only"], 32);
-    assert_eq!(inventory["byScope"]["reporting.read"], 12);
+    assert_eq!(inventory["byScope"]["reporting.read"], 13);
     assert_eq!(inventory["byScope"]["providers.read"], 1);
     assert_eq!(inventory["byScope"]["providers.write"], 1);
     for (path, method, operation) in admin {

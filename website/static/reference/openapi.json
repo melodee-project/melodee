@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.18.0",
+    "version": "1.19.0",
     "summary": "Versioned native client API",
-    "description": "Melodee native API. Release 1.18.0: a MINOR release over the published 1.17.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0102, ADR-0103, ADR-0104, ADR-0105. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+    "description": "Melodee native API. Release 1.19.0: a MINOR release over the published 1.18.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0014, ADR-0016, ADR-0090, ADR-0094, ADR-0097. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -1398,58 +1398,213 @@
       },
       "ArtistHighlight": {
         "type": "object",
-        "required": ["artistId", "artistName", "releaseCount", "trackCount", "playCount"],
+        "required": [
+          "artistId",
+          "artistName",
+          "releaseCount",
+          "trackCount",
+          "playCount"
+        ],
         "properties": {
-          "artistId": { "type": "string", "format": "uuid" },
-          "artistName": { "type": "string" },
-          "releaseCount": { "type": "integer", "format": "int64" },
-          "trackCount": { "type": "integer", "format": "int64" },
-          "playCount": { "type": "integer", "format": "int64" }
+          "artistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artistName": {
+            "type": "string"
+          },
+          "releaseCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playCount": {
+            "type": "integer",
+            "format": "int64"
+          }
         }
       },
       "ReleaseHighlight": {
         "type": "object",
-        "required": ["releaseId", "releaseTitle", "artistId", "artistName", "originalYear", "trackCount", "totalDurationMs", "playCount"],
+        "required": [
+          "releaseId",
+          "releaseTitle",
+          "artistId",
+          "artistName",
+          "originalYear",
+          "trackCount",
+          "totalDurationMs",
+          "playCount"
+        ],
         "properties": {
-          "releaseId": { "type": "string", "format": "uuid" },
-          "releaseTitle": { "type": "string" },
-          "artistId": { "type": "string", "format": "uuid" },
-          "artistName": { "type": "string" },
-          "originalYear": { "type": "integer" },
-          "trackCount": { "type": "integer", "format": "int64" },
-          "totalDurationMs": { "type": "integer", "format": "int64" },
-          "playCount": { "type": "integer", "format": "int64" }
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseTitle": {
+            "type": "string"
+          },
+          "artistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artistName": {
+            "type": "string"
+          },
+          "originalYear": {
+            "type": "integer"
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalDurationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playCount": {
+            "type": "integer",
+            "format": "int64"
+          }
         }
       },
       "TrackHighlight": {
         "type": "object",
-        "required": ["trackId", "trackTitle", "durationMs", "playCount"],
+        "required": [
+          "trackId",
+          "trackTitle",
+          "durationMs",
+          "playCount"
+        ],
         "properties": {
-          "trackId": { "type": "string", "format": "uuid" },
-          "trackTitle": { "type": "string" },
-          "releaseId": { "type": "string", "format": "uuid", "nullable": true },
-          "releaseTitle": { "type": "string", "nullable": true },
-          "artistId": { "type": "string", "format": "uuid", "nullable": true },
-          "artistName": { "type": "string", "nullable": true },
-          "durationMs": { "type": "integer", "format": "int64" },
-          "playCount": { "type": "integer", "format": "int64" }
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackTitle": {
+            "type": "string"
+          },
+          "releaseId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "releaseTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "artistId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "artistName": {
+            "type": "string",
+            "nullable": true
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playCount": {
+            "type": "integer",
+            "format": "int64"
+          }
         }
       },
       "ReportHighlights": {
         "type": "object",
-        "required": ["generatedAt"],
+        "required": [
+          "generatedAt"
+        ],
         "properties": {
-          "artistMostReleases": { "allOf": [{ "$ref": "#/components/schemas/ArtistHighlight" }], "nullable": true },
-          "artistMostTracks": { "allOf": [{ "$ref": "#/components/schemas/ArtistHighlight" }], "nullable": true },
-          "releaseMostTracks": { "allOf": [{ "$ref": "#/components/schemas/ReleaseHighlight" }], "nullable": true },
-          "longestRelease": { "allOf": [{ "$ref": "#/components/schemas/ReleaseHighlight" }], "nullable": true },
-          "longestTrack": { "allOf": [{ "$ref": "#/components/schemas/TrackHighlight" }], "nullable": true },
-          "oldestRelease": { "allOf": [{ "$ref": "#/components/schemas/ReleaseHighlight" }], "nullable": true },
-          "newestRelease": { "allOf": [{ "$ref": "#/components/schemas/ReleaseHighlight" }], "nullable": true },
-          "mostPlayedArtist": { "allOf": [{ "$ref": "#/components/schemas/ArtistHighlight" }], "nullable": true },
-          "mostPlayedRelease": { "allOf": [{ "$ref": "#/components/schemas/ReleaseHighlight" }], "nullable": true },
-          "mostPlayedTrack": { "allOf": [{ "$ref": "#/components/schemas/TrackHighlight" }], "nullable": true },
-          "generatedAt": { "type": "string", "format": "date-time" }
+          "artistMostReleases": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArtistHighlight"
+              }
+            ],
+            "nullable": true
+          },
+          "artistMostTracks": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArtistHighlight"
+              }
+            ],
+            "nullable": true
+          },
+          "releaseMostTracks": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseHighlight"
+              }
+            ],
+            "nullable": true
+          },
+          "longestRelease": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseHighlight"
+              }
+            ],
+            "nullable": true
+          },
+          "longestTrack": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackHighlight"
+              }
+            ],
+            "nullable": true
+          },
+          "oldestRelease": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseHighlight"
+              }
+            ],
+            "nullable": true
+          },
+          "newestRelease": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseHighlight"
+              }
+            ],
+            "nullable": true
+          },
+          "mostPlayedArtist": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArtistHighlight"
+              }
+            ],
+            "nullable": true
+          },
+          "mostPlayedRelease": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseHighlight"
+              }
+            ],
+            "nullable": true
+          },
+          "mostPlayedTrack": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrackHighlight"
+              }
+            ],
+            "nullable": true
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "ReportCatalog": {
@@ -41376,13 +41531,13 @@
   },
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
-    "sourceDevelopmentRevision": "34562672167c3956006078e91ff8a0472bcdea25",
-    "contractVersion": "1.18.0",
+    "sourceDevelopmentRevision": "3bc0b68bb734ed01f3baa8077cd0c58577c8cc84",
+    "contractVersion": "1.19.0",
     "contractStatus": "release-baseline",
     "releaseBaseline": false,
     "releaseKind": "increment",
-    "previousArtifactVersion": "1.17.0",
-    "previousArtifactSha256": "816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf",
-    "note": "Release metadata regeneration for a MINOR release over 1.17.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+    "previousArtifactVersion": "1.18.0",
+    "previousArtifactSha256": "8f8e35c79c521f2889ccd5d28a6b34663c71aa96af1d64a9391cdcaa21d4ffa0",
+    "note": "Release metadata regeneration for a MINOR release over 1.18.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
   }
 }

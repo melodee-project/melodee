@@ -1,0 +1,80 @@
+{
+  "comparison": "contract-change",
+  "oldRef": "v1.18.0",
+  "oldVersion": "1.18.0",
+  "newVersion": "1.19.0",
+  "oldSha256": "46cd07dcd63431fba34b412c2fdc867dfb03f42d928f3538e9607839cb936fe3",
+  "newSha256": "1388d2a5ed0fe8297ec203e14fc5e8d19ebd9435eb524109f7cc84d9293f4d10",
+  "oldBytes": 1032807,
+  "newBytes": 1042847,
+  "oldCounts": {
+    "paths": 274,
+    "operations": 336,
+    "administrativeOperations": 165
+  },
+  "newCounts": {
+    "paths": 276,
+    "operations": 338,
+    "administrativeOperations": 167
+  },
+  "functionalIdentical": false,
+  "oldFunctionalSha256": "4c4cbf2deb7ab69c9a9e6f84cd8875b7b59b545d9f1fc5f698ec2bd3005e01fc",
+  "newFunctionalSha256": "02085f6e1e96a6690756a59adf10d53fc8ba673d93084493bd765293cd9bd160",
+  "functionalChanges": [
+    "added operation GET /api/v1/admin/reports/highlights",
+    "added operation PUT /api/v1/admin/configuration/purge-extensions",
+    "added schema ArtistHighlight",
+    "added schema PurgeExtensionsSetting",
+    "added schema ReleaseHighlight",
+    "added schema ReportHighlights",
+    "added schema TrackHighlight",
+    "added schema UpdatePurgeExtensionsRequest",
+    "changed schema ArtworkSearchTarget",
+    "changed schema CreateArtistRelationshipRequest",
+    "changed schema ReleaseEditRequest",
+    "changed schema TrackReleaseEditRequest"
+  ],
+  "metadataChanges": [
+    {
+      "field": "info.description",
+      "old": "Melodee native API. Release 1.18.0: a MINOR release over the published 1.17.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0102, ADR-0103, ADR-0104, ADR-0105. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+      "new": "Melodee native API. Release 1.19.0: a MINOR release over the published 1.18.0 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0014, ADR-0016, ADR-0090, ADR-0094, ADR-0097. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions."
+    },
+    {
+      "field": "info.version",
+      "old": "1.18.0",
+      "new": "1.19.0"
+    },
+    {
+      "field": "x-melodee-contract-provenance",
+      "old": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "34562672167c3956006078e91ff8a0472bcdea25",
+        "contractVersion": "1.18.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.17.0",
+        "previousArtifactSha256": "816bd143ee18260d19ba91bf1074c2dc27d0d57f2f8222e5a282e760c6e0decf",
+        "note": "Release metadata regeneration for a MINOR release over 1.17.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      },
+      "new": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "3bc0b68bb734ed01f3baa8077cd0c58577c8cc84",
+        "contractVersion": "1.19.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.18.0",
+        "previousArtifactSha256": "8f8e35c79c521f2889ccd5d28a6b34663c71aa96af1d64a9391cdcaa21d4ffa0",
+        "note": "Release metadata regeneration for a MINOR release over 1.18.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      }
+    }
+  ],
+  "addedOperations": [
+    "GET /api/v1/admin/reports/highlights",
+    "PUT /api/v1/admin/configuration/purge-extensions"
+  ],
+  "removedOperations": [],
+  "changedOperations": []
+}

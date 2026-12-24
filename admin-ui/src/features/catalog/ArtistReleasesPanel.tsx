@@ -183,7 +183,7 @@ function ReleaseCover({
               padding: "6px 10px",
               borderRadius: 999,
               background: "var(--accent)",
-              color: "#fff",
+              color: "var(--mantine-color-white)",
             }}
           >
             <IconArrowsExchange size={14} aria-hidden="true" />
