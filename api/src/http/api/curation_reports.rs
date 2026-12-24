@@ -217,8 +217,12 @@ fn sort_items(items: &mut [AcclaimItem]) {
     });
 }
 
-fn boundary_extend(items: Vec<AcclaimItem>, limit: usize, include: bool) -> Vec<AcclaimItem> {
-    if !include || items.len() <= limit {
+fn boundary_extend(mut items: Vec<AcclaimItem>, limit: usize, include: bool) -> Vec<AcclaimItem> {
+    if items.len() <= limit {
+        return items;
+    }
+    if !include {
+        items.truncate(limit);
         return items;
     }
     let boundary = items[limit - 1].score_micros.clone();

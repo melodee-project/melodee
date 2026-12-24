@@ -25914,3 +25914,167 @@ async fn release_curation_cards_expand_from_nine_to_thirty_seven_without_duplica
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // fixture imports plus the explicit tie Curation and boundary assertions
+async fn acclaim_boundary_ties_include_the_tied_tenth_and_eleventh_scores() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-acclaim-tie", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let fixtures = [
+        (
+            "sales-1980",
+            include_str!("../../design/curations/examples/sales-1980.melodee-curation.json"),
+        ),
+        (
+            "editors",
+            include_str!("../../design/curations/examples/editors.melodee-curation.json"),
+        ),
+        (
+            "readers",
+            include_str!("../../design/curations/examples/readers.melodee-curation.json"),
+        ),
+        (
+            "chronology",
+            include_str!("../../design/curations/examples/chronology.melodee-curation.json"),
+        ),
+    ];
+    for (name, fixture) in fixtures {
+        let document: Value = serde_json::from_str(fixture).expect("fixture JSON");
+        let metadata = json!({
+            "sourceKey": document["sourceKey"],
+            "sourceName": document["sourceName"],
+            "curationKey": document["curationKey"],
+            "editionKey": document["editionKey"],
+            "title": document["title"],
+            "classification": document["classification"],
+            "ordering": document["ordering"],
+            "scoringSuggested": document["scoringSuggested"],
+            "period": document.get("period").cloned().unwrap_or(Value::Null),
+            "tags": document.get("tags").cloned().unwrap_or_else(|| json!([])),
+            "exclusions": document.get("exclusions").cloned().unwrap_or_else(|| json!([])),
+        });
+        let (status, created) = harness
+            .json(
+                "POST",
+                "/api/v1/admin/curation-imports",
+                Some(&harness.token_a),
+                Some(json!({
+                    "inputKind": "json",
+                    "fileName": format!("{name}.melodee-curation.json"),
+                    "text": fixture,
+                    "metadata": metadata
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let import_id = created["id"].as_str().expect("import id");
+        let (status, applied) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+                Some(&harness.token_a),
+                Some(json!({"expectedRevision": 1})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{applied}");
+    }
+    merge_curation_reference_title(&harness, &harness.token_a, "The White Album", "The Beatles")
+        .await
+        .expect("Beatles target");
+    merge_curation_reference_title(
+        &harness,
+        &harness.token_a,
+        "Paper Satellites (Remastered)",
+        "Paper Satellites",
+    )
+    .await
+    .expect("Paper Satellites target");
+
+    let (status, tie_import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 10 | Tie Artist | Tie Release | 1980 |\n",
+                "metadata": {
+                    "sourceKey": "tie-source",
+                    "sourceName": "Tie Source",
+                    "curationKey": "tie-list",
+                    "editionKey": "initial",
+                    "title": "Tie List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tie_import}");
+    let tie_import_id = tie_import["id"].as_str().expect("tie import id");
+    let (status, tie_applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{tie_import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tie_applied}");
+    let tie_curation = tie_applied["curationId"].as_str().expect("tie curation id");
+    let (status, tie_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{tie_curation}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tie_detail}");
+    assert_eq!(tie_detail["weight"], "1.0000");
+
+    let (status, limited) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/acclaim?limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{limited}");
+    assert_eq!(limited["total"], 11);
+    assert_eq!(
+        limited["items"].as_array().expect("limited items").len(),
+        10
+    );
+    let (status, tied) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/acclaim?limit=10&includeBoundaryTies=true",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tied}");
+    assert_eq!(tied["total"], 11);
+    assert_eq!(tied["cohortSize"], 11);
+    let items = tied["items"].as_array().expect("tied items");
+    assert_eq!(items.len(), 11);
+    let tenth = &items[9];
+    let eleventh = &items[10];
+    assert_eq!(tenth["score"], "38.460499");
+    assert_eq!(eleventh["score"], "38.460499");
+    assert_eq!(tenth["rank"], 10);
+    assert_eq!(eleventh["rank"], 10);
+    assert_eq!(tenth["title"], "Lumière");
+    assert_eq!(eleventh["title"], "Tie Release");
+
+    harness.cleanup().await;
+}

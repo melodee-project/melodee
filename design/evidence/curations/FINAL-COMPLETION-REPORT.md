@@ -62,7 +62,7 @@ current evidence state:
 | T07 | PASS | byte-exact `expected-missing.csv` and minimum-two case |
 | T08 | PARTIAL | duplicate unmet source-row variant and edition-exposure not independently exercised |
 | T09 | PASS | exact `expected-acclaim.csv` row/rank/score comparison |
-| T10 | PASS | selected 200.000000 vs global 300.000000; tied boundary case open |
+| T10 | PASS | selected 200.000000 vs global 300.000000; tied tenth/eleventh boundary and optional extension asserted |
 | T11 | PARTIAL | 37-card expansion from 9, unique Curation cards and canonical Release rank now asserted; 0/1/10 and unranked/tiered/tied/tracking-only/historical matrices open |
 | T12 | PASS | live watched synthetic drop → ingest → reconcile, fulfilment and reversal |
 | T13 | PASS | synchronous merge repointing and coalesced reconcile job |
