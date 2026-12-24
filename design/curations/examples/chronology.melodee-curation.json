@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "sourceKey": "chronology",
+  "sourceName": "Atlas of Music",
+  "curationKey": "chronology",
+  "editionKey": "example-1",
+  "title": "Albums through time",
+  "classification": "aggregate",
+  "ordering": "chronological",
+  "scoringSuggested": false,
+  "entries": [
+    {
+      "position": 1,
+      "rank": null,
+      "artist": "The Beatles",
+      "release": "The White Album",
+      "year": 1968,
+      "tier": "Top 1000",
+      "raw": "1. The White Album — The Beatles (1968)"
+    },
+    {
+      "position": 2,
+      "rank": null,
+      "artist": "September Grid",
+      "release": "Pale Sunset",
+      "year": 1979,
+      "tier": null,
+      "raw": "2. Pale Sunset — September Grid (1979)"
+    }
+  ]
+}

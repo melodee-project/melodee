@@ -1,0 +1,104 @@
+{
+  "formatVersion": 1,
+  "sourceKey": "sales-1980",
+  "sourceName": "Valley Radio",
+  "curationKey": "sales-1980",
+  "editionKey": "example-1",
+  "title": "Ten best-selling albums of 1980",
+  "classification": "commercial",
+  "ordering": "ranked",
+  "scoringSuggested": true,
+  "entries": [
+    {
+      "position": 1,
+      "rank": 1,
+      "artist": "The Beatles",
+      "release": "The Beatles",
+      "year": 1968,
+      "tier": null,
+      "raw": "1. The Beatles — The Beatles (1968)"
+    },
+    {
+      "position": 2,
+      "rank": 2,
+      "artist": "North Window",
+      "release": "Paper Satellites",
+      "year": 1980,
+      "tier": null,
+      "raw": "2. Paper Satellites — North Window (1980)"
+    },
+    {
+      "position": 3,
+      "rank": 3,
+      "artist": "September Grid",
+      "release": "Pale Sunset",
+      "year": 1979,
+      "tier": null,
+      "raw": "3. Pale Sunset — September Grid (1979)"
+    },
+    {
+      "position": 4,
+      "rank": 4,
+      "artist": "Glass Harbour",
+      "release": "Blue, Again",
+      "year": null,
+      "tier": null,
+      "raw": "4. Blue, Again — Glass Harbour"
+    },
+    {
+      "position": 5,
+      "rank": 5,
+      "artist": "Copper Lake",
+      "release": "Silent Roads",
+      "year": 1980,
+      "tier": null,
+      "raw": "5. Silent Roads — Copper Lake (1980)"
+    },
+    {
+      "position": 6,
+      "rank": 6,
+      "artist": "Aster Vale",
+      "release": "Northbound",
+      "year": 1980,
+      "tier": null,
+      "raw": "6. Northbound — Aster Vale (1980)"
+    },
+    {
+      "position": 7,
+      "rank": 7,
+      "artist": "The Intervals",
+      "release": "Signal Fires",
+      "year": 1980,
+      "tier": null,
+      "raw": "7. Signal Fires — The Intervals (1980)"
+    },
+    {
+      "position": 8,
+      "rank": 8,
+      "artist": "Palm Theory",
+      "release": "Equal Light",
+      "year": 1978,
+      "tier": null,
+      "raw": "8. Equal Light — Palm Theory (1978)"
+    },
+    {
+      "position": 9,
+      "rank": 9,
+      "artist": "Little Comet",
+      "release": "Short Waves",
+      "year": 1980,
+      "tier": null,
+      "raw": "9. Short Waves — Little Comet (1980)"
+    },
+    {
+      "position": 10,
+      "rank": 10,
+      "artist": "Été Indien",
+      "release": "Lumière",
+      "year": 1980,
+      "tier": null,
+      "raw": "10. Lumière — Été Indien (1980)"
+    }
+  ],
+  "period": "1980"
+}

@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "sourceKey": "readers",
+  "sourceName": "Pine Review",
+  "curationKey": "readers",
+  "editionKey": "example-1",
+  "title": "Reader favourites",
+  "classification": "community",
+  "ordering": "ranked",
+  "scoringSuggested": true,
+  "entries": [
+    {
+      "position": 1,
+      "rank": 1,
+      "artist": "The Beatles",
+      "release": "The Beatles",
+      "year": 1968,
+      "tier": null,
+      "raw": "1. The Beatles — The Beatles (1968)"
+    },
+    {
+      "position": 2,
+      "rank": 2,
+      "artist": "North Window",
+      "release": "Paper Satellites (Remastered)",
+      "year": 1980,
+      "tier": null,
+      "raw": "2. Paper Satellites (Remastered) — North Window (1980)"
+    },
+    {
+      "position": 3,
+      "rank": 3,
+      "artist": "September Grid",
+      "release": "Pale Sunset",
+      "year": 1979,
+      "tier": null,
+      "raw": "3. Pale Sunset — September Grid (1979)"
+    }
+  ]
+}

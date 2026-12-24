@@ -1,0 +1,49 @@
+{
+  "formatVersion": 1,
+  "sourceKey": "editors",
+  "sourceName": "Harbour Journal",
+  "curationKey": "editors",
+  "editionKey": "example-1",
+  "title": "Four editors’ picks",
+  "classification": "editorial",
+  "ordering": "ranked",
+  "scoringSuggested": true,
+  "entries": [
+    {
+      "position": 1,
+      "rank": 1,
+      "artist": "The Beatles",
+      "release": "The White Album",
+      "year": 1968,
+      "tier": null,
+      "raw": "1. The White Album — The Beatles (1968)"
+    },
+    {
+      "position": 2,
+      "rank": 2,
+      "artist": "Glass Harbour",
+      "release": "Blue, Again",
+      "year": null,
+      "tier": null,
+      "raw": "2. Blue, Again — Glass Harbour"
+    },
+    {
+      "position": 3,
+      "rank": 3,
+      "artist": "North Window",
+      "release": "Paper Satellites",
+      "year": 1980,
+      "tier": null,
+      "raw": "3. Paper Satellites — North Window (1980)"
+    },
+    {
+      "position": 4,
+      "rank": 4,
+      "artist": "The Intervals",
+      "release": "Signal Fires",
+      "year": 1980,
+      "tier": null,
+      "raw": "4. Signal Fires — The Intervals (1980)"
+    }
+  ]
+}
