@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added `curation` owner-kind support to `melodee admin artwork upload`, `fetch`, and `owners`, added `melodee admin curation cover-upload` and `cover-fetch`, added `--cover-file`/`--cover-content-type`/`--cover-url` to `melodee admin curation apply`, and added `--apply`, `--yes`, `--cover-*`, stdin `--file -`, `--worksheet`, full metadata override flags (with auto-slugified `sourceKey` from `--source-name`), and diagnostic-gated publication to `melodee admin curation import` (`ADR-0100`, `ADR-0106`, `ADR-0107`, `ADR-0109`).
 - Added `melodee admin reports acclaim` and the Curation overview, completion, appearances, missing-Artist, by-Artist, decade-genre, overlap, source, progress, acquisition-plan and view commands, plus `melodee admin curation explain`, membership-card, `confirm-candidate`/`reject-candidate`, reconcile/recalculate and saved-view commands (`ADR-0106`–`ADR-0109`).
 - Curation source create/update bodies accept an optional `refreshScheduleId`, including an empty value to clear the binding (`ADR-0107`).
 - Added `melodee admin curation` commands for URL/paste/file imports, import preview/apply/cancel, Curation list/show/update/archive/restore/export, edition activation, source management, reference preference/merge/split, entry splitting, qualification-policy preview/set and edition listing. Added `melodee admin reports curation-missing` with exact four-column CSV or JSON output (including `occurrences`, `editionIds`, and optional `limit`/`offset` paging) and `curation-completion` ignored counts (`ADR-0106`–`ADR-0109`).

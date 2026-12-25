@@ -24888,7 +24888,10 @@ async fn curation_example_review_csv_and_chronological_html_import_via_http() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{csv_detail}");
-    assert!(csv_detail["metadata"].get("extensions").is_none(), "{csv_detail}");
+    assert!(
+        csv_detail["metadata"].get("extensions").is_none(),
+        "{csv_detail}"
+    );
     let csv_rows = csv_detail["rows"].as_array().expect("csv rows");
     assert_eq!(csv_rows.len(), 3, "{csv_detail}");
     assert_eq!(csv_rows[0]["printedArtist"], "North Window");
@@ -24938,7 +24941,10 @@ async fn curation_example_review_csv_and_chronological_html_import_via_http() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{html_detail}");
-    assert!(html_detail["metadata"].get("extensions").is_none(), "{html_detail}");
+    assert!(
+        html_detail["metadata"].get("extensions").is_none(),
+        "{html_detail}"
+    );
     let html_rows = html_detail["rows"].as_array().expect("html rows");
     assert_eq!(html_rows.len(), 2, "{html_detail}");
     assert_eq!(html_rows[0]["printedArtist"], "The Beatles");
@@ -24997,7 +25003,9 @@ async fn curation_endpoints_match_openapi_response_schemas() {
             return;
         }
         if let Err(errors) = validate_against_published(&document, path, method, 200, body) {
-            failures.push(format!("{method} {path} 200 schema errors: {errors:?}\n{body}"));
+            failures.push(format!(
+                "{method} {path} 200 schema errors: {errors:?}\n{body}"
+            ));
         }
     };
 
@@ -25032,7 +25040,12 @@ async fn curation_endpoints_match_openapi_response_schemas() {
     let import_id = created["id"].as_str().expect("import id").to_owned();
 
     let (status, list) = harness
-        .json("GET", "/api/v1/admin/curation-imports", Some(&harness.token_a), None)
+        .json(
+            "GET",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            None,
+        )
         .await;
     check("/api/v1/admin/curation-imports", "get", status, &list);
 
@@ -25065,7 +25078,10 @@ async fn curation_endpoints_match_openapi_response_schemas() {
         status,
         &applied,
     );
-    let curation_id = applied["curationId"].as_str().expect("curation id").to_owned();
+    let curation_id = applied["curationId"]
+        .as_str()
+        .expect("curation id")
+        .to_owned();
 
     let (status, created_two) = harness
         .json(
@@ -25075,7 +25091,12 @@ async fn curation_endpoints_match_openapi_response_schemas() {
             Some(paste_payload("contract-curation-2")),
         )
         .await;
-    check("/api/v1/admin/curation-imports", "post", status, &created_two);
+    check(
+        "/api/v1/admin/curation-imports",
+        "post",
+        status,
+        &created_two,
+    );
     let cancel_id = created_two["id"].as_str().expect("cancel id").to_owned();
 
     let (status, cancelled) = harness
@@ -25094,7 +25115,12 @@ async fn curation_endpoints_match_openapi_response_schemas() {
     );
 
     let (status, curations) = harness
-        .json("GET", "/api/v1/admin/curations", Some(&harness.token_a), None)
+        .json(
+            "GET",
+            "/api/v1/admin/curations",
+            Some(&harness.token_a),
+            None,
+        )
         .await;
     check("/api/v1/admin/curations", "get", status, &curations);
 
@@ -25287,6 +25313,206 @@ async fn curation_custom_artwork_upload_and_owner_delivery() {
     assert_eq!(items[0]["ownerKind"], "curation");
     assert_eq!(items[0]["ownerId"], curation_id);
     assert_eq!(items[0]["current"], true);
+
+    let (status, headers, delivered) = harness
+        .call_raw(
+            "GET",
+            &format!("/api/v1/artworks/curation/{curation_id}"),
+            None,
+            "application/json",
+            Vec::new(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()),
+        Some("image/jpeg")
+    );
+    assert_eq!(&delivered[..2], &[0xFF, 0xD8]);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn curation_json_import_without_outer_metadata_and_invalid_metadata_validation() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-json-meta", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+
+    let (status, bad_ordering) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "csv",
+                "text": "Rank,Artist,Release,Year\n1,Opeth,Blackwater Park,2001\n",
+                "metadata": {
+                    "sourceKey": "bad-source",
+                    "sourceName": "Bad Source",
+                    "curationKey": "bad-curation",
+                    "editionKey": "initial",
+                    "title": "Bad Ordering",
+                    "classification": "editorial",
+                    "ordering": "bogus",
+                    "scoringSuggested": false,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad_ordering}");
+
+    let (status, bad_class) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "csv",
+                "text": "Rank,Artist,Release,Year\n1,Opeth,Blackwater Park,2001\n",
+                "metadata": {
+                    "sourceKey": "bad-source",
+                    "sourceName": "Bad Source",
+                    "curationKey": "bad-curation",
+                    "editionKey": "initial",
+                    "title": "Bad Class",
+                    "classification": "bogus",
+                    "ordering": "ranked",
+                    "scoringSuggested": false,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad_class}");
+
+    let (status, bad_key) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "csv",
+                "text": "Rank,Artist,Release,Year\n1,Opeth,Blackwater Park,2001\n",
+                "metadata": {
+                    "sourceKey": "bad-source",
+                    "sourceName": "Bad Source",
+                    "curationKey": "Bad Key!",
+                    "editionKey": "initial",
+                    "title": "Bad Key",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": false,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad_key}");
+
+    let portable = json!({
+        "formatVersion": 1,
+        "sourceKey": "prog-archives",
+        "sourceName": "Prog Archives",
+        "curationKey": "top-prog-albums",
+        "editionKey": "2026",
+        "title": "Top Prog Albums (All)",
+        "classification": "community",
+        "ordering": "ranked",
+        "scoringSuggested": true,
+        "tags": ["prog"],
+        "exclusions": [],
+        "entries": [
+            {
+                "position": 1,
+                "rank": 1,
+                "artist": "Dream Theater",
+                "release": "Scenes from a Memory",
+                "year": 1999,
+                "tier": null,
+                "raw": "1,Dream Theater,Scenes from a Memory,1999",
+                "musicbrainzReleaseGroupId": null,
+                "musicbrainzReleaseId": null,
+                "musicbrainzArtistId": null
+            }
+        ]
+    });
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "json",
+                "text": portable.to_string()
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let import_id = created["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+
+    let source = std::env::temp_dir().join(format!(
+        "melodee-curation-artwork-{}-{}.webp",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=green:s=600x600:d=1",
+            "-frames:v",
+            "1",
+        ])
+        .arg(&source)
+        .status()
+        .expect("ffmpeg");
+    assert!(generated.success());
+    let webp_image = std::fs::read(&source).expect("webp source");
+    let _ = std::fs::remove_file(&source);
+
+    let (status, _, upload_bytes) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/curation/{curation_id}"),
+            Some(&harness.token_a),
+            "image/webp",
+            webp_image,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&upload_bytes)
+    );
 
     let (status, headers, delivered) = harness
         .call_raw(

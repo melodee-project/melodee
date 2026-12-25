@@ -196,7 +196,8 @@ fn validate_import_metadata(metadata: &ImportMetadata) -> Result<(), StoreError>
         "ranked" | "chronological" | "alphabetical" | "unranked" | "custom"
     ) {
         return Err(StoreError::InvalidInput(
-            "ordering must be one of ranked, chronological, alphabetical, unranked or custom".to_owned(),
+            "ordering must be one of ranked, chronological, alphabetical, unranked or custom"
+                .to_owned(),
         ));
     }
     if let Some(raw_weight) = metadata.weight_suggested.as_deref() {

@@ -19,6 +19,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- Fixed `POST /api/v1/admin/curation-imports` so `inputKind: "json"` works without supplying redundant outer `metadata`, and added upfront `validate_import_metadata` checks in staging/publish to return HTTP 422 (`invalid_input`) instead of PostgreSQL CHECK constraint errors (`ADR-0106`, `ADR-0107`, `ADR-0109`).
 - Enabled `image/webp` across all remaining image upload and URL fetch paths, including manual artwork URL fetch (`POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch`), automated provider artwork URL fetches (`fetch_for_provider`, `artwork_providers`, `artwork_manager`, `musicbrainz`), and account avatars (`prepare_avatar`, `/api/v1/profile/avatar`, `/api/v1/admin/accounts/{account_id}/avatar`, `/api/v1/public/profiles/{identifier}/avatar`) (`ADR-0049`, `ADR-0096`, `ADR-0100`).
 - Fixed `ImportMetadata.extensions` (and `PortableCuration.extensions`) serialization to omit unset `None` values rather than emitting `null`, matching the pinned `CurationMetadata` OpenAPI contract (`ADR-0109`).
 - Improved Curation delimited and Paste Text parsing (`parse_delimited`, `parse_paste`) to auto-detect `,`, `\t`, `|`, and `;` delimiters, recognize `Album`/`Band`/`Performer` header aliases, reject unrecognized headers or header-only files with actionable hints, and include offending cell values in row diagnostics (`ADR-0107`, `ADR-0109`).

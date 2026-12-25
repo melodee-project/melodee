@@ -2693,12 +2693,10 @@ pub async fn resolve_identities_with_status(
     allow_review: bool,
 ) -> (Option<IdentityOverrides>, Option<i64>) {
     let mode = settings.mode("musicbrainz");
-    let ready = if mode == ProviderMode::Automatic {
-        settings.automatic_ready("musicbrainz")
-    } else if mode == ProviderMode::ReviewRequired {
-        allow_review && settings.review_ready("musicbrainz")
-    } else {
-        false
+    let ready = match mode {
+        ProviderMode::Automatic => settings.automatic_ready("musicbrainz"),
+        ProviderMode::ReviewRequired => allow_review && settings.review_ready("musicbrainz"),
+        ProviderMode::Disabled => false,
     };
     match owner_kind {
         OwnerKind::Release => {
@@ -3770,24 +3768,24 @@ async fn prepare_candidate_image(
         crate::artwork::prepare_catalog_upload(&bytes, media_type)
     })
     .await
-        .map_err(|_| CandidateDownloadError {
-            code: "provider.candidate_prepare",
-            detail: None,
+    .map_err(|_| CandidateDownloadError {
+        code: "provider.candidate_prepare",
+        detail: None,
+        retry_after_ms: None,
+    })?
+    .map_err(|_| {
+        tracing::info!(
+            provider = %candidate.provider,
+            url = %candidate.url,
+            media_type,
+            "artwork candidate rejected: image decode failed"
+        );
+        CandidateDownloadError {
+            code: "provider.candidate_decode",
+            detail: Some("image could not be decoded".to_owned()),
             retry_after_ms: None,
-        })?
-        .map_err(|_| {
-            tracing::info!(
-                provider = %candidate.provider,
-                url = %candidate.url,
-                media_type,
-                "artwork candidate rejected: image decode failed"
-            );
-            CandidateDownloadError {
-                code: "provider.candidate_decode",
-                detail: Some("image could not be decoded".to_owned()),
-                retry_after_ms: None,
-            }
-        })?;
+        }
+    })?;
     validate_candidate_dimensions(candidate, &prepared, min_width, min_height, max_aspect)?;
     Ok((media_type, prepared))
 }

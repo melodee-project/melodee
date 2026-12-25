@@ -1022,8 +1022,7 @@ pub async fn import_classified_with_fence(
         .await?;
     if live.is_none() {
         tx.rollback().await?;
-        reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
-            .await;
+        reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published).await;
         return Err(ArtworkError::NotFound);
     }
 

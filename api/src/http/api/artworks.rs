@@ -547,12 +547,11 @@ pub async fn fetch(
             return Err(provider_error(error));
         }
     };
-    let prepared = tokio::task::spawn_blocking(move || {
-        artwork::prepare_catalog_upload(&bytes, &media_type)
-    })
-    .await
-        .map_err(|error| ApiError::internal(format!("artwork worker failed: {error}")))?
-        .map_err(artwork_error)?;
+    let prepared =
+        tokio::task::spawn_blocking(move || artwork::prepare_catalog_upload(&bytes, &media_type))
+            .await
+            .map_err(|error| ApiError::internal(format!("artwork worker failed: {error}")))?
+            .map_err(artwork_error)?;
     let (volume_id, volume) = api
         .volumes()
         .writable()

@@ -913,16 +913,15 @@ fn detect_delimiter(first_line: &str, preferred: u8) -> u8 {
         return preferred;
     }
     let mut best: Option<(usize, usize, u8)> = None;
-    for candidate in [b',', b'\t', b'|', b';'] {
+    for candidate in *b",\t|;" {
         if let Some(headers) = parse_header_line(first_line, candidate)
             && headers.len() >= 2
             && has_recognized_headers(&headers)
         {
             let score = recognized_header_count(&headers);
             let cols = headers.len();
-            if best.is_none_or(|(best_score, best_cols, _)| {
-                (score, cols) > (best_score, best_cols)
-            }) {
+            if best.is_none_or(|(best_score, best_cols, _)| (score, cols) > (best_score, best_cols))
+            {
                 best = Some((score, cols, candidate));
             }
         }
@@ -1221,16 +1220,15 @@ pub fn parse_paste(bytes: &[u8]) -> Result<ParsedEnvelope, ImportError> {
         return parse_markdown(bytes);
     }
     let mut best: Option<(usize, usize, u8)> = None;
-    for candidate in [b'|', b'\t', b',', b';'] {
+    for candidate in *b"|\t,;" {
         if let Some(headers) = parse_header_line(first_line, candidate)
             && headers.len() >= 2
             && has_recognized_headers(&headers)
         {
             let score = recognized_header_count(&headers);
             let cols = headers.len();
-            if best.is_none_or(|(best_score, best_cols, _)| {
-                (score, cols) > (best_score, best_cols)
-            }) {
+            if best.is_none_or(|(best_score, best_cols, _)| (score, cols) > (best_score, best_cols))
+            {
                 best = Some((score, cols, candidate));
             }
         }
@@ -1712,7 +1710,10 @@ mod tests {
     fn oversized_and_empty_inputs_fail_closed() {
         assert!(matches!(parse_portable_json(b""), Err(ImportError::Empty)));
         assert!(matches!(parse_markdown(b"   "), Err(ImportError::Empty)));
-        assert!(matches!(parse_delimited(b" \n ", b','), Err(ImportError::Empty)));
+        assert!(matches!(
+            parse_delimited(b" \n ", b','),
+            Err(ImportError::Empty)
+        ));
         assert!(matches!(parse_paste(b"  \r\n "), Err(ImportError::Empty)));
     }
 
@@ -1727,19 +1728,26 @@ mod tests {
         assert_eq!(parsed.rows[0].printed_year, Some(1999));
         assert_eq!(parsed.rows[1].source_rank, Some(55));
         assert_eq!(parsed.rows[1].printed_year, None);
-        assert!(parsed.diagnostics.iter().any(|item| {
-            item.code == "invalid_year" && item.message.contains("2002-2003")
-        }));
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|item| { item.code == "invalid_year" && item.message.contains("2002-2003") })
+        );
     }
 
     #[test]
     fn delimited_auto_detects_semicolon_and_album_alias() {
-        let text = "\nRank;Band;Album;Release Year\n1;Symphony X;The Divine Wings Of Tragedy;1997\n";
+        let text =
+            "\nRank;Band;Album;Release Year\n1;Symphony X;The Divine Wings Of Tragedy;1997\n";
         let parsed = parse_delimited(text.as_bytes(), b',').expect("parse semicolon");
         assert_eq!(parsed.rows.len(), 1);
         assert_eq!(parsed.rows[0].source_rank, Some(1));
         assert_eq!(parsed.rows[0].printed_artist, "Symphony X");
-        assert_eq!(parsed.rows[0].printed_release, "The Divine Wings Of Tragedy");
+        assert_eq!(
+            parsed.rows[0].printed_release,
+            "The Divine Wings Of Tragedy"
+        );
         assert_eq!(parsed.rows[0].printed_year, Some(1997));
     }
 
@@ -1770,7 +1778,10 @@ mod tests {
         ] {
             assert_eq!(parsed.rows.len(), 3);
             assert_eq!(parsed.rows[0].source_rank, Some(23));
-            assert_eq!(parsed.rows[0].printed_release, "Light Of Day, Day Of Darkness");
+            assert_eq!(
+                parsed.rows[0].printed_release,
+                "Light Of Day, Day Of Darkness"
+            );
             assert_eq!(parsed.rows[0].printed_artist, "Green Carnation");
             assert_eq!(parsed.rows[0].printed_year, Some(2001));
 
@@ -1778,9 +1789,11 @@ mod tests {
             assert_eq!(parsed.rows[1].printed_release, "Deliverance & Damnation");
             assert_eq!(parsed.rows[1].printed_artist, "Opeth");
             assert_eq!(parsed.rows[1].printed_year, None);
-            assert!(parsed.diagnostics.iter().any(|item| {
-                item.code == "invalid_year" && item.message.contains("2002-2003")
-            }));
+            assert!(
+                parsed.diagnostics.iter().any(|item| {
+                    item.code == "invalid_year" && item.message.contains("2002-2003")
+                })
+            );
 
             assert_eq!(parsed.rows[2].source_rank, Some(59));
             assert_eq!(parsed.rows[2].printed_release, "10,000 Days");
@@ -1820,6 +1833,9 @@ mod tests {
 
         metadata.extensions = Some(serde_json::json!({"source": "test"}));
         let with_ext = serde_json::to_value(&metadata).expect("serialize with extensions");
-        assert_eq!(with_ext.get("extensions"), Some(&serde_json::json!({"source": "test"})));
+        assert_eq!(
+            with_ext.get("extensions"),
+            Some(&serde_json::json!({"source": "test"}))
+        );
     }
 }

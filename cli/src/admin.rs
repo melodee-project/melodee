@@ -330,7 +330,7 @@ impl SnapshotKind {
 #[derive(Subcommand, Debug)]
 pub enum CurationCommand {
     /// Create a reviewed import from a URL, file or pasted text.
-    Import(CurationImportArgs),
+    Import(Box<CurationImportArgs>),
     /// Show a staged import and its extraction diagnostics.
     Preview {
         /// Import public id.
@@ -341,14 +341,48 @@ pub enum CurationCommand {
         /// Curation public id.
         id: String,
     },
-    /// Publish one reviewed import revision.
+    /// Publish one reviewed import revision, optionally attaching a Curation cover.
     Apply {
         /// Import public id.
         id: String,
         /// Reviewed draft revision.
         #[arg(long)]
         revision: i64,
+        /// Local JPEG, PNG or WebP cover image to upload for the published Curation.
+        #[arg(long)]
+        cover_file: Option<PathBuf>,
+        /// Explicit MIME type for --cover-file (defaults from file extension).
+        #[arg(long)]
+        cover_content_type: Option<String>,
+        /// Public HTTPS image URL to fetch as the Curation cover.
+        #[arg(long)]
+        cover_url: Option<String>,
         /// Confirm publication.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Upload a custom JPEG, PNG or WebP cover image for a Curation.
+    CoverUpload {
+        /// Curation public id.
+        id: String,
+        /// Local JPEG, PNG or WebP image file.
+        #[arg(long)]
+        file: PathBuf,
+        /// Explicit image MIME type (defaults from file extension).
+        #[arg(long)]
+        content_type: Option<String>,
+        /// Confirm cover upload.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Fetch a custom JPEG, PNG or WebP cover image for a Curation from a public HTTPS URL.
+    CoverFetch {
+        /// Curation public id.
+        id: String,
+        /// Public HTTPS image URL.
+        #[arg(long)]
+        url: String,
+        /// Confirm cover fetch.
         #[arg(long)]
         yes: bool,
     },
@@ -624,7 +658,7 @@ pub struct CurationImportArgs {
     /// Public document URL.
     #[arg(long)]
     pub url: Option<String>,
-    /// Local UTF-8 text input.
+    /// Local UTF-8 text input (or `-` to read UTF-8 text from stdin), or XLSX workbook file.
     #[arg(long)]
     pub file: Option<PathBuf>,
     /// Pasted text.
@@ -633,6 +667,9 @@ pub struct CurationImportArgs {
     /// Explicit input format.
     #[arg(long, value_enum)]
     pub kind: Option<CurationImportKind>,
+    /// Worksheet name for XLSX input.
+    #[arg(long)]
+    pub worksheet: Option<String>,
     /// Metadata JSON file for formats that do not carry metadata.
     #[arg(long)]
     pub metadata_file: Option<PathBuf>,
@@ -645,18 +682,60 @@ pub struct CurationImportArgs {
     /// Curation key override.
     #[arg(long)]
     pub curation_key: Option<String>,
+    /// Edition key override (defaults to `initial`).
+    #[arg(long)]
+    pub edition_key: Option<String>,
     /// Source display-name override.
     #[arg(long)]
     pub source_name: Option<String>,
+    /// Provenance classification override.
+    #[arg(long, value_parser = ["editorial", "commercial", "community", "award", "aggregate", "personal"])]
+    pub classification: Option<String>,
     /// Ordering override.
-    #[arg(long)]
+    #[arg(long, value_parser = ["ranked", "chronological", "alphabetical", "unranked", "custom"])]
     pub ordering: Option<String>,
     /// Suggest scoring for this import.
     #[arg(long)]
     pub scoring: bool,
+    /// Editorial or methodology description.
+    #[arg(long)]
+    pub description: Option<String>,
+    /// Declared source URL in metadata.
+    #[arg(long)]
+    pub source_url: Option<String>,
+    /// Curator name.
+    #[arg(long)]
+    pub curator: Option<String>,
+    /// Coverage period label (for example `1990s` or `2025`).
+    #[arg(long)]
+    pub period: Option<String>,
+    /// Primary genre label.
+    #[arg(long)]
+    pub genre: Option<String>,
+    /// Tag to attach to the Curation (repeat to add multiple).
+    #[arg(long = "tag", action = clap::ArgAction::Append)]
+    pub tags: Vec<String>,
+    /// Suggested Acclaim weight decimal string (0.0000..=10.0000).
+    #[arg(long)]
+    pub weight: Option<String>,
     /// Show the staged import after creation.
     #[arg(long)]
     pub preview: bool,
+    /// Immediately publish the staged import if there are no diagnostics (requires --yes).
+    #[arg(long)]
+    pub apply: bool,
+    /// Local JPEG, PNG or WebP cover image to upload after --apply succeeds.
+    #[arg(long)]
+    pub cover_file: Option<PathBuf>,
+    /// Explicit MIME type for --cover-file (defaults from file extension).
+    #[arg(long)]
+    pub cover_content_type: Option<String>,
+    /// Public HTTPS image URL to fetch as the cover after --apply succeeds.
+    #[arg(long)]
+    pub cover_url: Option<String>,
+    /// Confirm publication (and optional cover upload/fetch) when using --apply.
+    #[arg(long)]
+    pub yes: bool,
 }
 
 #[derive(clap::Args, Debug)]
@@ -1674,9 +1753,9 @@ fn artwork_search_body(args: &ArtworkSearchArgs) -> Result<Value> {
 
 #[derive(Subcommand, Debug)]
 pub enum ArtworkCommand {
-    /// Upload raw JPEG/PNG/WebP artwork within the server-configured maximum for an artist, release or track.
+    /// Upload raw JPEG/PNG/WebP artwork within the server-configured maximum for an artist, release, track or curation.
     Upload {
-        #[arg(value_parser = ["artist", "release", "track"])]
+        #[arg(value_parser = ["artist", "release", "track", "curation"])]
         owner_kind: String,
         owner_id: String,
         #[arg(long)]
@@ -1688,7 +1767,7 @@ pub enum ArtworkCommand {
     },
     /// Fetch artwork from a public HTTPS image URL (or configured provider allowlist).
     Fetch {
-        #[arg(value_parser = ["artist", "release", "track"])]
+        #[arg(value_parser = ["artist", "release", "track", "curation"])]
         owner_kind: String,
         owner_id: String,
         #[arg(long)]
@@ -1712,7 +1791,7 @@ pub enum ArtworkCommand {
     },
     /// List owner artwork records with optional owner filters.
     Owners {
-        #[arg(long, value_parser = ["artist", "release", "track"])]
+        #[arg(long, value_parser = ["artist", "release", "track", "curation"])]
         owner_kind: Option<String>,
         #[arg(long)]
         owner_id: Option<String>,
@@ -2372,7 +2451,7 @@ fn curation_cli_slug(value: &str, fallback: &str) -> String {
 
 fn run_curation(command: &CurationCommand, client: &ApiClient, output: Output) -> Result<Outcome> {
     match command {
-        CurationCommand::Import(args) => curation_import(client, args, output),
+        CurationCommand::Import(args) => curation_import(client, args.as_ref(), output),
         CurationCommand::Preview { id } => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -2387,16 +2466,43 @@ fn run_curation(command: &CurationCommand, client: &ApiClient, output: Output) -
             &[],
             None,
         )?)),
-        CurationCommand::Apply { id, revision, yes } => {
-            confirm("publish Curation import", id, *yes)?;
-            let value = call(
+        CurationCommand::Apply {
+            id,
+            revision,
+            cover_file,
+            cover_content_type,
+            cover_url,
+            yes,
+        } => curation_apply(
+            client,
+            id,
+            *revision,
+            cover_file.as_deref(),
+            cover_content_type.as_deref(),
+            cover_url.as_deref(),
+            *yes,
+        ),
+        CurationCommand::CoverUpload {
+            id,
+            file,
+            content_type,
+            yes,
+        } => {
+            confirm("upload Curation cover", id, *yes)?;
+            let prepared = prepare_cover_upload(client, file, content_type.as_deref())?;
+            Ok(Outcome::Report(upload_prepared_artwork(
                 client,
-                "POST",
-                &format!("api/v1/admin/curation-imports/{}/apply", public_id(id)?),
-                &[],
-                Some(&json!({"expectedRevision": revision})),
-            )?;
-            Ok(Outcome::Report(value))
+                "curation",
+                id,
+                &prepared.0,
+                prepared.1,
+            )?))
+        }
+        CurationCommand::CoverFetch { id, url, yes } => {
+            confirm("fetch Curation cover", id, *yes)?;
+            Ok(Outcome::Report(fetch_owner_artwork(
+                client, "curation", id, url,
+            )?))
         }
         CurationCommand::List(args) => {
             let mut query = Vec::new();
@@ -2861,7 +2967,250 @@ fn curation_repair(
     Ok(Outcome::Report(value))
 }
 
-#[allow(clippy::too_many_lines)]
+const MAX_CURATION_IMPORT_STDIN_BYTES: u64 = 30 * 1024 * 1024;
+
+enum CoverAction {
+    None,
+    Upload {
+        content_type: String,
+        bytes: Vec<u8>,
+    },
+    FetchUrl {
+        url: String,
+    },
+}
+
+fn validate_cover_flags(
+    cover_file: Option<&Path>,
+    cover_content_type: Option<&str>,
+    cover_url: Option<&str>,
+) -> Result<()> {
+    if cover_file.is_some() && cover_url.is_some() {
+        return Err(CliError::input(
+            "specify at most one of --cover-file or --cover-url",
+        ));
+    }
+    if cover_content_type.is_some() && cover_file.is_none() {
+        return Err(CliError::input(
+            "--cover-content-type requires --cover-file",
+        ));
+    }
+    Ok(())
+}
+
+fn prepare_cover_action(
+    client: &ApiClient,
+    cover_file: Option<&Path>,
+    cover_content_type: Option<&str>,
+    cover_url: Option<&str>,
+) -> Result<CoverAction> {
+    validate_cover_flags(cover_file, cover_content_type, cover_url)?;
+    if let Some(path) = cover_file {
+        let (content_type, bytes) = prepare_cover_upload(client, path, cover_content_type)?;
+        Ok(CoverAction::Upload {
+            content_type,
+            bytes,
+        })
+    } else if let Some(url) = cover_url {
+        let trimmed = url.trim();
+        if trimmed.is_empty() {
+            return Err(CliError::input("--cover-url must not be empty"));
+        }
+        Ok(CoverAction::FetchUrl {
+            url: trimmed.to_owned(),
+        })
+    } else {
+        Ok(CoverAction::None)
+    }
+}
+
+fn attach_curation_cover(
+    client: &ApiClient,
+    published: &Value,
+    cover: CoverAction,
+) -> Result<Option<Value>> {
+    if matches!(cover, CoverAction::None) {
+        return Ok(None);
+    }
+    let curation_id = published["curationId"]
+        .as_str()
+        .ok_or_else(|| CliError::contract("apply response has no curationId"))?;
+    let result = match cover {
+        CoverAction::None => return Ok(None),
+        CoverAction::Upload {
+            content_type,
+            bytes,
+        } => upload_prepared_artwork(client, "curation", curation_id, &content_type, bytes),
+        CoverAction::FetchUrl { url } => fetch_owner_artwork(client, "curation", curation_id, &url),
+    };
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) => Err(CliError::input(format!(
+            "Curation {curation_id} was published, but attaching its cover failed: {error}. Retry with `melodee admin curation cover-upload {curation_id} --file ... --yes` or `melodee admin curation cover-fetch {curation_id} --url ... --yes`."
+        ))),
+    }
+}
+
+fn curation_apply(
+    client: &ApiClient,
+    id: &str,
+    revision: i64,
+    cover_file: Option<&Path>,
+    cover_content_type: Option<&str>,
+    cover_url: Option<&str>,
+    yes: bool,
+) -> Result<Outcome> {
+    validate_cover_flags(cover_file, cover_content_type, cover_url)?;
+    confirm("publish Curation import", id, yes)?;
+    let cover = prepare_cover_action(client, cover_file, cover_content_type, cover_url)?;
+    let mut value = call(
+        client,
+        "POST",
+        &format!("api/v1/admin/curation-imports/{}/apply", public_id(id)?),
+        &[],
+        Some(&json!({"expectedRevision": revision})),
+    )?;
+    if let Some(cover_value) = attach_curation_cover(client, &value, cover)? {
+        value["cover"] = cover_value;
+    }
+    Ok(Outcome::Report(value))
+}
+
+fn has_metadata_override(args: &CurationImportArgs) -> bool {
+    args.title.is_some()
+        || args.source_key.is_some()
+        || args.curation_key.is_some()
+        || args.edition_key.is_some()
+        || args.source_name.is_some()
+        || args.classification.is_some()
+        || args.ordering.is_some()
+        || args.scoring
+        || args.description.is_some()
+        || args.source_url.is_some()
+        || args.curator.is_some()
+        || args.period.is_some()
+        || args.genre.is_some()
+        || !args.tags.is_empty()
+        || args.weight.is_some()
+}
+
+fn apply_curation_metadata_overrides(
+    object: &mut serde_json::Map<String, Value>,
+    args: &CurationImportArgs,
+) {
+    for (key, value) in [
+        ("sourceKey", args.source_key.as_ref()),
+        ("sourceName", args.source_name.as_ref()),
+        ("curationKey", args.curation_key.as_ref()),
+        ("editionKey", args.edition_key.as_ref()),
+        ("title", args.title.as_ref()),
+        ("classification", args.classification.as_ref()),
+        ("ordering", args.ordering.as_ref()),
+        ("description", args.description.as_ref()),
+        ("sourceUrl", args.source_url.as_ref()),
+        ("curator", args.curator.as_ref()),
+        ("period", args.period.as_ref()),
+        ("genre", args.genre.as_ref()),
+        ("weightSuggested", args.weight.as_ref()),
+    ] {
+        if let Some(value) = value {
+            object.insert(key.to_owned(), json!(value));
+        }
+    }
+    if args.scoring {
+        object.insert("scoringSuggested".to_owned(), json!(true));
+    }
+    if !args.tags.is_empty() {
+        object.insert("tags".to_owned(), json!(args.tags));
+    }
+}
+
+fn build_curation_import_metadata(
+    args: &CurationImportArgs,
+    input_kind: CurationImportKind,
+) -> Result<Option<Value>> {
+    if let Some(path) = &args.metadata_file {
+        let mut value = read_json_file(path, 1024 * 1024)?;
+        let object = value
+            .as_object_mut()
+            .ok_or_else(|| CliError::input("--metadata-file must contain a JSON object"))?;
+        apply_curation_metadata_overrides(object, args);
+        return Ok(Some(value));
+    }
+    if matches!(
+        input_kind,
+        CurationImportKind::Url | CurationImportKind::Json
+    ) && !has_metadata_override(args)
+    {
+        return Ok(None);
+    }
+    let default_title = args
+        .title
+        .clone()
+        .or_else(|| {
+            args.file
+                .as_ref()
+                .filter(|path| path.as_os_str() != "-")
+                .and_then(|path| path.file_stem())
+                .and_then(|value| value.to_str())
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "Imported Curation".to_owned());
+    let default_source_key = args
+        .source_key
+        .clone()
+        .or_else(|| {
+            args.source_name
+                .as_deref()
+                .map(|name| curation_cli_slug(name, "local"))
+        })
+        .unwrap_or_else(|| "local".to_owned());
+    let mut base = json!({
+        "sourceKey": default_source_key,
+        "sourceName": "Local import",
+        "curationKey": curation_cli_slug(&default_title, "curation"),
+        "editionKey": "initial",
+        "title": default_title,
+        "classification": "editorial",
+        "ordering": "unranked",
+        "scoringSuggested": false,
+        "tags": [],
+        "exclusions": []
+    });
+    if let Some(object) = base.as_object_mut() {
+        apply_curation_metadata_overrides(object, args);
+    }
+    Ok(Some(base))
+}
+
+fn collect_import_diagnostics(detailed: &Value) -> Vec<String> {
+    let mut issues = Vec::new();
+    if let Some(doc_diags) = detailed["diagnostics"].as_array() {
+        for diag in doc_diags {
+            let code = diag["code"].as_str().unwrap_or("diagnostic");
+            let message = diag["message"].as_str().unwrap_or("invalid import input");
+            if let Some(line) = diag["line"].as_i64() {
+                issues.push(format!("line {line} [{code}]: {message}"));
+            } else {
+                issues.push(format!("[{code}]: {message}"));
+            }
+        }
+    }
+    if let Some(rows) = detailed["rows"].as_array() {
+        for row in rows {
+            if let Some(diagnostic) = row["diagnostic"]
+                .as_str()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                let line = row["lineNumber"].as_i64().unwrap_or(0);
+                issues.push(format!("line {line}: {diagnostic}"));
+            }
+        }
+    }
+    issues
+}
+
 fn curation_import(
     client: &ApiClient,
     args: &CurationImportArgs,
@@ -2875,30 +3224,42 @@ fn curation_import(
             "specify exactly one of --url, --file or --text",
         ));
     }
-    let file_name = args
+    validate_cover_flags(
+        args.cover_file.as_deref(),
+        args.cover_content_type.as_deref(),
+        args.cover_url.as_deref(),
+    )?;
+    if (args.cover_file.is_some() || args.cover_url.is_some()) && !args.apply {
+        return Err(CliError::input(
+            "--cover-file and --cover-url require --apply (or upload/fetch the cover after publishing)",
+        ));
+    }
+    let is_stdin = args
         .file
         .as_ref()
-        .and_then(|path| path.file_name())
-        .and_then(|name| name.to_str())
-        .map(str::to_owned);
+        .is_some_and(|path| path.as_os_str() == "-");
     let inferred_kind = if args.url.is_some() {
         CurationImportKind::Url
     } else if let Some(kind) = args.kind {
         kind
     } else if let Some(path) = &args.file {
-        match path
-            .extension()
-            .and_then(|value| value.to_str())
-            .map(str::to_ascii_lowercase)
-            .as_deref()
-        {
-            Some("json") => CurationImportKind::Json,
-            Some("csv") => CurationImportKind::Csv,
-            Some("tsv") => CurationImportKind::Tsv,
-            Some("html") | Some("htm") => CurationImportKind::Html,
-            Some("md") | Some("markdown") => CurationImportKind::Markdown,
-            Some("xlsx") => CurationImportKind::Xlsx,
-            _ => CurationImportKind::Paste,
+        if is_stdin {
+            CurationImportKind::Paste
+        } else {
+            match path
+                .extension()
+                .and_then(|value| value.to_str())
+                .map(str::to_ascii_lowercase)
+                .as_deref()
+            {
+                Some("json") => CurationImportKind::Json,
+                Some("csv") => CurationImportKind::Csv,
+                Some("tsv") => CurationImportKind::Tsv,
+                Some("html") | Some("htm") => CurationImportKind::Html,
+                Some("md") | Some("markdown") => CurationImportKind::Markdown,
+                Some("xlsx") => CurationImportKind::Xlsx,
+                _ => CurationImportKind::Paste,
+            }
         }
     } else {
         CurationImportKind::Paste
@@ -2910,88 +3271,71 @@ fn curation_import(
     if args.file.is_some() && matches!(input_kind, CurationImportKind::Url) {
         return Err(CliError::input("--file cannot use input kind url"));
     }
+    if args.apply && matches!(input_kind, CurationImportKind::Url) {
+        return Err(CliError::input(
+            "--apply cannot be used with async --url imports; stage first, inspect with `melodee admin curation preview <id>`, then run `apply`",
+        ));
+    }
+    let cover_action = if args.apply {
+        let label = args.title.as_deref().unwrap_or("imported Curation");
+        confirm("publish Curation import", label, args.yes)?;
+        prepare_cover_action(
+            client,
+            args.cover_file.as_deref(),
+            args.cover_content_type.as_deref(),
+            args.cover_url.as_deref(),
+        )?
+    } else {
+        CoverAction::None
+    };
+
     let mut body = json!({"inputKind": input_kind.as_str()});
     if let Some(url) = &args.url {
         body["url"] = json!(url);
     }
     if let Some(path) = &args.file {
-        body["fileName"] = json!(file_name.clone().unwrap_or_else(|| "input".to_owned()));
-        if matches!(input_kind, CurationImportKind::Xlsx) {
-            use base64::Engine as _;
-            let bytes = fs::read(path).map_err(|error| {
-                CliError::input(format!("cannot read {}: {error}", path.display()))
-            })?;
-            body["fileBase64"] = json!(base64::engine::general_purpose::STANDARD.encode(bytes));
-        } else {
-            let text = fs::read_to_string(path).map_err(|error| {
-                CliError::input(format!("cannot read {}: {error}", path.display()))
-            })?;
+        if is_stdin {
+            if matches!(input_kind, CurationImportKind::Xlsx) {
+                return Err(CliError::input(
+                    "XLSX input requires a regular file path, not stdin (-)",
+                ));
+            }
+            let bytes = crate::io::read_limit(io::stdin().lock(), MAX_CURATION_IMPORT_STDIN_BYTES)?;
+            let text = String::from_utf8(bytes)
+                .map_err(|_| CliError::input("stdin import input must be valid UTF-8"))?;
+            body["fileName"] = json!("stdin");
             body["text"] = json!(text);
+        } else {
+            let file_name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("input")
+                .to_owned();
+            body["fileName"] = json!(file_name);
+            if matches!(input_kind, CurationImportKind::Xlsx) {
+                use base64::Engine as _;
+                let bytes = fs::read(path).map_err(|error| {
+                    CliError::input(format!("cannot read {}: {error}", path.display()))
+                })?;
+                body["fileBase64"] = json!(base64::engine::general_purpose::STANDARD.encode(bytes));
+            } else {
+                let text = fs::read_to_string(path).map_err(|error| {
+                    CliError::input(format!("cannot read {}: {error}", path.display()))
+                })?;
+                body["text"] = json!(text);
+            }
         }
     }
     if let Some(text) = &args.text {
         body["text"] = json!(text);
     }
-    let metadata = if let Some(path) = &args.metadata_file {
-        Some(read_json_file(path, 1024 * 1024)?)
-    } else if matches!(
-        input_kind,
-        CurationImportKind::Url | CurationImportKind::Json
-    ) {
-        if args.title.is_none()
-            && args.source_key.is_none()
-            && args.curation_key.is_none()
-            && args.source_name.is_none()
-            && args.ordering.is_none()
-            && !args.scoring
-        {
-            None
-        } else {
-            let default_title = args
-                .title
-                .clone()
-                .unwrap_or_else(|| "Imported Curation".to_owned());
-            Some(json!({
-                "sourceKey": args.source_key.clone().unwrap_or_else(|| "local".to_owned()),
-                "sourceName": args.source_name.clone().unwrap_or_else(|| "Local import".to_owned()),
-                "curationKey": args.curation_key.clone().unwrap_or_else(|| curation_cli_slug(&default_title, "curation")),
-                "editionKey": "initial",
-                "title": default_title,
-                "classification": "editorial",
-                "ordering": args.ordering.clone().unwrap_or_else(|| "unranked".to_owned()),
-                "scoringSuggested": args.scoring,
-                "tags": [],
-                "exclusions": []
-            }))
-        }
-    } else {
-        let default_title = args
-            .title
-            .clone()
-            .or_else(|| {
-                args.file
-                    .as_ref()
-                    .and_then(|path| path.file_stem())
-                    .and_then(|value| value.to_str())
-                    .map(str::to_owned)
-            })
-            .unwrap_or_else(|| "Imported Curation".to_owned());
-        Some(json!({
-            "sourceKey": args.source_key.clone().unwrap_or_else(|| "local".to_owned()),
-            "sourceName": args.source_name.clone().unwrap_or_else(|| "Local import".to_owned()),
-            "curationKey": args.curation_key.clone().unwrap_or_else(|| curation_cli_slug(&default_title, "curation")),
-            "editionKey": "initial",
-            "title": default_title,
-            "classification": "editorial",
-            "ordering": args.ordering.clone().unwrap_or_else(|| "unranked".to_owned()),
-            "scoringSuggested": args.scoring,
-            "tags": [],
-            "exclusions": []
-        }))
-    };
-    if let Some(metadata) = metadata {
+    if let Some(worksheet) = &args.worksheet {
+        body["worksheet"] = json!(worksheet);
+    }
+    if let Some(metadata) = build_curation_import_metadata(args, input_kind)? {
         body["metadata"] = metadata;
     }
+
     let created = call(
         client,
         "POST",
@@ -2999,18 +3343,48 @@ fn curation_import(
         &[],
         Some(&body),
     )?;
-    if args.preview {
-        let id = created["id"]
+    if args.apply || args.preview {
+        let import_id = created["id"]
             .as_str()
             .ok_or_else(|| CliError::contract("import response has no id"))?;
         let detailed = call(
             client,
             "GET",
-            &format!("api/v1/admin/curation-imports/{}", public_id(id)?),
+            &format!("api/v1/admin/curation-imports/{}", public_id(import_id)?),
             &[],
             None,
         )?;
-        return Ok(Outcome::Report(detailed));
+        if !args.apply {
+            return Ok(Outcome::Report(detailed));
+        }
+        let issues = collect_import_diagnostics(&detailed);
+        if !issues.is_empty() {
+            let preview_list = issues.into_iter().take(5).collect::<Vec<_>>().join("; ");
+            return Err(CliError::input(format!(
+                "staged import {import_id} has diagnostics and was not published (inspect with `melodee admin curation preview {import_id}`): {preview_list}"
+            )));
+        }
+        let revision = detailed["revision"]
+            .as_i64()
+            .ok_or_else(|| CliError::contract("staged import detail has no revision"))?;
+        let published = call(
+            client,
+            "POST",
+            &format!(
+                "api/v1/admin/curation-imports/{}/apply",
+                public_id(import_id)?
+            ),
+            &[],
+            Some(&json!({"expectedRevision": revision})),
+        )?;
+        let mut response = json!({
+            "import": detailed,
+            "published": published,
+        });
+        if let Some(cover_value) = attach_curation_cover(client, &published, cover_action)? {
+            response["cover"] = cover_value;
+        }
+        return Ok(Outcome::Report(response));
     }
     let _ = output;
     Ok(Outcome::Report(created))
@@ -4786,6 +5160,73 @@ fn read_upload_image(file: &Path, what: &str, max_bytes: Option<u64>) -> Result<
     Ok(bytes)
 }
 
+fn prepare_cover_upload(
+    client: &ApiClient,
+    file: &Path,
+    content_type: Option<&str>,
+) -> Result<(String, Vec<u8>)> {
+    let content_type = content_type.map(str::to_owned).unwrap_or_else(|| {
+        match file
+            .extension()
+            .and_then(|value| value.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("png") => "image/png",
+            Some("webp") => "image/webp",
+            _ => "image/jpeg",
+        }
+        .to_owned()
+    });
+    if content_type != "image/jpeg" && content_type != "image/png" && content_type != "image/webp" {
+        return Err(CliError::input(
+            "artwork content type must be image/jpeg, image/png or image/webp",
+        ));
+    }
+    let max_artwork_bytes = client.capabilities()?.max_artwork_bytes;
+    let bytes = read_upload_image(file, "artwork", max_artwork_bytes)?;
+    Ok((content_type, bytes))
+}
+
+fn upload_prepared_artwork(
+    client: &ApiClient,
+    owner_kind: &str,
+    owner_id: &str,
+    content_type: &str,
+    bytes: Vec<u8>,
+) -> Result<Value> {
+    client
+        .admin_upload(
+            &format!(
+                "api/v1/admin/artworks/{}/{}",
+                segment(owner_kind)?,
+                public_id(owner_id)?
+            ),
+            content_type,
+            bytes,
+        )
+        .map_err(forbidden_context)
+}
+
+fn fetch_owner_artwork(
+    client: &ApiClient,
+    owner_kind: &str,
+    owner_id: &str,
+    url: &str,
+) -> Result<Value> {
+    call(
+        client,
+        "POST",
+        &format!(
+            "api/v1/admin/artworks/{}/{}/fetch",
+            segment(owner_kind)?,
+            public_id(owner_id)?
+        ),
+        &[],
+        Some(&json!({"url": url})),
+    )
+}
+
 fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> {
     match command {
         ArtworkCommand::Upload {
@@ -4796,39 +5237,10 @@ fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> 
             yes,
         } => {
             confirm("upload artwork", &format!("{owner_kind} {owner_id}"), *yes)?;
-            let content_type = content_type.clone().unwrap_or_else(|| {
-                match file
-                    .extension()
-                    .and_then(|value| value.to_str())
-                    .unwrap_or("")
-                {
-                    "png" => "image/png",
-                    "webp" => "image/webp",
-                    _ => "image/jpeg",
-                }
-                .to_owned()
-            });
-            if content_type != "image/jpeg"
-                && content_type != "image/png"
-                && content_type != "image/webp"
-            {
-                return Err(CliError::input(
-                    "artwork content type must be image/jpeg, image/png or image/webp",
-                ));
-            }
-            let max_artwork_bytes = client.capabilities()?.max_artwork_bytes;
-            let bytes = read_upload_image(file, "artwork", max_artwork_bytes)?;
-            let value = client
-                .admin_upload(
-                    &format!(
-                        "api/v1/admin/artworks/{}/{}",
-                        segment(owner_kind)?,
-                        public_id(owner_id)?
-                    ),
-                    &content_type,
-                    bytes,
-                )
-                .map_err(forbidden_context)?;
+            let (content_type, bytes) =
+                prepare_cover_upload(client, file, content_type.as_deref())?;
+            let value =
+                upload_prepared_artwork(client, owner_kind, owner_id, &content_type, bytes)?;
             Ok(Outcome::Report(value))
         }
         ArtworkCommand::Fetch {
@@ -4842,16 +5254,8 @@ fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> 
                 &format!("{owner_kind} {owner_id}"),
                 *yes,
             )?;
-            Ok(Outcome::Report(call(
-                client,
-                "POST",
-                &format!(
-                    "api/v1/admin/artworks/{}/{}/fetch",
-                    segment(owner_kind)?,
-                    public_id(owner_id)?
-                ),
-                &[],
-                Some(&json!({"url": url})),
+            Ok(Outcome::Report(fetch_owner_artwork(
+                client, owner_kind, owner_id, url,
             )?))
         }
         ArtworkCommand::Prune {
