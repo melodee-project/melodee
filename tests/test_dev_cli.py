@@ -8,6 +8,7 @@ command could not start.
 
 from __future__ import annotations
 
+import importlib
 import os
 import sys
 import tempfile
@@ -93,7 +94,6 @@ class DevCliInvocationTest(unittest.TestCase):
     def test_compose_prefers_dev_env_db_passwords_over_ambient_shell(self) -> None:
         sys.path.insert(0, str(ROOT / "scripts"))
         try:
-            import importlib
             import dev  # type: ignore[import-not-found]
             importlib.reload(dev)
         finally:
