@@ -40,7 +40,7 @@ HTTP transports only. No production database, NAS or media was touched.
 | T24 | CUR-14 | `curation_examples...` asserts overlap intersection 3/union 10; `api_v1` Curation admin test covers planner and saved views; T12 watched-ingest test now asserts the Readers daily progress snapshot `(3,3,0)` and retained fulfillment cause | PASS |
 | T25 | CUR-15 | `curations::combined_entry_split_preserves_the_parent_rank`; `curations::portable_import...`; `curations::qualification_policy_preview...`; parser suite; `curation_examples...` round-trips all four portable fixtures; `reference_merge_moves_targets_preferences_and_redirects_once` performs the post-merge reference split and verifies redirect/retirement cleanup | PASS |
 
-## Final gates executed at commit `68ff93d`
+## Final gates executed at commit `0068b35`
 
 - `make check`: PASS — 4 component gates (`api`, `admin-ui`, `auth-ui`, `cli`).
 - Full API gate: PASS — 41 checks, including the Curation database suite and fixture acceptance test.
