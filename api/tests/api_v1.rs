@@ -27135,3 +27135,108 @@ async fn curation_conflicting_release_group_ids_do_not_auto_link() {
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // regional-alias candidate through import and review
+async fn curation_regional_release_alias_remains_a_candidate() {
+    use melodee_api::store::operations;
+    use melodee_domain::public_id::{PublicId, kind};
+    use melodee_domain::text::search_key;
+
+    let harness = Harness::create("curation-regional-alias", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "regional-source",
+                "displayName": "Regional Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+    let release = insert_available_curation_release(
+        &harness.db.pool,
+        "Regional Artist",
+        "Original Regional Release",
+        1980,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO release_alias (public_id, release_id, name, name_key, scope) \
+         SELECT $2, r.id, 'Regional Edition Title', $3, 'regional' FROM release r WHERE r.public_id = $1",
+    )
+    .bind(release)
+    .bind(PublicId::<kind::Release>::generate().as_uuid())
+    .bind(search_key("Regional Edition Title").expect("regional key").as_str())
+    .execute(&harness.db.pool)
+    .await
+    .expect("regional alias");
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | Regional Artist | Regional Edition Title | 1980 |\n",
+                "metadata": {
+                    "sourceKey": "regional-source",
+                    "sourceName": "Regional Source",
+                    "curationKey": "regional-list",
+                    "editionKey": "initial",
+                    "title": "Regional List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+    let reference: sqlx::types::Uuid = sqlx::query_scalar(
+        "SELECT r.public_id FROM curation_reference r \
+         JOIN curation_entry_target t ON t.reference_id = r.id \
+         JOIN curation_entry e ON e.id = t.entry_id \
+         JOIN curation_edition ed ON ed.id = e.edition_id \
+         JOIN curation c ON c.id = ed.curation_id WHERE c.public_id = $1",
+    )
+    .bind(sqlx::types::Uuid::parse_str(curation_id).expect("curation uuid"))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("reference");
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curation-references/{reference}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert!(detail["releaseId"].is_null());
+    let candidates = detail["candidates"].as_array().expect("candidates");
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0]["reason"], "release_alias");
+
+    harness.cleanup().await;
+}

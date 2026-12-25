@@ -57,7 +57,7 @@ current evidence state:
 | T02 | PASS | CSV/TSV/Markdown/XLSX/JSON parser and staged-invalid-row tests |
 | T03 | PASS | portable round-trip, new-edition archive/restore and non-duplicating import |
 | T04 | PASS | API pre-tab counts, missing tab, search and sort; UI Top-N, Missing, Acclaim sort, grid, reload, Clear filters and 10-row mock collection |
-| T05 | PARTIAL | artist alias, release alias, band-member relationship, equal-title and studio/live ambiguity, conflicting release-group IDs, confirm/reject and auto-link withholding now asserted; regional-edition cases open |
+| T05 | PASS | artist/release aliases, Band-member relationship, equal-title and studio/live ambiguity, conflicting group IDs, regional alias scope, confirm/reject and auto-link withholding |
 | T06 | PASS | merge/split, redirect cleanup, preference preservation and durable rejected-candidate behavior |
 | T07 | PASS | byte-exact `expected-missing.csv` and minimum-two case |
 | T08 | PASS | three requirements, three occurrences and three edition IDs exposed for the merged reference |
