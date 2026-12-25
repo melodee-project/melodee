@@ -9347,7 +9347,8 @@
             "enum": [
               "artist",
               "release",
-              "track"
+              "track",
+              "curation"
             ]
           },
           "ownerId": {
@@ -11002,7 +11003,8 @@
             "type": "string",
             "enum": [
               "image/jpeg",
-              "image/png"
+              "image/png",
+              "image/webp"
             ]
           }
         }
@@ -36033,7 +36035,8 @@
               "enum": [
                 "artist",
                 "release",
-                "track"
+                "track",
+                "curation"
               ]
             }
           },
@@ -36458,7 +36461,8 @@
                 "artist",
                 "release",
                 "track",
-                "playlist"
+                "playlist",
+                "curation"
               ]
             }
           },
@@ -38963,6 +38967,12 @@
                   "type": "string",
                   "format": "binary"
                 }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
@@ -39011,7 +39021,7 @@
       "post": {
         "operationId": "uploadAdminAccountAvatar",
         "summary": "Upload a custom account avatar",
-        "description": "Accepts image/jpeg or image/png bytes up to the configured artwork maximum (default 50 MiB) and stores the new revision. Requires admin_accounts and recent authentication.",
+        "description": "Accepts image/jpeg, image/png or image/webp bytes up to the configured artwork maximum (default 50 MiB) and stores the new revision. Requires admin_accounts and recent authentication.",
         "tags": [
           "admin"
         ],
@@ -39044,6 +39054,12 @@
               }
             },
             "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
               "schema": {
                 "type": "string",
                 "format": "binary"
@@ -40773,6 +40789,12 @@
                   "type": "string",
                   "format": "binary"
                 }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
@@ -40824,7 +40846,7 @@
       "post": {
         "operationId": "uploadProfileAvatar",
         "summary": "Upload or replace the account avatar",
-        "description": "Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to the configured artwork maximum (default 50 MiB). Requires recent interactive authentication; the account comes from the credential, never from a parameter.",
+        "description": "Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG, PNG or WebP image up to the configured artwork maximum (default 50 MiB). Requires recent interactive authentication; the account comes from the credential, never from a parameter.",
         "tags": [
           "auth"
         ],
@@ -40846,6 +40868,12 @@
               }
             },
             "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
               "schema": {
                 "type": "string",
                 "format": "binary"
@@ -41756,6 +41784,12 @@
                 }
               },
               "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
                 "schema": {
                   "type": "string",
                   "format": "binary"

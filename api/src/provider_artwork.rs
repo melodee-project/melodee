@@ -52,7 +52,7 @@ impl core::fmt::Display for ProviderArtworkError {
             }
             Self::Fetch(detail) => write!(formatter, "provider artwork fetch failed: {detail}"),
             Self::TooLarge => formatter.write_str("provider artwork exceeds the size limit"),
-            Self::ContentType => formatter.write_str("provider artwork is not JPEG or PNG"),
+            Self::ContentType => formatter.write_str("provider artwork is not JPEG, PNG or WebP"),
             Self::Status(status) => write!(formatter, "provider returned status {status}"),
             Self::StatusWithRetry(status, retry_after_ms) => {
                 write!(
@@ -334,7 +334,10 @@ pub async fn fetch(
         .unwrap_or("")
         .trim()
         .to_ascii_lowercase();
-    if !matches!(media_type.as_str(), "image/jpeg" | "image/png") {
+    if !matches!(
+        media_type.as_str(),
+        "image/jpeg" | "image/png" | "image/webp"
+    ) {
         return Err(ProviderArtworkError::ContentType);
     }
     let mut bytes = Vec::new();
@@ -455,7 +458,7 @@ pub async fn fetch_for_provider(
         let mut request = client.get(current.clone()).header(
             reqwest::header::ACCEPT,
             if policy.content_type_prefix == "image/" {
-                "image/jpeg,image/png"
+                "image/jpeg,image/png,image/webp"
             } else {
                 "application/json"
             },
@@ -764,6 +767,35 @@ mod tests {
             validate_url(&loopback, &["127.0.0.1".to_owned()]).is_ok(),
             "explicit loopback test host remains the only HTTP exception"
         );
+    }
+
+    #[tokio::test]
+    async fn manual_url_fetch_accepts_webp_images() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut buffer = [0_u8; 1024];
+            let _ = tokio::io::AsyncReadExt::read(&mut socket, &mut buffer).await;
+            let body = b"RIFF\x0c\x00\x00\x00WEBPVP8 ";
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: image/webp\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = tokio::io::AsyncWriteExt::write_all(&mut socket, response.as_bytes()).await;
+            let _ = tokio::io::AsyncWriteExt::write_all(&mut socket, body).await;
+        });
+
+        let url = format!("http://127.0.0.1:{}/cover.webp", addr.port());
+        let hosts = vec!["127.0.0.1".to_owned()];
+        let (bytes, media_type) = fetch(&url, &hosts, 1024)
+            .await
+            .expect("manual URL fetch accepts image/webp");
+        assert_eq!(media_type, "image/webp");
+        assert_eq!(bytes, b"RIFF\x0c\x00\x00\x00WEBPVP8 ");
+        server.abort();
     }
 }
 

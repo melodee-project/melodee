@@ -1574,6 +1574,7 @@ const server = createServer(async (request, response) => {
           ? body.metadata.exclusions
           : [],
       };
+      const hasBadYear = text.includes("2002-2003");
       const detail = {
         id,
         revision: 1,
@@ -1600,35 +1601,58 @@ const server = createServer(async (request, response) => {
             targets: [],
             included: true,
           },
-          {
-            lineNumber: 3,
-            sourcePosition: 2,
-            sourceRank: 55,
-            rawRankLabel: null,
-            tier: null,
-            printedArtist: "Opeth",
-            printedRelease: "Deliverance & Damnation",
-            printedYear: null,
-            rawExcerpt: "55 | Opeth | Deliverance & Damnation | 2002-2003",
-            pageLocator: null,
-            mbReleaseGroupId: null,
-            mbReleaseId: null,
-            mbArtistId: null,
-            diagnostic: "year '2002-2003' is not a valid integer",
-            excludedReason: null,
-            note: null,
-            targets: [],
-            included: true,
-          },
+          hasBadYear
+            ? {
+                lineNumber: 3,
+                sourcePosition: 2,
+                sourceRank: 55,
+                rawRankLabel: null,
+                tier: null,
+                printedArtist: "Opeth",
+                printedRelease: "Deliverance & Damnation",
+                printedYear: null,
+                rawExcerpt: "55 | Opeth | Deliverance & Damnation | 2002-2003",
+                pageLocator: null,
+                mbReleaseGroupId: null,
+                mbReleaseId: null,
+                mbArtistId: null,
+                diagnostic: "year '2002-2003' is not a valid integer",
+                excludedReason: null,
+                note: null,
+                targets: [],
+                included: true,
+              }
+            : {
+                lineNumber: 3,
+                sourcePosition: 2,
+                sourceRank: 2,
+                rawRankLabel: null,
+                tier: null,
+                printedArtist: "Opeth",
+                printedRelease: "Blackwater Park",
+                printedYear: 2001,
+                rawExcerpt: "2 | Opeth | Blackwater Park | 2001",
+                pageLocator: null,
+                mbReleaseGroupId: null,
+                mbReleaseId: null,
+                mbArtistId: null,
+                diagnostic: null,
+                excludedReason: null,
+                note: null,
+                targets: [],
+                included: true,
+              },
         ],
-        diagnostics: [
-          {
-            code: "invalid_year",
-            line: 3,
-            field: "year",
-            message: "year '2002-2003' is not a valid integer",
-          },
-        ],
+        diagnostics: hasBadYear
+          ? [
+              {
+                code: "invalid_year",
+                line: 3,
+                field: "year",
+                message: "year '2002-2003' is not a valid integer",
+              },
+            ]
+          : [],
         curationId: null,
         errorCode: null,
       };
@@ -1654,6 +1678,16 @@ const server = createServer(async (request, response) => {
       const detail = state.curationImports.get(id);
       if (!detail) {
         notFound();
+        return;
+      }
+      if (detail.diagnostics.length > 0) {
+        respond(
+          422,
+          errorBody(
+            "invalid_input",
+            "the reviewed draft still has document diagnostics",
+          ),
+        );
         return;
       }
       detail.status = "published";

@@ -170,6 +170,14 @@ export function CurationImportPage() {
   if (importId) {
     const detail = preview.data;
     const rows = detail?.rows ?? [];
+    const hasDiagnostics = (detail?.diagnostics.length ?? 0) > 0;
+    const publishBlocked =
+      !detail ||
+      detail.status === "failed" ||
+      detail.status === "cancelled" ||
+      detail.status === "published" ||
+      rows.length === 0 ||
+      hasDiagnostics;
     const columns: ReadonlyArray<Column<CurationImportRow>> = [
       { key: "line", header: "Line", render: (row) => row.lineNumber },
       {
@@ -218,10 +226,19 @@ export function CurationImportPage() {
                 Curations
               </LinkButton>
               <Button
+                variant="secondary"
+                onClick={() => {
+                  setImportId("");
+                  setCurationId("");
+                }}
+              >
+                Edit input
+              </Button>
+              <Button
                 variant={detail?.status === "failed" ? "secondary" : "primary"}
                 icon={<IconCheck size={15} />}
                 pending={apply.pending}
-                disabled={!detail || detail.status === "failed" || rows.length === 0}
+                disabled={publishBlocked}
                 onClick={() => {
                   if (!detail) return;
                   void (async () => {
@@ -281,16 +298,22 @@ export function CurationImportPage() {
               <strong>{detail?.diagnostics.length ?? 0}</strong>
             </div>
           </div>
-          {detail?.diagnostics.length ? (
-            <ul className="curation-diagnostics">
-              {detail.diagnostics.map((diagnostic, index) => (
-                <li key={`${diagnostic.code}-${index}`}>
-                  <span className="mono-value">{diagnostic.code}</span>{" "}
-                  {diagnostic.message}
-                  {diagnostic.line ? ` (line ${diagnostic.line})` : ""}
-                </li>
-              ))}
-            </ul>
+          {hasDiagnostics ? (
+            <div className="curation-diagnostics-block">
+              <p role="status" className="muted-block">
+                Resolve the diagnostics below in the source input before publishing this
+                draft.
+              </p>
+              <ul className="curation-diagnostics">
+                {detail?.diagnostics.map((diagnostic, index) => (
+                  <li key={`${diagnostic.code}-${index}`}>
+                    <span className="mono-value">{diagnostic.code}</span>{" "}
+                    {diagnostic.message}
+                    {diagnostic.line ? ` (line ${diagnostic.line})` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           <MutationError error={create.error} title="Import not created" />
           <MutationError error={apply.error} title="Import not published" />

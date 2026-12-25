@@ -17,7 +17,7 @@ use sqlx::types::Uuid;
 use super::StoreError;
 
 /// Owner kinds supported by the artwork store constraint.
-pub const OWNER_KINDS: [&str; 3] = ["artist", "release", "track"];
+pub const OWNER_KINDS: [&str; 4] = ["artist", "release", "track", "curation"];
 
 /// Compact provenance recorded for a published artwork revision.
 #[derive(Debug, Clone, PartialEq, Eq)]

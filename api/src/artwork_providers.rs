@@ -3618,7 +3618,7 @@ fn candidate_download_error(
         ),
         Provider::ContentType => (
             "provider.candidate_type",
-            Some("unsupported media type (expected JPEG or PNG)".to_owned()),
+            Some("unsupported media type (expected JPEG, PNG or WebP)".to_owned()),
             None,
         ),
         _ => ("provider.candidate_invalid", None, None),
@@ -3749,6 +3749,7 @@ async fn prepare_candidate_image(
     let media_type = match raw_media_type {
         "image/jpeg" => "image/jpeg",
         "image/png" => "image/png",
+        "image/webp" => "image/webp",
         other => {
             tracing::info!(
                 provider = %candidate.provider,
@@ -3759,14 +3760,16 @@ async fn prepare_candidate_image(
             return Err(CandidateDownloadError {
                 code: "provider.candidate_type",
                 detail: Some(format!(
-                    "unsupported media type {other} (expected JPEG or PNG)"
+                    "unsupported media type {other} (expected JPEG, PNG or WebP)"
                 )),
                 retry_after_ms: None,
             });
         }
     };
-    let prepared = tokio::task::spawn_blocking(move || crate::artwork::prepare(&bytes, media_type))
-        .await
+    let prepared = tokio::task::spawn_blocking(move || {
+        crate::artwork::prepare_catalog_upload(&bytes, media_type)
+    })
+    .await
         .map_err(|_| CandidateDownloadError {
             code: "provider.candidate_prepare",
             detail: None,

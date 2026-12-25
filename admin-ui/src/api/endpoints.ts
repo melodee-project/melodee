@@ -2101,7 +2101,7 @@ export const getMerge = (
 
 export const listOwnerArtworks = (
   filters: {
-    ownerKind?: "artist" | "release" | "track";
+    ownerKind?: "artist" | "release" | "track" | "curation";
     ownerId?: string;
     current?: "primary";
     role?: "primary" | "additional";

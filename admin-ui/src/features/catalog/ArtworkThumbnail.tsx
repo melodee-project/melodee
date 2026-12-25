@@ -4,6 +4,17 @@ import { ownerArtworkUrl } from "../../api/endpoints";
 
 type ArtworkOwnerKind = "artist" | "release" | "track" | "playlist" | "curation";
 
+export function ArtworkPlaceholder({ large = false }: { large?: boolean }) {
+  return (
+    <div
+      className={large ? "cover-placeholder large" : "cover-placeholder"}
+      aria-hidden="true"
+    >
+      <IconMusic size={large ? 34 : 22} />
+    </div>
+  );
+}
+
 /**
  * The current artwork for a catalog owner, or the API's built-in placeholder.
  *
@@ -23,14 +34,7 @@ export function ArtworkThumbnail({
 }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
-    return (
-      <div
-        className={large ? "cover-placeholder large" : "cover-placeholder"}
-        aria-hidden="true"
-      >
-        <IconMusic size={large ? 34 : 22} />
-      </div>
-    );
+    return <ArtworkPlaceholder large={large} />;
   }
   return (
     <img

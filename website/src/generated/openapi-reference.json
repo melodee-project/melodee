@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "08c97358e07bb0fcc9454c84a3a18fe7d60d47b58cf1fd8e57e76ead51404ece"
+    "sha256": "7d03435d46baa5aeb02713a41cf7cc10301001a15bed3c249dfc77bf868b3523"
   },
   "servers": [
     {
@@ -365,7 +365,8 @@
           "description": "Avatar image bytes",
           "contentTypes": [
             "image/jpeg",
-            "image/png"
+            "image/png",
+            "image/webp"
           ]
         },
         {
@@ -405,7 +406,7 @@
       "anchor": "operation-uploadadminaccountavatar",
       "tag": "admin",
       "summary": "Upload a custom account avatar",
-      "description": "Accepts image/jpeg or image/png bytes up to the configured artwork maximum (default 50 MiB) and stores the new revision. Requires admin_accounts and recent authentication.",
+      "description": "Accepts image/jpeg, image/png or image/webp bytes up to the configured artwork maximum (default 50 MiB) and stores the new revision. Requires admin_accounts and recent authentication.",
       "deprecated": false,
       "security": "bearerAuth, cookieAuth",
       "parameters": [
@@ -424,7 +425,8 @@
         "description": null,
         "contentTypes": [
           "image/jpeg",
-          "image/png"
+          "image/png",
+          "image/webp"
         ],
         "schemas": [
           {
@@ -433,6 +435,10 @@
           },
           {
             "contentType": "image/png",
+            "schema": "string"
+          },
+          {
+            "contentType": "image/webp",
             "schema": "string"
           }
         ]
@@ -17545,7 +17551,8 @@
           "description": "Avatar image bytes",
           "contentTypes": [
             "image/jpeg",
-            "image/png"
+            "image/png",
+            "image/webp"
           ]
         },
         {
@@ -17590,7 +17597,7 @@
       "anchor": "operation-uploadprofileavatar",
       "tag": "auth",
       "summary": "Upload or replace the account avatar",
-      "description": "Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to the configured artwork maximum (default 50 MiB). Requires recent interactive authentication; the account comes from the credential, never from a parameter.",
+      "description": "Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG, PNG or WebP image up to the configured artwork maximum (default 50 MiB). Requires recent interactive authentication; the account comes from the credential, never from a parameter.",
       "deprecated": false,
       "security": "bearerAuth, cookieAuth",
       "parameters": [],
@@ -17599,7 +17606,8 @@
         "description": null,
         "contentTypes": [
           "image/jpeg",
-          "image/png"
+          "image/png",
+          "image/webp"
         ],
         "schemas": [
           {
@@ -17608,6 +17616,10 @@
           },
           {
             "contentType": "image/png",
+            "schema": "string"
+          },
+          {
+            "contentType": "image/webp",
             "schema": "string"
           }
         ]
@@ -24394,7 +24406,8 @@
           "description": "Avatar image bytes",
           "contentTypes": [
             "image/jpeg",
-            "image/png"
+            "image/png",
+            "image/webp"
           ]
         },
         {

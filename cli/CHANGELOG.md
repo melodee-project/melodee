@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- Added `image/webp` support to `melodee admin accounts avatar-upload` and `avatar-show` (`ADR-0049`).
 - `melodee admin reports acclaim` honors `--limit` when boundary ties are not requested (`ADR-0106`, `ADR-0109`).
 
 ## 2026.12.12 — MusicBrainz mirror, server logs, and contract 1.18.0 (2026-12-22)

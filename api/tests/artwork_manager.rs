@@ -764,7 +764,7 @@ async fn provider_download_rejects_mislabeled_non_jpeg_png_content_type() {
             async move {
                 (
                     StatusCode::OK,
-                    [(header::CONTENT_TYPE, "image/webp")],
+                    [(header::CONTENT_TYPE, "image/gif")],
                     image.as_ref().clone(),
                 )
             }

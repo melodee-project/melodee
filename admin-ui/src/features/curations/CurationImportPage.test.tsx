@@ -58,32 +58,25 @@ function importDetail(
       {
         lineNumber: 3,
         sourcePosition: 2,
-        sourceRank: 55,
+        sourceRank: 2,
         rawRankLabel: null,
         tier: null,
         printedArtist: "Opeth",
-        printedRelease: "Deliverance & Damnation",
-        printedYear: null,
-        rawExcerpt: "55 | Opeth | Deliverance & Damnation | 2002-2003",
+        printedRelease: "Blackwater Park",
+        printedYear: 2001,
+        rawExcerpt: "2 | Opeth | Blackwater Park | 2001",
         pageLocator: null,
         mbReleaseGroupId: null,
         mbReleaseId: null,
         mbArtistId: null,
-        diagnostic: "year '2002-2003' is not a valid integer",
+        diagnostic: null,
         excludedReason: null,
         note: null,
         targets: [],
         included: true,
       },
     ],
-    diagnostics: [
-      {
-        code: "invalid_year",
-        line: 3,
-        field: "year",
-        message: "year '2002-2003' is not a valid integer",
-      },
-    ],
+    diagnostics: [],
     curationId: null,
     errorCode: null,
     ...overrides,
@@ -114,7 +107,7 @@ afterEach(() => {
 });
 
 describe("CurationImportPage", () => {
-  it("submits pasted text, validates and renders staged draft diagnostics, and publishes", async () => {
+  it("submits pasted text, stages a clean draft, and publishes", async () => {
     const user = userEvent.setup();
     let status = "staged";
     let revision = 1;
@@ -156,7 +149,7 @@ describe("CurationImportPage", () => {
     const pasteBox = await screen.findByLabelText(/Pasted list/i);
     await user.type(
       pasteBox,
-      "Rank|Artist|Release|Year\n1|Dream Theater|Scenes from a Memory|1999",
+      "Rank|Artist|Release|Year\n1|Dream Theater|Scenes from a Memory|1999\n2|Opeth|Blackwater Park|2001",
     );
     await user.click(screen.getByRole("button", { name: "Create draft" }));
 
@@ -164,8 +157,7 @@ describe("CurationImportPage", () => {
       await screen.findByRole("heading", { name: "Staged draft" }),
     ).toBeInTheDocument();
     expect(await screen.findByText("Scenes from a Memory")).toBeInTheDocument();
-    expect(screen.getByText("Deliverance & Damnation")).toBeInTheDocument();
-    expect(screen.getByText(/invalid_year/)).toBeInTheDocument();
+    expect(screen.getByText("Blackwater Park")).toBeInTheDocument();
 
     const createCall = calls.find(
       (call) =>
@@ -173,7 +165,11 @@ describe("CurationImportPage", () => {
     );
     expect(createCall?.body).toMatchObject({ inputKind: "paste" });
 
-    await user.click(screen.getByRole("button", { name: "Publish revision" }));
+    const publishButton = screen.getByRole("button", {
+      name: "Publish revision",
+    });
+    expect(publishButton).toBeEnabled();
+    await user.click(publishButton);
     await waitFor(() => {
       expect(screen.getByRole("link", { name: "Open the Curation" })).toHaveAttribute(
         "href",
@@ -187,6 +183,73 @@ describe("CurationImportPage", () => {
         call.url === `/api/v1/admin/curation-imports/${IMPORT_ID}/apply`,
     );
     expect(applyCall?.body).toEqual({ expectedRevision: 1 });
+  });
+
+  it("blocks publishing when diagnostics exist and returns to form with pasted text via Edit input", async () => {
+    const user = userEvent.setup();
+    const rawPaste = "Rank|Artist|Release|Year\n44||Traced in|";
+    mockApi([
+      {
+        match: (url, init) =>
+          init?.method === "POST" && url === "/api/v1/admin/curation-imports",
+        handle: () =>
+          jsonResponse({ id: IMPORT_ID, revision: 1, status: "staged", jobId: null }),
+      },
+      {
+        match: (url, init) =>
+          (!init?.method || init.method === "GET") &&
+          url === `/api/v1/admin/curation-imports/${IMPORT_ID}`,
+        handle: () =>
+          jsonResponse(
+            importDetail({
+              rows: [
+                {
+                  lineNumber: 45,
+                  sourcePosition: 44,
+                  sourceRank: 44,
+                  rawRankLabel: null,
+                  tier: null,
+                  printedArtist: "",
+                  printedRelease: "Traced in",
+                  printedYear: null,
+                  rawExcerpt: "44 | Traced in",
+                  pageLocator: null,
+                  mbReleaseGroupId: null,
+                  mbReleaseId: null,
+                  mbArtistId: null,
+                  diagnostic: "Artist credit is required",
+                  excludedReason: null,
+                  note: null,
+                  targets: [],
+                  included: true,
+                },
+              ],
+              diagnostics: [
+                {
+                  code: "missing_artist",
+                  line: 45,
+                  field: "artist",
+                  message: "Artist credit is required",
+                },
+              ],
+            }),
+          ),
+      },
+    ]);
+
+    renderImportPage();
+    await selectInputKind(user, "Paste text");
+    await user.type(await screen.findByLabelText(/Pasted list/i), rawPaste);
+    await user.click(screen.getByRole("button", { name: "Create draft" }));
+
+    expect(await screen.findByText(/missing_artist/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Resolve the diagnostics below in the source input/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Publish revision" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Edit input" }));
+    expect(await screen.findByLabelText(/Pasted list/i)).toHaveValue(rawPaste);
   });
 
   it("uploads a CSV file with fileName and text payload", async () => {

@@ -10,6 +10,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Added `curation` artwork owner support across `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}`, `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch`, `GET /api/v1/artworks/{owner_kind}/{owner_id}`, and `GET /api/v1/admin/artworks?ownerKind=curation` (`ADR-0106`, `ADR-0109`).
 - Added optional `refreshScheduleId` to Curation source create/update so an operator can bind a `curation_refresh_check` schedule to a source and clear it with an empty value (`ADR-0107`).
 - Added administrative Acclaim reports (`global` and selected-cohort scoring, boundary ties), reference explanations, Release/Artist/reference membership cards, overview/completion/appearances/by-Artist/missing-Artist/decade-genre/overlap/source/progress reports, saved report views, deterministic acquisition-budget planning and previewed/enqueued reconciliation and recalculation (`ADR-0106`–`ADR-0109`).
 - Added additive Curation schema migrations (`0124`, `0125`, `0126`), including the maintained `curation_missing_summary` aggregate, Curation source/import/reference/policy/edition administration, deterministic entry pages, consolidated missing-Releases JSON paging (`limit`/`offset`, `occurrences`, `editionIds`) with streaming four-column CSV export, and the bounded public-document fetch policy (`MELODEE_CURATION_FETCH_*`). Acclaim arithmetic uses exact 256-bit integer micro-point math (`ADR-0106`–`ADR-0109`).
@@ -18,6 +19,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- Enabled `image/webp` across all remaining image upload and URL fetch paths, including manual artwork URL fetch (`POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch`), automated provider artwork URL fetches (`fetch_for_provider`, `artwork_providers`, `artwork_manager`, `musicbrainz`), and account avatars (`prepare_avatar`, `/api/v1/profile/avatar`, `/api/v1/admin/accounts/{account_id}/avatar`, `/api/v1/public/profiles/{identifier}/avatar`) (`ADR-0049`, `ADR-0096`, `ADR-0100`).
 - Fixed `ImportMetadata.extensions` (and `PortableCuration.extensions`) serialization to omit unset `None` values rather than emitting `null`, matching the pinned `CurationMetadata` OpenAPI contract (`ADR-0109`).
 - Improved Curation delimited and Paste Text parsing (`parse_delimited`, `parse_paste`) to auto-detect `,`, `\t`, `|`, and `;` delimiters, recognize `Album`/`Band`/`Performer` header aliases, reject unrecognized headers or header-only files with actionable hints, and include offending cell values in row diagnostics (`ADR-0107`, `ADR-0109`).
 - Fixed Curation membership cards so active memberships are not marked historical while archived or older-edition memberships carry the historical label (`ADR-0106`).

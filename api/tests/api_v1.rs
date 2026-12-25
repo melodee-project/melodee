@@ -25166,6 +25166,149 @@ async fn curation_endpoints_match_openapi_response_schemas() {
     );
 }
 
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn curation_custom_artwork_upload_and_owner_delivery() {
+    use melodee_api::store::operations;
+
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+
+    let harness = Harness::create("curation-artwork", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": "Rank|Artist|Release|Year\n1|North Window|Paper Satellites|1980\n",
+                "metadata": {
+                    "sourceKey": "artwork-source",
+                    "sourceName": "Artwork Source",
+                    "curationKey": "artwork-curation",
+                    "editionKey": "initial",
+                    "title": "Artwork Curation",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let import_id = created["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+
+    let source = std::env::temp_dir().join(format!(
+        "melodee-curation-artwork-{}-{}.png",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=600x600:d=1",
+            "-frames:v",
+            "1",
+        ])
+        .arg(&source)
+        .status()
+        .expect("ffmpeg");
+    assert!(generated.success());
+    let image = std::fs::read(&source).expect("source");
+    let _ = std::fs::remove_file(&source);
+
+    let (status, _, upload_bytes) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/curation/{curation_id}"),
+            Some(&harness.token_a),
+            "image/png",
+            image,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&upload_bytes)
+    );
+    let uploaded: Value = serde_json::from_slice(&upload_bytes).expect("upload json");
+    validate_against_published(
+        &document,
+        "/api/v1/admin/artworks/{owner_kind}/{owner_id}",
+        "post",
+        201,
+        &uploaded,
+    )
+    .expect("curation upload schema");
+
+    let (status, inventory) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/artworks?ownerKind=curation&ownerId={curation_id}&current=primary"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{inventory}");
+    validate_against_published(&document, "/api/v1/admin/artworks", "get", 200, &inventory)
+        .expect("curation inventory schema");
+    let items = inventory["items"].as_array().expect("items");
+    assert_eq!(items.len(), 1, "{inventory}");
+    assert_eq!(items[0]["ownerKind"], "curation");
+    assert_eq!(items[0]["ownerId"], curation_id);
+    assert_eq!(items[0]["current"], true);
+
+    let (status, headers, delivered) = harness
+        .call_raw(
+            "GET",
+            &format!("/api/v1/artworks/curation/{curation_id}"),
+            None,
+            "application/json",
+            Vec::new(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()),
+        Some("image/jpeg")
+    );
+    assert_eq!(&delivered[..2], &[0xFF, 0xD8]);
+
+    harness.cleanup().await;
+}
+
 async fn insert_available_curation_release(
     pool: &PgPool,
     artist: &str,

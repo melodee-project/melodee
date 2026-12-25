@@ -9,6 +9,7 @@ import {
   IconDownload,
   IconEdit,
   IconLayoutGrid,
+  IconPhoto,
   IconRestore,
   IconSearch,
   IconTable,
@@ -21,6 +22,7 @@ import {
   getAdminCurationReference,
   listAdminCurationEditions,
   listAdminCurationEntries,
+  listOwnerArtworks,
   restoreAdminCuration,
   setAdminCurationPreference,
   updateAdminCuration,
@@ -36,7 +38,7 @@ import { AsyncBoundary, MutationError } from "../../design-system/AsyncBoundary"
 import { Button, LinkButton } from "../../design-system/Button";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
-import { ArtworkThumbnail } from "../catalog/ArtworkThumbnail";
+import { ArtworkPlaceholder, ArtworkThumbnail } from "../catalog/ArtworkThumbnail";
 import {
   collectionLabel,
   entryDisplayRank,
@@ -133,10 +135,27 @@ function PreferenceToggle({
 }
 
 function CurationMedia({ curationId }: { curationId: string }) {
+  const customCover = useApiResource(
+    (signal) =>
+      listOwnerArtworks(
+        { ownerKind: "curation", ownerId: curationId, current: "primary" },
+        1,
+        null,
+        signal,
+      ),
+    `curation-cover:${curationId}`,
+  );
   const collage = useApiResource(
     (signal) => listAdminCurationEntries(curationId, { tab: "all", limit: 4 }, signal),
     `curation-collage:${curationId}`,
   );
+  if (customCover.data?.items.some((item) => item.current)) {
+    return (
+      <div className="curation-collage single">
+        <ArtworkThumbnail ownerKind="curation" ownerId={curationId} large />
+      </div>
+    );
+  }
   const entries = collage.data?.entries ?? [];
   const releaseIds = entries
     .map((entry) => entry.releaseId)
@@ -326,7 +345,7 @@ export function CurationDetailPage() {
           {entry.releaseId ? (
             <ArtworkThumbnail ownerKind="release" ownerId={entry.releaseId} />
           ) : (
-            <ArtworkThumbnail ownerKind="curation" ownerId={curation.id} />
+            <ArtworkPlaceholder />
           )}
           <div>
             <strong>{entry.release}</strong>
@@ -404,6 +423,12 @@ export function CurationDetailPage() {
           <>
             <LinkButton to="/library/curations" icon={<IconArrowLeft size={15} />}>
               Back
+            </LinkButton>
+            <LinkButton
+              to={`/library/artwork/curation/${curation.id}`}
+              icon={<IconPhoto size={15} />}
+            >
+              Cover
             </LinkButton>
             <Button
               icon={<IconDownload size={15} />}
@@ -678,11 +703,7 @@ export function CurationDetailPage() {
                               large
                             />
                           ) : (
-                            <ArtworkThumbnail
-                              ownerKind="curation"
-                              ownerId={curation.id}
-                              large
-                            />
+                            <ArtworkPlaceholder large />
                           )}
                         </div>
                         <div className="curation-card-body">

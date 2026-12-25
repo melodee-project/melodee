@@ -21,7 +21,7 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.19.0";
 pub const CONTRACT_SHA256: &str =
-    "08c97358e07bb0fcc9454c84a3a18fe7d60d47b58cf1fd8e57e76ead51404ece";
+    "7d03435d46baa5aeb02713a41cf7cc10301001a15bed3c249dfc77bf868b3523";
 pub const OPERATION_COUNT: usize = 387;
 
 /// Published automation/device scope vocabulary.
@@ -150,7 +150,7 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: None,
         request_content: &[],
         response_schema: None,
-        response_content: &["image/jpeg", "image/png"],
+        response_content: &["image/jpeg", "image/png", "image/webp"],
         success_status: Some(200),
     },
     Operation {
@@ -162,7 +162,7 @@ pub const OPERATIONS: &[Operation] = &[
         path_params: &["account_id"],
         query_params: &[],
         request_schema: None,
-        request_content: &["image/jpeg", "image/png"],
+        request_content: &["image/jpeg", "image/png", "image/webp"],
         response_schema: Some("AccountAvatar"),
         response_content: &["application/json"],
         success_status: Some(201),
@@ -4780,7 +4780,7 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: None,
         request_content: &[],
         response_schema: None,
-        response_content: &["image/jpeg", "image/png"],
+        response_content: &["image/jpeg", "image/png", "image/webp"],
         success_status: Some(200),
     },
     Operation {
@@ -4792,7 +4792,7 @@ pub const OPERATIONS: &[Operation] = &[
         path_params: &[],
         query_params: &[],
         request_schema: None,
-        request_content: &["image/jpeg", "image/png"],
+        request_content: &["image/jpeg", "image/png", "image/webp"],
         response_schema: Some("AccountAvatar"),
         response_content: &["application/json"],
         success_status: Some(201),
@@ -4850,7 +4850,7 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: None,
         request_content: &[],
         response_schema: None,
-        response_content: &["image/jpeg", "image/png"],
+        response_content: &["image/jpeg", "image/png", "image/webp"],
         success_status: Some(200),
     },
     Operation {

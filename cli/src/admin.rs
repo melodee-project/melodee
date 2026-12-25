@@ -5378,13 +5378,17 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
                     .unwrap_or("")
                 {
                     "png" => "image/png",
+                    "webp" => "image/webp",
                     _ => "image/jpeg",
                 }
                 .to_owned()
             });
-            if content_type != "image/jpeg" && content_type != "image/png" {
+            if !matches!(
+                content_type.as_str(),
+                "image/jpeg" | "image/png" | "image/webp"
+            ) {
                 return Err(CliError::input(
-                    "avatar content type must be image/jpeg or image/png",
+                    "avatar content type must be image/jpeg, image/png or image/webp",
                 ));
             }
             let max_artwork_bytes = client.capabilities()?.max_artwork_bytes;
@@ -5403,7 +5407,7 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
                 .admin_stream(
                     &format!("api/v1/admin/accounts/{}/avatar", public_id(id)?),
                     &[],
-                    "image/jpeg, image/png",
+                    "image/jpeg, image/png, image/webp",
                 )
                 .map_err(forbidden_context)?;
             let content_type = response

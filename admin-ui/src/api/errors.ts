@@ -141,7 +141,7 @@ export function describeApiError(error: unknown): {
     case 422:
       return {
         title: "The server rejected the submitted values",
-        detail: "Correct the highlighted fields and submit again.",
+        detail: error.detail || "Correct the highlighted fields and submit again.",
         retryable: false,
       };
     case 429:

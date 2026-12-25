@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added custom Curation cover artwork upload, URL fetch, delivery (`POST /api/v1/admin/artworks/curation/{curationId}`, `GET /api/v1/artworks/curation/{curationId}`), owner inventory filtering (`ownerKind=curation`), and the **Cover** action + custom-cover display on the Admin UI Curation detail page (`ADR-0106`, `ADR-0109`).
 - Added administrative Curation sources, reviewable imports from URLs, pasted text and bounded CSV/TSV/JSON/Markdown/HTML/XLSX input, immutable editions, reference matching and reversible merge/split, shared Wanted/Ignored preferences, qualification policies and the deduplicated missing-Releases report with exact four-column CSV export (`ADR-0106`–`ADR-0109`).
 - Added global and selected-cohort Acclaim reports with boundary ties and exact micro-point explanations, Release/Artist Curation membership cards, Curation overview/completion/appearances/by-Artist/missing-Artist/decade-genre/overlap/source/progress reports, per-account saved views, deterministic acquisition-budget planning, and authorized reconciliation/recalculation requests (`ADR-0106`–`ADR-0109`).
 - Added discovery-only reference candidate review (`confirm-candidate` / `reject-candidate` with persistent rejections across reconciliation), `curation_missing_summary` aggregate maintenance, `occurrences` and `editionIds` in consolidated missing JSON, bounded JSON paging (`limit`/`offset`) alongside streaming four-column CSV export, and ignored-reference exclusion in adjusted Curation completion (`ADR-0106`–`ADR-0109`).
@@ -20,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed unmatched Release entries on the Admin UI Curation detail page (table and grid views) rendering the Curation's custom cover instead of a neutral Release cover placeholder (`ADR-0109`).
+- Enabled WebP (`image/webp`) across all remaining image upload and URL fetch paths, including manual artwork URL fetches, automated provider artwork fetches, account avatar uploads/downloads, and Admin UI/CLI avatar workflows (`ADR-0049`, `ADR-0096`, `ADR-0100`).
+- Fixed Admin UI HTTP 422 error display to surface server validation messages, disabled `Publish revision` when a Curation draft has unresolved diagnostics, and added an `Edit input` action to return to the source form with entered text preserved (`ADR-0107`, `ADR-0109`).
 - Fixed `GET /api/v1/admin/curation-imports/{importId}` omitting unset `metadata.extensions` rather than serializing `null`, matching the pinned OpenAPI `CurationMetadata` schema (`ADR-0109`).
 - Fixed Curation CSV/delimited and Paste Text imports to auto-detect common delimiters (`|`, `,`, `\t`, `;`), accept `Album` and `Band`/`Performer` header aliases, return actionable parsing errors and row-level diagnostic values, and surface HTTP 400 validation details in the Admin UI (`ADR-0107`, `ADR-0109`).
 - Fixed Curation membership cards so active memberships carry current status rather than historical labels while archived or older-edition memberships are marked historical (`ADR-0106`).

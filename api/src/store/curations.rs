@@ -148,6 +148,69 @@ fn weight_from_scaled(value: i32) -> Weight {
         .unwrap_or(Weight::ZERO)
 }
 
+fn is_valid_curation_key(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    (1..=100).contains(&bytes.len())
+        && matches!(bytes[0], b'a'..=b'z' | b'0'..=b'9')
+        && bytes[1..]
+            .iter()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-'))
+}
+
+fn validate_import_metadata(metadata: &ImportMetadata) -> Result<(), StoreError> {
+    if !is_valid_curation_key(&metadata.source_key) {
+        return Err(StoreError::InvalidInput(
+            "sourceKey must be 1..=100 lowercase ASCII letters, digits, dots or hyphens, starting with a letter or digit".to_owned(),
+        ));
+    }
+    if !is_valid_curation_key(&metadata.curation_key) {
+        return Err(StoreError::InvalidInput(
+            "curationKey must be 1..=100 lowercase ASCII letters, digits, dots or hyphens, starting with a letter or digit".to_owned(),
+        ));
+    }
+    if !is_valid_curation_key(&metadata.edition_key) {
+        return Err(StoreError::InvalidInput(
+            "editionKey must be 1..=100 lowercase ASCII letters, digits, dots or hyphens, starting with a letter or digit".to_owned(),
+        ));
+    }
+    if !(1..=500).contains(&metadata.source_name.trim().chars().count()) {
+        return Err(StoreError::InvalidInput(
+            "sourceName must be between 1 and 500 characters".to_owned(),
+        ));
+    }
+    if !(1..=500).contains(&metadata.title.trim().chars().count()) {
+        return Err(StoreError::InvalidInput(
+            "title must be between 1 and 500 characters".to_owned(),
+        ));
+    }
+    if !matches!(
+        metadata.classification.as_str(),
+        "editorial" | "commercial" | "community" | "award" | "aggregate" | "personal"
+    ) {
+        return Err(StoreError::InvalidInput(
+            "classification must be one of editorial, commercial, community, award, aggregate or personal".to_owned(),
+        ));
+    }
+    if !matches!(
+        metadata.ordering.as_str(),
+        "ranked" | "chronological" | "alphabetical" | "unranked" | "custom"
+    ) {
+        return Err(StoreError::InvalidInput(
+            "ordering must be one of ranked, chronological, alphabetical, unranked or custom".to_owned(),
+        ));
+    }
+    if let Some(raw_weight) = metadata.weight_suggested.as_deref() {
+        let weight = Weight::parse(raw_weight)
+            .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
+        if weight.scaled() > 100_000 {
+            return Err(StoreError::InvalidInput(
+                "weightSuggested must not exceed 10.0000".to_owned(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn validate_publish_rows(rows: &[DraftRow]) -> Result<(), StoreError> {
     if rows.is_empty() || rows.len() > MAX_IMPORT_ENTRIES {
         return Err(StoreError::InvalidInput(
@@ -234,6 +297,9 @@ pub async fn create_import(pool: &PgPool, input: NewImport) -> Result<CreatedImp
         return Err(StoreError::InvalidInput(
             "an import needs at least one row".to_owned(),
         ));
+    }
+    if input.input_kind != "url" {
+        validate_import_metadata(&input.metadata)?;
     }
     let mut tx = pool.begin().await?;
     let public_id = PublicId::<kind::CurationImport>::generate().as_uuid();
@@ -1054,6 +1120,7 @@ pub async fn publish_import(
         ));
     }
     validate_publish_rows(&rows)?;
+    validate_import_metadata(&metadata)?;
     let digest = semantic_digest(&metadata, &rows)?;
     let (source_id, _source_weight, _new_source) = ensure_source_tx(&mut tx, &metadata).await?;
     let (curation_id, curation_public_id, active_edition_id, _curation_weight, _scoring) =

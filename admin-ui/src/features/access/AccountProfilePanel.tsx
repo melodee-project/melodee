@@ -211,7 +211,7 @@ export function AccountAvatarPanel({
           key={inputKey}
           id="account-avatar-file"
           type="file"
-          accept="image/jpeg,image/png"
+          accept="image/jpeg,image/png,image/webp"
           disabled={disabled}
           onChange={(event) => {
             setFileError(null);
@@ -220,8 +220,12 @@ export function AccountAvatarPanel({
               setFile(null);
               return;
             }
-            if (selected.type !== "image/jpeg" && selected.type !== "image/png") {
-              setFileError("Only JPEG and PNG images are accepted.");
+            if (
+              selected.type !== "image/jpeg" &&
+              selected.type !== "image/png" &&
+              selected.type !== "image/webp"
+            ) {
+              setFileError("Only JPEG, PNG and WebP images are accepted.");
               setFile(null);
               return;
             }
@@ -239,7 +243,7 @@ export function AccountAvatarPanel({
           }}
         />
         <small>
-          JPEG or PNG
+          JPEG, PNG or WebP
           {maxArtworkLabel
             ? `, 1 byte–${maxArtworkLabel}`
             : ", within the server's configured maximum"}
@@ -267,7 +271,12 @@ export function AccountAvatarPanel({
             if (!file) return;
             const result = await upload.run({
               blob: file,
-              type: file.type === "image/png" ? "image/png" : "image/jpeg",
+              type:
+                file.type === "image/png"
+                  ? "image/png"
+                  : file.type === "image/webp"
+                    ? "image/webp"
+                    : "image/jpeg",
             });
             if (result) {
               setFile(null);

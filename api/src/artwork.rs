@@ -540,7 +540,7 @@ pub fn prepare(bytes: &[u8], declared_type: &str) -> Result<PreparedImage, Artwo
 /// # Errors
 /// Returns [`ArtworkError`] for unsupported, corrupt or unsafe image bytes.
 pub fn prepare_avatar(bytes: &[u8], declared_type: &str) -> Result<PreparedImage, ArtworkError> {
-    prepare_with(bytes, declared_type, false, false)
+    prepare_with(bytes, declared_type, false, true)
 }
 
 /// Validate a catalog artwork upload and generate every configured derivative.
@@ -1010,31 +1010,21 @@ pub async fn import_classified_with_fence(
             });
         }
     }
-    let owner_query =
-        format!("SELECT 1 FROM {owner_table} WHERE public_id = $1 AND retired_at IS NULL");
-    if owner_kind == OwnerKind::Account {
-        // Accounts have no retirement column; the row is the owner.
-        let live: Option<(i32,)> = sqlx::query_as("SELECT 1 FROM account WHERE public_id = $1")
-            .bind(owner_public_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        if live.is_none() {
-            tx.rollback().await?;
-            reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
-                .await;
-            return Err(ArtworkError::NotFound);
-        }
+    let owner_query = if matches!(owner_kind, OwnerKind::Account | OwnerKind::Curation) {
+        // Accounts and Curations have no retirement column; the row is the owner.
+        format!("SELECT 1 FROM {owner_table} WHERE public_id = $1")
     } else {
-        let live: Option<(i32,)> = sqlx::query_as(sqlx::AssertSqlSafe(owner_query))
-            .bind(owner_public_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        if live.is_none() {
-            tx.rollback().await?;
-            reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
-                .await;
-            return Err(ArtworkError::NotFound);
-        }
+        format!("SELECT 1 FROM {owner_table} WHERE public_id = $1 AND retired_at IS NULL")
+    };
+    let live: Option<(i32,)> = sqlx::query_as(sqlx::AssertSqlSafe(owner_query))
+        .bind(owner_public_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if live.is_none() {
+        tx.rollback().await?;
+        reclaim_unreferenced(pool, volume, volume_id, &original.relative_path, &published)
+            .await;
+        return Err(ArtworkError::NotFound);
     }
 
     let locked: Option<(i32,)> = if matches!(owner_kind, OwnerKind::Artist | OwnerKind::Release) {
@@ -1356,9 +1346,9 @@ pub async fn owner_exists(
     owner_kind: OwnerKind,
     owner_public_id: Uuid,
 ) -> Result<bool, ArtworkError> {
-    // An account has no retirement column; a live account row is the owner.
-    let query = if owner_kind == OwnerKind::Account {
-        "SELECT 1 FROM account WHERE public_id = $1".to_owned()
+    // Accounts and Curations have no retirement column; a live row is the owner.
+    let query = if matches!(owner_kind, OwnerKind::Account | OwnerKind::Curation) {
+        format!("SELECT 1 FROM {} WHERE public_id = $1", owner_kind.table())
     } else {
         format!(
             "SELECT 1 FROM {} WHERE public_id = $1 AND retired_at IS NULL",

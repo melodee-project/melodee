@@ -157,6 +157,20 @@ describe("error normalization", () => {
     );
 
     respondOnce(
+      {
+        error: {
+          code: "invalid_input",
+          message: "the reviewed draft still has document diagnostics",
+        },
+      },
+      422,
+    );
+    const err422 = await getJson("operation", "/api/v1/x").catch((e: unknown) => e);
+    expect(describeApiError(err422).detail).toBe(
+      "the reviewed draft still has document diagnostics",
+    );
+
+    respondOnce(
       { error: { code: "internal_error", message: "sensitive internal detail" } },
       500,
     );

@@ -576,8 +576,10 @@ async fn try_local_alternatives(
             continue;
         };
         let media_type = additional.media_type.clone();
-        let Ok(Ok(prepared)) =
-            tokio::task::spawn_blocking(move || artwork::prepare(&bytes, &media_type)).await
+        let Ok(Ok(prepared)) = tokio::task::spawn_blocking(move || {
+            artwork::prepare_catalog_upload(&bytes, &media_type)
+        })
+        .await
         else {
             continue;
         };

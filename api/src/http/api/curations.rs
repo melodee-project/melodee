@@ -1401,13 +1401,12 @@ pub async fn create_import(
         input_url = Some(url.to_owned());
         metadata.get_or_insert_with(empty_metadata);
     } else {
-        let metadata_value = metadata.clone().ok_or_else(|| {
-            ApiError::bad_request(
+        if input_kind != "json" && metadata.is_none() {
+            return Err(ApiError::bad_request(
                 "metadata_required",
                 "metadata is required for this import format",
-            )
-        })?;
-        metadata = Some(metadata_value);
+            ));
+        }
         let text = if matches!(input_kind, "manual" | "xlsx") {
             ""
         } else {

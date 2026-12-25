@@ -703,7 +703,7 @@ pub async fn link_release(
                 match crate::provider_artwork::fetch_for_provider(&url, &policy).await {
                     Ok((bytes, media_type)) => {
                         match tokio::task::spawn_blocking(move || {
-                            artwork::prepare(&bytes, &media_type)
+                            artwork::prepare_catalog_upload(&bytes, &media_type)
                         })
                         .await
                         {

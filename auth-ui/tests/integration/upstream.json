@@ -6,7 +6,7 @@
     "tag": null,
     "commit": null,
     "contractVersion": "1.19.0",
-    "artifactSha256": "08c97358e07bb0fcc9454c84a3a18fe7d60d47b58cf1fd8e57e76ead51404ece"
+    "artifactSha256": "7d03435d46baa5aeb02713a41cf7cc10301001a15bed3c249dfc77bf868b3523"
   },
   "cli": {
     "repository": "cli",

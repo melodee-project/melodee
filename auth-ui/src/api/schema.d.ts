@@ -4075,7 +4075,7 @@ export interface paths {
         put?: never;
         /**
          * Upload a custom account avatar
-         * @description Accepts image/jpeg or image/png bytes up to the configured artwork maximum (default 50 MiB) and stores the new revision. Requires admin_accounts and recent authentication.
+         * @description Accepts image/jpeg, image/png or image/webp bytes up to the configured artwork maximum (default 50 MiB) and stores the new revision. Requires admin_accounts and recent authentication.
          */
         post: operations["uploadAdminAccountAvatar"];
         /**
@@ -4447,7 +4447,7 @@ export interface paths {
         put?: never;
         /**
          * Upload or replace the account avatar
-         * @description Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG or PNG image up to the configured artwork maximum (default 50 MiB). Requires recent interactive authentication; the account comes from the credential, never from a parameter.
+         * @description Uploads or replaces the authenticated account's custom avatar using the existing artwork and Storage Volume pipeline. The body is a JPEG, PNG or WebP image up to the configured artwork maximum (default 50 MiB). Requires recent interactive authentication; the account comes from the credential, never from a parameter.
          */
         post: operations["uploadProfileAvatar"];
         /**
@@ -8345,7 +8345,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            ownerKind: "artist" | "release" | "track";
+            ownerKind: "artist" | "release" | "track" | "curation";
             /** Format: uuid */
             ownerId: string;
             revision: number;
@@ -8770,7 +8770,7 @@ export interface components {
             /** Format: int32 */
             height: number;
             /** @enum {string} */
-            mediaType: "image/jpeg" | "image/png";
+            mediaType: "image/jpeg" | "image/png" | "image/webp";
         };
         CatalogDeletionReport: {
             /** Format: int64 */
@@ -23759,7 +23759,7 @@ export interface operations {
     adminListOwnerArtworks: {
         parameters: {
             query?: {
-                ownerKind?: "artist" | "release" | "track";
+                ownerKind?: "artist" | "release" | "track" | "curation";
                 ownerId?: string;
                 role?: "primary" | "additional";
                 limit?: number;
@@ -24038,7 +24038,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                owner_kind: "artist" | "release" | "track" | "playlist";
+                owner_kind: "artist" | "release" | "track" | "playlist" | "curation";
                 owner_id: string;
             };
             cookie?: never;
@@ -25760,6 +25760,7 @@ export interface operations {
                 content: {
                     "image/jpeg": string;
                     "image/png": string;
+                    "image/webp": string;
                 };
             };
             /** @description Authentication/authorization error */
@@ -25813,6 +25814,7 @@ export interface operations {
             content: {
                 "image/jpeg": string;
                 "image/png": string;
+                "image/webp": string;
             };
         };
         responses: {
@@ -27049,6 +27051,7 @@ export interface operations {
                 content: {
                     "image/jpeg": string;
                     "image/png": string;
+                    "image/webp": string;
                 };
             };
             /** @description The cached avatar revision still matches the ETag */
@@ -27107,6 +27110,7 @@ export interface operations {
             content: {
                 "image/jpeg": string;
                 "image/png": string;
+                "image/webp": string;
             };
         };
         responses: {
@@ -27780,6 +27784,7 @@ export interface operations {
                 content: {
                     "image/jpeg": string;
                     "image/png": string;
+                    "image/webp": string;
                 };
             };
             /** @description Profile or avatar not found */
