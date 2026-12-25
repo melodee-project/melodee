@@ -1,7 +1,7 @@
 ---
 id: ADR-0102
 title: "Catalog curation and merges do not require recent-authentication step-up"
-status: Accepted
+status: Superseded
 record_kind: decision
 scope: component
 components:
@@ -16,13 +16,14 @@ date_recorded: "2026-12-22"
 date_proposed: "2026-12-22"
 date_accepted: "2026-12-22"
 date_rejected: null
-date_superseded: null
+date_superseded: "2026-12-25"
 decision_authority: "Project owner"
 decision_reference: "Owner instruction in the 2026-12-22 session selecting option 2: remove recent-auth step-up from all catalog curation/merge operations (Release merge, Artist merge, Track/Release/Artist edits, locks, aliases, artwork actions), keeping step-up only for account/security/storage-admin actions."
 status_authority: "Project owner"
-status_reference: "The same direct owner instruction in the 2026-12-22 session."
+status_reference: "Direct owner instruction in the 2026-12-25 session authorizing ADR-0110 to remove the 5-minute recent-auth step-up everywhere."
 supersedes: []
-superseded_by: []
+superseded_by:
+  - ADR-0110
 amends:
   - ADR-0072
   - ADR-0074

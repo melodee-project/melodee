@@ -307,6 +307,15 @@
       "authorization": "Owner instruction in the 2026-12-22 session to fix manual artwork URL fetching for redirecting Cover Art Archive URLs (e.g. https://coverartarchive.org/release-group/.../front).",
       "date": "2026-12-22",
       "reason": "Owner-directed ADR-0103 amends ADR-0096 to allow up to five hop-revalidated HTTPS redirects on manual artwork URL fetches. The only change to ADR-0096 is the required reciprocal amended_by link to ADR-0103; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0102",
+      "baseline_sha256": "3ccb1a6b894eba71617db9ed3f956a6e4b6b907ab0a6f039bfbaed6e68167cac",
+      "current_sha256": "765e36087f761f95769bd219201e66d79680fef88de17be1b40799c7690c0a29",
+      "authorized_by": "Project owner",
+      "authorization": "Direct owner instruction in the 2026-12-25 session selecting option 1: remove the 5-minute recent-auth step-up check everywhere (rely on the active interactive session, CSRF/origin, and capability checks).",
+      "date": "2026-12-25",
+      "reason": "Owner-directed ADR-0110 supersedes ADR-0102 to remove the five-minute recent-authentication step-up check across all endpoints. The change to ADR-0102 updates status, date_superseded, status_authority, status_reference, and superseded_by; decision prose is unchanged."
     }
   ]
 }

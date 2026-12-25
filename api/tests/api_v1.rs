@@ -2018,7 +2018,7 @@ async fn public_profile_settings_and_projection_are_opt_in_and_owner_controlled(
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
-    // A stale interactive session cannot mutate settings; a read still works.
+    // Per ADR-0110, an aged interactive session still mutates settings without 5-minute step-up.
     sqlx::query(
         "UPDATE auth_session_family          SET created_at = now() - interval '10 minutes',              reauthenticated_at = now() - interval '10 minutes'          WHERE account_id = (SELECT id FROM account WHERE public_id = $1)",
     )
@@ -2026,7 +2026,7 @@ async fn public_profile_settings_and_projection_are_opt_in_and_owner_controlled(
     .execute(&harness.db.pool)
     .await
     .expect("age session");
-    let (status, stale) = harness
+    let (status, aged) = harness
         .json(
             "PATCH",
             "/api/v1/profile/settings",
@@ -2034,8 +2034,7 @@ async fn public_profile_settings_and_projection_are_opt_in_and_owner_controlled(
             Some(json!({ "isPublic": false })),
         )
         .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{stale}");
-    assert_eq!(stale["error"]["code"], "reauthentication_required");
+    assert_eq!(status, StatusCode::OK, "{aged}");
     let (status, _) = harness
         .json(
             "GET",
@@ -6243,8 +6242,8 @@ async fn scoped_automation_tokens_are_limited_to_their_scopes_and_revocable() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // Sensitive actions require a recent genuine authentication. An old session
-    // still authenticates but cannot mint credentials or change contacts.
+    // Per ADR-0110, an aged interactive session can still mint credentials
+    // or request contact changes without a five-minute step-up check.
     let digest = melodee_api::auth::TokenDigest::of(&harness.token_a).to_hex();
     sqlx::query(
         "UPDATE auth_session_family f SET created_at = now() - interval '2 hours' \
@@ -6255,30 +6254,30 @@ async fn scoped_automation_tokens_are_limited_to_their_scopes_and_revocable() {
     .execute(&harness.db.pool)
     .await
     .expect("age session");
-    let (status, error) = harness
+    let (status, issued) = harness
         .json(
             "POST",
             "/api/v1/auth/automation-tokens",
             Some(&harness.token_a),
             Some(json!({
-                "name": "stale",
-                "purpose": "should reauthenticate",
+                "name": "aged-session-pat",
+                "purpose": "allowed without 5m step-up",
                 "expiresAtMillis": expires,
                 "scopes": ["catalog.read"],
             })),
         )
         .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(error["error"]["code"], "reauthentication_required");
-    let (status, _) = harness
+    assert_eq!(status, StatusCode::CREATED, "{issued}");
+    let (status, contact_res) = harness
         .json(
             "POST",
             "/api/v1/auth/contacts",
             Some(&harness.token_a),
-            Some(json!({ "email": "stale@example.test" })),
+            Some(json!({ "email": "aged@example.test" })),
         )
         .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_ne!(status, StatusCode::FORBIDDEN, "{contact_res}");
+    assert_ne!(contact_res["error"]["code"], "reauthentication_required");
     // Fresh sign-in restores the step-up window.
     let fresh = melodee_api::auth::durable::issue(
         &harness.db.pool,
@@ -17237,12 +17236,12 @@ async fn session_refresh_never_restores_step_up_freshness() {
         .as_str()
         .expect("replacement")
         .to_owned();
-    // The refreshed credential works for ordinary requests but is not fresh proof.
+    // The refreshed interactive credential works across both capability reads and passkey starts.
     let (status, _) = harness
         .json("GET", "/api/v1/capabilities", Some(&replacement), None)
         .await;
     assert_eq!(status, StatusCode::OK);
-    let (status, error) = harness
+    let (status, start_res) = harness
         .json(
             "POST",
             "/api/v1/auth/passkeys/register/start",
@@ -17250,8 +17249,7 @@ async fn session_refresh_never_restores_step_up_freshness() {
             None,
         )
         .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(error["error"]["code"], "reauthentication_required");
+    assert_eq!(status, StatusCode::OK, "{start_res}");
 
     // A genuine new authentication opens a fresh step-up window.
     let now = Timestamp::from_millis(
@@ -20838,7 +20836,8 @@ async fn contact_retirement_is_owner_only_recent_and_last_path_safe() {
         "one usable path must remain after concurrent retirement"
     );
 
-    // Recent authentication is required for the owner.
+    // Per ADR-0110, an aged interactive session is not blocked by 5-minute step-up
+    // (though retiring an account's last usable contact path is still refused).
     let other_contact = magic_link::add_contact(
         &harness.db.pool,
         AccountId::from_public(harness.account_b),
@@ -20858,7 +20857,7 @@ async fn contact_retirement_is_owner_only_recent_and_last_path_safe() {
     .execute(&harness.db.pool)
     .await
     .expect("age account b session");
-    let (status, error) = harness
+    let (status, res) = harness
         .json(
             "DELETE",
             &format!("/api/v1/auth/contacts/{}", other_contact.to_hyphenated()),
@@ -20866,8 +20865,8 @@ async fn contact_retirement_is_owner_only_recent_and_last_path_safe() {
             None,
         )
         .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
-    assert_eq!(error["error"]["code"], "reauthentication_required");
+    assert_ne!(status, StatusCode::FORBIDDEN, "{res}");
+    assert_ne!(res["error"]["code"], "reauthentication_required");
 
     // A disabled account cannot retire contacts at all.
     operations::grant_capability(

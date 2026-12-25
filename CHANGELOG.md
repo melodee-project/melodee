@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added discovery-only reference candidate review (`confirm-candidate` / `reject-candidate` with persistent rejections across reconciliation), `curation_missing_summary` aggregate maintenance, `occurrences` and `editionIds` in consolidated missing JSON, bounded JSON paging (`limit`/`offset`) alongside streaming four-column CSV export, and ignored-reference exclusion in adjusted Curation completion (`ADR-0106`–`ADR-0109`).
 - Added the Admin UI Curation surfaces: navigation, Curations index, Curation detail with pre-tab counts, table/grid views, Wanted and Ignored controls, metadata/weight editing, edition history and archive/restore, import review, sources and refresh schedules, Missing & Wanted with reference merge/split, Release and Artist Curation cards, Acclaim report and explanation drawer, extended Curation reports, saved views, acquisition planner and qualification-policy preview (`ADR-0106`–`ADR-0109`).
 
+### Changed
+
+- Removed the five-minute recent-authentication step-up gate across all API endpoints while retaining active interactive-session isolation, CSRF/same-origin checks, and server-side capability enforcement (`ADR-0110`, superseding `ADR-0102`).
+
 ### Fixed
 
 - Fixed unmatched Release entries on the Admin UI Curation detail page (table and grid views) rendering the Curation's custom cover instead of a neutral Release cover placeholder (`ADR-0109`).

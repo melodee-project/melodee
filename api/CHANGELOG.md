@@ -17,6 +17,10 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 - Registered `curation_import`, `curation_reconcile` and `curation_refresh_check` durable jobs, synchronous `curation_catalog_link` repointing during Release merge, collection reconciliation watermarking, discovery-only reference candidate review (`confirm-candidate`/`reject-candidate`), ignored-excluded adjusted completion, and Curation capability/scope authorization (`ADR-0106`–`ADR-0109`).
 - Added reviewable Curation import support for CSV, TSV, JSON, Markdown, static HTML and in-memory XLSX parsing with bounded diagnostics, plus scheduled refresh and trusted-refresh thresholds (`ADR-0107`).
 
+### Changed
+
+- Removed the five-minute recent-authentication step-up gate (`require_recent` and `requires_recent_auth`) across all API endpoints while retaining active interactive-session enforcement (`403 forbidden` for automation tokens on interactive-only routes), CSRF/same-origin checks, and capabilities (`ADR-0110`, superseding `ADR-0102`).
+
 ### Fixed
 
 - Fixed `POST /api/v1/admin/curation-imports` so `inputKind: "json"` works without supplying redundant outer `metadata`, and added upfront `validate_import_metadata` checks in staging/publish to return HTTP 422 (`invalid_input`) instead of PostgreSQL CHECK constraint errors (`ADR-0106`, `ADR-0107`, `ADR-0109`).

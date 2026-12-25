@@ -608,24 +608,24 @@ pub async fn require_capability(
     }
 }
 
-/// Require a genuinely recent interactive authentication for a sensitive action.
+/// Require an active interactive authentication session for sensitive
+/// self-service security or account actions.
 ///
-/// Freshness is measured from the authentication that created the session family,
-/// not from the latest rotation or refresh, so refreshing a credential never
-/// creates a new step-up window. Automation credentials never satisfy step-up.
+/// Per `ADR-0110`, any valid interactive session satisfies this check
+/// regardless of session age; scoped automation credentials (`automation_scopes`)
+/// never satisfy it.
 ///
 /// # Errors
-/// Returns [`ApiError::reauthentication_required`] for stale sessions or
-/// automation credentials.
+/// Returns [`ApiError::forbidden`] for automation credentials or requests
+/// without an interactive authentication session.
 pub fn require_recent(authenticated: &Authenticated) -> Result<(), ApiError> {
-    const RECENT_MS: u64 = 5 * 60 * 1_000;
-    let now = system_now_ms();
-    match authenticated.session_authenticated_at {
-        Some(authenticated_at) if now.saturating_sub(authenticated_at.as_millis()) <= RECENT_MS => {
-            Ok(())
-        }
-        _ => Err(ApiError::reauthentication_required()),
+    if authenticated.automation_scopes.is_some() || authenticated.session_authenticated_at.is_none()
+    {
+        return Err(ApiError::forbidden(
+            "an interactive session is required for this action",
+        ));
     }
+    Ok(())
 }
 
 /// Normalized client source used by anonymous-admission budgets.
@@ -2021,16 +2021,6 @@ pub async fn require_auth(
         }
         Err(error) => return auth_failure(&error),
     };
-    if requires_recent_auth(request.method().as_str(), path) {
-        const RECENT_MS: u64 = 5 * 60 * 1_000;
-        let now_ms = system_now_ms();
-        let recent = session_authenticated_at.is_some_and(|authenticated_at| {
-            now_ms.saturating_sub(authenticated_at.as_millis()) <= RECENT_MS
-        });
-        if !recent {
-            return ApiError::reauthentication_required().into_response();
-        }
-    }
     let curation_route = curation_handler_policy(request.uri().path());
     if let Some(scopes) = &automation_scopes {
         if matches!(
@@ -2568,22 +2558,15 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
     None
 }
 
-/// Destructive/sensitive operations that require a recent interactive proof.
+/// Whether a route requires five-minute recent-authentication step-up.
 ///
-/// Per ADR-0102, recent-authentication step-up applies to account and
-/// storage-administration mutations (alongside handler-level checks on
-/// self-service security endpoints); catalog curation, merge, review, lock,
-/// alias and artwork mutations rely on the governing capability instead.
-///
-/// Automation credentials never satisfy this requirement. The middleware check
-/// runs before body extraction, so it is independent of whether a supplied body
-/// would validate.
+/// Per `ADR-0110`, five-minute recent-authentication step-up is removed across
+/// all endpoints; interactive-only isolation (`interactive_only_admin`,
+/// [`require_recent`]), capability checks, and CSRF/origin enforcement remain
+/// active.
 #[must_use]
-pub fn requires_recent_auth(method: &str, path: &str) -> bool {
-    if method == "GET" || method == "HEAD" {
-        return false;
-    }
-    path.starts_with("/api/v1/admin/accounts") || path.starts_with("/api/v1/admin/storage/")
+pub fn requires_recent_auth(_method: &str, _path: &str) -> bool {
+    false
 }
 
 /// Administrative operations explicitly classified as interactive-only.
@@ -2708,6 +2691,7 @@ impl ApiError {
     }
 
     /// 403 fresh authentication required.
+    #[allow(dead_code)]
     #[must_use]
     pub fn reauthentication_required() -> Self {
         Self {
@@ -3395,12 +3379,12 @@ mod recent_auth_tests {
     }
 
     #[test]
-    fn account_and_storage_admin_writes_still_require_step_up() {
-        assert!(requires_recent_auth(
+    fn account_and_storage_admin_writes_do_not_require_step_up() {
+        assert!(!requires_recent_auth(
             "POST",
             "/api/v1/admin/accounts/invite"
         ));
-        assert!(requires_recent_auth(
+        assert!(!requires_recent_auth(
             "POST",
             "/api/v1/admin/storage/volumes"
         ));
