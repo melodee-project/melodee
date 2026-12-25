@@ -26320,6 +26320,7 @@ async fn curation_entries_and_export_stay_on_the_requested_edition_after_activat
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // explicit edit, stale retry and URL-import cancellation fixture
 async fn curation_parallel_edits_cancel_and_retry_conflict_cleanly() {
     use melodee_api::store::operations;
 
