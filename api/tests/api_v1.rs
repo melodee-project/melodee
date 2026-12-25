@@ -26165,3 +26165,155 @@ async fn curation_missing_csv_neutralizes_formula_cells() {
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+async fn curation_entries_and_export_stay_on_the_requested_edition_after_activation() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-edition-paging", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "t16-source",
+                "displayName": "T16 Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+
+    let mut first_edition = None;
+    for (edition, rows) in [("one", 3), ("two", 4)] {
+        let mut text =
+            String::from("| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n");
+        for index in 0..rows {
+            text.push_str(&format!(
+                "| {} | T16 Artist | T16 Release {index} | 1980 |\n",
+                index + 1
+            ));
+        }
+        let (status, import) = harness
+            .json(
+                "POST",
+                "/api/v1/admin/curation-imports",
+                Some(&harness.token_a),
+                Some(json!({
+                    "inputKind": "paste",
+                    "text": text,
+                    "metadata": {
+                        "sourceKey": "t16-source",
+                        "sourceName": "T16 Source",
+                        "curationKey": "t16-list",
+                        "editionKey": edition,
+                        "title": "T16 List",
+                        "classification": "editorial",
+                        "ordering": "ranked",
+                        "scoringSuggested": true,
+                        "tags": [],
+                        "exclusions": []
+                    }
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{import}");
+        let import_id = import["id"].as_str().expect("import id");
+        let (status, applied) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+                Some(&harness.token_a),
+                Some(json!({"expectedRevision": 1})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{applied}");
+        if first_edition.is_none() {
+            first_edition = Some(
+                applied["editionId"]
+                    .as_str()
+                    .expect("first edition")
+                    .to_owned(),
+            );
+        }
+    }
+    let first_edition = first_edition.expect("first edition");
+    let curation_id = sqlx::query_scalar::<_, String>(
+        "SELECT public_id::text FROM curation WHERE curation_key = 't16-list'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("curation id");
+
+    let (status, first_page) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/curations/{curation_id}/entries?editionId={first_edition}&limit=2&offset=0"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first_page}");
+    assert_eq!(first_page["editionId"], first_edition);
+    assert_eq!(first_page["total"], 3);
+    assert_eq!(
+        first_page["entries"].as_array().expect("first page").len(),
+        2
+    );
+    let (status, second_page) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/curations/{curation_id}/entries?editionId={first_edition}&limit=2&offset=2"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second_page}");
+    assert_eq!(second_page["editionId"], first_edition);
+    assert_eq!(
+        second_page["entries"]
+            .as_array()
+            .expect("second page")
+            .len(),
+        1
+    );
+    let (status, active_page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}/entries?limit=2"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{active_page}");
+    assert_ne!(active_page["editionId"], first_edition);
+    assert_eq!(active_page["total"], 4);
+    let (status, exported) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}/export"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{exported}");
+    assert_eq!(exported["editionKey"], "two");
+    assert_eq!(
+        exported["entries"]
+            .as_array()
+            .expect("exported entries")
+            .len(),
+        4
+    );
+
+    harness.cleanup().await;
+}

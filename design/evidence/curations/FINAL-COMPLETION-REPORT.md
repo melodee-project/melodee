@@ -68,7 +68,7 @@ current evidence state:
 | T13 | PASS | synchronous merge repointing and coalesced reconcile job |
 | T14 | PARTIAL | 87/100 with 10 Ignored now asserted (actual 87.0%, adjusted 96.7%, zero-eligible null); explicit unavailable/unresolved/ambiguous variants open |
 | T15 | PASS | 48 Playwright tests, 200% reflow, keyboard tabs, artwork fallback, denial and conflict; 219 overflow checks; 146 axe combinations |
-| T16 | PARTIAL | Curation authorization and conflicts; export while paging journey open |
+| T16 | PARTIAL | edition-pinned paging across activation and active-edition export asserted; expired snapshot/credential-retry and unauthorized-facet cases open |
 | T17 | PASS | behavioral admin-operation authorization and Curation read/write test |
 | T18 | PARTIAL | blocked destination, redirect loop/cross-host revalidation, credential URL, slow-origin timeout, spreadsheet import formulas and CSV export formula neutralization now tested; mixed-DNS and live script smoke remain |
 | T19 | PARTIAL | coalesced job and stale conflict tests; parallel edit/cancel/retry matrix open |
