@@ -102,7 +102,7 @@ restored 550,000 synthetic Tracks. Full details and plans:
 - T16's snapshot case uses explicit `editionId` binding rather than an expiring
   cursor: an old edition reads stably and an unknown edition returns 404 instead
   of silently falling back.
-- The full `make check` passes at commit `bce81a4` (API, Admin UI, Auth UI, CLI;
+- The full `make check` passes at commit `395b542` (API, Admin UI, Auth UI, CLI;
   API 41 checks, CLI 18 checks, Admin UI 48 Playwright tests, 313 unit tests).
 - The remaining caveats are environment or scope limitations, not unverified
   acceptance scenarios. No live third-party publisher fetch, real media library,

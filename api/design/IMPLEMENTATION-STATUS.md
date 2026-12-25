@@ -8,7 +8,7 @@
 | Curation domain, schema, import, matching, reconciliation, bounded fetch and refresh | VERIFIED implementation | Curation database suite; domain expected-score tests; fetch/extraction tests; full API gate |
 | Curation admin HTTP + CLI parity | VERIFIED implementation | 319 paths / 387 operations / 216 administrative / 526 schemas; CLI gate and contract check |
 | Admin UI Curation surfaces | VERIFIED | Admin UI gate, 219-check overflow sweep, 146-combination axe sweep and Curation visual route rendering; 48 Playwright tests including 200% zoom/keyboard journeys |
-| S9 end-to-end qualification and scale | VERIFIED | [acceptance ledger](../../design/evidence/curations/acceptance-ledger.md); all T01–T25 PASS; `make check` passed at `bce81a4` |
+| S9 end-to-end qualification and scale | VERIFIED | [acceptance ledger](../../design/evidence/curations/acceptance-ledger.md); all T01–T25 PASS; `make check` passed at `395b542` |
 
 The feature is not released or production-qualified. The ledger records all
 T01–T25 as PASS with the documented T20 caveats (JSON unbounded default and
