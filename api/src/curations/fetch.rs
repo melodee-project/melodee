@@ -337,10 +337,8 @@ pub async fn fetch_document(
             .timeout(timeout)
             .redirect(reqwest::redirect::Policy::none())
             .user_agent("melodee-curation/1");
-        if lookup_name.parse::<std::net::IpAddr>().is_err()
-            && let Some(first) = resolved.first()
-        {
-            builder = builder.resolve(&host, *first);
+        if lookup_name.parse::<std::net::IpAddr>().is_err() {
+            builder = builder.resolve_to_addrs(&host, &resolved);
         }
         let client = builder
             .build()
@@ -657,5 +655,24 @@ mod tests {
             }
             FetchOutcome::NotModified { .. } => panic!("initial fetch must be modified"),
         }
+    }
+
+    #[tokio::test]
+    async fn allowlisted_localhost_resolution_is_checked_before_pinning() {
+        let url = serve_once("<html><body>localhost source</body></html>", "text/html").await;
+        let parsed = Url::parse(&url).expect("local URL");
+        let localhost = format!(
+            "http://localhost:{}/page",
+            parsed.port().expect("local port")
+        );
+        let settings = CurationFetchSettings {
+            allowed_hosts: vec!["localhost".to_owned()],
+            ..CurationFetchSettings::default()
+        };
+        let outcome = fetch_document(&settings, &localhost, None, None).await;
+        assert!(
+            outcome.is_ok(),
+            "an allowlisted localhost target should resolve and fetch: {outcome:?}"
+        );
     }
 }
