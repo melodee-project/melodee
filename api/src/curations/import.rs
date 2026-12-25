@@ -161,7 +161,7 @@ pub struct PortableCuration {
     #[serde(default)]
     pub exclusions: Vec<String>,
     /// Forward-compatible extension data.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extensions: Option<Value>,
 }
 
@@ -212,6 +212,7 @@ pub struct ImportMetadata {
     /// Exclusions.
     pub exclusions: Vec<String>,
     /// Extension data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extensions: Option<Value>,
 }
 
@@ -1786,5 +1787,39 @@ mod tests {
             assert_eq!(parsed.rows[2].printed_artist, "Tool");
             assert_eq!(parsed.rows[2].printed_year, Some(2006));
         }
+    }
+
+    #[test]
+    fn import_metadata_omits_unset_extensions_from_json() {
+        let mut metadata = ImportMetadata {
+            source_key: "local".to_owned(),
+            source_name: "Local import".to_owned(),
+            curation_key: "test".to_owned(),
+            edition_key: "initial".to_owned(),
+            title: "Test".to_owned(),
+            classification: "editorial".to_owned(),
+            ordering: "ranked".to_owned(),
+            scoring_suggested: true,
+            curator: None,
+            source_url: None,
+            period: None,
+            market: None,
+            criteria: None,
+            updated: None,
+            published: None,
+            genre: None,
+            tags: Vec::new(),
+            expected_size: None,
+            weight_suggested: None,
+            description: None,
+            exclusions: Vec::new(),
+            extensions: None,
+        };
+        let without_ext = serde_json::to_value(&metadata).expect("serialize without extensions");
+        assert!(without_ext.get("extensions").is_none(), "{without_ext}");
+
+        metadata.extensions = Some(serde_json::json!({"source": "test"}));
+        let with_ext = serde_json::to_value(&metadata).expect("serialize with extensions");
+        assert_eq!(with_ext.get("extensions"), Some(&serde_json::json!({"source": "test"})));
     }
 }

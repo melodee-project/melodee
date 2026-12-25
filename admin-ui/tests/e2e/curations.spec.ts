@@ -90,4 +90,31 @@ test.describe("curation management and reports", () => {
     await expect(page).not.toHaveURL(/tab=missing/);
     await expect(page).not.toHaveURL(/sort=score/);
   });
+
+  test("curation import creates a staged draft from pasted text, renders diagnostics, and publishes", async ({
+    page,
+  }) => {
+    await go(page, "/library/curations/import");
+    await expectShell(page);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Import a Curation" }),
+    ).toBeVisible();
+
+    await page.getByRole("combobox", { name: "Input" }).click();
+    await page.getByRole("option", { name: "Paste text" }).click();
+    await page
+      .getByLabel(/Pasted list/i)
+      .fill(
+        "Rank|Artist|Release|Year\n1|Dream Theater|Scenes from a Memory|1999\n55|Opeth|Deliverance & Damnation|2002-2003\n",
+      );
+    await page.getByRole("button", { name: "Create draft" }).click();
+
+    await expect(page.getByRole("heading", { name: "Staged draft" })).toBeVisible();
+    await expect(page.getByText("Scenes from a Memory")).toBeVisible();
+    await expect(page.getByText("Deliverance & Damnation")).toBeVisible();
+    await expect(page.getByText(/invalid_year/)).toBeVisible();
+
+    await page.getByRole("button", { name: "Publish revision" }).click();
+    await expect(page.getByRole("link", { name: "Open the Curation" })).toBeVisible();
+  });
 });

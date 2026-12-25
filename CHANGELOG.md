@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed `GET /api/v1/admin/curation-imports/{importId}` omitting unset `metadata.extensions` rather than serializing `null`, matching the pinned OpenAPI `CurationMetadata` schema (`ADR-0109`).
 - Fixed Curation CSV/delimited and Paste Text imports to auto-detect common delimiters (`|`, `,`, `\t`, `;`), accept `Album` and `Band`/`Performer` header aliases, return actionable parsing errors and row-level diagnostic values, and surface HTTP 400 validation details in the Admin UI (`ADR-0107`, `ADR-0109`).
 - Fixed Curation membership cards so active memberships carry current status rather than historical labels while archived or older-edition memberships are marked historical (`ADR-0106`).
 - Fixed `reports/acclaim` to honor `limit` when `includeBoundaryTies` is false and to rank peers by contributing Curation count (`ADR-0106`, `ADR-0108`, `ADR-0109`).

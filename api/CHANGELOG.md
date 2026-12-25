@@ -18,6 +18,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- Fixed `ImportMetadata.extensions` (and `PortableCuration.extensions`) serialization to omit unset `None` values rather than emitting `null`, matching the pinned `CurationMetadata` OpenAPI contract (`ADR-0109`).
 - Improved Curation delimited and Paste Text parsing (`parse_delimited`, `parse_paste`) to auto-detect `,`, `\t`, `|`, and `;` delimiters, recognize `Album`/`Band`/`Performer` header aliases, reject unrecognized headers or header-only files with actionable hints, and include offending cell values in row diagnostics (`ADR-0107`, `ADR-0109`).
 - Fixed Curation membership cards so active memberships are not marked historical while archived or older-edition memberships carry the historical label (`ADR-0106`).
 - Fixed `GET /api/v1/admin/reports/acclaim` to honor `limit` when `includeBoundaryTies` is false and aligned global tie-breaking to use contributing scoring Curation count (`scoring_count`) descending (`ADR-0106`, `ADR-0108`, `ADR-0109`).

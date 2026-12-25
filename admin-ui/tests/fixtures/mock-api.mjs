@@ -37,6 +37,7 @@ const state = {
   inbox: data.notificationsInbox.map((item) => ({ ...item })),
   deliveries: data.deliveries.map((item) => ({ ...item })),
   controls: data.controls.map((control) => ({ ...control })),
+  curationImports: new Map(),
 };
 
 const scaleArtistId = "9b571248-0000-4000-8000-000000000200";
@@ -1544,6 +1545,141 @@ const server = createServer(async (request, response) => {
     }
     if (method === "GET" && pathname === "/api/v1/admin/curation-sources") {
       respond(200, empty ? [] : [data.curationSource]);
+      return;
+    }
+    if (method === "POST" && pathname === "/api/v1/admin/curation-imports") {
+      const text = typeof body?.text === "string" ? body.text.trim() : "";
+      if (body?.inputKind === "paste" && text === "invalid") {
+        respond(
+          400,
+          errorBody(
+            "invalid_import",
+            "unsupported import: no Curation table or list rows were found",
+          ),
+        );
+        return;
+      }
+      const id = "d65ee48c-0000-4000-8000-000000001401";
+      const metadata = {
+        sourceKey: body?.metadata?.sourceKey ?? "local",
+        sourceName: body?.metadata?.sourceName ?? "Local import",
+        curationKey: body?.metadata?.curationKey ?? "imported-curation",
+        editionKey: body?.metadata?.editionKey ?? "initial",
+        title: body?.metadata?.title ?? "Imported Curation",
+        classification: body?.metadata?.classification ?? "editorial",
+        ordering: body?.metadata?.ordering ?? "ranked",
+        scoringSuggested: Boolean(body?.metadata?.scoringSuggested ?? true),
+        tags: Array.isArray(body?.metadata?.tags) ? body.metadata.tags : [],
+        exclusions: Array.isArray(body?.metadata?.exclusions)
+          ? body.metadata.exclusions
+          : [],
+      };
+      const detail = {
+        id,
+        revision: 1,
+        status: "staged",
+        metadata,
+        rows: [
+          {
+            lineNumber: 2,
+            sourcePosition: 1,
+            sourceRank: 1,
+            rawRankLabel: null,
+            tier: null,
+            printedArtist: "Dream Theater",
+            printedRelease: "Scenes from a Memory",
+            printedYear: 1999,
+            rawExcerpt: "1 | Dream Theater | Scenes from a Memory | 1999",
+            pageLocator: null,
+            mbReleaseGroupId: null,
+            mbReleaseId: null,
+            mbArtistId: null,
+            diagnostic: null,
+            excludedReason: null,
+            note: null,
+            targets: [],
+            included: true,
+          },
+          {
+            lineNumber: 3,
+            sourcePosition: 2,
+            sourceRank: 55,
+            rawRankLabel: null,
+            tier: null,
+            printedArtist: "Opeth",
+            printedRelease: "Deliverance & Damnation",
+            printedYear: null,
+            rawExcerpt: "55 | Opeth | Deliverance & Damnation | 2002-2003",
+            pageLocator: null,
+            mbReleaseGroupId: null,
+            mbReleaseId: null,
+            mbArtistId: null,
+            diagnostic: "year '2002-2003' is not a valid integer",
+            excludedReason: null,
+            note: null,
+            targets: [],
+            included: true,
+          },
+        ],
+        diagnostics: [
+          {
+            code: "invalid_year",
+            line: 3,
+            field: "year",
+            message: "year '2002-2003' is not a valid integer",
+          },
+        ],
+        curationId: null,
+        errorCode: null,
+      };
+      state.curationImports.set(id, detail);
+      respond(200, { id, revision: 1, status: "staged", jobId: null });
+      return;
+    }
+    if (
+      method === "GET" &&
+      /^\/api\/v1\/admin\/curation-imports\/[^/]+$/.test(pathname)
+    ) {
+      const id = pathname.split("/")[5];
+      const detail = state.curationImports.get(id);
+      if (!detail) notFound();
+      else respond(200, detail);
+      return;
+    }
+    if (
+      method === "POST" &&
+      /^\/api\/v1\/admin\/curation-imports\/[^/]+\/apply$/.test(pathname)
+    ) {
+      const id = pathname.split("/")[5];
+      const detail = state.curationImports.get(id);
+      if (!detail) {
+        notFound();
+        return;
+      }
+      detail.status = "published";
+      detail.revision += 1;
+      detail.curationId = data.curationDetail.id;
+      respond(200, {
+        curationId: data.curationDetail.id,
+        editionId: data.curationDetail.id,
+        revision: detail.revision,
+        unchanged: false,
+      });
+      return;
+    }
+    if (
+      method === "POST" &&
+      /^\/api\/v1\/admin\/curation-imports\/[^/]+\/cancel$/.test(pathname)
+    ) {
+      const id = pathname.split("/")[5];
+      const detail = state.curationImports.get(id);
+      if (!detail) {
+        notFound();
+        return;
+      }
+      detail.status = "cancelled";
+      detail.revision += 1;
+      respond(200, detail);
       return;
     }
     if (method === "GET" && pathname === "/api/v1/admin/curation-policies") {

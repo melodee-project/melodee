@@ -136,7 +136,8 @@ describe("error normalization", () => {
       {
         error: {
           code: "invalid_import",
-          message: "invalid delimited input: no recognized Curation columns in header (Foo)",
+          message:
+            "invalid delimited input: no recognized Curation columns in header (Foo)",
         },
       },
       400,

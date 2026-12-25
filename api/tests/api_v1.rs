@@ -24888,6 +24888,7 @@ async fn curation_example_review_csv_and_chronological_html_import_via_http() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{csv_detail}");
+    assert!(csv_detail["metadata"].get("extensions").is_none(), "{csv_detail}");
     let csv_rows = csv_detail["rows"].as_array().expect("csv rows");
     assert_eq!(csv_rows.len(), 3, "{csv_detail}");
     assert_eq!(csv_rows[0]["printedArtist"], "North Window");
@@ -24937,6 +24938,7 @@ async fn curation_example_review_csv_and_chronological_html_import_via_http() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{html_detail}");
+    assert!(html_detail["metadata"].get("extensions").is_none(), "{html_detail}");
     let html_rows = html_detail["rows"].as_array().expect("html rows");
     assert_eq!(html_rows.len(), 2, "{html_detail}");
     assert_eq!(html_rows[0]["printedArtist"], "The Beatles");
@@ -24969,6 +24971,199 @@ async fn curation_example_review_csv_and_chronological_html_import_via_http() {
     assert_eq!(detail["entryCount"], 2);
 
     harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn curation_endpoints_match_openapi_response_schemas() {
+    use melodee_api::store::operations;
+
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+
+    let harness = Harness::create("curation-contract", 1, 1).await;
+    for capability in ["admin_catalog", "admin_reports"] {
+        operations::grant_capability(&harness.db.pool, harness.account_a, capability, "test")
+            .await
+            .expect("grant capability");
+    }
+
+    let mut failures: Vec<String> = Vec::new();
+    let mut check = |path: &str, method: &str, status: StatusCode, body: &Value| {
+        if status != StatusCode::OK {
+            failures.push(format!("{method} {path} returned {status}: {body}"));
+            return;
+        }
+        if let Err(errors) = validate_against_published(&document, path, method, 200, body) {
+            failures.push(format!("{method} {path} 200 schema errors: {errors:?}\n{body}"));
+        }
+    };
+
+    let paste_payload = |curation_key: &str| {
+        json!({
+            "inputKind": "paste",
+            "text": "Rank|Artist|Release|Year\n1|North Window|Paper Satellites|1980\n2|The Intervals|Signal Fires|1980\n",
+            "metadata": {
+                "sourceKey": "contract-source",
+                "sourceName": "Contract Source",
+                "curationKey": curation_key,
+                "editionKey": "initial",
+                "title": "Contract Curation",
+                "classification": "editorial",
+                "ordering": "ranked",
+                "scoringSuggested": true,
+                "tags": [],
+                "exclusions": []
+            }
+        })
+    };
+
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(paste_payload("contract-curation-1")),
+        )
+        .await;
+    check("/api/v1/admin/curation-imports", "post", status, &created);
+    let import_id = created["id"].as_str().expect("import id").to_owned();
+
+    let (status, list) = harness
+        .json("GET", "/api/v1/admin/curation-imports", Some(&harness.token_a), None)
+        .await;
+    check("/api/v1/admin/curation-imports", "get", status, &list);
+
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curation-imports/{import_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    check(
+        "/api/v1/admin/curation-imports/{import_id}",
+        "get",
+        status,
+        &detail,
+    );
+
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    check(
+        "/api/v1/admin/curation-imports/{import_id}/apply",
+        "post",
+        status,
+        &applied,
+    );
+    let curation_id = applied["curationId"].as_str().expect("curation id").to_owned();
+
+    let (status, created_two) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(paste_payload("contract-curation-2")),
+        )
+        .await;
+    check("/api/v1/admin/curation-imports", "post", status, &created_two);
+    let cancel_id = created_two["id"].as_str().expect("cancel id").to_owned();
+
+    let (status, cancelled) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{cancel_id}/cancel"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    check(
+        "/api/v1/admin/curation-imports/{import_id}/cancel",
+        "post",
+        status,
+        &cancelled,
+    );
+
+    let (status, curations) = harness
+        .json("GET", "/api/v1/admin/curations", Some(&harness.token_a), None)
+        .await;
+    check("/api/v1/admin/curations", "get", status, &curations);
+
+    let (status, curation_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    check(
+        "/api/v1/admin/curations/{curation_id}",
+        "get",
+        status,
+        &curation_detail,
+    );
+
+    let (status, entries) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}/entries"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    check(
+        "/api/v1/admin/curations/{curation_id}/entries",
+        "get",
+        status,
+        &entries,
+    );
+
+    let (status, editions) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}/editions"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    check(
+        "/api/v1/admin/curations/{curation_id}/editions",
+        "get",
+        status,
+        &editions,
+    );
+
+    for path in [
+        "/api/v1/admin/curation-sources",
+        "/api/v1/admin/curation-policies",
+        "/api/v1/admin/reports/acclaim",
+        "/api/v1/admin/reports/curation-missing",
+        "/api/v1/admin/reports/curations/overview",
+        "/api/v1/admin/reports/curations/progress",
+        "/api/v1/admin/reports/curations/views",
+    ] {
+        let (status, body) = harness
+            .json("GET", path, Some(&harness.token_a), None)
+            .await;
+        check(path, "get", status, &body);
+    }
+
+    harness.cleanup().await;
+    assert!(
+        failures.is_empty(),
+        "Curation OpenAPI schema mismatches:\n{}",
+        failures.join("\n---\n")
+    );
 }
 
 async fn insert_available_curation_release(
