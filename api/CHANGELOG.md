@@ -23,6 +23,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- Added migration `0127_media_asset_digest_lookup` (`media_asset_digest_lookup_idx (digest_algorithm, content_digest)`) and rewrote `catalog::digest_owners` and `catalog::asset_facts_by_digest` with `UNION` CTEs so both published and source digest lookups use index scans instead of scanning `media_asset` (`ADR-0057`).
 - Fixed `POST /api/v1/admin/curation-imports` so `inputKind: "json"` works without supplying redundant outer `metadata`, and added upfront `validate_import_metadata` checks in staging/publish to return HTTP 422 (`invalid_input`) instead of PostgreSQL CHECK constraint errors (`ADR-0106`, `ADR-0107`, `ADR-0109`).
 - Enabled `image/webp` across all remaining image upload and URL fetch paths, including manual artwork URL fetch (`POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch`), automated provider artwork URL fetches (`fetch_for_provider`, `artwork_providers`, `artwork_manager`, `musicbrainz`), and account avatars (`prepare_avatar`, `/api/v1/profile/avatar`, `/api/v1/admin/accounts/{account_id}/avatar`, `/api/v1/public/profiles/{identifier}/avatar`) (`ADR-0049`, `ADR-0096`, `ADR-0100`).
 - Fixed `ImportMetadata.extensions` (and `PortableCuration.extensions`) serialization to omit unset `None` values rather than emitting `null`, matching the pinned `CurationMetadata` OpenAPI contract (`ADR-0109`).

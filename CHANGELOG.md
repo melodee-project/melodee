@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Added database migration `0127` (`media_asset_digest_lookup_idx`) and rewrote `catalog::digest_owners` and `catalog::asset_facts_by_digest` to use indexed `UNION` lookups rather than scanning `media_asset`, eliminating >1s slow-query ingestion warnings (`ADR-0057`).
 - Fixed unmatched Release entries on the Admin UI Curation detail page (table and grid views) rendering the Curation's custom cover instead of a neutral Release cover placeholder (`ADR-0109`).
 - Enabled WebP (`image/webp`) across all remaining image upload and URL fetch paths, including manual artwork URL fetches, automated provider artwork fetches, account avatar uploads/downloads, and Admin UI/CLI avatar workflows (`ADR-0049`, `ADR-0096`, `ADR-0100`).
 - Fixed Admin UI HTTP 422 error display to surface server validation messages, disabled `Publish revision` when a Curation draft has unresolved diagnostics, and added an `Edit input` action to return to the source form with entered text preserved (`ADR-0107`, `ADR-0109`).
