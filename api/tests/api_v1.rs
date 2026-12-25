@@ -27018,3 +27018,120 @@ async fn curation_live_edition_ambiguity_does_not_auto_link() {
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // two releases sharing one conflicting MusicBrainz release group
+async fn curation_conflicting_release_group_ids_do_not_auto_link() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-group-conflict", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "group-source",
+                "displayName": "Group Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+    let group =
+        sqlx::types::Uuid::parse_str("8a8a0000-0000-4000-8000-000000000001").expect("group uuid");
+    insert_available_curation_release(&harness.db.pool, "Group Artist", "Group Release 1", 1980)
+        .await;
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "json",
+                "fileName": "group-list.melodee-curation.json",
+                "text": json!({
+                    "formatVersion": 1,
+                    "sourceKey": "group-source",
+                    "sourceName": "Group Source",
+                    "curationKey": "group-list",
+                    "editionKey": "initial",
+                    "title": "Group List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "entries": [{
+                        "position": 1,
+                        "rank": 1,
+                        "artist": "Group Artist",
+                        "release": "Group Release 1",
+                        "year": 1980,
+                        "tier": null,
+                        "raw": "1. Group Artist - Group Release 1",
+                        "musicbrainzReleaseGroupId": group.to_string()
+                    }]
+                }).to_string(),
+                "metadata": {
+                    "sourceKey": "group-source",
+                    "sourceName": "Group Source",
+                    "curationKey": "group-list",
+                    "editionKey": "initial",
+                    "title": "Group List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+    let reference: sqlx::types::Uuid = sqlx::query_scalar(
+        "SELECT r.public_id FROM curation_reference r \
+         JOIN curation_entry_target t ON t.reference_id = r.id \
+         JOIN curation_entry e ON e.id = t.entry_id \
+         JOIN curation_edition ed ON ed.id = e.edition_id \
+         JOIN curation c ON c.id = ed.curation_id WHERE c.public_id = $1",
+    )
+    .bind(sqlx::types::Uuid::parse_str(curation_id).expect("curation uuid"))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("reference");
+    sqlx::query("UPDATE curation_reference SET mb_release_group_id = $2 WHERE public_id = $1")
+        .bind(reference)
+        .bind(group)
+        .execute(&harness.db.pool)
+        .await
+        .expect("reference group");
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curation-references/{reference}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert!(
+        detail["releaseId"].is_null(),
+        "a conflicting release-group identifier must prevent auto-link"
+    );
+
+    harness.cleanup().await;
+}
