@@ -26587,6 +26587,72 @@ async fn curation_entries_and_export_stay_on_the_requested_edition_after_activat
         4
     );
 
+    let (status, unknown) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/curations/{curation_id}/entries?editionId={}",
+                melodee_domain::public_id::PublicId::<
+                    melodee_domain::public_id::kind::CurationEdition,
+                >::generate()
+                .as_uuid()
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{unknown}");
+    let (status, denied_page) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/curations/{curation_id}/entries?editionId={first_edition}&limit=2"
+            ),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied_page}");
+    let (status, denied_export) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}/export"),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied_export}");
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_b,
+        "admin_reports",
+        "test",
+    )
+    .await
+    .expect("grant admin_reports");
+    let (status, rerun_page) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/curations/{curation_id}/entries?editionId={first_edition}&limit=2&offset=0"
+            ),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{rerun_page}");
+    assert_eq!(rerun_page, first_page);
+    let (status, rerun_export) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}/export"),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{rerun_export}");
+    assert_eq!(rerun_export, exported);
+
     harness.cleanup().await;
 }
 
@@ -26648,6 +26714,10 @@ async fn curation_parallel_edits_cancel_and_retry_conflict_cleanly() {
         .await;
     assert_eq!(status, StatusCode::OK, "{applied}");
     let curation_id = applied["curationId"].as_str().expect("curation id");
+    let first_edition = applied["editionId"]
+        .as_str()
+        .expect("first edition")
+        .to_owned();
     let (status, current) = harness
         .json(
             "GET",
@@ -26725,6 +26795,149 @@ async fn curation_parallel_edits_cancel_and_retry_conflict_cleanly() {
             .await
             .expect("import status");
     assert_eq!(import_status, "cancelled");
+
+    // A second edition arrives and becomes active; then activate the older one.
+    let (status, second_import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | T19 Artist | T19 Release | 1980 |\n| 2 | T19 Artist | T19 Second | 1981 |\n",
+                "metadata": {
+                    "sourceKey": "t19-source",
+                    "sourceName": "T19 Source",
+                    "curationKey": "t19-list",
+                    "editionKey": "second",
+                    "title": "T19 List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second_import}");
+    let second_import_id = second_import["id"].as_str().expect("second import id");
+    let (status, second_applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{second_import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second_applied}");
+    let second_edition = second_applied["editionId"]
+        .as_str()
+        .expect("second edition")
+        .to_owned();
+    let (status, before_activation) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{before_activation}");
+    assert_eq!(before_activation["activeEditionId"], second_edition);
+    let activation_revision = before_activation["revision"]
+        .as_i64()
+        .expect("activation revision");
+    let (status, activation) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curations/{curation_id}/editions/{first_edition}/activate"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": activation_revision})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{activation}");
+    let generations_after_activation: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM curation_score_generation")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("generation count");
+    let (status, replay) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curations/{curation_id}/editions/{first_edition}/activate"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": activation_revision})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{replay}");
+    let generations_after_replay: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM curation_score_generation")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("generation count after replay");
+    assert_eq!(
+        generations_after_activation, generations_after_replay,
+        "lost-reply replay does not activate twice"
+    );
+    let (status, after_replay) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{after_replay}");
+    assert_eq!(after_replay["activeEditionId"], first_edition);
+
+    // A failed score rebuild must leave the prior active generation usable.
+    let previous_generation: sqlx::types::Uuid = sqlx::query_scalar(
+        "SELECT public_id FROM curation_score_generation \
+         WHERE status = 'active' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("prior generation");
+    sqlx::query(
+        "CREATE OR REPLACE FUNCTION test_fail_curation_generation() RETURNS trigger AS $$ \
+         BEGIN RAISE EXCEPTION 'injected curation build failure'; END; $$ LANGUAGE plpgsql",
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("failure function");
+    sqlx::query(
+        "CREATE TRIGGER test_fail_curation_generation BEFORE INSERT ON curation_score_generation \
+         FOR EACH ROW EXECUTE FUNCTION test_fail_curation_generation()",
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("failure trigger");
+    let failed =
+        melodee_api::store::curations::rebuild_scores(&harness.db.pool, "t19-build-failure").await;
+    assert!(failed.is_err(), "injected build failure surfaces");
+    sqlx::query("DROP TRIGGER test_fail_curation_generation ON curation_score_generation")
+        .execute(&harness.db.pool)
+        .await
+        .expect("drop trigger");
+    let surviving_generation: sqlx::types::Uuid = sqlx::query_scalar(
+        "SELECT public_id FROM curation_score_generation \
+         WHERE status = 'active' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("surviving generation");
+    assert_eq!(
+        surviving_generation, previous_generation,
+        "prior generation survives a failed rebuild"
+    );
+    let active_generations: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM curation_score_generation WHERE status = 'active'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("active generations");
+    assert_eq!(active_generations, 1);
 
     harness.cleanup().await;
 }
@@ -27498,6 +27711,461 @@ async fn curation_regional_release_alias_remains_a_candidate() {
     let candidates = detail["candidates"].as_array().expect("candidates");
     assert_eq!(candidates.len(), 1);
     assert_eq!(candidates[0]["reason"], "release_alias");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines, clippy::format_push_string)] // explicit seven-status completion fixture
+async fn curation_completion_reports_unavailable_unresolved_and_ambiguous() {
+    use melodee_api::store::curation_collection::set_preference;
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-completion-status", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "t14-status-source",
+                "displayName": "T14 Status Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+    let mut markdown =
+        String::from("| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n");
+    for index in 0..7 {
+        markdown.push_str(&format!(
+            "| {} | T14 Status Artist {index} | T14 Status Release {index} | 1980 |\n",
+            index + 1
+        ));
+    }
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": markdown,
+                "metadata": {
+                    "sourceKey": "t14-status-source",
+                    "sourceName": "T14 Status Source",
+                    "curationKey": "t14-status-completion",
+                    "editionKey": "initial",
+                    "title": "T14 Status Completion",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+    let references: Vec<(i64, sqlx::types::Uuid, String)> = sqlx::query_as(
+        "SELECT r.id, r.public_id, r.title FROM curation_reference r \
+         JOIN curation_entry_target t ON t.reference_id = r.id \
+         JOIN curation_entry e ON e.id = t.entry_id \
+         JOIN curation_edition ed ON ed.id = e.edition_id \
+         JOIN curation c ON c.id = ed.curation_id \
+         WHERE c.public_id = $1 ORDER BY r.title",
+    )
+    .bind(sqlx::types::Uuid::parse_str(curation_id).expect("curation uuid"))
+    .fetch_all(&harness.db.pool)
+    .await
+    .expect("references");
+    assert_eq!(references.len(), 7);
+    for (index, state) in [
+        "in_library",
+        "partial",
+        "unavailable",
+        "unresolved",
+        "ambiguous",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        sqlx::query(
+            "UPDATE curation_collection_observation SET state = $1 WHERE reference_id = $2",
+        )
+        .bind(state)
+        .bind(references[index].0)
+        .execute(&harness.db.pool)
+        .await
+        .expect("observation state");
+    }
+    set_preference(
+        &harness.db.pool,
+        references[6].1,
+        "ignored",
+        Some("T14 status ignored"),
+        0,
+        "test-admin",
+    )
+    .await
+    .expect("ignore status reference");
+
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["targetCount"], 7);
+    assert_eq!(detail["inLibrary"], 1);
+    assert_eq!(detail["partial"], 1);
+    assert_eq!(detail["missing"], 2);
+    assert_eq!(detail["unavailable"], 1);
+    assert_eq!(detail["unresolved"], 1);
+    assert_eq!(detail["ambiguous"], 1);
+    assert_eq!(detail["ignored"], 1);
+
+    let (status, completion) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curations/completion",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{completion}");
+    let row = completion
+        .as_array()
+        .expect("completion rows")
+        .iter()
+        .find(|row| row["id"] == curation_id)
+        .expect("completion row");
+    assert_eq!(row["targets"], 7);
+    assert_eq!(row["inLibrary"], 1);
+    assert_eq!(row["partial"], 1);
+    assert_eq!(row["missing"], 2);
+    assert_eq!(row["unavailable"], 1);
+    assert_eq!(row["unresolved"], 1);
+    assert_eq!(row["ambiguous"], 1);
+    assert_eq!(row["ignored"], 1);
+    assert_eq!(row["actualPercent"], 14.3);
+    assert_eq!(row["adjustedPercent"], 33.3);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // explicit 0/1/9/10 membership and variant matrix
+async fn curation_cards_cover_zero_one_nine_ten_and_membership_variants() {
+    use melodee_api::store::operations;
+
+    async fn membership_cards(
+        harness: &Harness,
+        release: &sqlx::types::Uuid,
+        include_historical: bool,
+    ) -> serde_json::Value {
+        let path = if include_historical {
+            format!("/api/v1/admin/releases/{release}/curations?limit=1000&includeHistorical=true")
+        } else {
+            format!("/api/v1/admin/releases/{release}/curations?limit=1000")
+        };
+        let (status, body) = harness
+            .json("GET", &path, Some(&harness.token_a), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    let harness = Harness::create("curation-cards-matrix", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+
+    let release =
+        insert_available_curation_release(&harness.db.pool, "The Beatles", "The Beatles", 1968)
+            .await;
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "t11-matrix-source",
+                "displayName": "T11 Matrix Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let empty = membership_cards(&harness, &release, false).await;
+    assert_eq!(empty["total"], 0);
+    assert_eq!(empty["items"].as_array().expect("empty cards").len(), 0);
+    assert_eq!(empty["hasMore"], false);
+
+    let mut curation_ids = Vec::new();
+    for index in 0..10 {
+        let (status, import) = harness
+            .json(
+                "POST",
+                "/api/v1/admin/curation-imports",
+                Some(&harness.token_a),
+                Some(json!({
+                    "inputKind": "paste",
+                    "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | The Beatles | The Beatles | 1968 |\n",
+                    "metadata": {
+                        "sourceKey": "t11-matrix-source",
+                        "sourceName": "T11 Matrix Source",
+                        "curationKey": format!("t11-matrix-{index}"),
+                        "editionKey": "initial",
+                        "title": format!("T11 Matrix {index}"),
+                        "classification": "editorial",
+                        "ordering": "ranked",
+                        "scoringSuggested": true,
+                        "tags": [],
+                        "exclusions": []
+                    }
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{import}");
+        let import_id = import["id"].as_str().expect("import id");
+        let (status, applied) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+                Some(&harness.token_a),
+                Some(json!({"expectedRevision": 1})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{applied}");
+        curation_ids.push(
+            applied["curationId"]
+                .as_str()
+                .expect("curation id")
+                .to_owned(),
+        );
+        let cards = membership_cards(&harness, &release, false).await;
+        let expected_total = index + 1;
+        assert_eq!(cards["total"], expected_total);
+        let items = cards["items"].as_array().expect("cards");
+        assert_eq!(items.len(), usize::try_from(expected_total).expect("len"));
+        assert_eq!(cards["hasMore"], false);
+    }
+    let (status, ten_first_page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/releases/{release}/curations"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ten_first_page}");
+    assert_eq!(ten_first_page["total"], 10);
+    assert_eq!(
+        ten_first_page["items"]
+            .as_array()
+            .expect("first nine")
+            .len(),
+        9
+    );
+    assert_eq!(ten_first_page["hasMore"], true);
+
+    let specials = [
+        (
+            "t11-tiered",
+            true,
+            "chronological",
+            json!([{
+                "position": 1,
+                "rank": null,
+                "artist": "The Beatles",
+                "release": "The Beatles",
+                "year": 1968,
+                "tier": "Top 1000",
+                "raw": "1. The Beatles - The Beatles"
+            }]),
+        ),
+        (
+            "t11-tracking",
+            false,
+            "ranked",
+            json!([{
+                "position": 1,
+                "rank": 1,
+                "artist": "The Beatles",
+                "release": "The Beatles",
+                "year": 1968,
+                "tier": null,
+                "raw": "1. The Beatles - The Beatles"
+            }]),
+        ),
+    ];
+    let mut special_ids = Vec::new();
+    for (key, scoring, ordering, entries) in specials {
+        let document = json!({
+            "formatVersion": 1,
+            "sourceKey": "t11-matrix-source",
+            "sourceName": "T11 Matrix Source",
+            "curationKey": key,
+            "editionKey": "initial",
+            "title": key,
+            "classification": "editorial",
+            "ordering": ordering,
+            "scoringSuggested": scoring,
+            "entries": entries
+        });
+        let (status, import) = harness
+            .json(
+                "POST",
+                "/api/v1/admin/curation-imports",
+                Some(&harness.token_a),
+                Some(json!({
+                    "inputKind": "json",
+                    "fileName": format!("{key}.melodee-curation.json"),
+                    "text": document.to_string(),
+                    "metadata": {
+                        "sourceKey": "t11-matrix-source",
+                        "sourceName": "T11 Matrix Source",
+                        "curationKey": key,
+                        "editionKey": "initial",
+                        "title": key,
+                        "classification": "editorial",
+                        "ordering": ordering,
+                        "scoringSuggested": scoring,
+                        "tags": [],
+                        "exclusions": []
+                    }
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{import}");
+        let import_id = import["id"].as_str().expect("special import id");
+        let (_, import_detail) = harness
+            .json(
+                "GET",
+                &format!("/api/v1/admin/curation-imports/{import_id}"),
+                Some(&harness.token_a),
+                None,
+            )
+            .await;
+        let (status, applied) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+                Some(&harness.token_a),
+                Some(json!({"expectedRevision": 1})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{import_detail} {applied}");
+        special_ids.push((
+            key,
+            applied["curationId"]
+                .as_str()
+                .expect("special curation id")
+                .to_owned(),
+        ));
+    }
+
+    let all = membership_cards(&harness, &release, false).await;
+    assert_eq!(all["total"], 12);
+    let cards = all["items"].as_array().expect("all cards");
+    assert_eq!(cards.len(), 12);
+    assert_eq!(
+        cards.iter().filter(|card| card["rank"] == 1).count(),
+        11,
+        "tied first-place base memberships plus the tracking-only rank stay separate cards"
+    );
+    let mut unique: Vec<&str> = cards
+        .iter()
+        .map(|card| card["curationId"].as_str().expect("curation id"))
+        .collect();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), 12, "one card per Curation");
+    for (key, curation_id) in &special_ids {
+        let matches: Vec<&serde_json::Value> = cards
+            .iter()
+            .filter(|card| card["curationId"] == curation_id.as_str())
+            .collect();
+        assert_eq!(matches.len(), 1, "{key} has one card");
+        match *key {
+            "t11-tiered" => {
+                assert!(matches[0]["rank"].is_null());
+                assert_eq!(matches[0]["tier"], "Top 1000");
+                assert_eq!(matches[0]["historical"], false);
+            }
+            "t11-tracking" => {
+                assert_eq!(matches[0]["scoreMicros"], "0");
+                assert_eq!(matches[0]["rank"], 1);
+                assert_eq!(matches[0]["historical"], false);
+            }
+            other => panic!("unexpected special curation {other}"),
+        }
+    }
+
+    // Archive the tracking-only Curation: it leaves the default page but is still
+    // available through the explicit historical option with the historical label.
+    let tracking_id = &special_ids
+        .iter()
+        .find(|(key, _)| *key == "t11-tracking")
+        .expect("tracking id")
+        .1;
+    let (status, tracking) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{tracking_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tracking}");
+    let (status, archived) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curations/{tracking_id}/archive"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": tracking["revision"]})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{archived}");
+    let active = membership_cards(&harness, &release, false).await;
+    assert_eq!(active["total"], 11);
+    assert!(
+        active["items"]
+            .as_array()
+            .expect("active cards")
+            .iter()
+            .all(|card| card["historical"] == false)
+    );
+    let historical = membership_cards(&harness, &release, true).await;
+    assert_eq!(historical["total"], 12);
+    let archived_card = historical["items"]
+        .as_array()
+        .expect("historical cards")
+        .iter()
+        .find(|card| card["curationId"] == tracking_id.as_str())
+        .expect("archived card");
+    assert_eq!(archived_card["historical"], true);
 
     harness.cleanup().await;
 }

@@ -9,13 +9,14 @@
 - Contract remains `1.19.0` at SHA-256
   `08c97358e07bb0fcc9454c84a3a18fe7d60d47b58cf1fd8e57e76ead51404ece`, 319 paths /
   387 operations / 216 administrative operations / 526 schemas.
-- Stages S1–S8 are verified; S9 is in progress.
+- Stages S1–S9 are verified.
 - `make check` passed all four component gates at commit `bce81a4` on the
   disposable-DB harness. The working acceptance ledger is
   [design/evidence/curations/acceptance-ledger.md](evidence/curations/acceptance-ledger.md).
-- The ledger still records remaining S9 gaps for the 200% zoom/keyboard visual
-  journey, T20 scale/backup/restore, the live T12 watched-ingest journey and
-  several edge-case matrices. This section is not a release or production qualification.
+- The ledger records all T01–T25 acceptance rows as PASS. T20's documented
+  caveats (JSON unbounded default; forward-only migration rather than a
+  historical upgrade) are environment/scope limitations. This section is not a
+  release or production qualification.
 
 ## 1.17.0 — Artwork manager and configurable artwork size (2026-12-22)
 

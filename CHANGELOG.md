@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+- Fixed Curation membership cards so active memberships are not marked historical and archived or older-edition memberships carry the historical label (`ADR-0106`).
 - The consolidated missing-Releases CSV export now streams rows with bounded buffers, while JSON paging and the exact four-column CSV remain unchanged (`ADR-0106`).
 - The consolidated missing-Releases report now supports bounded JSON paging (`limit`/`offset`) with an overall total, keeping the first page within its scale target while the exact four-column CSV export remains complete (`ADR-0106`).
 - T20 synthetic scale qualification now also runs against a disposable external PostgreSQL 17 container; all measured route targets pass (global p95 264.735 ms, missing 3.579 ms, selected 589.021 ms) (`ADR-0106`).

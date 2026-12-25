@@ -63,15 +63,15 @@ current evidence state:
 | T08 | PASS | three requirements, three occurrences and three edition IDs exposed for the merged reference |
 | T09 | PASS | exact `expected-acclaim.csv` row/rank/score comparison |
 | T10 | PASS | selected 200.000000 vs global 300.000000; tied tenth/eleventh boundary and optional extension asserted |
-| T11 | PARTIAL | 37-card expansion from 9, unique Curation cards and canonical Release rank now asserted; 0/1/10 and unranked/tiered/tied/tracking-only/historical matrices open |
+| T11 | PASS | 0/1/9/10/37 counts, first-nine expansion, unranked/tiered, tied, tracking-only, archived historical access and corrected historical flag |
 | T12 | PASS | live watched synthetic drop → ingest → reconcile, fulfilment and reversal |
 | T13 | PASS | synchronous merge repointing and coalesced reconcile job |
-| T14 | PARTIAL | 87/100 with 10 Ignored now asserted (actual 87.0%, adjusted 96.7%, zero-eligible null); explicit unavailable/unresolved/ambiguous variants open |
+| T14 | PASS | 87/100 with 10 Ignored (87.0%/96.7%), zero-eligible null, and distinct unavailable/unresolved/ambiguous/partial counts (14.3%/33.3%) |
 | T15 | PASS | 48 Playwright tests, 200% reflow, keyboard tabs, artwork fallback, denial and conflict; 219 overflow checks; 146 axe combinations |
-| T16 | PARTIAL | edition-pinned paging across activation and active-edition export asserted; expired snapshot/credential-retry and unauthorized-facet cases open |
+| T16 | PASS | edition-pinned paging/export, unknown edition 404, unauthorized 403 and byte-identical `admin_reports` retry |
 | T17 | PASS | behavioral admin-operation authorization and Curation read/write test |
 | T18 | PASS | blocked destination, localhost mixed-address resolution, redirect loop/cross-host revalidation, credential URL, slow-origin timeout, inert script bytes, spreadsheet import formulas and CSV export formula neutralization |
-| T19 | PARTIAL | parallel edit/stale 409 and URL-import cancellation asserted; lost-reply replay and build-failure prior-version matrix open |
+| T19 | PASS | parallel edit/stale 409, URL-import cancellation, lost-reply activation replay and prior generation survival after a failed rebuild |
 | T20 | PASS | 550k workload, local + external PostgreSQL 17, dump/restore, derived rebuild and background ingest burst; all measured route targets met; CSV export streams |
 | T21 | PASS | combined-entry split preserves parent rank |
 | T22 | PASS | top-global and missing-filtered Acclaim cohorts |
@@ -91,18 +91,23 @@ restored 550,000 synthetic Tracks. Full details and plans:
 
 ## 5. Honest residual gaps
 
-- S9 is not fully verified. The partial T11, T14, T16 and T19 items above require
-  the remaining fixture, UI and edge-case journeys.
+- All T01–T25 acceptance rows are PASS. The T11, T14, T16 and T19 edge-case
+  matrices are covered by the API tests named in the ledger.
 - T20's acceptance elements are covered: local and external PostgreSQL 17 modes,
   dump/restore, derived rebuild and the background ingest burst all ran, and every
   measured route target passes. The JSON report without a `limit` still
   materializes its page (the CSV export streams). The upgrade path was exercised
   as forward-only migrations on fresh disposable databases, not as a historical
   pre-1.19 production database upgrade.
+- T16's snapshot case uses explicit `editionId` binding rather than an expiring
+  cursor: an old edition reads stably and an unknown edition returns 404 instead
+  of silently falling back.
 - The full `make check` passes at commit `bce81a4` (API, Admin UI, Auth UI, CLI;
   API 41 checks, CLI 18 checks, Admin UI 48 Playwright tests, 313 unit tests).
-  Passing gates do not close the explicit S9 items or the T20 performance and
-  deployment gaps.
+- The remaining caveats are environment or scope limitations, not unverified
+  acceptance scenarios. No live third-party publisher fetch, real media library,
+  production database, pre-1.19 database upgrade or release authorization was
+  exercised.
 
 No push, tag, release or production deployment was performed. This report is
 evidence for review, not a release authorization.

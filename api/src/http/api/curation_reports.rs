@@ -638,7 +638,7 @@ SELECT DISTINCT ON (c.id) c.public_id::text AS curation_id, c.title AS curation_
        rel.public_id::text AS release_id, rel.title AS release_title, \
        COALESCE(o.state, 'missing') AS status, COALESCE(p.preference, 'neutral') AS preference, \
        cc.score_micros, gs.rank AS global_rank, gs.score_micros AS global_score_micros, \
-       (e.id = c.active_edition_id AND c.state = 'active') AS historical \
+       NOT (e.id = c.active_edition_id AND c.state = 'active') AS historical \
 FROM curation c \
 JOIN curation_source s ON s.id = c.source_id \
 JOIN curation_edition e ON e.curation_id = c.id \
