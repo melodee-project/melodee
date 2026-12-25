@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.19.0";
 pub const CONTRACT_SHA256: &str =
-    "f8f6dd4bf28c328137b1f10cd7cb479f31e65137ab02d95545df3d2b24110045";
-pub const OPERATION_COUNT: usize = 385;
+    "f5b4cdde7f76b514bf6123f7b1f19502c2855d068d23b640a227f38c28d8bc95";
+pub const OPERATION_COUNT: usize = 387;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -1008,6 +1008,20 @@ pub const OPERATIONS: &[Operation] = &[
         success_status: Some(200),
     },
     Operation {
+        id: "adminConfirmCurationCandidate",
+        method: "POST",
+        path: "/api/v1/admin/curation-references/{reference_id}/confirm-candidate",
+        tag: "admin",
+        scope: Some("catalog.admin.write"),
+        path_params: &["reference_id"],
+        query_params: &[],
+        request_schema: Some("CurationCandidateDecision"),
+        request_content: &["application/json"],
+        response_schema: Some("CurationCandidateResult"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
         id: "adminListReferenceCurations",
         method: "GET",
         path: "/api/v1/admin/curation-references/{reference_id}/curations",
@@ -1046,6 +1060,20 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: Some("CurationPreferenceBody"),
         request_content: &["application/json"],
         response_schema: Some("CurationMutationResult"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminRejectCurationCandidate",
+        method: "POST",
+        path: "/api/v1/admin/curation-references/{reference_id}/reject-candidate",
+        tag: "admin",
+        scope: Some("catalog.admin.write"),
+        path_params: &["reference_id"],
+        query_params: &[],
+        request_schema: Some("CurationCandidateDecision"),
+        request_content: &["application/json"],
+        response_schema: Some("CurationCandidateResult"),
         response_content: &["application/json"],
         success_status: Some(200),
     },

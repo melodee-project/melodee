@@ -1231,6 +1231,7 @@ export const curationReference = {
   preference: "neutral",
   preferenceRevision: 0,
   memberships: [],
+  candidates: [],
 };
 
 export const curationEntryPage = {

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+- Added discovery-only reference candidate review: alias/relationship candidates are listed on the reference, require explicit confirm or reject, and rejected candidates survive reconciliation; Admin UI exposes the review table (`ADR-0106`, `ADR-0108`).
 - Consolidated missing report JSON now exposes total `occurrences` and the unmet `editionIds` for each reference; the exact four-column CSV export is unchanged (`ADR-0106`, `ADR-0108`).
 - Fetches now try all validated DNS addresses instead of pinning the first result, so allowlisted mixed-resolution hosts fetch correctly while every resolved address is still checked for public reachability (`ADR-0106`, `ADR-0108`).
 - Bounded the global Acclaim report to its requested page and computed the matching total separately, reducing the 100,000-row scale p95 from about 6.0 s to 0.56 s; selected-20 also moved below its 1 s target (`ADR-0106`).

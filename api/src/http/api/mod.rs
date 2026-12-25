@@ -1131,6 +1131,14 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
             post(curations::split_reference),
         )
         .route(
+            "/api/v1/admin/curation-references/{reference_id}/reject-candidate",
+            post(curations::reject_candidate),
+        )
+        .route(
+            "/api/v1/admin/curation-references/{reference_id}/confirm-candidate",
+            post(curations::confirm_candidate),
+        )
+        .route(
             "/api/v1/admin/curation-policies",
             get(curations::get_policy).put(curations::set_policy),
         )

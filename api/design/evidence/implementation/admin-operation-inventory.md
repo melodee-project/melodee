@@ -1,12 +1,12 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.19.0** by `scripts/admin_inventory.py`.
-Total: **214** administrative operations.
+Total: **216** administrative operations.
 
 | Scope | Count |
 |---|---:|
 | `catalog.admin.read` | 51 |
-| `catalog.admin.write` | 78 |
+| `catalog.admin.write` | 80 |
 | `interactive-only` | 32 |
 | `operations.read` | 11 |
 | `operations.write` | 13 |
@@ -85,9 +85,11 @@ Total: **214** administrative operations.
 | `adminSetCurationPolicy` | PUT | `/api/v1/admin/curation-policies` | `catalog.admin.write` | `admin_catalog` |
 | `adminPreviewCurationPolicy` | POST | `/api/v1/admin/curation-policies/preview` | `catalog.admin.read` | `admin_catalog` |
 | `adminGetCurationReference` | GET | `/api/v1/admin/curation-references/{reference_id}` | `catalog.admin.read` | `admin_catalog` |
+| `adminConfirmCurationCandidate` | POST | `/api/v1/admin/curation-references/{reference_id}/confirm-candidate` | `catalog.admin.write` | `admin_catalog` |
 | `adminListReferenceCurations` | GET | `/api/v1/admin/curation-references/{reference_id}/curations` | `catalog.admin.read` | `admin_catalog` |
 | `adminMergeCurationReferences` | POST | `/api/v1/admin/curation-references/{reference_id}/merge` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetCurationPreference` | PUT | `/api/v1/admin/curation-references/{reference_id}/preference` | `catalog.admin.write` | `admin_catalog` |
+| `adminRejectCurationCandidate` | POST | `/api/v1/admin/curation-references/{reference_id}/reject-candidate` | `catalog.admin.write` | `admin_catalog` |
 | `adminSplitCurationReference` | POST | `/api/v1/admin/curation-references/{reference_id}/split` | `catalog.admin.write` | `admin_catalog` |
 | `adminListCurationSources` | GET | `/api/v1/admin/curation-sources` | `catalog.admin.read` | `admin_catalog` |
 | `adminCreateCurationSource` | POST | `/api/v1/admin/curation-sources` | `catalog.admin.write` | `admin_catalog` |

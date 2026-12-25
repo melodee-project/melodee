@@ -197,6 +197,8 @@ import type {
   CurationApplyBody,
   CurationPreferenceBody,
   CurationMergeBody,
+  CurationCandidateDecision,
+  CurationCandidateResult,
   CurationSplitBody,
   CurationEntrySplitBody,
   PortableCuration,
@@ -2798,6 +2800,26 @@ export const splitAdminCurationReference = (
   postJson(
     "adminSplitCurationReference",
     `/api/v1/admin/curation-references/${enc(referenceId)}/split`,
+    body,
+  );
+
+export const rejectAdminCurationCandidate = (
+  referenceId: string,
+  body: CurationCandidateDecision,
+): Promise<CurationCandidateResult> =>
+  postJson(
+    "adminRejectCurationCandidate",
+    `/api/v1/admin/curation-references/${enc(referenceId)}/reject-candidate`,
+    body,
+  );
+
+export const confirmAdminCurationCandidate = (
+  referenceId: string,
+  body: CurationCandidateDecision,
+): Promise<CurationCandidateResult> =>
+  postJson(
+    "adminConfirmCurationCandidate",
+    `/api/v1/admin/curation-references/${enc(referenceId)}/confirm-candidate`,
     body,
   );
 

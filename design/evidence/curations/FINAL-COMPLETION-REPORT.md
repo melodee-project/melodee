@@ -25,7 +25,7 @@ production-qualification authorization.
 - No `BYTEA`/BLOB/large-object columns: 119 SQL files pass the database rule.
 - OpenAPI authority remains `1.19.0`, 317 paths / 385 operations / 214
   administrative operations / 523 schemas, SHA-256
-  `f8f6dd4bf28c328137b1f10cd7cb479f31e65137ab02d95545df3d2b24110045`.
+  `f5b4cdde7f76b514bf6123f7b1f19502c2855d068d23b640a227f38c28d8bc95`.
   Vendored consumers and generated artifacts match; `make contracts-check`,
   `make versions` and the CLI contract count checks pass.
 
@@ -57,8 +57,8 @@ current evidence state:
 | T02 | PASS | CSV/TSV/Markdown/XLSX/JSON parser and staged-invalid-row tests |
 | T03 | PASS | portable round-trip, new-edition archive/restore and non-duplicating import |
 | T04 | PASS | API pre-tab counts, missing tab, search and sort; UI Top-N, Missing, Acclaim sort, grid, reload, Clear filters and 10-row mock collection |
-| T05 | PARTIAL | corroboration and explicit fixture merges; broader alias/relationship/candidate matrix open |
-| T06 | PARTIAL | reference merge/split and combined-entry split; rejected-candidate replay open |
+| T05 | PARTIAL | discovery-only artist-alias candidates, confirm/reject and auto-link withholding now asserted; regional/group/live/member matrix open |
+| T06 | PASS | merge/split, redirect cleanup, preference preservation and durable rejected-candidate behavior |
 | T07 | PASS | byte-exact `expected-missing.csv` and minimum-two case |
 | T08 | PASS | three requirements, three occurrences and three edition IDs exposed for the merged reference |
 | T09 | PASS | exact `expected-acclaim.csv` row/rank/score comparison |

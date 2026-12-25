@@ -2007,6 +2007,24 @@ pub struct ReferenceDto {
     pub preference_revision: i64,
     /// Source memberships.
     pub memberships: Vec<ReferenceMembershipDto>,
+    /// Discovery-only candidate Releases awaiting confirmation.
+    pub candidates: Vec<ReferenceCandidateDto>,
+}
+
+/// One discovery-only candidate Release.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReferenceCandidateDto {
+    /// Candidate Release public id.
+    pub release_id: String,
+    /// Candidate title.
+    pub title: String,
+    /// Candidate main Artist.
+    pub artist: String,
+    /// Candidate original year.
+    pub year: Option<i16>,
+    /// Discovery reason.
+    pub reason: String,
 }
 
 /// `GET /api/v1/admin/curation-references/{reference_id}`
@@ -2078,7 +2096,83 @@ pub async fn reference_detail(
                 status: membership.get("state"),
             })
             .collect(),
+        candidates: crate::store::curation_collection::reference_candidates(
+            api.pool(),
+            id.as_uuid(),
+        )
+        .await
+        .map_err(|error| ApiError::internal(error.reason_code()))?
+        .into_iter()
+        .map(|candidate| ReferenceCandidateDto {
+            release_id: candidate.release_id,
+            title: candidate.title,
+            artist: candidate.artist,
+            year: candidate.year,
+            reason: candidate.reason,
+        })
+        .collect(),
     }))
+}
+
+/// Candidate decision body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CandidateDecisionBody {
+    /// Candidate Release public id.
+    pub candidate_id: String,
+    /// Optional reason.
+    pub reason: Option<String>,
+}
+
+/// `POST /api/v1/admin/curation-references/{reference_id}/reject-candidate`
+pub async fn reject_candidate(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(reference_id): Path<String>,
+    Json(body): Json<CandidateDecisionBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let api = write_api(&state, &authenticated).await?;
+    let reference = path_id::<melodee_domain::public_id::kind::CurationReference>(
+        &reference_id,
+        "curation reference",
+    )?;
+    let candidate =
+        path_id::<melodee_domain::public_id::kind::Release>(&body.candidate_id, "release")?;
+    crate::store::curation_collection::reject_reference_candidate(
+        api.pool(),
+        reference.as_uuid(),
+        candidate.as_uuid(),
+        body.reason.as_deref(),
+        &authenticated.account_public(),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(Json(serde_json::json!({"status": "rejected"})))
+}
+
+/// `POST /api/v1/admin/curation-references/{reference_id}/confirm-candidate`
+pub async fn confirm_candidate(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(reference_id): Path<String>,
+    Json(body): Json<CandidateDecisionBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let api = write_api(&state, &authenticated).await?;
+    let reference = path_id::<melodee_domain::public_id::kind::CurationReference>(
+        &reference_id,
+        "curation reference",
+    )?;
+    let candidate =
+        path_id::<melodee_domain::public_id::kind::Release>(&body.candidate_id, "release")?;
+    crate::store::curation_collection::confirm_reference_candidate(
+        api.pool(),
+        reference.as_uuid(),
+        candidate.as_uuid(),
+        &authenticated.account_public(),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(Json(serde_json::json!({"status": "confirmed"})))
 }
 
 /// Preference body.

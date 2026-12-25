@@ -392,6 +392,17 @@ async fn auto_match_references_in_tx(
         let Some((release_id, release_public_id, main_artist_id)) = candidate else {
             continue;
         };
+        let rejected: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM curation_rejected_candidate \
+             WHERE reference_id = $1 AND candidate_key = $2)",
+        )
+        .bind(reference_id)
+        .bind(release_public_id.to_string())
+        .fetch_one(&mut **tx)
+        .await?;
+        if rejected {
+            continue;
+        }
         sqlx::query(
             "INSERT INTO curation_catalog_link \
              (reference_id, release_id, last_release_public_id, link_origin, compatibility_state, \
@@ -414,6 +425,188 @@ async fn auto_match_references_in_tx(
         linked += 1;
     }
     Ok(linked)
+}
+
+/// One discovery-only candidate Release for a missing reference.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReferenceCandidate {
+    /// Candidate Release public id.
+    pub release_id: String,
+    /// Candidate title.
+    pub title: String,
+    /// Candidate main Artist.
+    pub artist: String,
+    /// Candidate original year.
+    pub year: Option<i16>,
+    /// Why the candidate was discovered.
+    pub reason: String,
+}
+
+/// List discovery-only candidate Releases for a reference.
+///
+/// Candidates come from exact/alias title and artist matches, Artist aliases or
+/// relationships. They never link automatically; an operator must confirm or
+/// reject them. Rejected candidates stay hidden and durable.
+pub async fn reference_candidates(
+    pool: &PgPool,
+    reference_public_id: Uuid,
+) -> Result<Vec<ReferenceCandidate>, StoreError> {
+    let rows = sqlx::query(
+        "SELECT rel.public_id::text AS release_id, rel.title, a.display_name AS artist, \
+                rel.original_year, \
+                CASE \
+                  WHEN EXISTS (SELECT 1 FROM artist_alias aa WHERE aa.artist_id = a.id AND aa.name_key = r.artist_key) \
+                    THEN 'artist_alias' \
+                  WHEN EXISTS (SELECT 1 FROM release_alias ra WHERE ra.release_id = rel.id AND ra.name_key = r.canonical_title_key) \
+                    THEN 'release_alias' \
+                  WHEN EXISTS (SELECT 1 FROM artist_relationship ar \
+                                WHERE (ar.source_artist_id = a.id OR ar.target_artist_id = a.id) \
+                                  AND ar.verification_status = 'verified') \
+                    THEN 'artist_relationship' \
+                  ELSE 'exact_title_artist' \
+                END AS reason \
+         FROM curation_reference r \
+         JOIN release rel ON rel.retired_at IS NULL \
+         JOIN artist a ON a.id = rel.main_artist_id \
+         WHERE r.public_id = $1 AND r.retired_at IS NULL \
+           AND (rel.title_key = r.canonical_title_key OR EXISTS ( \
+                SELECT 1 FROM release_alias ra WHERE ra.release_id = rel.id AND ra.name_key = r.canonical_title_key)) \
+           AND (a.name_key = r.artist_key OR EXISTS ( \
+                SELECT 1 FROM artist_alias aa WHERE aa.artist_id = a.id AND aa.name_key = r.artist_key) OR EXISTS ( \
+                SELECT 1 FROM artist_relationship ar WHERE (ar.source_artist_id = a.id OR ar.target_artist_id = a.id) \
+                  AND ar.verification_status = 'verified')) \
+           AND NOT EXISTS (SELECT 1 FROM curation_rejected_candidate rc \
+                           WHERE rc.reference_id = r.id AND rc.candidate_key = rel.public_id::text) \
+           AND NOT EXISTS (SELECT 1 FROM curation_catalog_link cl \
+                           WHERE cl.reference_id = r.id AND cl.release_id = rel.id) \
+         ORDER BY rel.title, rel.id LIMIT 50",
+    )
+    .bind(reference_public_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|row| ReferenceCandidate {
+            release_id: row.get("release_id"),
+            title: row.get("title"),
+            artist: row.get("artist"),
+            year: row.get("original_year"),
+            reason: row.get("reason"),
+        })
+        .collect())
+}
+
+/// Reject one discovery-only candidate; the rejection is durable.
+pub async fn reject_reference_candidate(
+    pool: &PgPool,
+    reference_public_id: Uuid,
+    candidate_release_public_id: Uuid,
+    reason: Option<&str>,
+    actor: &str,
+) -> Result<(), StoreError> {
+    let mut tx = pool.begin().await?;
+    let reference_id: i64 = sqlx::query_scalar(
+        "SELECT id FROM curation_reference WHERE public_id = $1 AND retired_at IS NULL",
+    )
+    .bind(reference_public_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(StoreError::NotFound)?;
+    let release_public: Uuid = sqlx::query_scalar(
+        "SELECT public_id FROM release WHERE public_id = $1 AND retired_at IS NULL",
+    )
+    .bind(candidate_release_public_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(StoreError::NotFound)?;
+    let entry_id: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM curation_entry_target WHERE reference_id = $1 ORDER BY id LIMIT 1",
+    )
+    .bind(reference_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let entry_id = entry_id.unwrap_or(0);
+    if entry_id == 0 {
+        return Err(StoreError::InvalidState {
+            entity: "curation_rejected_candidate",
+            state: "reference has no membership entry".to_owned(),
+        });
+    }
+    sqlx::query(
+        "INSERT INTO curation_rejected_candidate \
+         (entry_id, reference_id, candidate_key, evidence, decided_by) \
+         VALUES ($1, $2, $3, $4::jsonb, $5) \
+         ON CONFLICT (entry_id, candidate_key) DO UPDATE \
+         SET evidence = EXCLUDED.evidence, decided_by = EXCLUDED.decided_by, created_at = now()",
+    )
+    .bind(entry_id)
+    .bind(reference_id)
+    .bind(release_public.to_string())
+    .bind(
+        serde_json::json!({"reason": reason.unwrap_or("operator rejected candidate")}).to_string(),
+    )
+    .bind(actor)
+    .execute(&mut *tx)
+    .await?;
+    operations::insert_audit_in_tx(
+        &mut tx,
+        actor,
+        "curation.reference.reject_candidate",
+        &reference_public_id.to_string(),
+        "rejected a discovery-only candidate Release",
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Confirm one discovery-only candidate by linking its Release.
+pub async fn confirm_reference_candidate(
+    pool: &PgPool,
+    reference_public_id: Uuid,
+    candidate_release_public_id: Uuid,
+    actor: &str,
+) -> Result<ReconcileResult, StoreError> {
+    let mut tx = pool.begin().await?;
+    let reference_id: i64 = sqlx::query_scalar(
+        "SELECT id FROM curation_reference WHERE public_id = $1 AND retired_at IS NULL",
+    )
+    .bind(reference_public_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(StoreError::NotFound)?;
+    let release: (i64, Uuid, i64) = sqlx::query_as(
+        "SELECT id, public_id, main_artist_id FROM release WHERE public_id = $1 AND retired_at IS NULL",
+    )
+    .bind(candidate_release_public_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(StoreError::NotFound)?;
+    sqlx::query(
+        "INSERT INTO curation_catalog_link \
+         (reference_id, release_id, last_release_public_id, link_origin, compatibility_state, \
+          policy_revision, decided_by, updated_at) \
+         VALUES ($1, $2, $3, 'operator', 'compatible', 1, $4, now()) \
+         ON CONFLICT (reference_id) DO UPDATE SET \
+          release_id = EXCLUDED.release_id, last_release_public_id = EXCLUDED.last_release_public_id, \
+          link_origin = 'operator', compatibility_state = 'compatible', decided_by = $4, updated_at = now()",
+    )
+    .bind(reference_id)
+    .bind(release.0)
+    .bind(release.1)
+    .bind(actor)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE curation_reference SET canonical_artist_id = $2, updated_at = now() WHERE id = $1",
+    )
+    .bind(reference_id)
+    .bind(release.2)
+    .execute(&mut *tx)
+    .await?;
+    let result = reconcile_in_tx(&mut tx, actor).await?;
+    tx.commit().await?;
+    Ok(result)
 }
 
 async fn effective_policy_tx(

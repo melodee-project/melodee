@@ -5,8 +5,8 @@
   "contractStatus": "release-baseline",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "f8f6dd4bf28c328137b1f10cd7cb479f31e65137ab02d95545df3d2b24110045",
-  "artifactBytes": 1221254,
+  "artifactSha256": "f5b4cdde7f76b514bf6123f7b1f19502c2855d068d23b640a227f38c28d8bc95",
+  "artifactBytes": 1225763,
   "sourceDevelopmentRevision": "3bc0b68bb734ed01f3baa8077cd0c58577c8cc84",
   "sourceDevelopmentRevisionShort": "3bc0b68",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -25,10 +25,10 @@
     "status": "published release contract; a supported public API version"
   },
   "counts": {
-    "paths": 317,
-    "operations": 385,
-    "administrativeOperations": 214,
-    "schemas": 523
+    "paths": 319,
+    "operations": 387,
+    "administrativeOperations": 216,
+    "schemas": 526
   },
   "note": "1.19.0 is a MINOR release over the published 1.18.0 contract (ADR-0016: backward-compatible additions). Governing records: ADR-0014, ADR-0016, ADR-0090, ADR-0094, ADR-0097. The previous artifact's digest and source revision are recorded here and in the checked-in contract comparison."
 }

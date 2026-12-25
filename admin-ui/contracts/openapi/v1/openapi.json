@@ -17547,6 +17547,12 @@
             "items": {
               "$ref": "#/components/schemas/CurationReferenceMembership"
             }
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurationReferenceCandidate"
+            }
           }
         },
         "required": [
@@ -17558,8 +17564,53 @@
           "revision",
           "preference",
           "preferenceRevision",
-          "memberships"
+          "memberships",
+          "candidates"
         ]
+      },
+      "CurationReferenceCandidate": {
+        "type": "object",
+        "properties": {
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "year": {
+            "type": ["integer", "null"]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["releaseId", "title", "artist", "reason"]
+      },
+      "CurationCandidateDecision": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["candidateId"]
+      },
+      "CurationCandidateResult": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": ["status"]
       },
       "QualificationPolicy": {
         "type": "object",
@@ -46943,6 +46994,50 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/v1/admin/curation-references/{reference_id}/reject-candidate": {
+      "post": {
+        "operationId": "adminRejectCurationCandidate",
+        "summary": "Reject a discovery-only candidate Release",
+        "tags": ["admin"],
+        "security": [{"bearerAuth": []}, {"cookieAuth": []}],
+        "parameters": [{"name": "reference_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CurationCandidateDecision"}}}
+        },
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CurationCandidateResult"}}}},
+          "400": {"description": "Invalid request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Forbidden", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Stale revision or snapshot", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Invalid input", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/admin/curation-references/{reference_id}/confirm-candidate": {
+      "post": {
+        "operationId": "adminConfirmCurationCandidate",
+        "summary": "Confirm a discovery-only candidate Release",
+        "tags": ["admin"],
+        "security": [{"bearerAuth": []}, {"cookieAuth": []}],
+        "parameters": [{"name": "reference_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CurationCandidateDecision"}}}
+        },
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CurationCandidateResult"}}}},
+          "400": {"description": "Invalid request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "Authentication required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Forbidden", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Stale revision or snapshot", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Invalid input", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },

@@ -1,10 +1,10 @@
 {
   "contractVersion": "1.19.0",
-  "artifactSha256": "f8f6dd4bf28c328137b1f10cd7cb479f31e65137ab02d95545df3d2b24110045",
-  "totalAdminOperations": 214,
+  "artifactSha256": "f5b4cdde7f76b514bf6123f7b1f19502c2855d068d23b640a227f38c28d8bc95",
+  "totalAdminOperations": 216,
   "byScope": {
     "catalog.admin.read": 51,
-    "catalog.admin.write": 78,
+    "catalog.admin.write": 80,
     "interactive-only": 32,
     "operations.read": 11,
     "operations.write": 13,
@@ -704,6 +704,16 @@
       ]
     },
     {
+      "operationId": "adminConfirmCurationCandidate",
+      "method": "POST",
+      "path": "/api/v1/admin/curation-references/{reference_id}/confirm-candidate",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminListReferenceCurations",
       "method": "GET",
       "path": "/api/v1/admin/curation-references/{reference_id}/curations",
@@ -727,6 +737,16 @@
       "operationId": "adminSetCurationPreference",
       "method": "PUT",
       "path": "/api/v1/admin/curation-references/{reference_id}/preference",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminRejectCurationCandidate",
+      "method": "POST",
+      "path": "/api/v1/admin/curation-references/{reference_id}/reject-candidate",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [

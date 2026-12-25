@@ -6020,6 +6020,12 @@ fn coverage_command(id: &str) -> &'static str {
             "admin curation merge-reference ID --data-file FILE --yes"
         }
         "adminSplitCurationReference" => "admin curation split-reference ID --data-file FILE --yes",
+        "adminRejectCurationCandidate" => {
+            "admin curation reject-candidate ID --data-file FILE --yes"
+        }
+        "adminConfirmCurationCandidate" => {
+            "admin curation confirm-candidate ID --data-file FILE --yes"
+        }
         "adminGetCurationPolicy" => "admin curation policy-get ...",
         "adminSetCurationPolicy" => "admin curation policy-set --data-file FILE --yes",
         "adminPreviewCurationPolicy" => "admin curation policy-preview --data-file FILE",

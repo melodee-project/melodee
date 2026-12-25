@@ -26467,3 +26467,183 @@ async fn curation_parallel_edits_cancel_and_retry_conflict_cleanly() {
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // two alias candidates through detail, reject and confirm
+async fn curation_candidates_require_confirmation_and_rejections_survive() {
+    use melodee_api::store::operations;
+    use melodee_domain::text::search_key;
+
+    let harness = Harness::create("curation-candidates", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "candidate-source",
+                "displayName": "Candidate Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+    let candidate_alias_key = search_key("Candidate Artist").expect("alias key");
+    for title in ["Candidate Release", "Candidate Release 2"] {
+        let release =
+            insert_available_curation_release(&harness.db.pool, "Canonical Artist", title, 1980)
+                .await;
+        sqlx::query(
+            "INSERT INTO artist_alias (artist_id, name, name_key, scope) \
+             SELECT a.id, 'Candidate Artist', $2, 'test' \
+             FROM release r JOIN artist a ON a.id = r.main_artist_id WHERE r.public_id = $1",
+        )
+        .bind(release)
+        .bind(candidate_alias_key.as_str())
+        .execute(&harness.db.pool)
+        .await
+        .expect("candidate alias");
+    }
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | Candidate Artist | Candidate Release | 1980 |\n| 2 | Candidate Artist | Candidate Release 2 | 1980 |\n",
+                "metadata": {
+                    "sourceKey": "candidate-source",
+                    "sourceName": "Candidate Source",
+                    "curationKey": "candidate-list",
+                    "editionKey": "initial",
+                    "title": "Candidate List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+    let references: Vec<(String, sqlx::types::Uuid)> = sqlx::query_as(
+        "SELECT r.title, r.public_id FROM curation_reference r \
+         JOIN curation_entry_target t ON t.reference_id = r.id \
+         JOIN curation_entry e ON e.id = t.entry_id \
+         JOIN curation_edition ed ON ed.id = e.edition_id \
+         JOIN curation c ON c.id = ed.curation_id WHERE c.public_id = $1 ORDER BY r.title",
+    )
+    .bind(sqlx::types::Uuid::parse_str(curation_id).expect("curation uuid"))
+    .fetch_all(&harness.db.pool)
+    .await
+    .expect("references");
+    assert_eq!(references.len(), 2);
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curation-references/{}", references[0].1),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let candidates = detail["candidates"].as_array().expect("candidates");
+    assert_eq!(candidates.len(), 1);
+    let candidate_id = candidates[0]["releaseId"].as_str().expect("candidate id");
+    assert_eq!(candidates[0]["title"], "Candidate Release");
+    assert_eq!(candidates[0]["reason"], "artist_alias");
+
+    let (status, rejected) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/curation-references/{}/reject-candidate",
+                references[0].1
+            ),
+            Some(&harness.token_a),
+            Some(json!({"candidateId": candidate_id, "reason": "wrong edition"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{rejected}");
+    let (status, after_reject) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curation-references/{}", references[0].1),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{after_reject}");
+    assert_eq!(
+        after_reject["candidates"]
+            .as_array()
+            .expect("candidates")
+            .len(),
+        0
+    );
+    let rejected_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM curation_rejected_candidate WHERE candidate_key = $1",
+    )
+    .bind(candidate_id)
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("rejection");
+    assert_eq!(rejected_count, 1);
+
+    let (status, second_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curation-references/{}", references[1].1),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second_detail}");
+    let second_candidate = second_detail["candidates"]
+        .as_array()
+        .expect("second candidates")[0]["releaseId"]
+        .as_str()
+        .expect("second candidate id")
+        .to_owned();
+    let (status, confirmed) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/curation-references/{}/confirm-candidate",
+                references[1].1
+            ),
+            Some(&harness.token_a),
+            Some(json!({"candidateId": second_candidate})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{confirmed}");
+    let (status, linked) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curation-references/{}", references[1].1),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{linked}");
+    assert!(linked["releaseId"].is_string());
+
+    harness.cleanup().await;
+}

@@ -3,8 +3,10 @@ import { Link, useNavigate, useParams } from "react-router";
 import { TextInput } from "@mantine/core";
 import { IconArrowLeft, IconGitMerge, IconGitPullRequest } from "@tabler/icons-react";
 import {
+  confirmAdminCurationCandidate,
   getAdminCurationReference,
   mergeAdminCurationReferences,
+  rejectAdminCurationCandidate,
   setAdminCurationPreference,
   splitAdminCurationReference,
 } from "../../api/endpoints";
@@ -38,6 +40,17 @@ export function CurationReferencePage() {
     });
   });
   const split = useMutation(splitAdminCurationReference);
+  const candidateDecision = useMutation(
+    async (candidateId: string, decision: "confirm" | "reject") => {
+      if (!reference) throw new Error("reference is not loaded");
+      return decision === "confirm"
+        ? confirmAdminCurationCandidate(reference.id, { candidateId })
+        : rejectAdminCurationCandidate(reference.id, {
+            candidateId,
+            reason: "Operator candidate review",
+          });
+    },
+  );
   const [mergeTarget, setMergeTarget] = useState("");
   const [mergeReason, setMergeReason] = useState("");
   const [mergeId, setMergeId] = useState("");
@@ -215,6 +228,77 @@ export function CurationReferencePage() {
                 </table>
               </div>
             )}
+          </Panel>
+          <Panel title="Candidate Releases" icon={<IconGitPullRequest size={16} />}>
+            <p className="muted-block">
+              Discovery-only alias and relationship candidates never link automatically.
+              Confirm the matching Release or reject the candidate; rejected candidates
+              stay hidden across reconciliation.
+            </p>
+            {reference.candidates.length === 0 ? (
+              <p className="muted-block">No discovery-only candidates.</p>
+            ) : (
+              <div className="table-scroll">
+                <table>
+                  <caption>Discovery-only candidate Releases</caption>
+                  <thead>
+                    <tr>
+                      <th>Release</th>
+                      <th>Artist</th>
+                      <th>Year</th>
+                      <th>Evidence</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reference.candidates.map((candidate) => (
+                      <tr key={candidate.releaseId}>
+                        <td>{candidate.title}</td>
+                        <td>{candidate.artist}</td>
+                        <td>{candidate.year ?? "—"}</td>
+                        <td>{candidate.reason}</td>
+                        <td>
+                          <div className="row-actions">
+                            <Button
+                              compact
+                              variant="primary"
+                              pending={candidateDecision.pending}
+                              onClick={() =>
+                                void candidateDecision
+                                  .run(candidate.releaseId, "confirm")
+                                  .then((result) => {
+                                    if (result) reload();
+                                  })
+                              }
+                            >
+                              Confirm
+                            </Button>
+                            <Button
+                              compact
+                              variant="secondary"
+                              pending={candidateDecision.pending}
+                              onClick={() =>
+                                void candidateDecision
+                                  .run(candidate.releaseId, "reject")
+                                  .then((result) => {
+                                    if (result) reload();
+                                  })
+                              }
+                            >
+                              Reject
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <MutationError
+              error={candidateDecision.error}
+              title="Candidate not updated"
+            />
           </Panel>
         </div>
         <div className="grid2">
