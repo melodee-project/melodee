@@ -26167,6 +26167,7 @@ async fn curation_missing_csv_neutralizes_formula_cells() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines, clippy::format_push_string)] // explicit two-edition fixture and cross-edition page assertions
 async fn curation_entries_and_export_stay_on_the_requested_edition_after_activation() {
     use melodee_api::store::operations;
 
