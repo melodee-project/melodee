@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "f5b4cdde7f76b514bf6123f7b1f19502c2855d068d23b640a227f38c28d8bc95"
+    "sha256": "08c97358e07bb0fcc9454c84a3a18fe7d60d47b58cf1fd8e57e76ead51404ece"
   },
   "servers": [
     {
@@ -11414,6 +11414,24 @@
           "type": "string",
           "format": null,
           "description": null
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Optional JSON page size. CSV export is always complete."
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Optional JSON page offset."
         }
       ],
       "requestBody": null,

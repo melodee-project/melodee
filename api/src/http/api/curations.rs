@@ -1672,6 +1672,10 @@ pub struct MissingQuery {
     pub include_ignored: Option<bool>,
     /// `json` (default) or `csv`.
     pub format: Option<String>,
+    /// Optional JSON page size. CSV export is always complete.
+    pub limit: Option<i64>,
+    /// Optional JSON page offset.
+    pub offset: Option<i64>,
 }
 
 /// One consolidated missing reference.
@@ -1743,6 +1747,16 @@ pub async fn missing_report(
     }
     let minimum = query.min_curations.unwrap_or(1).clamp(1, 100_000);
     let include_ignored = query.include_ignored.unwrap_or(false);
+    let page_limit = if format == "csv" {
+        10_000_000_i64
+    } else {
+        query.limit.unwrap_or(10_000_000).clamp(0, 10_000_000)
+    };
+    let page_offset = if format == "csv" {
+        0_i64
+    } else {
+        query.offset.unwrap_or(0).clamp(0, 10_000_000)
+    };
     let rows = sqlx::query(
         "WITH gen AS (SELECT id FROM curation_score_generation WHERE status = 'active' LIMIT 1), \
          missing AS ( \
@@ -1769,13 +1783,39 @@ pub async fn missing_report(
          WHERE m.curation_count >= $1 \
            AND ($2::boolean OR COALESCE(p.preference, 'neutral') <> 'ignored') \
          ORDER BY m.curation_count DESC, g.score_micros DESC NULLS LAST, \
-                  r.preferred_artist, r.title, r.original_year NULLS LAST, r.public_id",
+                  r.preferred_artist, r.title, r.original_year NULLS LAST, r.public_id \
+         LIMIT $3 OFFSET $4",
     )
     .bind(minimum)
     .bind(include_ignored)
+    .bind(page_limit)
+    .bind(page_offset)
     .fetch_all(api.pool())
     .await
     .map_err(sql_err)?;
+    let total: i64 = if format == "csv" {
+        i64::try_from(rows.len()).unwrap_or(i64::MAX)
+    } else {
+        sqlx::query_scalar(
+            "WITH missing AS ( \
+                 SELECT p.reference_id, COUNT(DISTINCT p.curation_id)::bigint AS curation_count \
+                 FROM curation_missing_summary p \
+                 JOIN curation c ON c.id = p.curation_id \
+                  AND c.active_edition_id = p.edition_id AND c.state = 'active' \
+                 GROUP BY p.reference_id \
+             ) \
+             SELECT count(*)::bigint FROM missing m \
+             JOIN curation_reference r ON r.id = m.reference_id \
+             LEFT JOIN curation_preference p ON p.reference_id = r.id \
+             WHERE m.curation_count >= $1 \
+               AND ($2::boolean OR COALESCE(p.preference, 'neutral') <> 'ignored')",
+        )
+        .bind(minimum)
+        .bind(include_ignored)
+        .fetch_one(api.pool())
+        .await
+        .map_err(sql_err)?
+    };
     let rows = rows
         .iter()
         .map(|row| MissingRowDto {
@@ -1821,11 +1861,7 @@ pub async fn missing_report(
         )
             .into_response());
     }
-    Ok(Json(MissingReportDto {
-        total: i64::try_from(rows.len()).unwrap_or(i64::MAX),
-        rows,
-    })
-    .into_response())
+    Ok(Json(MissingReportDto { total, rows }).into_response())
 }
 
 /// `POST /api/v1/admin/curations/{curation_id}/editions/{edition_id}/activate`

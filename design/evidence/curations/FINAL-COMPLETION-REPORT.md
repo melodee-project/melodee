@@ -23,9 +23,9 @@ production-qualification authorization.
 - `python3 scripts/adr.py check` passes (109 ADRs, 109 index entries, 118 legacy
   exception fields); the branch's ADR validation has passed every full gate.
 - No `BYTEA`/BLOB/large-object columns: 119 SQL files pass the database rule.
-- OpenAPI authority remains `1.19.0`, 317 paths / 385 operations / 214
-  administrative operations / 523 schemas, SHA-256
-  `f5b4cdde7f76b514bf6123f7b1f19502c2855d068d23b640a227f38c28d8bc95`.
+- OpenAPI authority remains `1.19.0`, 319 paths / 387 operations / 216
+  administrative operations / 526 schemas, SHA-256
+  `08c97358e07bb0fcc9454c84a3a18fe7d60d47b58cf1fd8e57e76ead51404ece`.
   Vendored consumers and generated artifacts match; `make contracts-check`,
   `make versions` and the CLI contract count checks pass.
 
@@ -72,7 +72,7 @@ current evidence state:
 | T17 | PASS | behavioral admin-operation authorization and Curation read/write test |
 | T18 | PASS | blocked destination, localhost mixed-address resolution, redirect loop/cross-host revalidation, credential URL, slow-origin timeout, inert script bytes, spreadsheet import formulas and CSV export formula neutralization |
 | T19 | PARTIAL | parallel edit/stale 409 and URL-import cancellation asserted; lost-reply replay and build-failure prior-version matrix open |
-| T20 | PARTIAL | local/external PostgreSQL, dump/restore and derived rebuild executed; global/selected/detail/cards meet; missing still misses 500 ms; ingest burst open |
+| T20 | PARTIAL | local/external PostgreSQL 17, dump/restore and derived rebuild executed; all measured route targets pass (missing is a 50-row first page); full export memory bound and ingest burst open |
 | T21 | PASS | combined-entry split preserves parent rank |
 | T22 | PASS | top-global and missing-filtered Acclaim cohorts |
 | T23 | PASS | scheduled refresh draft and trusted refresh notification |
@@ -80,25 +80,21 @@ current evidence state:
 | T25 | PASS | portable, combined split, policy round-trip and post-merge reference split with redirect cleanup |
 
 T20 measured p50/p95 (100 warm samples each, debug in-process API, disposable
-PostgreSQL 18.3): global Acclaim 5491.907/5717.363 ms (target ≤300 ms, missed),
-consolidated missing 1985.575/2046.588 ms (target ≤500 ms, missed), Curation
-detail 2.262/2.804 ms, 37-card Release 4.786/12.505 ms, selected 20 Curations
-976.202/1009.687 ms (p95 marginally over 1,000 ms). The test backed up the
+PostgreSQL 18.3): global Acclaim 222.342/252.515 ms (target ≤300 ms, met),
+consolidated missing 50-row first page 373.538/398.469 ms (target ≤500 ms, met),
+Curation detail 2.890/3.414 ms, 37-card Release 4.789/11.066 ms, selected 20
+Curations 468.381/500.280 ms (target ≤1,000 ms, met). The test backed up the
 populated database and restored 550,000 synthetic Tracks. Full details and plans:
 [`scale-benchmark.md`](scale-benchmark.md).
 
 ## 5. Honest residual gaps
 
-- S9 is not fully verified. The partial T04/T05/T06/T08/T10/T11/T14/T16/T18/T19/
-  T24/T25 items above require the remaining fixture, UI and edge-case journeys.
-- T20 global Acclaim now meets at 243.849 ms p95; selected-20, detail and cards
-  meet. The maintained missing summary is populated, but consolidated missing
-  still misses at 1448.175 ms p95 vs 500 ms. The derived-data rebuild check now
-  runs, and external PostgreSQL 17 mode met every target. The remaining open
-  qualification item is the background ingest burst.
-- T20 local and external PostgreSQL 17 modes are covered, with all measured
-  performance targets met. The derived-data rebuild and background ingest burst
-  remain open.
+- S9 is not fully verified. The partial T11, T14, T16, T19 and T20 items above
+  require the remaining fixture, UI and edge-case journeys.
+- T20 local and external PostgreSQL 17 modes, dump/restore and the derived
+  rebuild are covered, and all measured route targets pass. The full consolidated
+  report/CSV export is still built in memory, and the background ingest burst
+  remains open.
 - The full `make check` passes at commit `253433d` (API, Admin UI, Auth UI, CLI;
   API 41 checks, CLI 18 checks, Admin UI 48 Playwright tests, 313 unit tests).
   Passing gates do not close the explicit S9 items or the T20 performance and

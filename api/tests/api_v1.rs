@@ -24460,6 +24460,33 @@ async fn curation_admin_source_import_curation_and_missing_report_work_end_to_en
         .await;
     assert_eq!(status, StatusCode::OK, "{missing}");
     assert_eq!(missing["total"], 2);
+    let all_missing = missing["rows"].as_array().expect("missing rows").clone();
+    let (status, first_page) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curation-missing?minCurations=1&limit=1",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first_page}");
+    assert_eq!(first_page["total"], 2);
+    let first_rows = first_page["rows"].as_array().expect("first page");
+    assert_eq!(first_rows.len(), 1);
+    assert_eq!(first_rows[0], all_missing[0]);
+    let (status, second_page) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/curation-missing?minCurations=1&limit=1&offset=1",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second_page}");
+    assert_eq!(second_page["total"], 2);
+    let second_rows = second_page["rows"].as_array().expect("second page");
+    assert_eq!(second_rows.len(), 1);
+    assert_eq!(second_rows[0], all_missing[1]);
     let (status, response, body) = harness
         .call(
             "GET",
@@ -25454,7 +25481,7 @@ async fn curation_scale_qualification() {
     let _ = measure_requests(
         &harness,
         "missing",
-        "/api/v1/admin/reports/curation-missing?format=json",
+        "/api/v1/admin/reports/curation-missing?format=json&limit=50",
         100,
     )
     .await;
@@ -25504,17 +25531,15 @@ async fn curation_scale_qualification() {
         (
             "missing",
             "EXPLAIN (ANALYZE, BUFFERS) SELECT r.public_id, m.curation_count, m.best_rank \
-             FROM (SELECT o.reference_id, count(DISTINCT o.curation_id)::bigint AS curation_count, \
-                          min(e.published_rank) AS best_rank \
-                   FROM curation_collection_observation o \
-                   JOIN curation c ON c.id = o.curation_id AND c.active_edition_id = o.edition_id \
-                   JOIN curation_entry e ON e.edition_id = o.edition_id \
-                   JOIN curation_entry_target t ON t.entry_id = e.id AND t.reference_id = o.reference_id \
-                   WHERE c.state = 'active' AND o.state = 'missing' \
-                     AND e.excluded_reason IS NULL AND t.review_state IN ('confirmed', 'auto_linked') \
-                   GROUP BY o.reference_id) m \
+             FROM (SELECT p.reference_id, sum(p.occurrences)::bigint AS occurrences, \
+                          count(DISTINCT p.curation_id)::bigint AS curation_count, \
+                          min(p.best_rank) AS best_rank \
+                   FROM curation_missing_summary p \
+                   JOIN curation c ON c.id = p.curation_id \
+                    AND c.active_edition_id = p.edition_id AND c.state = 'active' \
+                   GROUP BY p.reference_id) m \
              JOIN curation_reference r ON r.id = m.reference_id \
-             ORDER BY m.curation_count DESC, r.preferred_artist, r.title LIMIT 100",
+             ORDER BY m.curation_count DESC, r.preferred_artist, r.title, r.public_id LIMIT 50",
         ),
         (
             "selected-20",

@@ -21,7 +21,7 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.19.0";
 pub const CONTRACT_SHA256: &str =
-    "f5b4cdde7f76b514bf6123f7b1f19502c2855d068d23b640a227f38c28d8bc95";
+    "08c97358e07bb0fcc9454c84a3a18fe7d60d47b58cf1fd8e57e76ead51404ece";
 pub const OPERATION_COUNT: usize = 387;
 
 /// Published automation/device scope vocabulary.
@@ -2354,7 +2354,13 @@ pub const OPERATIONS: &[Operation] = &[
         tag: "admin",
         scope: Some("reporting.read"),
         path_params: &[],
-        query_params: &["minCurations", "includeIgnored", "format"],
+        query_params: &[
+            "minCurations",
+            "includeIgnored",
+            "format",
+            "limit",
+            "offset",
+        ],
         request_schema: None,
         request_content: &[],
         response_schema: Some("CurationMissingReport"),

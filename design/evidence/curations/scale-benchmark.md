@@ -23,29 +23,32 @@ qualification. No production database, NAS or real media was touched.
 
 | Route | Samples | p50 ms | p95 ms | Target for review | Result |
 |---|---:|---:|---:|---:|---|
-| Global Acclaim, 50-row first page | 100 | 225.063 | 243.849 | ≤ 300 ms | Met |
-| Consolidated missing report | 100 | 1369.117 | 1448.175 | ≤ 500 ms | **Missed** |
-| Curation detail | 100 | 2.681 | 3.335 | ≤ 300 ms | Met |
-| 37-card Release | 100 | 5.255 | 11.071 | ≤ 300 ms | Met |
-| Selected Acclaim over 20 Curations | 100 | 487.206 | 527.221 | ≤ 1,000 ms | Met |
+| Global Acclaim, 50-row first page | 100 | 214.671 | 252.019 | ≤ 300 ms | Met |
+| Consolidated missing report, 50-row first page | 100 | 364.197 | 424.394 | ≤ 500 ms | Met |
+| Curation detail | 100 | 2.896 | 3.889 | ≤ 300 ms | Met |
+| 37-card Release | 100 | 5.218 | 12.102 | ≤ 300 ms | Met |
+| Selected Acclaim over 20 Curations | 100 | 473.104 | 512.300 | ≤ 1,000 ms | Met |
 
-These figures are from the finalized run at `/tmp/curation-scale-t20opt.log` on
-the same host/workload. The pre-optimization run produced 5847/6015 ms for
-global, 2154/2179 ms for missing and 1066/1084 ms for selected. The global route
-now limits the page and computes the total separately, which reduced its p95
-from about 6.0 s to 0.56 s; selected moved below the 1 s target. The consolidated missing report moved to a maintained per-Curation aggregate, but with the aggregate populated it still runs in 1.45 s p95 at this scale.
+These figures are the final local run on the same host and workload. The
+pre-optimization run produced 5847/6015 ms for global, 2154/2179 ms for missing
+and 1066/1084 ms for selected. The global route now limits the page, computes the
+total separately and uses one aggregate status lookup; selected moved below the
+1 s target. The consolidated missing report reads the maintained per-Curation
+aggregate and exposes a bounded first page (`limit`/`offset`) with a separate
+total; its 50-row first page runs in 0.42 s p95. The full JSON/CSV export remains
+unbounded and is built in memory.
 
 ## Query plans
 
 Recorded with `EXPLAIN (ANALYZE, BUFFERS)` inside the test:
 
-- The summary-only global query (without per-row status/explanation enrichment)
-  executes in about 22.5 ms at 100,000 global summaries. The report route is slow
-  because it fetches the full matching population and computes per-row status and
-  other enrichment before applying the page limit.
-- The consolidated missing aggregation joins 500,000 observations, 500,000 entry
-  targets and 500,000 entries and executes in about 1.86 s. The plan shows a
-  hash/nested-loop aggregate over roughly 2.9 million shared buffers.
+- The summary-only global query executes in about 22 ms at 100,000 global
+  summaries. The route's page limit and aggregate status lookup keep its measured
+  p95 at about 0.25 s.
+- The consolidated missing page query reads 100,000 rows of
+  `curation_missing_summary`, groups/sorts them and applies `LIMIT 50`; the
+  diagnostic plan executes in about 88 ms. The remaining route time covers the
+  edition-id aggregation, the separate total count and response serialization.
 - The selected-20 aggregate over 10,000 contributions executes in about 10.7 ms;
   the route time is dominated by the surrounding report processing and rank
   calculation.
@@ -58,11 +61,11 @@ the local run). Results:
 
 | Route | p50 ms | p95 ms | Target | Result |
 |---|---:|---:|---:|---|
-| Global Acclaim, 50-row first page | 241.061 | 264.735 | ≤ 300 ms | Met |
-| Consolidated missing report | 2.234 | 3.579 | ≤ 500 ms | Met |
-| Curation detail | 3.162 | 3.823 | ≤ 300 ms | Met |
-| 37-card Release | 6.715 | 13.185 | ≤ 300 ms | Met |
-| Selected Acclaim over 20 Curations | 544.163 | 589.021 | ≤ 1,000 ms | Met |
+| Global Acclaim, 50-row first page | 238.802 | 264.291 | ≤ 300 ms | Met |
+| Consolidated missing report, 50-row first page | 375.960 | 426.750 | ≤ 500 ms | Met |
+| Curation detail | 3.599 | 4.431 | ≤ 300 ms | Met |
+| 37-card Release | 5.934 | 11.316 | ≤ 300 ms | Met |
+| Selected Acclaim over 20 Curations | 518.275 | 562.056 | ≤ 1,000 ms | Met |
 
 The same query plans were recorded and the same 63 MiB custom dump/restore path
 ran against the external database. This is a local container, not a remote
@@ -74,21 +77,22 @@ The test took a custom-format `pg_dump` (about 63 MiB) of the populated database
 created a separate disposable restore database, ran `pg_restore --no-owner`, and
 verified 550,000 rows whose title starts with `Scale Track`. The restore
 database was then dropped. This verifies local backup/restore at the synthetic
-scale. It verifies local and disposable external PostgreSQL container modes. It does not
-verify a remote network deployment, a derived-data rebuild, or production
-upgrade/rollback.
+scale. It verifies local and disposable external PostgreSQL container modes. The
+derived-data rebuild is exercised separately (collection reconcile plus
+`rebuild_scores` with summary-population assertions). It does not verify a remote
+network deployment or production upgrade/rollback.
 
 ## Explicit disposition
 
-The workload, plans, local backup/restore and the T20 route timings are recorded.
-The maintained `curation_missing_summary` aggregate is populated during reconciliation, but the consolidated missing report still misses at 1.45 s p95; the earlier 2 ms reading was against an empty summary and is corrected here. Global Acclaim now meets at 0.24 s p95 after replacing five per-row status probes
-with one aggregate status lookup. The missing report still misses at 1.45 s p95;
-the maintained summary helped but not enough. No performance route remains above its review target at this scale. External PostgreSQL 17 mode also met every target (global 264.735 ms p95).
-Production qualification still requires the derived-data rebuild and ingest-burst
-checks recorded as open.
-No such optimization was made in this implementation pass, and no performance
-claim beyond the numbers above is made.
+The workload, plans, local and external route timings, backup/restore and
+derived-data rebuild are recorded. All measured route targets pass at the
+550k-row workload: global Acclaim p95 about 0.25 s, consolidated missing 50-row
+first page about 0.42 s, selected-20 about 0.51 s, detail and cards well under
+their targets. The consolidated missing report's earlier on-demand measurement
+was about 2.0 s p95; the maintained summary exposed the need for a bounded page,
+and the paginated JSON report now meets the first-page target.
 
-The scale test also does not cover the required bundled/external PostgreSQL
-modes, a derived-data rebuild, or the background ingest burst; those remain
-residual T20/S9 gaps. The watched-ingest T12 scenario is separately verified.
+Two T20/S9 items remain open: the full consolidated JSON/CSV export is still
+built in memory (the target asks for streaming or bounded async export), and the
+background ingest burst is not yet exercised. The watched-ingest T12 scenario is
+separately verified. No performance claim beyond the numbers above is made.

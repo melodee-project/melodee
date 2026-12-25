@@ -46,7 +46,7 @@ The committed distribution manifest is [`versions.lock.json`](https://github.com
 Its status is `candidate`; image pins currently reference the last published
 1.18.0 images until 1.19.0 images are separately published. Publication and
 pinning are not qualification. The authoritative contract is
-`1.19.0` (SHA-256 `f5b4cdde7f76b514bf6123f7b1f19502c2855d068d23b640a227f38c28d8bc95`;
+`1.19.0` (SHA-256 `08c97358e07bb0fcc9454c84a3a18fe7d60d47b58cf1fd8e57e76ead51404ece`;
 319 paths / 387 operations / 216 administrative operations / 526 schemas). Do not invent a tag, digest or
 `latest` substitution from this table.
 

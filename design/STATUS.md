@@ -7,8 +7,8 @@
 - Governing records `ADR-0106` through `ADR-0109` are Accepted under the owner's
   direct implementation authorization; no earlier ADR is amended or superseded.
 - Contract remains `1.19.0` at SHA-256
-  `f5b4cdde7f76b514bf6123f7b1f19502c2855d068d23b640a227f38c28d8bc95`, 317 paths /
-  385 operations / 214 administrative operations / 523 schemas.
+  `08c97358e07bb0fcc9454c84a3a18fe7d60d47b58cf1fd8e57e76ead51404ece`, 319 paths /
+  387 operations / 216 administrative operations / 526 schemas.
 - Stages S1–S8 are verified; S9 is in progress.
 - `make check` passed all four component gates at commit `253433d` on the
   disposable-DB harness. The working acceptance ledger is

@@ -31924,6 +31924,10 @@ export interface operations {
                 minCurations?: number;
                 includeIgnored?: boolean;
                 format?: "json" | "csv";
+                /** @description Optional JSON page size. CSV export is always complete. */
+                limit?: number;
+                /** @description Optional JSON page offset. */
+                offset?: number;
             };
             header?: never;
             path?: never;
