@@ -23,11 +23,11 @@ qualification. No production database, NAS or real media was touched.
 
 | Route | Samples | p50 ms | p95 ms | Target for review | Result |
 |---|---:|---:|---:|---:|---|
-| Global Acclaim, 50-row first page | 100 | 214.671 | 252.019 | ≤ 300 ms | Met |
-| Consolidated missing report, 50-row first page | 100 | 364.197 | 424.394 | ≤ 500 ms | Met |
-| Curation detail | 100 | 2.896 | 3.889 | ≤ 300 ms | Met |
-| 37-card Release | 100 | 5.218 | 12.102 | ≤ 300 ms | Met |
-| Selected Acclaim over 20 Curations | 100 | 473.104 | 512.300 | ≤ 1,000 ms | Met |
+| Global Acclaim, 50-row first page | 100 | 213.122 | 242.114 | ≤ 300 ms | Met |
+| Consolidated missing report, 50-row first page | 100 | 375.837 | 414.380 | ≤ 500 ms | Met |
+| Curation detail | 100 | 2.851 | 3.472 | ≤ 300 ms | Met |
+| 37-card Release | 100 | 4.957 | 10.358 | ≤ 300 ms | Met |
+| Selected Acclaim over 20 Curations | 100 | 471.677 | 517.155 | ≤ 1,000 ms | Met |
 
 These figures are the final local run on the same host and workload. The
 pre-optimization run produced 5847/6015 ms for global, 2154/2179 ms for missing
@@ -54,6 +54,23 @@ Recorded with `EXPLAIN (ANALYZE, BUFFERS)` inside the test:
 - The selected-20 aggregate over 10,000 contributions executes in about 10.7 ms;
   the route time is dominated by the surrounding report processing and rank
   calculation.
+
+## Background ingest burst
+
+Alongside the scaled reads, the test dropped 12 tagged synthetic MP3s into the
+volume `inbound/incoming` tree, ran two auto-ingest watcher scans (the first
+records the directory signature; the second sees it stable), then the `ingest`
+job. The watcher's `curation_reconcile` job was enqueued only if required and was
+not present for this burst. Twenty global Acclaim samples were taken while the
+ingest ran:
+
+| Route | Samples | p50 ms | p95 ms | Result |
+|---|---:|---:|---:|---|
+| Global Acclaim during background ingest | 20 | 180.890 | 196.655 | Under target |
+
+After the burst, 12 `Burst Track` rows existed, the 550,000 `Scale Track` rows
+were unchanged, and no `auto_ingest` job remained queued or running. This is the
+T20 "alongside ingestion" check.
 
 ## External PostgreSQL mode
 
@@ -86,8 +103,8 @@ network deployment or production upgrade/rollback.
 
 ## Explicit disposition
 
-The workload, plans, local and external route timings, backup/restore and
-derived-data rebuild are recorded. All measured route targets pass at the
+The workload, plans, local and external route timings, backup/restore,
+derived-data rebuild and background ingest burst are recorded. All measured route targets pass at the
 550k-row workload: global Acclaim p95 about 0.25 s, consolidated missing 50-row
 first page about 0.42 s, selected-20 about 0.51 s, detail and cards well under
 their targets. The consolidated missing report's earlier on-demand measurement
@@ -96,5 +113,5 @@ and the paginated JSON report now meets the first-page target.
 
 The full CSV export now streams with bounded buffers. The JSON route is paged, but
 requests without `limit` still materialize their full result set. The background
-ingest burst is not yet exercised; the watched-ingest T12 scenario is separately
+ingest burst is exercised above; the watched-ingest T12 scenario is separately
 verified. No performance claim beyond the numbers above is made.

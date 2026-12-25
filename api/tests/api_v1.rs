@@ -179,6 +179,43 @@ impl Space {
         assert!(status.success(), "ffmpeg failed generating {name}");
         path
     }
+
+    fn tagged_mp3(
+        directory: &std::path::Path,
+        name: &str,
+        frequency: u32,
+        tags: &[(&str, &str)],
+    ) -> PathBuf {
+        std::fs::create_dir_all(directory).expect("tag directory");
+        let path = directory.join(name);
+        let target = path.to_string_lossy().to_string();
+        let source = format!("sine=frequency={frequency}:duration=1:sample_rate=44100");
+        let mut command = Command::new("ffmpeg");
+        command.args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            &source,
+            "-ac",
+            "2",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "192k",
+        ]);
+        for (key, value) in tags {
+            command.args(["-metadata", &format!("{key}={value}")]);
+        }
+        let status = command
+            .arg(&target)
+            .status()
+            .expect("ffmpeg must be installed for the API suite");
+        assert!(status.success(), "ffmpeg failed generating tagged {name}");
+        path
+    }
 }
 
 impl Drop for Space {
@@ -25661,6 +25698,162 @@ async fn curation_scale_qualification() {
         missing_summary > 0,
         "maintained missing summary survives rebuild"
     );
+
+    // Background ingest burst alongside the scaled read workload. Drop tagged
+    // synthetic audio into the watcher's inbound tree, run the auto-ingest job
+    // and poll the global Acclaim page while it runs.
+    use melodee_api::job_handlers::{AutoIngestHandler, LibraryHandlers};
+    use melodee_api::store::auto_ingest;
+    use melodee_domain::jobs::JobKind;
+
+    let burst_at = Timestamp::from_millis(1_700_000_120_000);
+    auto_ingest::ensure_volume_watchers(&harness.db.pool, burst_at)
+        .await
+        .expect("seed burst watcher");
+    let burst_dir = harness.space.root.join("inbound/incoming/Scale Burst");
+    for position in 1..=12_u32 {
+        let title = format!("Burst Track {position}");
+        let track = format!("{position}/12");
+        Space::tagged_mp3(
+            &burst_dir,
+            &format!("{position:02} - {title}.mp3"),
+            300 + position,
+            &[
+                ("title", title.as_str()),
+                ("artist", "Scale Burst Artist"),
+                ("album", "Scale Burst Album"),
+                ("album_artist", "Scale Burst Artist"),
+                ("track", track.as_str()),
+                ("date", "1980"),
+            ],
+        );
+    }
+    let volume = harness.space.volume.public_id().to_hyphenated().to_string();
+    let scan_payload = serde_json::json!({
+        "action": "autoIngest",
+        "volume": volume,
+    })
+    .to_string();
+    let run_scan = async {
+        let mut last = None;
+        for at in [burst_at, Timestamp::from_millis(1_700_000_180_000)] {
+            let job = melodee_domain::jobs::JobId::generate();
+            melodee_api::store::jobs::enqueue_with_argument(
+                &harness.db.pool,
+                job,
+                JobKind::AutoIngest,
+                0,
+                &[],
+                at,
+                &scan_payload,
+            )
+            .await
+            .expect("enqueue burst scan");
+            let internal: i64 = sqlx::query_scalar("SELECT id FROM job WHERE public_id = $1")
+                .bind(job.public_id().as_uuid())
+                .fetch_one(&harness.db.pool)
+                .await
+                .expect("burst job id");
+            let schedule_id: i64 = sqlx::query_scalar(
+                "SELECT s.id FROM job_schedule s WHERE s.kind = 'auto_ingest' \
+                 AND position(concat('\"', $1, '\"') in coalesce(s.payload_json, '')) > 0 \
+                 LIMIT 1",
+            )
+            .bind(&volume)
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("burst watcher schedule");
+            sqlx::query(
+                "INSERT INTO job_schedule_occurrence (schedule_id, occurrence_at, job_id) \
+                 VALUES ($1, now(), $2)",
+            )
+            .bind(schedule_id)
+            .bind(internal)
+            .execute(&harness.db.pool)
+            .await
+            .expect("burst occurrence");
+            let outcome = melodee_api::jobs_runtime::run_once_kind(
+                &harness.db.pool,
+                "watcher-worker",
+                &AutoIngestHandler::new(),
+                at,
+                60_000,
+                JobKind::AutoIngest,
+            )
+            .await
+            .expect("burst scan run")
+            .expect("burst scan claimed");
+            assert_eq!(outcome.state, "succeeded", "{outcome:?}");
+            last = Some(outcome);
+        }
+        let run_at = Timestamp::from_millis(
+            u64::try_from(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .expect("clock")
+                    .as_millis(),
+            )
+            .expect("millis"),
+        );
+        let ingest = melodee_api::jobs_runtime::run_once_kind(
+            &harness.db.pool,
+            "ingest-worker",
+            &LibraryHandlers::new(),
+            run_at,
+            120_000,
+            JobKind::Ingest,
+        )
+        .await
+        .expect("burst ingest run")
+        .expect("burst ingest claimed");
+        assert_eq!(ingest.state, "succeeded", "{ingest:?}");
+        let reconcile = melodee_api::jobs_runtime::run_once_kind(
+            &harness.db.pool,
+            "curation-worker",
+            &LibraryHandlers::new(),
+            run_at,
+            60_000,
+            JobKind::CurationReconcile,
+        )
+        .await
+        .expect("burst reconcile run");
+        if let Some(reconcile) = reconcile {
+            assert_eq!(reconcile.state, "succeeded", "{reconcile:?}");
+        }
+        last.expect("burst scans ran")
+    };
+    let (scan, _) = tokio::join!(
+        run_scan,
+        measure_requests(
+            &harness,
+            "acclaim-global-during-ingest",
+            "/api/v1/admin/reports/acclaim?limit=50",
+            20,
+        )
+    );
+    assert_eq!(scan.state, "succeeded", "{scan:?}");
+    let burst_tracks: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM track WHERE title LIKE 'Burst Track %'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("burst tracks");
+    assert_eq!(burst_tracks, 12, "burst ingest created its tracks");
+    let scale_tracks: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM track WHERE title LIKE 'Scale Track%'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("scale tracks");
+    assert_eq!(
+        scale_tracks, 550_000,
+        "ingest does not disturb scaled media"
+    );
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM job WHERE kind = 'auto_ingest' AND state IN ('queued', 'running')",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("pending ingest jobs");
+    assert_eq!(pending, 0, "burst ingest leaves no unbounded queued work");
 
     harness.cleanup().await;
 }

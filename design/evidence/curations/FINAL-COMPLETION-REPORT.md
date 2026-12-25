@@ -72,7 +72,7 @@ current evidence state:
 | T17 | PASS | behavioral admin-operation authorization and Curation read/write test |
 | T18 | PASS | blocked destination, localhost mixed-address resolution, redirect loop/cross-host revalidation, credential URL, slow-origin timeout, inert script bytes, spreadsheet import formulas and CSV export formula neutralization |
 | T19 | PARTIAL | parallel edit/stale 409 and URL-import cancellation asserted; lost-reply replay and build-failure prior-version matrix open |
-| T20 | PARTIAL | local/external PostgreSQL 17, dump/restore and derived rebuild executed; all measured route targets pass; CSV export streams; JSON default unbounded; ingest burst open |
+| T20 | PASS | 550k workload, local + external PostgreSQL 17, dump/restore, derived rebuild and background ingest burst; all measured route targets met; CSV export streams |
 | T21 | PASS | combined-entry split preserves parent rank |
 | T22 | PASS | top-global and missing-filtered Acclaim cohorts |
 | T23 | PASS | scheduled refresh draft and trusted refresh notification |
@@ -80,21 +80,25 @@ current evidence state:
 | T25 | PASS | portable, combined split, policy round-trip and post-merge reference split with redirect cleanup |
 
 T20 measured p50/p95 (100 warm samples each, debug in-process API, disposable
-PostgreSQL 18.3): global Acclaim 222.342/252.515 ms (target ≤300 ms, met),
-consolidated missing 50-row first page 373.538/398.469 ms (target ≤500 ms, met),
-Curation detail 2.890/3.414 ms, 37-card Release 4.789/11.066 ms, selected 20
-Curations 468.381/500.280 ms (target ≤1,000 ms, met). The test backed up the
-populated database and restored 550,000 synthetic Tracks. Full details and plans:
+PostgreSQL 18.3): global Acclaim 213.122/242.114 ms (target ≤300 ms, met),
+consolidated missing 50-row first page 375.837/414.380 ms (target ≤500 ms, met),
+Curation detail 2.851/3.472 ms, 37-card Release 4.957/10.358 ms, selected 20
+Curations 471.677/517.155 ms (target ≤1,000 ms, met). A 12-file background ingest
+burst ran during 20 global samples (196.655 ms p95), created 12 tracks and left
+the 550,000 scale Tracks unchanged. The test backed up the populated database and
+restored 550,000 synthetic Tracks. Full details and plans:
 [`scale-benchmark.md`](scale-benchmark.md).
 
 ## 5. Honest residual gaps
 
-- S9 is not fully verified. The partial T11, T14, T16, T19 and T20 items above
-  require the remaining fixture, UI and edge-case journeys.
-- T20 local and external PostgreSQL 17 modes, dump/restore and the derived
-  rebuild are covered, and all measured route targets pass. The consolidated CSV
-  export now streams with bounded buffers; the JSON report without a `limit`
-  still materializes its page. The background ingest burst remains open.
+- S9 is not fully verified. The partial T11, T14, T16 and T19 items above require
+  the remaining fixture, UI and edge-case journeys.
+- T20's acceptance elements are covered: local and external PostgreSQL 17 modes,
+  dump/restore, derived rebuild and the background ingest burst all ran, and every
+  measured route target passes. The JSON report without a `limit` still
+  materializes its page (the CSV export streams). The upgrade path was exercised
+  as forward-only migrations on fresh disposable databases, not as a historical
+  pre-1.19 production database upgrade.
 - The full `make check` passes at commit `bc6b963` (API, Admin UI, Auth UI, CLI;
   API 41 checks, CLI 18 checks, Admin UI 48 Playwright tests, 313 unit tests).
   Passing gates do not close the explicit S9 items or the T20 performance and
