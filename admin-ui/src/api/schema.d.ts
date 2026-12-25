@@ -10555,6 +10555,8 @@ export interface components {
             /** Format: uuid */
             releaseId?: string | null;
             preference: string;
+            occurrences: number;
+            editionIds: string[];
             scoreMicros?: string | null;
         };
         CurationMissingReport: {

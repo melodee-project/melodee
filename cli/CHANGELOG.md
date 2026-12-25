@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- `melodee admin reports curation-missing` JSON now includes `occurrences` and `editionIds`.
 - `melodee admin reports acclaim` now honors `limit` when boundary ties are not requested.
 - Curation detail and `melodee admin reports curation-completion` responses include ignored counts; adjusted completion excludes explicitly Ignored references (`ADR-0106`, `ADR-0109`).
 

@@ -25074,6 +25074,16 @@ async fn curation_examples_match_expected_reports_and_wanted_cards() {
         .await;
     assert_eq!(status, StatusCode::OK, "{missing}");
     assert_eq!(missing["total"], 3);
+    assert_eq!(missing["rows"][0]["curationCount"], 3);
+    assert_eq!(missing["rows"][0]["occurrences"], 3);
+    assert_eq!(
+        missing["rows"][0]["editionIds"]
+            .as_array()
+            .expect("editions")
+            .len(),
+        3
+    );
+    assert_eq!(missing["rows"][0]["release"], "Paper Satellites");
 
     let (status, acclaim) = harness
         .json(

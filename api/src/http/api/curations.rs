@@ -1694,6 +1694,10 @@ pub struct MissingRowDto {
     pub release_id: Option<String>,
     /// Shared preference.
     pub preference: String,
+    /// Total source occurrences of this missing reference.
+    pub occurrences: i64,
+    /// Editions whose requirements are unmet.
+    pub edition_ids: Vec<String>,
     /// Exact score micro-points.
     pub score_micros: Option<String>,
 }
@@ -1742,7 +1746,7 @@ pub async fn missing_report(
     let rows = sqlx::query(
         "WITH gen AS (SELECT id FROM curation_score_generation WHERE status = 'active' LIMIT 1), \
          pairs AS ( \
-             SELECT o.reference_id, o.curation_id, \
+             SELECT o.reference_id, o.curation_id, o.edition_id, \
                     (SELECT MIN(e.published_rank) FROM curation_entry e \
                      JOIN curation_entry_target t ON t.entry_id = e.id \
                      WHERE e.edition_id = o.edition_id AND t.reference_id = o.reference_id \
@@ -1754,13 +1758,16 @@ pub async fn missing_report(
              WHERE o.state = 'missing' \
          ), \
          missing AS ( \
-             SELECT reference_id, COUNT(DISTINCT curation_id)::bigint AS curation_count, \
-                    MIN(best_rank) AS best_rank \
-             FROM pairs GROUP BY reference_id \
+             SELECT p.reference_id, COUNT(*)::bigint AS occurrences, \
+                    COUNT(DISTINCT p.curation_id)::bigint AS curation_count, \
+                    MIN(p.best_rank) AS best_rank, \
+                    ARRAY_AGG(DISTINCT e.public_id::text ORDER BY e.public_id::text) AS edition_ids \
+             FROM pairs p JOIN curation_edition e ON e.id = p.edition_id \
+             GROUP BY p.reference_id \
          ) \
          SELECT r.public_id::text AS reference_id, r.preferred_artist, r.title, r.original_year, \
                 m.curation_count, m.best_rank, rel.public_id::text AS release_id, \
-                COALESCE(p.preference, 'neutral') AS preference, g.score_micros \
+                COALESCE(p.preference, 'neutral') AS preference, m.occurrences, m.edition_ids, g.score_micros \
          FROM missing m \
          JOIN curation_reference r ON r.id = m.reference_id \
          LEFT JOIN curation_catalog_link l ON l.reference_id = r.id \
@@ -1789,6 +1796,8 @@ pub async fn missing_report(
             best_rank: row.get("best_rank"),
             release_id: row.get("release_id"),
             preference: row.get("preference"),
+            occurrences: row.get("occurrences"),
+            edition_ids: row.get("edition_ids"),
             score_micros: row
                 .get::<Option<i64>, _>("score_micros")
                 .map(|value| value.to_string()),

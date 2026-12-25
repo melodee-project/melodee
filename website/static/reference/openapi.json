@@ -17740,6 +17740,15 @@
           "preference": {
             "type": "string"
           },
+          "occurrences": {
+            "type": "integer"
+          },
+          "editionIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "scoreMicros": {
             "type": [
               "string",
@@ -17752,7 +17761,9 @@
           "artist",
           "release",
           "curationCount",
-          "preference"
+          "preference",
+          "occurrences",
+          "editionIds"
         ]
       },
       "CurationMissingReport": {

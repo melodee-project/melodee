@@ -25,7 +25,7 @@ production-qualification authorization.
 - No `BYTEA`/BLOB/large-object columns: 119 SQL files pass the database rule.
 - OpenAPI authority remains `1.19.0`, 317 paths / 385 operations / 214
   administrative operations / 523 schemas, SHA-256
-  `e6009c325276841192e1eb5ef50439ee3fec2b9387d24c4507c5a1afd166e06f`.
+  `f8f6dd4bf28c328137b1f10cd7cb479f31e65137ab02d95545df3d2b24110045`.
   Vendored consumers and generated artifacts match; `make contracts-check`,
   `make versions` and the CLI contract count checks pass.
 
@@ -60,7 +60,7 @@ current evidence state:
 | T05 | PARTIAL | corroboration and explicit fixture merges; broader alias/relationship/candidate matrix open |
 | T06 | PARTIAL | reference merge/split and combined-entry split; rejected-candidate replay open |
 | T07 | PASS | byte-exact `expected-missing.csv` and minimum-two case |
-| T08 | PARTIAL | duplicate unmet source-row variant and edition-exposure not independently exercised |
+| T08 | PASS | three requirements, three occurrences and three edition IDs exposed for the merged reference |
 | T09 | PASS | exact `expected-acclaim.csv` row/rank/score comparison |
 | T10 | PASS | selected 200.000000 vs global 300.000000; tied tenth/eleventh boundary and optional extension asserted |
 | T11 | PARTIAL | 37-card expansion from 9, unique Curation cards and canonical Release rank now asserted; 0/1/10 and unranked/tiered/tied/tracking-only/historical matrices open |
