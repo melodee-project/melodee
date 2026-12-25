@@ -25351,6 +25351,17 @@ async fn seed_curation_scale(harness: &Harness) {
          SELECT se.curation_id, se.edition_id, t.reference_id, \
                 CASE WHEN (se.entry_id % 10) < 8 THEN 'in_library' ELSE 'missing' END \
          FROM scale_entries se JOIN curation_entry_target t ON t.entry_id = se.entry_id",
+        "INSERT INTO curation_missing_summary \
+           (reference_id, curation_id, edition_id, occurrences, best_rank) \
+         SELECT o.reference_id, o.curation_id, o.edition_id, COUNT(*)::bigint, \
+                (SELECT MIN(e.published_rank) FROM curation_entry e \
+                 JOIN curation_entry_target t ON t.entry_id = e.id \
+                 WHERE e.edition_id = o.edition_id AND t.reference_id = o.reference_id \
+                   AND e.excluded_reason IS NULL \
+                   AND t.review_state IN ('confirmed', 'auto_linked')) \
+         FROM curation_collection_observation o \
+         WHERE o.state = 'missing' \
+         GROUP BY o.reference_id, o.curation_id, o.edition_id",
         "INSERT INTO curation_score_generation (public_id, status, profile_version, input_version) \
          VALUES (gen_random_uuid(), 'active', 'scale', 'scale')",
         "INSERT INTO curation_contribution (generation_id, curation_id, reference_id, entry_id, \
@@ -25592,6 +25603,39 @@ async fn curation_scale_qualification() {
     )))
     .execute(&harness.db.admin)
     .await;
+
+    // Derived-data rebuild: regenerate the active score generation and confirm the
+    // maintained missing aggregate is still present/consistent.
+    let before: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM curation_global_summary gs \
+         JOIN curation_score_generation g ON g.id = gs.generation_id WHERE g.status = 'active'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("summary before rebuild");
+    melodee_api::store::curation_collection::reconcile(&harness.db.pool, "scale-rebuild")
+        .await
+        .expect("rebuild collection state");
+    melodee_api::store::curations::rebuild_scores(&harness.db.pool, "scale-rebuild")
+        .await
+        .expect("rebuild scores");
+    let after: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM curation_global_summary gs \
+         JOIN curation_score_generation g ON g.id = gs.generation_id WHERE g.status = 'active'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("summary after rebuild");
+    assert_eq!(before, after, "rebuild preserves the summary population");
+    let missing_summary: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM curation_missing_summary")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("missing summary after rebuild");
+    assert!(
+        missing_summary > 0,
+        "maintained missing summary survives rebuild"
+    );
 
     harness.cleanup().await;
 }

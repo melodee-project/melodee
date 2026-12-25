@@ -72,7 +72,7 @@ current evidence state:
 | T17 | PASS | behavioral admin-operation authorization and Curation read/write test |
 | T18 | PASS | blocked destination, localhost mixed-address resolution, redirect loop/cross-host revalidation, credential URL, slow-origin timeout, inert script bytes, spreadsheet import formulas and CSV export formula neutralization |
 | T19 | PARTIAL | parallel edit/stale 409 and URL-import cancellation asserted; lost-reply replay and build-failure prior-version matrix open |
-| T20 | PARTIAL | scale workload, local dump/restore and external PostgreSQL 17 mode executed; all measured performance targets met; derived-data rebuild and ingest burst open |
+| T20 | PARTIAL | local/external PostgreSQL, dump/restore and derived rebuild executed; global/selected/detail/cards meet; missing still misses 500 ms; ingest burst open |
 | T21 | PASS | combined-entry split preserves parent rank |
 | T22 | PASS | top-global and missing-filtered Acclaim cohorts |
 | T23 | PASS | scheduled refresh draft and trusted refresh notification |
@@ -91,11 +91,11 @@ populated database and restored 550,000 synthetic Tracks. Full details and plans
 
 - S9 is not fully verified. The partial T04/T05/T06/T08/T10/T11/T14/T16/T18/T19/
   T24/T25 items above require the remaining fixture, UI and edge-case journeys.
-- All T20 measured performance targets are now met: global Acclaim 242.801 ms
-  p95, missing 1.988 ms, selected-20 511.263 ms, detail 2.652 ms and cards
-  11.447 ms. The global status aggregate and missing summary are retained.
-  Production qualification is still blocked by the open external-mode, rebuild
-  and background ingest-burst checks, not by these route timings.
+- T20 global Acclaim now meets at 243.849 ms p95; selected-20, detail and cards
+  meet. The maintained missing summary is populated, but consolidated missing
+  still misses at 1448.175 ms p95 vs 500 ms. The derived-data rebuild check now
+  runs, and external PostgreSQL 17 mode met every target. The remaining open
+  qualification item is the background ingest burst.
 - T20 local and external PostgreSQL 17 modes are covered, with all measured
   performance targets met. The derived-data rebuild and background ingest burst
   remain open.
