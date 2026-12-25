@@ -155,13 +155,22 @@ test.describe("curation management and reports", () => {
                 id: "90000000-0000-4000-8000-000000000101",
                 ownerKind: "curation",
                 ownerId: "d65ee48c-0000-4000-8000-000000001100",
-                purpose: "primary",
-                contentType: "image/webp",
+                revision: 1,
+                role: "primary",
+                purpose: "other",
+                sourceKind: "upload",
+                contentDigest: "a".repeat(64),
                 width: 600,
                 height: 600,
-                sizeBytes: 4096,
+                mediaType: "image/webp",
+                byteSize: 4096,
+                storageVolumeId: null,
+                relativePath: "artworks/curation/d65ee48c.webp",
+                createdAtMillis: 1798156800000,
+                retiredAtMillis: null,
                 current: true,
-                createdAt: "2026-12-25T00:00:00Z",
+                original: true,
+                derivativeCount: 3,
               },
             ],
             nextCursor: null,
@@ -193,6 +202,9 @@ test.describe("curation management and reports", () => {
       table.locator(
         'img[src="/api/v1/artworks/release/00000000-0000-4000-8000-000000000301"]',
       ),
+    ).toBeVisible();
+    await expect(
+      page.locator('.curation-collage.single img[src*="/api/v1/artworks/curation/"]'),
     ).toBeVisible();
     await expect(table.locator('img[src*="/api/v1/artworks/curation/"]')).toHaveCount(
       0,
