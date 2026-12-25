@@ -6,6 +6,7 @@
     "development-local.md",
     "configuration.md",
     "operations.md",
+    "curations.md",
     "backup-restore.md",
     "upgrades.md",
     "cli.md",

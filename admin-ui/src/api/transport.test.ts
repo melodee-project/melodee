@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "./errors";
-import { isUnauthorized, isAborted } from "./errors";
+import { ApiError, describeApiError, isAborted, isUnauthorized } from "./errors";
 import {
   deleteNoContent,
   getBlob,
@@ -127,8 +126,56 @@ describe("error normalization", () => {
       kind: "http",
       status: 403,
       code: "reauthentication_required",
+      detail: null,
       requestId: "req-1",
     });
+  });
+
+  it("preserves error.message as detail for HTTP 400 and deduplicates x-request-id while keeping 500 generic", async () => {
+    respondOnce(
+      {
+        error: {
+          code: "invalid_import",
+          message:
+            "invalid delimited input: no recognized Curation columns in header (Foo)",
+        },
+      },
+      400,
+      { "x-request-id": "req-dup, req-dup" },
+    );
+    const err400 = await getJson("operation", "/api/v1/x").catch((e: unknown) => e);
+    expect(err400).toBeInstanceOf(ApiError);
+    expect(err400).toMatchObject({
+      kind: "http",
+      status: 400,
+      code: "invalid_import",
+      detail: "invalid delimited input: no recognized Curation columns in header (Foo)",
+      requestId: "req-dup",
+    });
+    expect(describeApiError(err400).detail).toBe(
+      "invalid delimited input: no recognized Curation columns in header (Foo)",
+    );
+
+    respondOnce(
+      {
+        error: {
+          code: "invalid_input",
+          message: "the reviewed draft still has document diagnostics",
+        },
+      },
+      422,
+    );
+    const err422 = await getJson("operation", "/api/v1/x").catch((e: unknown) => e);
+    expect(describeApiError(err422).detail).toBe(
+      "the reviewed draft still has document diagnostics",
+    );
+
+    respondOnce(
+      { error: { code: "internal_error", message: "sensitive internal detail" } },
+      500,
+    );
+    const err500 = await getJson("operation", "/api/v1/x").catch((e: unknown) => e);
+    expect(describeApiError(err500).detail).not.toContain("sensitive internal detail");
   });
 
   it("falls back to http_<status> for non-JSON error bodies", async () => {

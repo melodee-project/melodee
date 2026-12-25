@@ -218,6 +218,38 @@ const ReportSnapshotDetailPage = lazyPage(
   () => import("../features/reports/ReportSnapshotDetailPage"),
   "ReportSnapshotDetailPage",
 );
+const CurationsPage = lazyPage(
+  () => import("../features/curations/CurationsPage"),
+  "CurationsPage",
+);
+const CurationDetailPage = lazyPage(
+  () => import("../features/curations/CurationDetailPage"),
+  "CurationDetailPage",
+);
+const CurationImportPage = lazyPage(
+  () => import("../features/curations/CurationImportPage"),
+  "CurationImportPage",
+);
+const CurationSourcesPage = lazyPage(
+  () => import("../features/curations/CurationSourcesPage"),
+  "CurationSourcesPage",
+);
+const CurationReviewsPage = lazyPage(
+  () => import("../features/curations/CurationReviewsPage"),
+  "CurationReviewsPage",
+);
+const CurationReferencePage = lazyPage(
+  () => import("../features/curations/CurationReferencePage"),
+  "CurationReferencePage",
+);
+const AcclaimReportPage = lazyPage(
+  () => import("../features/reports/AcclaimReportPage"),
+  "AcclaimReportPage",
+);
+const CurationsReportPage = lazyPage(
+  () => import("../features/reports/CurationsReportPage"),
+  "CurationsReportPage",
+);
 const AccountsPage = lazyPage(
   () => import("../features/access/AccountsPage"),
   "AccountsPage",
@@ -333,6 +365,18 @@ export const router = createBrowserRouter(
         { path: "library/releases", element: <ReleasesPage /> },
         { path: "library/releases/virtual", element: <VirtualReleasesPage /> },
         { path: "library/releases/:releaseId", element: <ReleaseDetailPage /> },
+        { path: "library/curations", element: <CurationsPage /> },
+        { path: "library/curations/import", element: <CurationImportPage /> },
+        { path: "library/curations/sources", element: <CurationSourcesPage /> },
+        { path: "library/curations/reviews", element: <CurationReviewsPage /> },
+        {
+          path: "library/curations/references/:referenceId",
+          element: <CurationReferencePage />,
+        },
+        {
+          path: "library/curations/:curationId",
+          element: <CurationDetailPage />,
+        },
         {
           path: "corrections/locks/:entityKind/:entityId",
           element: <MetadataLocksPage />,
@@ -377,6 +421,8 @@ export const router = createBrowserRouter(
         { path: "reports/quality", element: <ReportQualityPage /> },
         { path: "reports/ingestion", element: <ReportIngestionPage /> },
         { path: "reports/snapshots", element: <ReportSnapshotsPage /> },
+        { path: "reports/acclaim", element: <AcclaimReportPage /> },
+        { path: "reports/curations", element: <CurationsReportPage /> },
         {
           path: "reports/snapshots/:snapshotId",
           element: <ReportSnapshotDetailPage />,

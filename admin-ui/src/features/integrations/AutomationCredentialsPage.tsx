@@ -104,7 +104,7 @@ export function AutomationCredentialsPage() {
     <>
       <PageHeader
         title="Automation Credentials"
-        description="Issue and revoke scoped credentials for the signed-in account. The raw token is returned once and never stored by this UI."
+        description="Issue and revoke scoped Personal Access Tokens (PATs) for scripts, CLI automation, and AI agents. The raw token is returned once and never stored by this UI."
         actions={
           <>
             <Button

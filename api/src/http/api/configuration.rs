@@ -113,6 +113,21 @@ fn report(purge_override: Option<String>) -> ConfigurationReportDto {
                 ],
             ),
             section(
+                "curation",
+                "Curation document fetch",
+                vec![
+                    value(crate::curations::fetch::ENV_ENABLED, false),
+                    value(crate::curations::fetch::ENV_ALLOWED_HOSTS, false),
+                    value(crate::curations::fetch::ENV_MAX_PAGE_BYTES, false),
+                    value(crate::curations::fetch::ENV_MAX_TOTAL_BYTES, false),
+                    value(crate::curations::fetch::ENV_MAX_PAGES, false),
+                    value(crate::curations::fetch::ENV_MAX_REDIRECTS, false),
+                    value(crate::curations::fetch::ENV_TIMEOUT_SECS, false),
+                    value(crate::curations::fetch::ENV_RUN_TIMEOUT_SECS, false),
+                    value(crate::curations::fetch::ENV_PER_ORIGIN_CONCURRENCY, false),
+                ],
+            ),
+            section(
                 "database",
                 "Database",
                 vec![

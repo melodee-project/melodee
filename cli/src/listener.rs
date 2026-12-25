@@ -14,22 +14,56 @@ use crate::{
     error::{CliError, Result},
     output::Output,
 };
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
 use serde_json::{Value, json};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum ListenerEntityKind {
+    Track,
+    Artist,
+    Release,
+}
+
+impl ListenerEntityKind {
+    pub const fn path_segment(self) -> &'static str {
+        match self {
+            Self::Track => "tracks",
+            Self::Artist => "artists",
+            Self::Release => "releases",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Track => "track",
+            Self::Artist => "artist",
+            Self::Release => "release",
+        }
+    }
+}
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    /// Show favorite, rating and dislike for one canonical Track.
-    State { track_id: String },
-    /// Manage the independent 1–5 rating fact.
+    /// Show favorite, rating and dislike for one canonical Track, Artist or Release.
+    State {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: ListenerEntityKind,
+        id: String,
+    },
+    /// Manage independent 1–5 ratings.
     Rating {
         #[command(subcommand)]
         command: RatingCommand,
     },
-    /// Manage the independent dislike fact.
+    /// Manage independent dislike exclusions.
     Dislike {
         #[command(subcommand)]
         command: DislikeCommand,
+    },
+    /// Manage pinned Track, Artist or Release state.
+    Pin {
+        #[command(subcommand)]
+        command: PinCommand,
     },
     /// Inspect or replace playback preferences.
     Preferences {
@@ -62,18 +96,70 @@ pub enum CommunitySharingCommand {
 
 #[derive(Subcommand, Debug)]
 pub enum RatingCommand {
+    /// List rated Tracks, Artists or Releases with optional rating bounds.
+    List {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: ListenerEntityKind,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+        #[arg(long)]
+        min_rating: Option<u8>,
+        #[arg(long)]
+        max_rating: Option<u8>,
+    },
     /// Set a rating (1–5). A rating does not imply a favorite.
-    Set { track_id: String, rating: u8 },
+    Set {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: ListenerEntityKind,
+        id: String,
+        rating: u8,
+    },
     /// Clear only the rating; favorite and dislike are untouched.
-    Clear { track_id: String },
+    Clear {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: ListenerEntityKind,
+        id: String,
+    },
 }
 
 #[derive(Subcommand, Debug)]
 pub enum DislikeCommand {
-    /// Mark a dislike; this excludes the Track from automatic playback only.
-    Set { track_id: String },
+    /// Mark a dislike; this excludes the entity from automatic playback.
+    Set {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: ListenerEntityKind,
+        id: String,
+    },
     /// Clear only the dislike.
-    Clear { track_id: String },
+    Clear {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: ListenerEntityKind,
+        id: String,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum PinCommand {
+    /// Show pin state for a Track, Artist or Release.
+    Show {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: ListenerEntityKind,
+        id: String,
+    },
+    /// Pin a Track, Artist or Release.
+    Set {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: ListenerEntityKind,
+        id: String,
+    },
+    /// Unpin a Track, Artist or Release.
+    Remove {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: ListenerEntityKind,
+        id: String,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -110,74 +196,177 @@ pub enum PreferencesCommand {
 
 pub fn run(command: &Command, client: &ApiClient, _output: Output) -> Result<Outcome> {
     match command {
-        Command::State { track_id } => Ok(Outcome::Report(command::call(
+        Command::State { kind, id } => Ok(Outcome::Report(command::call(
             client,
             "GET",
             &format!(
-                "api/v1/tracks/{}/listener-state",
-                command::public_id(track_id)?
+                "api/v1/{}/{}/listener-state",
+                kind.path_segment(),
+                command::public_id(id)?
             ),
             &[],
             None,
         )?)),
         Command::Rating { command } => match command {
-            RatingCommand::Set { track_id, rating } => {
+            RatingCommand::List {
+                kind,
+                limit,
+                cursor,
+                min_rating,
+                max_rating,
+            } => {
+                let mut query = Vec::new();
+                if let Some(limit) = limit {
+                    if !(1..=100).contains(limit) {
+                        return Err(CliError::input("limit must be between 1 and 100"));
+                    }
+                    query.push(("limit".to_owned(), limit.to_string()));
+                }
+                if let Some(cursor) = cursor {
+                    query.push(("cursor".to_owned(), cursor.clone()));
+                }
+                if let Some(min) = min_rating {
+                    if !(1..=5).contains(min) {
+                        return Err(CliError::input("min-rating must be between 1 and 5"));
+                    }
+                    query.push(("minRating".to_owned(), min.to_string()));
+                }
+                if let Some(max) = max_rating {
+                    if !(1..=5).contains(max) {
+                        return Err(CliError::input("max-rating must be between 1 and 5"));
+                    }
+                    query.push(("maxRating".to_owned(), max.to_string()));
+                }
+                Ok(Outcome::Report(command::call(
+                    client,
+                    "GET",
+                    &format!("api/v1/ratings/{}", kind.path_segment()),
+                    &query,
+                    None,
+                )?))
+            }
+            RatingCommand::Set { kind, id, rating } => {
                 if !(1..=5).contains(rating) {
                     return Err(CliError::input("rating must be between 1 and 5"));
                 }
                 let value = command::call(
                     client,
                     "PUT",
-                    &format!("api/v1/tracks/{}/rating", command::public_id(track_id)?),
+                    &format!(
+                        "api/v1/{}/{}/rating",
+                        kind.path_segment(),
+                        command::public_id(id)?
+                    ),
                     &[],
                     Some(&json!({"rating": rating})),
                 )?;
                 Ok(Outcome::Report(if value.is_null() {
-                    json!({"track_id": track_id, "rating": rating})
+                    json!({"kind": kind.label(), "id": id, "rating": rating})
                 } else {
                     value
                 }))
             }
-            RatingCommand::Clear { track_id } => {
+            RatingCommand::Clear { kind, id } => {
                 let value = command::call(
                     client,
                     "DELETE",
-                    &format!("api/v1/tracks/{}/rating", command::public_id(track_id)?),
+                    &format!(
+                        "api/v1/{}/{}/rating",
+                        kind.path_segment(),
+                        command::public_id(id)?
+                    ),
                     &[],
                     None,
                 )?;
                 Ok(Outcome::Report(if value.is_null() {
-                    json!({"track_id": track_id, "rating": null})
+                    json!({"kind": kind.label(), "id": id, "rating": null})
                 } else {
                     value
                 }))
             }
         },
         Command::Dislike { command } => match command {
-            DislikeCommand::Set { track_id } => {
+            DislikeCommand::Set { kind, id } => {
                 let value = command::call(
                     client,
                     "PUT",
-                    &format!("api/v1/tracks/{}/dislike", command::public_id(track_id)?),
+                    &format!(
+                        "api/v1/{}/{}/dislike",
+                        kind.path_segment(),
+                        command::public_id(id)?
+                    ),
                     &[],
                     None,
                 )?;
                 Ok(Outcome::Report(if value.is_null() {
-                    json!({"track_id": track_id, "disliked": true})
+                    json!({"kind": kind.label(), "id": id, "disliked": true})
                 } else {
                     value
                 }))
             }
-            DislikeCommand::Clear { track_id } => {
+            DislikeCommand::Clear { kind, id } => {
                 let value = command::call(
                     client,
                     "DELETE",
-                    &format!("api/v1/tracks/{}/dislike", command::public_id(track_id)?),
+                    &format!(
+                        "api/v1/{}/{}/dislike",
+                        kind.path_segment(),
+                        command::public_id(id)?
+                    ),
                     &[],
                     None,
                 )?;
                 Ok(Outcome::Report(if value.is_null() {
-                    json!({"track_id": track_id, "disliked": false})
+                    json!({"kind": kind.label(), "id": id, "disliked": false})
+                } else {
+                    value
+                }))
+            }
+        },
+        Command::Pin { command } => match command {
+            PinCommand::Show { kind, id } => Ok(Outcome::Report(command::call(
+                client,
+                "GET",
+                &format!(
+                    "api/v1/{}/{}/pin",
+                    kind.path_segment(),
+                    command::public_id(id)?
+                ),
+                &[],
+                None,
+            )?)),
+            PinCommand::Set { kind, id } => {
+                let value = command::call(
+                    client,
+                    "PUT",
+                    &format!(
+                        "api/v1/{}/{}/pin",
+                        kind.path_segment(),
+                        command::public_id(id)?
+                    ),
+                    &[],
+                    None,
+                )?;
+                Ok(Outcome::Report(if value.is_null() {
+                    json!({"kind": kind.label(), "id": id, "pinned": true})
+                } else {
+                    value
+                }))
+            }
+            PinCommand::Remove { kind, id } => {
+                let value = command::call(
+                    client,
+                    "DELETE",
+                    &format!(
+                        "api/v1/{}/{}/pin",
+                        kind.path_segment(),
+                        command::public_id(id)?
+                    ),
+                    &[],
+                    None,
+                )?;
+                Ok(Outcome::Report(if value.is_null() {
+                    json!({"kind": kind.label(), "id": id, "pinned": false})
                 } else {
                     value
                 }))

@@ -42,6 +42,8 @@ mod configuration;
 mod contacts;
 mod cookies;
 mod corrections;
+mod curation_reports;
+mod curations;
 mod deletion;
 mod device;
 mod doctor;
@@ -98,7 +100,7 @@ use axum::extract::{Extension, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::reporting::{PlaybackPolicy, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -606,24 +608,24 @@ pub async fn require_capability(
     }
 }
 
-/// Require a genuinely recent interactive authentication for a sensitive action.
+/// Require an active interactive authentication session for sensitive
+/// self-service security or account actions.
 ///
-/// Freshness is measured from the authentication that created the session family,
-/// not from the latest rotation or refresh, so refreshing a credential never
-/// creates a new step-up window. Automation credentials never satisfy step-up.
+/// Per `ADR-0110`, any valid interactive session satisfies this check
+/// regardless of session age; scoped automation credentials (`automation_scopes`)
+/// never satisfy it.
 ///
 /// # Errors
-/// Returns [`ApiError::reauthentication_required`] for stale sessions or
-/// automation credentials.
+/// Returns [`ApiError::forbidden`] for automation credentials or requests
+/// without an interactive authentication session.
 pub fn require_recent(authenticated: &Authenticated) -> Result<(), ApiError> {
-    const RECENT_MS: u64 = 5 * 60 * 1_000;
-    let now = system_now_ms();
-    match authenticated.session_authenticated_at {
-        Some(authenticated_at) if now.saturating_sub(authenticated_at.as_millis()) <= RECENT_MS => {
-            Ok(())
-        }
-        _ => Err(ApiError::reauthentication_required()),
+    if authenticated.automation_scopes.is_some() || authenticated.session_authenticated_at.is_none()
+    {
+        return Err(ApiError::forbidden(
+            "an interactive session is required for this action",
+        ));
     }
+    Ok(())
 }
 
 /// Normalized client source used by anonymous-admission budgets.
@@ -1053,6 +1055,153 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
                 .layer(axum::extract::DefaultBodyLimit::max(max_artwork_bytes)),
         )
         .route("/api/v1/plays", post(plays::record))
+        .route("/api/v1/admin/curations", get(curations::list))
+        .route(
+            "/api/v1/admin/curations/{curation_id}",
+            get(curations::detail).patch(curations::update_curation),
+        )
+        .route(
+            "/api/v1/admin/curations/{curation_id}/entries",
+            get(curations::entries),
+        )
+        .route(
+            "/api/v1/admin/curations/{curation_id}/editions",
+            get(curations::editions),
+        )
+        .route(
+            "/api/v1/admin/curations/{curation_id}/editions/{edition_id}/activate",
+            post(curations::activate_edition),
+        )
+        .route(
+            "/api/v1/admin/curations/{curation_id}/entries/{entry_id}/split",
+            post(curations::split_entry),
+        )
+        .route(
+            "/api/v1/admin/curations/{curation_id}/archive",
+            post(curations::archive),
+        )
+        .route(
+            "/api/v1/admin/curations/{curation_id}/restore",
+            post(curations::restore),
+        )
+        .route(
+            "/api/v1/admin/curations/{curation_id}/export",
+            get(curations::export),
+        )
+        .route(
+            "/api/v1/admin/curation-sources",
+            get(curations::list_sources).post(curations::create_source),
+        )
+        .route(
+            "/api/v1/admin/curation-sources/{source_id}",
+            get(curations::source_detail).patch(curations::update_source),
+        )
+        .route(
+            "/api/v1/admin/curation-imports",
+            get(curations::list_imports)
+                .post(curations::create_import)
+                .layer(axum::extract::DefaultBodyLimit::max(48 * 1024 * 1024)),
+        )
+        .route(
+            "/api/v1/admin/curation-imports/{import_id}",
+            get(curations::import_detail),
+        )
+        .route(
+            "/api/v1/admin/curation-imports/{import_id}/apply",
+            post(curations::apply_import),
+        )
+        .route(
+            "/api/v1/admin/curation-imports/{import_id}/cancel",
+            post(curations::cancel_import),
+        )
+        .route(
+            "/api/v1/admin/curation-references/{reference_id}",
+            get(curations::reference_detail),
+        )
+        .route(
+            "/api/v1/admin/curation-references/{reference_id}/preference",
+            put(curations::set_preference),
+        )
+        .route(
+            "/api/v1/admin/curation-references/{reference_id}/merge",
+            post(curations::merge_reference),
+        )
+        .route(
+            "/api/v1/admin/curation-references/{reference_id}/split",
+            post(curations::split_reference),
+        )
+        .route(
+            "/api/v1/admin/curation-references/{reference_id}/reject-candidate",
+            post(curations::reject_candidate),
+        )
+        .route(
+            "/api/v1/admin/curation-references/{reference_id}/confirm-candidate",
+            post(curations::confirm_candidate),
+        )
+        .route(
+            "/api/v1/admin/curation-policies",
+            get(curations::get_policy).put(curations::set_policy),
+        )
+        .route(
+            "/api/v1/admin/curation-policies/preview",
+            post(curations::preview_policy),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/overview",
+            get(curation_reports::overview),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/completion",
+            get(curation_reports::completion),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/appearances",
+            get(curation_reports::appearances),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/missing-artists",
+            get(curation_reports::missing_artists),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/by-artist",
+            get(curation_reports::by_artist),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/decade-genre",
+            get(curation_reports::decade_genre),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/overlap",
+            get(curation_reports::overlap),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/sources",
+            get(curation_reports::sources),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/progress",
+            get(curation_reports::progress),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/acquisition-plan",
+            post(curation_reports::acquisition_plan),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/views",
+            get(curation_reports::list_views).post(curation_reports::create_view),
+        )
+        .route(
+            "/api/v1/admin/reports/curations/views/{view_id}",
+            delete(curation_reports::delete_view),
+        )
+        .route(
+            "/api/v1/admin/curations/reconcile",
+            post(curation_reports::reconcile),
+        )
+        .route(
+            "/api/v1/admin/curations/recalculate",
+            post(curation_reports::recalculate),
+        )
         .route("/api/v1/admin/metrics", get(metrics))
         .route(
             "/api/v1/admin/configuration",
@@ -1393,6 +1542,30 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
         .route(
             "/api/v1/admin/providers/circuits/{host}",
             axum::routing::delete(providers::reset),
+        )
+        .route(
+            "/api/v1/admin/reports/curation-missing",
+            get(curations::missing_report),
+        )
+        .route(
+            "/api/v1/admin/reports/acclaim",
+            get(curation_reports::acclaim),
+        )
+        .route(
+            "/api/v1/admin/reports/acclaim/{reference_id}",
+            get(curation_reports::explain),
+        )
+        .route(
+            "/api/v1/admin/releases/{release_id}/curations",
+            get(curation_reports::release_cards),
+        )
+        .route(
+            "/api/v1/admin/artists/{artist_id}/curations",
+            get(curation_reports::artist_cards),
+        )
+        .route(
+            "/api/v1/admin/curation-references/{reference_id}/curations",
+            get(curation_reports::reference_cards),
         )
         .route("/api/v1/admin/reports/catalog", get(reports::catalog))
         .route("/api/v1/admin/reports/highlights", get(reports::highlights))
@@ -1848,16 +2021,7 @@ pub async fn require_auth(
         }
         Err(error) => return auth_failure(&error),
     };
-    if requires_recent_auth(request.method().as_str(), path) {
-        const RECENT_MS: u64 = 5 * 60 * 1_000;
-        let now_ms = system_now_ms();
-        let recent = session_authenticated_at.is_some_and(|authenticated_at| {
-            now_ms.saturating_sub(authenticated_at.as_millis()) <= RECENT_MS
-        });
-        if !recent {
-            return ApiError::reauthentication_required().into_response();
-        }
-    }
+    let curation_route = curation_handler_policy(request.uri().path());
     if let Some(scopes) = &automation_scopes {
         if matches!(
             request.uri().path(),
@@ -1874,22 +2038,62 @@ pub async fn require_auth(
             });
             return next.run(request).await;
         }
-        let Some(required) = automation_scope_for(request.method().as_str(), request.uri().path())
-        else {
-            return ApiError::forbidden(
-                "this credential type is not permitted for the requested route",
-            )
-            .into_response();
-        };
-        if !scopes.iter().any(|scope| scope == required) {
-            return ApiError::forbidden(format!("scope {required} is required")).into_response();
+        if curation_route {
+            let required_scopes =
+                curation_required_scopes(request.method().as_str(), request.uri().path());
+            if !scopes
+                .iter()
+                .any(|scope| required_scopes.contains(&scope.as_str()))
+            {
+                return ApiError::forbidden(format!(
+                    "automation scope {} is required",
+                    required_scopes.join(" or ")
+                ))
+                .into_response();
+            }
+        } else {
+            let Some(required) =
+                automation_scope_for(request.method().as_str(), request.uri().path())
+            else {
+                return ApiError::forbidden(
+                    "this credential type is not permitted for the requested route",
+                )
+                .into_response();
+            };
+            if !scopes.iter().any(|scope| scope == required) {
+                return ApiError::forbidden(format!("scope {required} is required"))
+                    .into_response();
+            }
         }
     }
     // Scope classification is checked before the account capability so an
     // automation credential missing both is reported as a scope denial; an
     // interactive session or a token with the scope but no grant is reported as a
     // capability denial.
-    if let Some(capability) = admin_capability_for(path) {
+    if curation_route {
+        let capabilities =
+            curation_required_capabilities(request.method().as_str(), request.uri().path());
+        let mut allowed = false;
+        for capability in capabilities {
+            match crate::store::operations::has_capability(api.pool(), account_key, capability)
+                .await
+            {
+                Ok(true) => {
+                    allowed = true;
+                    break;
+                }
+                Ok(false) => {}
+                Err(error) => return ApiError::from_store(error).into_response(),
+            }
+        }
+        if !allowed {
+            return ApiError::forbidden(format!(
+                "{} capability is required",
+                capabilities.join(" or ")
+            ))
+            .into_response();
+        }
+    } else if let Some(capability) = admin_capability_for(path) {
         match crate::store::operations::has_capability(api.pool(), account_key, capability).await {
             Ok(true) => {}
             Ok(false) => {
@@ -1934,6 +2138,62 @@ fn auth_failure(error: &durable::DurableAuthError) -> Response {
     }
 }
 
+/// Curation routes enforce the capability/scope matrix inside their handlers:
+/// reads accept `admin_reports` or `admin_catalog`, writes require
+/// `admin_catalog`, and automation scopes may be one of the documented
+/// alternatives. The generic middleware classification remains the inventory
+/// value but does not pre-empt that handler policy.
+#[must_use]
+pub fn curation_handler_policy(path: &str) -> bool {
+    path.starts_with("/api/v1/admin/curations")
+        || path.starts_with("/api/v1/admin/curation-")
+        || path.starts_with("/api/v1/admin/reports/curation")
+        || path.starts_with("/api/v1/admin/reports/acclaim")
+        || (path.starts_with("/api/v1/admin/releases/") && path.ends_with("/curations"))
+        || (path.starts_with("/api/v1/admin/artists/") && path.ends_with("/curations"))
+}
+
+/// Automation scopes accepted for a Curation route. Report reads require
+/// `reporting.read`; other reads accept either catalog or reporting read;
+/// preview simulations are reads; mutations require catalog write.
+#[must_use]
+pub fn curation_required_scopes(method: &str, path: &str) -> &'static [&'static str] {
+    if path.starts_with("/api/v1/admin/reports/curations/views") && method != "GET" {
+        &["catalog.admin.write"]
+    } else if method == "POST"
+        && (path.ends_with("/curations/reconcile") || path.ends_with("/curations/recalculate"))
+    {
+        &["catalog.admin.write", "operations.write"]
+    } else if path.starts_with("/api/v1/admin/reports/") {
+        &["reporting.read"]
+    } else if method == "GET" || (method == "POST" && path.ends_with("/preview")) {
+        &["catalog.admin.read", "reporting.read"]
+    } else {
+        &["catalog.admin.write"]
+    }
+}
+
+/// Interactive capabilities accepted for a Curation route. Reads accept
+/// either administrative reports or catalog access; writes require catalog
+/// administration.
+#[must_use]
+pub fn curation_required_capabilities(method: &str, path: &str) -> &'static [&'static str] {
+    if path.starts_with("/api/v1/admin/reports/curations/views") && method != "GET" {
+        &["admin_catalog"]
+    } else if method == "POST"
+        && (path.ends_with("/curations/reconcile") || path.ends_with("/curations/recalculate"))
+    {
+        &["admin_catalog", "admin_jobs"]
+    } else if path.starts_with("/api/v1/admin/reports/")
+        || method == "GET"
+        || (method == "POST" && path.ends_with("/preview"))
+    {
+        &["admin_reports", "admin_catalog"]
+    } else {
+        &["admin_catalog"]
+    }
+}
+
 /// The automation scope an operation requires, or `None` (deny by default).
 ///
 /// This is the single runtime route policy: every administrative operation in
@@ -1944,6 +2204,21 @@ fn auth_failure(error: &durable::DurableAuthError) -> Response {
 pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
     if path.starts_with("/api/v1/auth/") {
         return None;
+    }
+    if curation_handler_policy(path) {
+        if path.starts_with("/api/v1/admin/reports/curations/views") && method != "GET" {
+            return Some("catalog.admin.write");
+        }
+        if path.starts_with("/api/v1/admin/reports/") {
+            return Some("reporting.read");
+        }
+        return Some(
+            if method == "GET" || (method == "POST" && path.ends_with("/preview")) {
+                "catalog.admin.read"
+            } else {
+                "catalog.admin.write"
+            },
+        );
     }
     if path.starts_with("/api/v1/artworks/") {
         // Artwork delivery is public; a device credential may still read it with
@@ -2233,6 +2508,9 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
     if path == "/api/v1/admin/now-playing" || path.starts_with("/api/v1/admin/reports/") {
         return Some("admin_reports");
     }
+    if curation_handler_policy(path) {
+        return Some("admin_catalog");
+    }
     if path == "/api/v1/admin/musicbrainz/sync" {
         return Some("admin_jobs");
     }
@@ -2280,22 +2558,15 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
     None
 }
 
-/// Destructive/sensitive operations that require a recent interactive proof.
+/// Whether a route requires five-minute recent-authentication step-up.
 ///
-/// Per ADR-0102, recent-authentication step-up applies to account and
-/// storage-administration mutations (alongside handler-level checks on
-/// self-service security endpoints); catalog curation, merge, review, lock,
-/// alias and artwork mutations rely on the governing capability instead.
-///
-/// Automation credentials never satisfy this requirement. The middleware check
-/// runs before body extraction, so it is independent of whether a supplied body
-/// would validate.
+/// Per `ADR-0110`, five-minute recent-authentication step-up is removed across
+/// all endpoints; interactive-only isolation (`interactive_only_admin`,
+/// [`require_recent`]), capability checks, and CSRF/origin enforcement remain
+/// active.
 #[must_use]
-pub fn requires_recent_auth(method: &str, path: &str) -> bool {
-    if method == "GET" || method == "HEAD" {
-        return false;
-    }
-    path.starts_with("/api/v1/admin/accounts") || path.starts_with("/api/v1/admin/storage/")
+pub fn requires_recent_auth(_method: &str, _path: &str) -> bool {
+    false
 }
 
 /// Administrative operations explicitly classified as interactive-only.
@@ -2318,7 +2589,7 @@ pub fn interactive_only_admin(method: &str, path: &str) -> bool {
     if path == "/api/v1/admin/auth/mail-diagnostics" {
         return true;
     }
-    path.starts_with("/api/v1/admin/reports/") && method != "GET"
+    path.starts_with("/api/v1/admin/reports/") && method != "GET" && !curation_handler_policy(path)
 }
 
 pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<&str> {
@@ -2420,6 +2691,7 @@ impl ApiError {
     }
 
     /// 403 fresh authentication required.
+    #[allow(dead_code)]
     #[must_use]
     pub fn reauthentication_required() -> Self {
         Self {
@@ -3107,12 +3379,12 @@ mod recent_auth_tests {
     }
 
     #[test]
-    fn account_and_storage_admin_writes_still_require_step_up() {
-        assert!(requires_recent_auth(
+    fn account_and_storage_admin_writes_do_not_require_step_up() {
+        assert!(!requires_recent_auth(
             "POST",
             "/api/v1/admin/accounts/invite"
         ));
-        assert!(requires_recent_auth(
+        assert!(!requires_recent_auth(
             "POST",
             "/api/v1/admin/storage/volumes"
         ));

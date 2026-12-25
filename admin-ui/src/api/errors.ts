@@ -6,6 +6,7 @@ export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status: number;
   readonly code: string;
+  readonly detail: string | null;
   readonly requestId: string | null;
   readonly validation: string[];
 
@@ -13,6 +14,7 @@ export class ApiError extends Error {
     kind: ApiErrorKind;
     status: number;
     code: string;
+    detail?: string | null;
     requestId?: string | null;
     validation?: string[];
     cause?: unknown;
@@ -22,6 +24,7 @@ export class ApiError extends Error {
     this.kind = options.kind;
     this.status = options.status;
     this.code = options.code;
+    this.detail = options.detail ?? null;
     this.requestId = options.requestId ?? null;
     this.validation = options.validation ?? [];
   }
@@ -103,7 +106,7 @@ export function describeApiError(error: unknown): {
     case 400:
       return {
         title: "The request was rejected",
-        detail: "Review the request fields and try again.",
+        detail: error.detail || "Review the request fields and try again.",
         retryable: false,
       };
     case 401:
@@ -138,7 +141,7 @@ export function describeApiError(error: unknown): {
     case 422:
       return {
         title: "The server rejected the submitted values",
-        detail: "Correct the highlighted fields and submit again.",
+        detail: error.detail || "Correct the highlighted fields and submit again.",
         retryable: false,
       };
     case 429:

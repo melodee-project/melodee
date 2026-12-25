@@ -84,10 +84,14 @@ pub async fn upload(
             OwnerKind::Playlist,
             path_id::<kind::Playlist>(&owner_id, "playlist")?.as_uuid(),
         ),
+        "curation" => (
+            OwnerKind::Curation,
+            path_id::<kind::Curation>(&owner_id, "curation")?.as_uuid(),
+        ),
         _ => {
             return Err(ApiError::bad_request(
                 "invalid_owner",
-                "owner kind must be artist, release, track or playlist",
+                "owner kind must be artist, release, track, playlist or curation",
             ));
         }
     };
@@ -341,7 +345,7 @@ fn default_artwork_etag(kind: OwnerKind) -> &'static str {
     static PLAYLIST_ETAG: OnceLock<String> = OnceLock::new();
     let cell = match kind {
         OwnerKind::Artist | OwnerKind::Account => &ARTIST_ETAG,
-        OwnerKind::Playlist => &PLAYLIST_ETAG,
+        OwnerKind::Playlist | OwnerKind::Curation => &PLAYLIST_ETAG,
         OwnerKind::Release | OwnerKind::Track => &RELEASE_ETAG,
     };
     cell.get_or_init(|| {
@@ -543,10 +547,11 @@ pub async fn fetch(
             return Err(provider_error(error));
         }
     };
-    let prepared = tokio::task::spawn_blocking(move || artwork::prepare(&bytes, &media_type))
-        .await
-        .map_err(|error| ApiError::internal(format!("artwork worker failed: {error}")))?
-        .map_err(artwork_error)?;
+    let prepared =
+        tokio::task::spawn_blocking(move || artwork::prepare_catalog_upload(&bytes, &media_type))
+            .await
+            .map_err(|error| ApiError::internal(format!("artwork worker failed: {error}")))?
+            .map_err(artwork_error)?;
     let (volume_id, volume) = api
         .volumes()
         .writable()
@@ -589,9 +594,13 @@ fn owner_from_path(
             OwnerKind::Playlist,
             path_id::<kind::Playlist>(owner_id, "playlist")?.as_uuid(),
         )),
+        "curation" => Ok((
+            OwnerKind::Curation,
+            path_id::<kind::Curation>(owner_id, "curation")?.as_uuid(),
+        )),
         _ => Err(ApiError::bad_request(
             "invalid_owner",
-            "owner kind must be artist, release, track or playlist",
+            "owner kind must be artist, release, track, playlist or curation",
         )),
     }
 }
@@ -623,7 +632,7 @@ fn provider_error(error: crate::provider_artwork::ProviderArtworkError) -> ApiEr
         ),
         Provider::ContentType => ApiError::unprocessable(
             "invalid_provider_content_type",
-            "provider image must be JPEG or PNG",
+            "provider image must be JPEG, PNG or WebP",
         ),
         Provider::Status(status) => ApiError::unprocessable(
             "provider_status",

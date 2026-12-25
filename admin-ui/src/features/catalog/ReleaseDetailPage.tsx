@@ -39,6 +39,7 @@ import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { ArtistCard } from "./CatalogCards";
 import { ReleaseCurationDialog } from "./ReleaseCurationDialog";
+import { CurationMembershipPanel } from "../curations/CurationMembershipPanel";
 import { ReleaseAliasesPanel } from "./ReleaseAliasesPanel";
 import { ReleaseMergeDialog } from "./ReleaseMergeDialog";
 import { FindMusicbrainzReleaseDialog } from "./FindMusicbrainzReleaseDialog";
@@ -84,7 +85,9 @@ export function ReleaseDetailPage() {
   const { releaseId = "" } = useParams();
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
-  const [tab, setTab] = useState<"overview" | "curation">("overview");
+  const [tab, setTab] = useState<"overview" | "curation" | "curation-lists">(
+    "overview",
+  );
   const [editing, setEditing] = useState(false);
   const [findingMbRelease, setFindingMbRelease] = useState(false);
   const [artworkVersion, setArtworkVersion] = useState(0);
@@ -235,11 +238,20 @@ export function ReleaseDetailPage() {
         {release.data ? (
           <Tabs
             value={tab}
-            onChange={(value) => setTab(value === "curation" ? "curation" : "overview")}
+            onChange={(value) =>
+              setTab(
+                value === "curation"
+                  ? "curation"
+                  : value === "curation-lists"
+                    ? "curation-lists"
+                    : "overview",
+              )
+            }
           >
             <Tabs.List aria-label="Release views">
               <Tabs.Tab value="overview">Overview</Tabs.Tab>
               <Tabs.Tab value="curation">Curation</Tabs.Tab>
+              <Tabs.Tab value="curation-lists">Curation lists</Tabs.Tab>
             </Tabs.List>
             <Tabs.Panel value="overview" pt="md">
               <div className="split">
@@ -461,6 +473,9 @@ export function ReleaseDetailPage() {
                   </Panel>
                 </div>
               </div>
+            </Tabs.Panel>
+            <Tabs.Panel value="curation-lists" pt="md">
+              <CurationMembershipPanel owner="release" id={releaseId} />
             </Tabs.Panel>
           </Tabs>
         ) : null}

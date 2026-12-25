@@ -1,5 +1,19 @@
 # Melodee — implementation status register
 
+## Current feature branch — Curations, Acclaim and Accolades (unreleased)
+
+| Work package | Status | Evidence |
+|---|---|---|
+| ADR-0106–ADR-0109 | ACCEPTED under direct owner authorization | `design/ADR/0106`–`0109`; `amends: []`, `supersedes: []`; migrations 0124/0125/0126 carry no `BYTEA` |
+| Curation domain, schema, import, matching, reconciliation, bounded fetch and refresh | VERIFIED implementation | Curation database suite; domain expected-score tests; fetch/extraction tests; full API gate |
+| Curation admin HTTP + CLI parity | VERIFIED implementation | 319 paths / 387 operations / 216 administrative / 526 schemas; CLI gate and contract check |
+| Admin UI Curation surfaces | VERIFIED | Admin UI gate, 219-check overflow sweep, 146-combination axe sweep and Curation visual route rendering; 48 Playwright tests including 200% zoom/keyboard journeys |
+| S9 end-to-end qualification and scale | VERIFIED | [acceptance ledger](../../design/evidence/curations/acceptance-ledger.md); all T01–T25 PASS; `make check` re-verified at the branch tip |
+
+The feature is not released or production-qualified. The ledger records all
+T01–T25 as PASS with the documented T20 caveats (forward-only migration rather
+than a historical upgrade; local/container synthetic workload).
+
 **Governing design:** 0.2.0 · **Execution guide:** 1.0  
 **Initial snapshot:** 2026-11-29, seeded from the owner's pasted S0-01 implementation report. This file is mutable; it is not an acceptance certificate or the design version. Do not reinitialize it on subsequent sessions. See [EXECUTION-GUIDE.md](EXECUTION-GUIDE.md) for packet scope, dependencies, verification and authorization policy.
 

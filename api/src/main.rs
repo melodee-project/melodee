@@ -89,6 +89,7 @@ async fn main() -> ExitCode {
             settings.spoken_word_delete(),
             settings.drop_janitor().clone(),
             settings.artwork_remote().clone(),
+            settings.curation_fetch().clone(),
         ))
     });
     let notifier = state.api().and_then(|api| {
@@ -322,6 +323,7 @@ async fn worker_loop(
     spoken_word_delete: bool,
     drop_janitor: melodee_api::ingest::janitor::JanitorPolicy,
     artwork_remote: melodee_api::artwork_providers::ArtworkRemoteSettings,
+    curation_fetch: melodee_api::curations::fetch::CurationFetchSettings,
 ) {
     let handlers = Arc::new(
         LibraryHandlers::new()
@@ -329,7 +331,8 @@ async fn worker_loop(
             .with_purge_extensions(auto_ingest_purge_extensions)
             .with_delete_excluded_content(spoken_word_delete)
             .with_janitor(drop_janitor)
-            .with_artwork_settings(artwork_remote),
+            .with_artwork_settings(artwork_remote)
+            .with_curation_fetch(curation_fetch),
     );
     if let Err(error) = jobs_runtime::run_worker(
         pool,

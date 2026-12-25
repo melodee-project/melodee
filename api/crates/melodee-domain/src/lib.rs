@@ -26,6 +26,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod acclaim;
 pub mod artist;
 pub mod artist_relationship;
 pub mod credit;
@@ -40,6 +41,10 @@ pub mod reporting;
 pub mod text;
 pub mod track;
 
+pub use acclaim::{
+    AcclaimError, RankInput, RankedScore, Weight, competition_ranks, contribution_micros,
+    format_micros, format_two_decimals, qualifies_for_top_percent,
+};
 pub use artist::{Artist, ArtistKind, VARIOUS_ARTISTS_DISPLAY_NAME, VARIOUS_ARTISTS_PUBLIC_ID};
 pub use credit::{CreditPosition, CreditRole, TrackCredit, TrackCredits};
 pub use identity::{RedirectError, resolve_redirect};

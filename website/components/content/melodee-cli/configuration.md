@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.13</code>. License MIT. Status: source candidate 2026.12.13; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.14</code>. License MIT. Status: source candidate 2026.12.14; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 Profiles contain only connection URLs and the explicit unauthenticated HTTP opt-in. They do not contain credentials. By default the CLI uses `$XDG_CONFIG_HOME/melodee/config.toml` when XDG is absolute, otherwise `$HOME/.config/melodee/config.toml`. An explicit `--config /path/config.toml` overrides it. The first added profile becomes active.
@@ -29,9 +29,14 @@ Writes are staged and use a cooperative `.lock` file adjacent to config. A faile
 
 Two published credential families are supported, and the CLI keeps them distinct:
 
-1. **Automation credential** — `melodee auth login` uses the upstream device
-authorization grant. It requests `catalog.read` by default; add only the scopes
-needed. The supported vocabulary is `catalog.read`, `catalog.favorite.write`,
+1. **Automation credential (Personal Access Token / PAT)** — You can mint a
+   scoped, named, expiring PAT in the Auth UI (`/auth/account/automation`) or Admin
+   UI (`/admin/integrations/automation/new`) and pass it to automation or AI
+   agents via `--token-file` (mode `0600`) or `MELODEE_AUTOMATION_TOKEN`. You can
+   also obtain a 30-day scoped automation credential interactively with
+   `melodee auth login`, which uses the upstream device authorization grant. It
+   requests `catalog.read` by default; add only the scopes needed. The supported
+   vocabulary is `catalog.read`, `catalog.favorite.write`,
 `playback.report`, `reporting.read`, `operations.read`, `operations.write`,
 `catalog.admin.read`, `catalog.admin.write`, `providers.read`, `providers.write`,
 `listener.read` and `listener.write` (the shared `AutomationScope` vocabulary).
@@ -78,9 +83,15 @@ server's credential is never sent to another. There is **no plaintext fallback**
 if the OS store is unavailable, login fails instead of writing a plaintext token.
 Only Linux + systemd-creds 256+ is supported; other platforms are not claimed.
 
+`auth whoami` prints the effective principal, capabilities and delegated scopes
+reported by `GET /api/v1/auth/principal` (for `--token-file`,
+`MELODEE_AUTOMATION_TOKEN`, device credentials or interactive sessions).
 `auth status` reports the credential type, account, scopes or rotation deadlines
-and the store without printing the token; `--verify` checks it against
-`GET /capabilities`. `auth logout` calls the appropriate published endpoint
+and the store without printing the token; `--verify` authenticates against
+`GET /api/v1/auth/principal` and `GET /api/v1/capabilities`. `auth revoke-self --yes`
+revokes the currently active Personal Access Token (PAT) through
+`DELETE /api/v1/auth/automation-tokens/self` (and deletes the local credential if
+stored via device login). `auth logout` calls the appropriate published endpoint
 (`/auth/automation-tokens/self` or `/auth/logout`) and removes the local credential
 only after the server accepts revocation. If the server is unavailable the local
 credential is retained and the command fails; `--local-only` explicitly removes it

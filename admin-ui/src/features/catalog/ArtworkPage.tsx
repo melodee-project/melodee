@@ -34,7 +34,7 @@ import { ApiError } from "../../api/errors";
 import { ArtistCard, ReleaseCard } from "./CatalogCards";
 import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
 
-const OWNER_KINDS = ["artist", "release", "track", "playlist"] as const;
+const OWNER_KINDS = ["artist", "release", "track", "playlist", "curation"] as const;
 type OwnerKind = (typeof OWNER_KINDS)[number];
 
 function isOwnerKind(value: string): value is OwnerKind {
@@ -164,7 +164,10 @@ function OwnerArtworkInventory({
 }) {
   const { defaultPageSize } = usePaginationConfig();
   const supported =
-    ownerKind === "artist" || ownerKind === "release" || ownerKind === "track";
+    ownerKind === "artist" ||
+    ownerKind === "release" ||
+    ownerKind === "track" ||
+    ownerKind === "curation";
   const [selected, setSelected] = useState<string | null>(null);
   const inventory = useApiResource(
     (signal) =>
@@ -380,7 +383,9 @@ export function ArtworkPage() {
         ? `/library/releases/${ownerId}`
         : ownerKind === "artist"
           ? `/library/artists/${ownerId}`
-          : null;
+          : ownerKind === "curation"
+            ? `/library/curations/${ownerId}`
+            : null;
 
   return (
     <>
@@ -425,7 +430,7 @@ export function ArtworkPage() {
           <span className="mono">admin_catalog</span>.
         </Notice>
       ) : null}
-      {ownerKind !== "playlist" ? (
+      {ownerKind !== "playlist" && ownerKind !== "curation" ? (
         <Panel title="Find, review and restore" icon={<IconPhoto size={17} />}>
           <OwnerArtworkPanel
             ownerKind={ownerKind}

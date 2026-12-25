@@ -31,6 +31,15 @@ one IPv4 bind address and one host.
 | `MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS` | Comma-separated sidecar extensions the janitor classifies as residue (never authorization on their own). Defaults include `nfo`, `sfv`, `m3u`, `cue`, `log`. |
 | `MELODEE_DROP_JANITOR_RESIDUE_EXTENSIONS` | Comma-separated image-residue extensions harvested (ADR-0066) before a verified residue directory is reclaimed. Defaults include `jpg`, `jpeg`, `png`, `webp`. |
 | `MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS` | Comma-separated non-media extensions the janitor never auto-deletes. Defaults include `pdf`, documents and `.resume`. |
+| `MELODEE_CURATION_FETCH_ENABLED` | Curation document fetch kill switch; default `true`. Public HTTPS policy and redirect/pagination revalidation still apply. |
+| `MELODEE_CURATION_FETCH_ALLOWED_HOSTS` | Optional comma-separated host allowlist for Curation document fetching. Empty allows public HTTPS hosts; a loopback host must be explicitly allowlisted (used by controlled tests). |
+| `MELODEE_CURATION_FETCH_MAX_PAGE_BYTES` | Per-page decoded document bound; default `5242880` (5 MiB). |
+| `MELODEE_CURATION_FETCH_MAX_TOTAL_BYTES` | Per-run decoded document bound; default `31457280` (30 MiB). |
+| `MELODEE_CURATION_FETCH_MAX_PAGES` | Maximum pages in one Extended Curation run; default `20`, bounded to `1`–`100`. |
+| `MELODEE_CURATION_FETCH_MAX_REDIRECTS` | Maximum manually revalidated redirect hops; default `5`, bounded to `0`–`20`. |
+| `MELODEE_CURATION_FETCH_TIMEOUT_SECS` | Per-request timeout; default `20` seconds. |
+| `MELODEE_CURATION_FETCH_RUN_TIMEOUT_SECS` | Per-run timeout; default `180` seconds. |
+| `MELODEE_CURATION_FETCH_PER_ORIGIN_CONCURRENCY` | Per-origin request bound; default `2`. |
 | `MELODEE_*_IMAGE` | Six immutable references matching `versions.lock.json`. No `latest`. |
 
 ## Inspect the effective configuration

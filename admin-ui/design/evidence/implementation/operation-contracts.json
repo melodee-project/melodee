@@ -1,8 +1,8 @@
 {
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
-    "contractVersion": "1.19.0",
-    "artifactSha256": "1388d2a5ed0fe8297ec203e14fc5e8d19ebd9435eb524109f7cc84d9293f4d10",
+    "contractVersion": "1.20.0",
+    "artifactSha256": "160715ea94cf5cbebcd3fbad53fcf26c35ffd0c8147d74974b400303200aaf9f",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -6000,7 +6000,8 @@
                 "enum": [
                   "artist",
                   "release",
-                  "track"
+                  "track",
+                  "curation"
                 ]
               }
             },
@@ -6132,7 +6133,8 @@
                       "enum": [
                         "artist",
                         "release",
-                        "track"
+                        "track",
+                        "curation"
                       ]
                     },
                     "ownerId": {
@@ -9400,7 +9402,8 @@
                 "enum": [
                   "artist",
                   "release",
-                  "track"
+                  "track",
+                  "curation"
                 ]
               }
             },
@@ -9532,7 +9535,8 @@
                       "enum": [
                         "artist",
                         "release",
-                        "track"
+                        "track",
+                        "curation"
                       ]
                     },
                     "ownerId": {
@@ -19510,7 +19514,8 @@
                 "enum": [
                   "artist",
                   "release",
-                  "track"
+                  "track",
+                  "curation"
                 ]
               }
             },
@@ -19642,7 +19647,8 @@
                       "enum": [
                         "artist",
                         "release",
-                        "track"
+                        "track",
+                        "curation"
                       ]
                     },
                     "ownerId": {
@@ -22461,6 +22467,10 @@
             "image/png": {
               "type": "string",
               "format": "binary"
+            },
+            "image/webp": {
+              "type": "string",
+              "format": "binary"
             }
           },
           "responses": [
@@ -22487,7 +22497,8 @@
                       "type": "string",
                       "enum": [
                         "image/jpeg",
-                        "image/png"
+                        "image/png",
+                        "image/webp"
                       ]
                     }
                   },

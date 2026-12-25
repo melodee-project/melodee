@@ -7621,6 +7621,121 @@ async fn exact_bytes_can_back_distinct_reviewed_tracks_with_independent_state() 
 }
 
 #[tokio::test]
+async fn digest_owners_and_asset_facts_cover_published_source_and_duplicate_matches() {
+    let db = TestDb::create().await;
+    let published_digest = "a1".repeat(32);
+    let source_digest = "b2".repeat(32);
+    let retired_digest = "c3".repeat(32);
+    let miss_digest = "d4".repeat(32);
+
+    let active_track = catalog::create_track(&db.pool, "Active Song")
+        .await
+        .expect("active track");
+    let retired_track = catalog::create_track(&db.pool, "Retired Song")
+        .await
+        .expect("retired track");
+
+    let active_asset = catalog::create_media_asset(
+        &db.pool,
+        &NewMediaAsset {
+            track_id: active_track.id(),
+            digest_algorithm: "sha256",
+            content_digest: &published_digest,
+            byte_size: 2_000,
+            media_format: "flac",
+            sample_rate_hz: Some(44_100),
+            channel_count: Some(2),
+            duration_ms: Some(180_000),
+        },
+    )
+    .await
+    .expect("active asset");
+
+    let _retired_asset = catalog::create_media_asset(
+        &db.pool,
+        &NewMediaAsset {
+            track_id: retired_track.id(),
+            digest_algorithm: "sha256",
+            content_digest: &retired_digest,
+            byte_size: 1_500,
+            media_format: "mp3",
+            sample_rate_hz: Some(44_100),
+            channel_count: Some(2),
+            duration_ms: Some(120_000),
+        },
+    )
+    .await
+    .expect("retired asset");
+    sqlx::query("UPDATE track SET retired_at = now() WHERE id = $1")
+        .bind(retired_track.id().raw())
+        .execute(&db.pool)
+        .await
+        .expect("retire track");
+
+    // Register both a distinct source digest and an identical source digest (to
+    // verify UNION deduplicates identical matches for the same asset row).
+    sqlx::query(
+        "INSERT INTO media_asset_source_digest (media_asset_id, digest_algorithm, source_digest) \
+         VALUES ($1, 'sha256', $2), ($1, 'sha256', $3)",
+    )
+    .bind(active_asset.raw())
+    .bind(&source_digest)
+    .bind(&published_digest)
+    .execute(&db.pool)
+    .await
+    .expect("source digests");
+
+    let pub_owners = catalog::digest_owners(&db.pool, "sha256", &published_digest)
+        .await
+        .expect("published owners");
+    assert_eq!(pub_owners.len(), 1);
+    assert_eq!(pub_owners[0].asset, active_asset);
+
+    let src_owners = catalog::digest_owners(&db.pool, "sha256", &source_digest)
+        .await
+        .expect("source owners");
+    assert_eq!(src_owners.len(), 1);
+    assert_eq!(src_owners[0].asset, active_asset);
+
+    assert_eq!(
+        catalog::digest_owners(&db.pool, "sha256", &retired_digest)
+            .await
+            .expect("retired lookup"),
+        Vec::new()
+    );
+    assert_eq!(
+        catalog::digest_owners(&db.pool, "sha256", &miss_digest)
+            .await
+            .expect("miss lookup"),
+        Vec::new()
+    );
+
+    let facts_pub = catalog::asset_facts_by_digest(&db.pool, "sha256", &published_digest)
+        .await
+        .expect("facts pub")
+        .expect("present");
+    assert_eq!(facts_pub.byte_size, 2_000);
+    assert_eq!(facts_pub.media_format, "flac");
+    assert!(facts_pub.source_digest_match);
+
+    let facts_src = catalog::asset_facts_by_digest(&db.pool, "sha256", &source_digest)
+        .await
+        .expect("facts src")
+        .expect("present");
+    assert_eq!(facts_src.byte_size, 2_000);
+    assert!(facts_src.source_digest_match);
+
+    assert!(
+        catalog::asset_facts_by_digest(&db.pool, "sha256", &miss_digest)
+            .await
+            .expect("facts miss")
+            .is_none()
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
 async fn expired_auth_ceremonies_are_pruned_without_touching_active_state() {
     use melodee_api::store::operations;
 

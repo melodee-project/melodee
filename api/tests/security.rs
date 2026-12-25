@@ -725,8 +725,8 @@ async fn sensitive_admin_mutations_require_recent_interactive_proof() {
         .await;
     assert_ne!(status, StatusCode::FORBIDDEN, "{status}");
 
-    // The same operation is refused when the session proof is older than the
-    // five-minute window, even though the capability is still granted.
+    // Per ADR-0110, an active interactive session older than five minutes
+    // still satisfies interactive-only admin mutations without step-up.
     sqlx::query(
         "UPDATE auth_session_family SET created_at = now() - interval '10 minutes', \
                 reauthenticated_at = now() - interval '10 minutes' \
@@ -736,14 +736,13 @@ async fn sensitive_admin_mutations_require_recent_interactive_proof() {
     .execute(&harness.db.pool)
     .await
     .expect("age session");
-    let (status, _, body_bytes) = harness.call("POST", target, Some(&harness.token)).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(
-        error_code(&body_bytes).as_deref(),
-        Some("reauthentication_required")
-    );
+    let status = harness
+        .call_json("POST", target, Some(&harness.token), body)
+        .await;
+    assert_ne!(status, StatusCode::FORBIDDEN, "{status}");
 
-    // An automation credential cannot satisfy step-up regardless of its scopes.
+    // An automation credential is still refused on interactive-only admin routes
+    // regardless of its scopes.
     let now = Timestamp::from_millis(
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -761,10 +760,7 @@ async fn sensitive_admin_mutations_require_recent_interactive_proof() {
     .await;
     let (status, _, body_bytes) = harness.call("POST", target, Some(&scoped)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(
-        error_code(&body_bytes).as_deref(),
-        Some("reauthentication_required")
-    );
+    assert_eq!(error_code(&body_bytes).as_deref(), Some("forbidden"));
 
     harness.cleanup().await;
 }

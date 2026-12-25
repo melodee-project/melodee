@@ -242,21 +242,7 @@ pub fn status(
     let mut value = report(target, &credential, persistence.label());
     if verify {
         let client = ApiClient::new(target.base.clone(), Some(credential.token()?), timeout_secs)?;
-        match client.capabilities() {
-            Ok(capabilities) => {
-                value["verified"] = json!(true);
-                value["server_capabilities"] = serde_json::to_value(capabilities)
-                    .map_err(|_| CliError::contract("cannot serialize capabilities"))?;
-            }
-            Err(error) => {
-                value["verified"] = json!(false);
-                value["verification_error"] = json!({
-                    "code": error.code,
-                    "server_code": error.server_code,
-                    "http_status": error.http_status
-                });
-            }
-        }
+        crate::verify_credential_report(&mut value, &client)?;
     }
     Ok(value)
 }

@@ -28,6 +28,7 @@ Place the contents directly in `design/curations/`. The archive has no wrapper d
 | [Delivery](IMPLEMENTATION.md) | Work sequence, repository constraints and decisions to ratify |
 | [Acceptance](ACCEPTANCE.md) | Traceable scenarios, regression coverage and evidence |
 | [Example data](examples/README.md) | Portable inputs, expected results and negative cases |
+| [Agent implementation plan](AGENT-IMPLEMENTATION-PLAN.md) | End-to-end autonomous coding-agent blueprint (`S1`–`S9`, `CUR-01`–`CUR-15`, `T01`–`T25`), touchpoints and SQL/math spec |
 
 Read the product outcomes first. The specialist documents define the detailed rules. Resolve discrepancies against [the repository's decisions](https://github.com/melodee-project/melodee/blob/main/design/ADR/README.md) before implementation. The image determines layout intent. Written rules govern data, accessibility and edge cases.
 

@@ -177,6 +177,50 @@ import type {
   CommunitySharing,
   MqlRegistry,
   MqlValidation,
+  Curation,
+  CurationEntryPage,
+  CurationEdition,
+  CurationMutationResult,
+  CurationSource,
+  CurationSourceCreate,
+  CurationSourceUpdate,
+  CurationImportSummary,
+  CurationImportDetail,
+  CurationImportCreate,
+  CurationImportCreated,
+  CurationReference,
+  CurationPolicy,
+  CurationPolicyBody,
+  CurationPolicyPreview,
+  CurationRevisionBody,
+  CurationUpdateBody,
+  CurationApplyBody,
+  CurationPreferenceBody,
+  CurationMergeBody,
+  CurationCandidateDecision,
+  CurationCandidateResult,
+  CurationSplitBody,
+  CurationEntrySplitBody,
+  PortableCuration,
+  CurationMissingReport,
+  CurationAcclaimReport,
+  CurationAcclaimExplanation,
+  CurationCardPage,
+  CurationOverview,
+  CurationCompletionRow,
+  CurationAppearanceRow,
+  CurationMissingArtistRow,
+  CurationByArtistRow,
+  CurationDecadeGenreRow,
+  CurationOverlapRow,
+  CurationSourceRow,
+  CurationProgressReport,
+  CurationAcquisitionPlanRequest,
+  CurationAcquisitionPlan,
+  CurationSavedView,
+  CurationSavedViewRequest,
+  CurationRepairRequest,
+  CurationRepairResult,
 } from "./types";
 
 const enc = encodeURIComponent;
@@ -785,7 +829,7 @@ export const artworkVariantBase = (artworkId: string, revision: number): string 
  * just because no artwork has been registered yet.
  */
 export const ownerArtworkUrl = (
-  ownerKind: "artist" | "release" | "track" | "playlist",
+  ownerKind: "artist" | "release" | "track" | "playlist" | "curation",
   ownerId: string,
 ): string => `/api/v1/artworks/${enc(ownerKind)}/${enc(ownerId)}`;
 
@@ -2057,7 +2101,7 @@ export const getMerge = (
 
 export const listOwnerArtworks = (
   filters: {
-    ownerKind?: "artist" | "release" | "track";
+    ownerKind?: "artist" | "release" | "track" | "curation";
     ownerId?: string;
     current?: "primary";
     role?: "primary" | "additional";
@@ -2475,3 +2519,503 @@ export const listAdminLogs = (
     })}`,
     signal,
   );
+
+// ---------------------------------------------------------------------------
+// Curations, Acclaim and Accolades (ADR-0106–ADR-0109)
+// ---------------------------------------------------------------------------
+
+export type CurationListQuery = {
+  sourceId?: string;
+  state?: string;
+  q?: string;
+};
+
+export type CurationEntryQuery = {
+  editionId?: string;
+  generationId?: string;
+  rankLte?: number;
+  tier?: string;
+  status?: string;
+  preference?: string;
+  tab?: string;
+  q?: string;
+  sort?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export type CurationCardQuery = {
+  includeHistorical?: boolean;
+  limit?: number;
+};
+
+export type CurationMissingQuery = {
+  minCurations?: number;
+  includeIgnored?: boolean;
+};
+
+export type CurationAcclaimQuery = {
+  scoreScope?: "global" | "selected";
+  curationIds?: readonly string[];
+  limit?: number;
+  missing?: boolean;
+  genre?: string;
+  minSupport?: number;
+  includeBoundaryTies?: boolean;
+};
+
+export type CurationPolicyQuery = {
+  scopeKind?: string;
+  scopeId?: string;
+};
+
+function curationAcclaimQuery(params: CurationAcclaimQuery): string {
+  const search = new URLSearchParams();
+  if (params.scoreScope) search.set("scoreScope", params.scoreScope);
+  for (const id of params.curationIds ?? []) search.append("curationId", id);
+  if (params.limit !== undefined) search.set("limit", String(params.limit));
+  if (params.missing) search.set("missing", "true");
+  if (params.genre) search.set("genre", params.genre);
+  if (params.minSupport !== undefined)
+    search.set("minSupport", String(params.minSupport));
+  if (params.includeBoundaryTies) search.set("includeBoundaryTies", "true");
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export const listAdminCurations = (
+  params: CurationListQuery = {},
+  signal?: AbortSignal,
+): Promise<Curation[]> =>
+  getJson(
+    "adminListCurations",
+    `/api/v1/admin/curations${query({
+      sourceId: params.sourceId,
+      state: params.state,
+      q: params.q,
+    })}`,
+    signal,
+  );
+
+export const getAdminCuration = (
+  curationId: string,
+  signal?: AbortSignal,
+): Promise<Curation> =>
+  getJson("adminGetCuration", `/api/v1/admin/curations/${enc(curationId)}`, signal);
+
+export const updateAdminCuration = (
+  curationId: string,
+  body: CurationUpdateBody,
+): Promise<CurationMutationResult> =>
+  patchJson("adminUpdateCuration", `/api/v1/admin/curations/${enc(curationId)}`, body);
+
+export const listAdminCurationEntries = (
+  curationId: string,
+  params: CurationEntryQuery = {},
+  signal?: AbortSignal,
+): Promise<CurationEntryPage> =>
+  getJson(
+    "adminListCurationEntries",
+    `/api/v1/admin/curations/${enc(curationId)}/entries${query({
+      editionId: params.editionId,
+      generationId: params.generationId,
+      rankLte: params.rankLte,
+      tier: params.tier,
+      status: params.status,
+      preference: params.preference,
+      tab: params.tab,
+      q: params.q,
+      sort: params.sort,
+      limit: params.limit,
+      offset: params.offset,
+    })}`,
+    signal,
+  );
+
+export const listAdminCurationEditions = (
+  curationId: string,
+  signal?: AbortSignal,
+): Promise<CurationEdition[]> =>
+  getJson(
+    "adminListCurationEditions",
+    `/api/v1/admin/curations/${enc(curationId)}/editions`,
+    signal,
+  );
+
+export const activateAdminCurationEdition = (
+  curationId: string,
+  editionId: string,
+  body: CurationRevisionBody,
+): Promise<CurationMutationResult> =>
+  postJson(
+    "adminActivateCurationEdition",
+    `/api/v1/admin/curations/${enc(curationId)}/editions/${enc(editionId)}/activate`,
+    body,
+  );
+
+export const archiveAdminCuration = (
+  curationId: string,
+  body: CurationRevisionBody,
+): Promise<CurationMutationResult> =>
+  postJson(
+    "adminArchiveCuration",
+    `/api/v1/admin/curations/${enc(curationId)}/archive`,
+    body,
+  );
+
+export const restoreAdminCuration = (
+  curationId: string,
+  body: CurationRevisionBody,
+): Promise<CurationMutationResult> =>
+  postJson(
+    "adminRestoreCuration",
+    `/api/v1/admin/curations/${enc(curationId)}/restore`,
+    body,
+  );
+
+export const exportAdminCuration = (
+  curationId: string,
+  signal?: AbortSignal,
+): Promise<PortableCuration> =>
+  getJson(
+    "adminExportCuration",
+    `/api/v1/admin/curations/${enc(curationId)}/export`,
+    signal,
+  );
+
+export const splitAdminCurationEntry = (
+  curationId: string,
+  entryId: string,
+  body: CurationEntrySplitBody,
+): Promise<CurationMutationResult> =>
+  postJson(
+    "adminSplitCurationEntry",
+    `/api/v1/admin/curations/${enc(curationId)}/entries/${enc(entryId)}/split`,
+    body,
+  );
+
+export const listAdminCurationSources = (
+  signal?: AbortSignal,
+): Promise<CurationSource[]> =>
+  getJson("adminListCurationSources", "/api/v1/admin/curation-sources", signal);
+
+export const createAdminCurationSource = (
+  body: CurationSourceCreate,
+): Promise<CurationSource> =>
+  postJson("adminCreateCurationSource", "/api/v1/admin/curation-sources", body);
+
+export const getAdminCurationSource = (
+  sourceId: string,
+  signal?: AbortSignal,
+): Promise<CurationSource> =>
+  getJson(
+    "adminGetCurationSource",
+    `/api/v1/admin/curation-sources/${enc(sourceId)}`,
+    signal,
+  );
+
+export const updateAdminCurationSource = (
+  sourceId: string,
+  body: CurationSourceUpdate,
+): Promise<CurationSource> =>
+  patchJson(
+    "adminUpdateCurationSource",
+    `/api/v1/admin/curation-sources/${enc(sourceId)}`,
+    body,
+  );
+
+export const listAdminCurationImports = (
+  signal?: AbortSignal,
+): Promise<CurationImportSummary[]> =>
+  getJson("adminListCurationImports", "/api/v1/admin/curation-imports", signal);
+
+export const createAdminCurationImport = (
+  body: CurationImportCreate,
+): Promise<CurationImportCreated> =>
+  postJson("adminCreateCurationImport", "/api/v1/admin/curation-imports", body);
+
+export const getAdminCurationImport = (
+  importId: string,
+  signal?: AbortSignal,
+): Promise<CurationImportDetail> =>
+  getJson(
+    "adminGetCurationImport",
+    `/api/v1/admin/curation-imports/${enc(importId)}`,
+    signal,
+  );
+
+export const applyAdminCurationImport = (
+  importId: string,
+  body: CurationApplyBody,
+): Promise<CurationMutationResult> =>
+  postJson(
+    "adminApplyCurationImport",
+    `/api/v1/admin/curation-imports/${enc(importId)}/apply`,
+    body,
+  );
+
+export const cancelAdminCurationImport = (
+  importId: string,
+): Promise<CurationImportDetail> =>
+  postJson(
+    "adminCancelCurationImport",
+    `/api/v1/admin/curation-imports/${enc(importId)}/cancel`,
+    {},
+  );
+
+export const getAdminCurationReference = (
+  referenceId: string,
+  signal?: AbortSignal,
+): Promise<CurationReference> =>
+  getJson(
+    "adminGetCurationReference",
+    `/api/v1/admin/curation-references/${enc(referenceId)}`,
+    signal,
+  );
+
+export const setAdminCurationPreference = (
+  referenceId: string,
+  body: CurationPreferenceBody,
+): Promise<CurationMutationResult> =>
+  putJson(
+    "adminSetCurationPreference",
+    `/api/v1/admin/curation-references/${enc(referenceId)}/preference`,
+    body,
+  );
+
+export const mergeAdminCurationReferences = (
+  referenceId: string,
+  body: CurationMergeBody,
+): Promise<CurationMutationResult> =>
+  postJson(
+    "adminMergeCurationReferences",
+    `/api/v1/admin/curation-references/${enc(referenceId)}/merge`,
+    body,
+  );
+
+export const splitAdminCurationReference = (
+  referenceId: string,
+  body: CurationSplitBody,
+): Promise<CurationMutationResult> =>
+  postJson(
+    "adminSplitCurationReference",
+    `/api/v1/admin/curation-references/${enc(referenceId)}/split`,
+    body,
+  );
+
+export const rejectAdminCurationCandidate = (
+  referenceId: string,
+  body: CurationCandidateDecision,
+): Promise<CurationCandidateResult> =>
+  postJson(
+    "adminRejectCurationCandidate",
+    `/api/v1/admin/curation-references/${enc(referenceId)}/reject-candidate`,
+    body,
+  );
+
+export const confirmAdminCurationCandidate = (
+  referenceId: string,
+  body: CurationCandidateDecision,
+): Promise<CurationCandidateResult> =>
+  postJson(
+    "adminConfirmCurationCandidate",
+    `/api/v1/admin/curation-references/${enc(referenceId)}/confirm-candidate`,
+    body,
+  );
+
+export const getAdminCurationPolicy = (
+  params: CurationPolicyQuery = {},
+  signal?: AbortSignal,
+): Promise<CurationPolicy> =>
+  getJson(
+    "adminGetCurationPolicy",
+    `/api/v1/admin/curation-policies${query({
+      scopeKind: params.scopeKind,
+      scopeId: params.scopeId,
+    })}`,
+    signal,
+  );
+
+export const setAdminCurationPolicy = (
+  body: CurationPolicyBody,
+): Promise<CurationPolicy> =>
+  putJson("adminSetCurationPolicy", "/api/v1/admin/curation-policies", body);
+
+export const previewAdminCurationPolicy = (
+  body: CurationPolicyBody,
+): Promise<CurationPolicyPreview> =>
+  postJson(
+    "adminPreviewCurationPolicy",
+    "/api/v1/admin/curation-policies/preview",
+    body,
+  );
+
+export const getAdminCurationMissingReport = (
+  params: CurationMissingQuery = {},
+  signal?: AbortSignal,
+): Promise<CurationMissingReport> =>
+  getJson(
+    "adminReportCurationMissing",
+    `/api/v1/admin/reports/curation-missing${query({
+      format: "json",
+      minCurations: params.minCurations,
+      includeIgnored: params.includeIgnored,
+    })}`,
+    signal,
+  );
+
+export const getAdminAcclaimReport = (
+  params: CurationAcclaimQuery = {},
+  signal?: AbortSignal,
+): Promise<CurationAcclaimReport> =>
+  getJson(
+    "adminReportAcclaim",
+    `/api/v1/admin/reports/acclaim${curationAcclaimQuery(params)}`,
+    signal,
+  );
+
+export const explainAdminAcclaim = (
+  referenceId: string,
+  signal?: AbortSignal,
+): Promise<CurationAcclaimExplanation> =>
+  getJson(
+    "adminExplainAcclaim",
+    `/api/v1/admin/reports/acclaim/${enc(referenceId)}`,
+    signal,
+  );
+
+export const listAdminReleaseCurations = (
+  releaseId: string,
+  params: CurationCardQuery = {},
+  signal?: AbortSignal,
+): Promise<CurationCardPage> =>
+  getJson(
+    "adminListReleaseCurations",
+    `/api/v1/admin/releases/${enc(releaseId)}/curations${query({
+      includeHistorical: params.includeHistorical,
+      limit: params.limit,
+    })}`,
+    signal,
+  );
+
+export const listAdminArtistCurations = (
+  artistId: string,
+  params: CurationCardQuery = {},
+  signal?: AbortSignal,
+): Promise<CurationCardPage> =>
+  getJson(
+    "adminListArtistCurations",
+    `/api/v1/admin/artists/${enc(artistId)}/curations${query({
+      includeHistorical: params.includeHistorical,
+      limit: params.limit,
+    })}`,
+    signal,
+  );
+
+export const listAdminReferenceCurations = (
+  referenceId: string,
+  params: CurationCardQuery = {},
+  signal?: AbortSignal,
+): Promise<CurationCardPage> =>
+  getJson(
+    "adminListReferenceCurations",
+    `/api/v1/admin/curation-references/${enc(referenceId)}/curations${query({
+      includeHistorical: params.includeHistorical,
+      limit: params.limit,
+    })}`,
+    signal,
+  );
+
+export const getAdminCurationOverview = (
+  signal?: AbortSignal,
+): Promise<CurationOverview> =>
+  getJson("adminCurationOverview", "/api/v1/admin/reports/curations/overview", signal);
+
+export const getAdminCurationCompletion = (
+  signal?: AbortSignal,
+): Promise<CurationCompletionRow[]> =>
+  getJson(
+    "adminCurationCompletion",
+    "/api/v1/admin/reports/curations/completion",
+    signal,
+  );
+
+export const getAdminCurationAppearances = (
+  params: { limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<CurationAppearanceRow[]> =>
+  getJson(
+    "adminCurationAppearances",
+    `/api/v1/admin/reports/curations/appearances${query({ limit: params.limit })}`,
+    signal,
+  );
+
+export const getAdminCurationMissingArtists = (
+  signal?: AbortSignal,
+): Promise<CurationMissingArtistRow[]> =>
+  getJson(
+    "adminCurationMissingArtists",
+    "/api/v1/admin/reports/curations/missing-artists",
+    signal,
+  );
+
+export const getAdminCurationByArtist = (
+  signal?: AbortSignal,
+): Promise<CurationByArtistRow[]> =>
+  getJson("adminCurationByArtist", "/api/v1/admin/reports/curations/by-artist", signal);
+
+export const getAdminCurationDecadeGenre = (
+  signal?: AbortSignal,
+): Promise<CurationDecadeGenreRow[]> =>
+  getJson(
+    "adminCurationDecadeGenre",
+    "/api/v1/admin/reports/curations/decade-genre",
+    signal,
+  );
+
+export const getAdminCurationOverlap = (
+  signal?: AbortSignal,
+): Promise<CurationOverlapRow[]> =>
+  getJson("adminCurationOverlap", "/api/v1/admin/reports/curations/overlap", signal);
+
+export const getAdminCurationSourcesReport = (
+  signal?: AbortSignal,
+): Promise<CurationSourceRow[]> =>
+  getJson("adminCurationSources", "/api/v1/admin/reports/curations/sources", signal);
+
+export const getAdminCurationProgress = (
+  signal?: AbortSignal,
+): Promise<CurationProgressReport> =>
+  getJson("adminCurationProgress", "/api/v1/admin/reports/curations/progress", signal);
+
+export const planAdminCurationAcquisitions = (
+  body: CurationAcquisitionPlanRequest,
+): Promise<CurationAcquisitionPlan> =>
+  postJson(
+    "adminCurationAcquisitionPlan",
+    "/api/v1/admin/reports/curations/acquisition-plan",
+    body,
+  );
+
+export const listAdminCurationViews = (
+  signal?: AbortSignal,
+): Promise<CurationSavedView[]> =>
+  getJson("adminListCurationViews", "/api/v1/admin/reports/curations/views", signal);
+
+export const createAdminCurationView = (
+  body: CurationSavedViewRequest,
+): Promise<CurationSavedView> =>
+  postJson("adminCreateCurationView", "/api/v1/admin/reports/curations/views", body);
+
+export const deleteAdminCurationView = (viewId: string): Promise<void> =>
+  deleteNoContent(`/api/v1/admin/reports/curations/views/${enc(viewId)}`);
+
+export const reconcileAdminCurations = (
+  body: CurationRepairRequest,
+): Promise<CurationRepairResult> =>
+  postJson("adminReconcileCurations", "/api/v1/admin/curations/reconcile", body);
+
+export const recalculateAdminCurations = (
+  body: CurationRepairRequest,
+): Promise<CurationRepairResult> =>
+  postJson("adminRecalculateCurations", "/api/v1/admin/curations/recalculate", body);

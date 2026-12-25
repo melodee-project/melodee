@@ -608,6 +608,26 @@ const MIGRATIONS: &[Migration] = &[
         description: "runtime_setting",
         sql: include_str!("../../migrations/0123_runtime_setting.sql"),
     },
+    Migration {
+        version: 124,
+        description: "curations",
+        sql: include_str!("../../migrations/0124_curations.sql"),
+    },
+    Migration {
+        version: 125,
+        description: "curation_source_page_digest",
+        sql: include_str!("../../migrations/0125_curation_source_page_digest.sql"),
+    },
+    Migration {
+        version: 126,
+        description: "curation_missing_summary",
+        sql: include_str!("../../migrations/0126_curation_missing_summary.sql"),
+    },
+    Migration {
+        version: 127,
+        description: "media_asset_digest_lookup",
+        sql: include_str!("../../migrations/0127_media_asset_digest_lookup.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

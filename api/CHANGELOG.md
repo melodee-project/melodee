@@ -1,15 +1,38 @@
 # Changelog
 
 This file records release history. The published baseline is `1.8.0` (tag
-`v1.8.0`); `1.19.0` is the current release over `1.18.0`.
+`v1.8.0`); `1.20.0` is the current release over `1.19.0`.
 Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
 
+## 1.20.0
+
+### Added
+
+- Added `curation` artwork owner support across `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}`, `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch`, `GET /api/v1/artworks/{owner_kind}/{owner_id}`, and `GET /api/v1/admin/artworks?ownerKind=curation` (`ADR-0106`, `ADR-0109`).
+- Added optional `refreshScheduleId` to Curation source create/update so an operator can bind a `curation_refresh_check` schedule to a source and clear it with an empty value (`ADR-0107`).
+- Added administrative Acclaim reports (`global` and selected-cohort scoring, boundary ties), reference explanations, Release/Artist/reference membership cards, overview/completion/appearances/by-Artist/missing-Artist/decade-genre/overlap/source/progress reports, saved report views, deterministic acquisition-budget planning and previewed/enqueued reconciliation and recalculation (`ADR-0106`–`ADR-0109`).
+- Added additive Curation schema migrations (`0124`, `0125`, `0126`), including the maintained `curation_missing_summary` aggregate, Curation source/import/reference/policy/edition administration, deterministic entry pages, consolidated missing-Releases JSON paging (`limit`/`offset`, `occurrences`, `editionIds`) with streaming four-column CSV export, and the bounded public-document fetch policy (`MELODEE_CURATION_FETCH_*`). Acclaim arithmetic uses exact 256-bit integer micro-point math (`ADR-0106`–`ADR-0109`).
+- Registered `curation_import`, `curation_reconcile` and `curation_refresh_check` durable jobs, synchronous `curation_catalog_link` repointing during Release merge, collection reconciliation watermarking, discovery-only reference candidate review (`confirm-candidate`/`reject-candidate`), ignored-excluded adjusted completion, and Curation capability/scope authorization (`ADR-0106`–`ADR-0109`).
+- Added reviewable Curation import support for CSV, TSV, JSON, Markdown, static HTML and in-memory XLSX parsing with bounded diagnostics, plus scheduled refresh and trusted-refresh thresholds (`ADR-0107`).
+
+### Changed
+
+- Removed the five-minute recent-authentication step-up gate (`require_recent` and `requires_recent_auth`) across all API endpoints while retaining active interactive-session enforcement (`403 forbidden` for automation tokens on interactive-only routes), CSRF/same-origin checks, and capabilities (`ADR-0110`, superseding `ADR-0102`).
+
 ### Fixed
 
+- Added migration `0127_media_asset_digest_lookup` (`media_asset_digest_lookup_idx (digest_algorithm, content_digest)`) and rewrote `catalog::digest_owners` and `catalog::asset_facts_by_digest` with `UNION` CTEs so both published and source digest lookups use index scans instead of scanning `media_asset` (`ADR-0057`).
+- Fixed `POST /api/v1/admin/curation-imports` so `inputKind: "json"` works without supplying redundant outer `metadata`, and added upfront `validate_import_metadata` checks in staging/publish to return HTTP 422 (`invalid_input`) instead of PostgreSQL CHECK constraint errors (`ADR-0106`, `ADR-0107`, `ADR-0109`).
+- Enabled `image/webp` across all remaining image upload and URL fetch paths, including manual artwork URL fetch (`POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch`), automated provider artwork URL fetches (`fetch_for_provider`, `artwork_providers`, `artwork_manager`, `musicbrainz`), and account avatars (`prepare_avatar`, `/api/v1/profile/avatar`, `/api/v1/admin/accounts/{account_id}/avatar`, `/api/v1/public/profiles/{identifier}/avatar`) (`ADR-0049`, `ADR-0096`, `ADR-0100`).
+- Fixed `ImportMetadata.extensions` (and `PortableCuration.extensions`) serialization to omit unset `None` values rather than emitting `null`, matching the pinned `CurationMetadata` OpenAPI contract (`ADR-0109`).
+- Improved Curation delimited and Paste Text parsing (`parse_delimited`, `parse_paste`) to auto-detect `,`, `\t`, `|`, and `;` delimiters, recognize `Album`/`Band`/`Performer` header aliases, reject unrecognized headers or header-only files with actionable hints, and include offending cell values in row diagnostics (`ADR-0107`, `ADR-0109`).
+- Fixed Curation membership cards so active memberships are not marked historical while archived or older-edition memberships carry the historical label (`ADR-0106`).
+- Fixed `GET /api/v1/admin/reports/acclaim` to honor `limit` when `includeBoundaryTies` is false and aligned global tie-breaking to use contributing scoring Curation count (`scoring_count`) descending (`ADR-0106`, `ADR-0108`, `ADR-0109`).
+- Improved public document fetches to try all validated DNS addresses while validating every hop and surfacing HTTP client timeouts with documented error semantics (`ADR-0106`, `ADR-0107`, `ADR-0108`).
 - Normalized defined Windows-1252 C1 bytes (`0x80`–`0x9F`, leaving undefined
   C1 positions unchanged) in `api/src/media/tags.rs` so mislabeled
   ISO-8859-1 ID3v2 tags decode curly punctuation cleanly instead of failing

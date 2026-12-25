@@ -1150,20 +1150,29 @@ pub async fn digest_owners(
     content_digest: &str,
 ) -> Result<Vec<DigestOwner>, StoreError> {
     let rows: Vec<(i64, i64, String, String, Vec<i64>)> = sqlx::query_as(
-        "SELECT a.id, a.track_id, t.title_key, t.canonical_title_key, \
+        "WITH matched_assets AS ( \
+           SELECT a.id, a.track_id \
+             FROM media_asset a \
+            WHERE a.digest_algorithm = $1 \
+              AND a.content_digest = $2 \
+           UNION \
+           SELECT a.id, a.track_id \
+             FROM media_asset_source_digest d \
+             JOIN media_asset a ON a.id = d.media_asset_id \
+            WHERE d.digest_algorithm = $1 \
+              AND d.source_digest = $2 \
+              AND a.digest_algorithm = $1 \
+         ) \
+         SELECT m.id, m.track_id, t.title_key, t.canonical_title_key, \
                 COALESCE(( \
                   SELECT array_agg(DISTINCT c.artist_id ORDER BY c.artist_id) \
                   FROM track_artist_credit c \
                   WHERE c.track_id = t.id AND c.role = 'primary_artist' \
                 ), ARRAY[]::bigint[]) \
-           FROM media_asset a JOIN track t ON t.id = a.track_id \
-          WHERE a.digest_algorithm = $1 \
-            AND (a.content_digest = $2 OR EXISTS ( \
-                  SELECT 1 FROM media_asset_source_digest d \
-                  WHERE d.media_asset_id = a.id AND d.digest_algorithm = $1 \
-                    AND d.source_digest = $2)) \
-            AND t.retired_at IS NULL \
-          ORDER BY a.id",
+           FROM matched_assets m \
+           JOIN track t ON t.id = m.track_id \
+          WHERE t.retired_at IS NULL \
+          ORDER BY m.id",
     )
     .bind(digest_algorithm)
     .bind(content_digest)
@@ -1287,19 +1296,28 @@ pub async fn asset_facts_by_digest(
         Option<String>,
         bool,
     )> = sqlx::query_as(
-        "SELECT a.byte_size, a.media_format, a.sample_rate_hz, a.channel_count, a.duration_ms, \
+        "WITH matched_assets AS ( \
+           SELECT a.id, TRUE AS exact_match \
+             FROM media_asset a \
+            WHERE a.digest_algorithm = $1 \
+              AND a.content_digest = $2 \
+           UNION ALL \
+           SELECT a.id, FALSE AS exact_match \
+             FROM media_asset_source_digest d \
+             JOIN media_asset a ON a.id = d.media_asset_id \
+            WHERE d.digest_algorithm = $1 \
+              AND d.source_digest = $2 \
+              AND a.digest_algorithm = $1 \
+         ) \
+         SELECT a.byte_size, a.media_format, a.sample_rate_hz, a.channel_count, a.duration_ms, \
                 a.bitrate_kbps::smallint, a.source_lineage, \
                 EXISTS ( \
                   SELECT 1 FROM media_asset_source_digest d \
                   WHERE d.media_asset_id = a.id AND d.digest_algorithm = $1 \
                     AND d.source_digest = $2) \
-           FROM media_asset a \
-          WHERE a.digest_algorithm = $1 \
-            AND (a.content_digest = $2 OR EXISTS ( \
-                  SELECT 1 FROM media_asset_source_digest d \
-                  WHERE d.media_asset_id = a.id AND d.digest_algorithm = $1 \
-                    AND d.source_digest = $2)) \
-          ORDER BY (a.content_digest = $2) DESC, a.id \
+           FROM matched_assets m \
+           JOIN media_asset a ON a.id = m.id \
+          ORDER BY m.exact_match DESC, a.id \
           LIMIT 1",
     )
     .bind(digest_algorithm)

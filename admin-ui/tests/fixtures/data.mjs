@@ -24,6 +24,9 @@ export const ids = {
   snapshots: [uuid(980), uuid(981)],
   artwork: uuid(990),
   merge: uuid(995),
+  curations: [uuid(1100), uuid(1101)],
+  curationReferences: [uuid(1200)],
+  curationSources: [uuid(1300)],
 };
 
 const artistNames = [
@@ -1147,3 +1150,138 @@ export const artistMergeHistory = [
     counts: mergeCounts,
   },
 ];
+
+export const curationDetail = {
+  id: ids.curations[0],
+  curationKey: "test-curation",
+  title: "Test Curation with a Deliberately Long Editorial Title for Narrow Screens",
+  classification: "editorial",
+  ordering: "ranked",
+  genre: "Progressive Metal",
+  period: "1980s",
+  market: "Global",
+  criteria: "Editorial ranking",
+  description: "A deterministic Curation used by the browser fixture.",
+  scoringEnabled: true,
+  weight: "1.0000",
+  state: "active",
+  revision: 1,
+  updatedAt: "2026-12-24T12:00:00Z",
+  sourceId: ids.curationSources[0],
+  sourceName: "Test Source",
+  activeEditionId: null,
+  entryCount: 0,
+  targetCount: 0,
+  inLibrary: 0,
+  partial: 0,
+  missing: 0,
+  unavailable: 0,
+  unresolved: 0,
+  ambiguous: 0,
+  wanted: 0,
+  ignored: 0,
+};
+
+export const curationSource = {
+  id: ids.curationSources[0],
+  sourceKey: "test-source",
+  displayName: "Test Source",
+  provenanceKind: "editorial",
+  canonicalOrigin: "https://example.test",
+  weight: "1.0000",
+  trustedRefresh: false,
+  trustedMaxDeltaPct: 10,
+  refreshScheduleId: null,
+  lastCheckedAt: null,
+  lastSucceededAt: null,
+  lastErrorCode: null,
+  archived: false,
+  revision: 1,
+  createdAt: "2026-12-24T12:00:00Z",
+  updatedAt: "2026-12-24T12:00:00Z",
+};
+
+export const curationPolicy = {
+  scopeKind: "instance",
+  scopeId: null,
+  revision: 1,
+  policy: {
+    allowCompilations: true,
+    allowLive: true,
+    allowSoundtracks: true,
+    allowBoxSets: false,
+    allowVariousArtists: true,
+    allowVirtualReleases: false,
+    strictCompleteness: false,
+  },
+};
+
+export const curationReference = {
+  id: ids.curationReferences[0],
+  artist: "Test Artist",
+  title: "Test Release",
+  year: 1980,
+  releaseKind: "studio",
+  disambiguation: null,
+  verifiedMissing: true,
+  retired: false,
+  revision: 1,
+  releaseId: null,
+  linkState: null,
+  preference: "neutral",
+  preferenceRevision: 0,
+  memberships: [],
+  candidates: [],
+};
+
+export const curationEntryPage = {
+  editionId: ids.curations[0],
+  generationId: null,
+  total: 10,
+  counts: { all: 10, inLibrary: 6, missing: 4, wanted: 1 },
+  offset: 0,
+  limit: 100,
+  entries: Array.from({ length: 10 }, (_, index) => ({
+    id: ids.curations[0].replace("1100", String(1200 + index)),
+    position: index + 1,
+    rank: index + 1,
+    tier: null,
+    artist: "Fixture Artist " + (index + 1),
+    release: "Fixture Release " + (index + 1),
+    year: 1980,
+    rawExcerpt: "Fixture evidence " + (index + 1),
+    referenceId: ids.curationReferences[0],
+    releaseId: null,
+    matchState: "confirmed",
+    status: index < 6 ? "in_library" : "missing",
+    preference: index === 9 ? "wanted" : "neutral",
+    targetCount: 1,
+    scoreMicros: String(100000000 - index * 1000000),
+    score: (100 - index).toFixed(6),
+    globalRank: null,
+    curationCount: 1,
+    bestRank: index + 1,
+  })),
+};
+
+export const curationAcclaimReport = {
+  generationId: ids.curations[0],
+  profileVersion: "acclaim-v1",
+  scoreScope: "global",
+  cohortSize: 0,
+  total: 0,
+  includeBoundaryTies: false,
+  items: [],
+};
+
+export const curationOverview = {
+  activeCurations: 1,
+  distinctReleases: 0,
+  fullySatisfied: 0,
+  outstanding: 0,
+  pendingIdentities: 0,
+  completedCurations: 0,
+  wanted: 0,
+};
+
+export const curationMissingReport = { total: 0, rows: [] };

@@ -112,6 +112,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
       { label: "Releases", to: "/library/releases", match: ["/library/releases"] },
       {
+        label: "Curations",
+        to: "/library/curations",
+        match: ["/library/curations"],
+      },
+      {
         label: "Release merges",
         to: "/library/release-merges",
         match: ["/library/release-merges"],
@@ -306,6 +311,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { label: "Providers", to: "/reports/providers", match: ["/reports/providers"] },
       { label: "Jobs", to: "/reports/jobs", match: ["/reports/jobs"] },
       { label: "Snapshots", to: "/reports/snapshots", match: ["/reports/snapshots"] },
+      { label: "Acclaim", to: "/reports/acclaim", match: ["/reports/acclaim"] },
+      {
+        label: "Curation analysis",
+        to: "/reports/curations",
+        match: ["/reports/curations"],
+      },
     ],
   },
   {

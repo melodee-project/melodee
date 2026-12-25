@@ -65,10 +65,16 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
         );
         let path = row["path"].as_str().unwrap_or_default();
         let method = row["method"].as_str().unwrap_or_default();
+        let curation_policy = path.starts_with("/api/v1/admin/curations")
+            || path.starts_with("/api/v1/admin/curation-")
+            || path.starts_with("/api/v1/admin/reports/curation")
+            || path.starts_with("/api/v1/admin/reports/acclaim")
+            || (path.starts_with("/api/v1/admin/releases/") && path.ends_with("/curations"))
+            || (path.starts_with("/api/v1/admin/artists/") && path.ends_with("/curations"));
         let interactive_only = path.starts_with("/api/v1/admin/accounts")
             || path.starts_with("/api/v1/admin/storage/")
             || path == "/api/v1/admin/auth/mail-diagnostics"
-            || (path.starts_with("/api/v1/admin/reports/") && method != "GET")
+            || (path.starts_with("/api/v1/admin/reports/") && method != "GET" && !curation_policy)
             || path == "/api/v1/admin/reviews/bulk-delete"
             || path.starts_with("/api/v1/admin/ingest/sidecar-inspector");
         if interactive_only {
@@ -2053,4 +2059,317 @@ fn sidecar_inspector_commands_use_published_paths_and_multipart() {
         upload.contains("Content-Disposition: form-data; name=\"file\"; filename=\"album.cue\"")
     );
     assert!(upload.contains("TRACK 01 AUDIO"));
+}
+
+#[test]
+fn curation_artwork_and_one_step_import_apply_with_cover_work_over_api() {
+    let dir = tempfile::tempdir().unwrap();
+    let cover_webp = dir.path().join("cover.WEBP");
+    std::fs::write(&cover_webp, b"RIFF....WEBP").unwrap();
+    let csv_file = dir.path().join("prog.csv");
+    std::fs::write(
+        &csv_file,
+        "Rank,Artist,Release,Year\n1,Dream Theater,Scenes from a Memory,1999\n",
+    )
+    .unwrap();
+    let portable_json = dir.path().join("portable.json");
+    std::fs::write(
+        &portable_json,
+        r#"{"formatVersion":1,"sourceKey":"prog-archives","sourceName":"Prog Archives","curationKey":"top-prog","editionKey":"initial","title":"Top Prog","classification":"community","ordering":"ranked","scoringSuggested":true,"tags":[],"exclusions":[],"entries":[]}"#,
+    )
+    .unwrap();
+
+    let curation_id = "d65ee48c-0000-4000-8000-000000001100";
+    let import_id = "11111111-1111-4111-8111-111111111111";
+
+    // 1. `admin artwork upload/fetch/owners` for owner kind `curation`.
+    let mock = serve(vec![
+        capabilities(10_485_760),
+        Response::json(r#"{"id":"90000000-0000-4000-8000-000000000001","revision":1}"#),
+        Response::json(r#"{"id":"90000000-0000-4000-8000-000000000002","revision":2}"#),
+        Response::json(r#"{"items":[],"nextCursor":null}"#),
+    ]);
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "artwork",
+            "upload",
+            "curation",
+            curation_id,
+            "--file",
+            cover_webp.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "artwork",
+            "fetch",
+            "curation",
+            curation_id,
+            "--url",
+            "https://example.com/prog.webp",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "artwork",
+            "owners",
+            "--owner-kind",
+            "curation",
+            "--owner-id",
+            curation_id,
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let requests = mock.requests();
+    let upload_req = request_text(&requests, 1);
+    assert!(upload_req.starts_with(&format!(
+        "POST /api/v1/admin/artworks/curation/{curation_id} "
+    )));
+    assert!(
+        upload_req
+            .to_ascii_lowercase()
+            .contains("content-type: image/webp")
+    );
+    assert!(request_text(&requests, 2).starts_with(&format!(
+        "POST /api/v1/admin/artworks/curation/{curation_id}/fetch "
+    )));
+    assert!(request_text(&requests, 3).contains("ownerKind=curation"));
+
+    // 2. `admin curation cover-upload` and `admin curation cover-fetch`.
+    let mock = serve(vec![
+        capabilities(10_485_760),
+        Response::json(r#"{"id":"90000000-0000-4000-8000-000000000003","revision":3}"#),
+        Response::json(r#"{"id":"90000000-0000-4000-8000-000000000004","revision":4}"#),
+    ]);
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "curation",
+            "cover-upload",
+            curation_id,
+            "--file",
+            cover_webp.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "curation",
+            "cover-fetch",
+            curation_id,
+            "--url",
+            "https://example.com/prog.webp",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+
+    // 3. `admin curation import --apply --cover-file --yes` with metadata flags and auto sourceKey slug.
+    let detail_clean = serde_json::json!({
+        "id": import_id,
+        "revision": 1,
+        "status": "staged",
+        "metadata": {},
+        "rows": [{"lineNumber": 2, "printedArtist": "Dream Theater", "printedRelease": "Scenes from a Memory"}],
+        "diagnostics": [],
+    });
+    let mock = serve(vec![
+        capabilities(10_485_760),
+        Response::json(&format!(
+            r#"{{"id":"{import_id}","revision":1,"status":"staged"}}"#
+        )),
+        Response::json(&detail_clean.to_string()),
+        Response::json(&format!(
+            r#"{{"curationId":"{curation_id}","editionId":"22222222-2222-4222-8222-222222222222","unchanged":false}}"#
+        )),
+        Response::json(r#"{"id":"90000000-0000-4000-8000-000000000005","revision":1}"#),
+    ]);
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "curation",
+            "import",
+            "--file",
+            csv_file.to_str().unwrap(),
+            "--title",
+            "100 Greatest Prog Albums",
+            "--source-name",
+            "Prog Magazine (Cygnus-X1)",
+            "--source-url",
+            "https://www.cygnus-x1.net/links/rush/prog-08.2014.php",
+            "--description",
+            "Reader and musician poll",
+            "--classification",
+            "community",
+            "--ordering",
+            "ranked",
+            "--edition-key",
+            "2014",
+            "--tag",
+            "prog",
+            "--apply",
+            "--cover-file",
+            cover_webp.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let result = json_stdout(&out);
+    assert_eq!(result["published"]["curationId"], curation_id);
+    assert_eq!(
+        result["cover"]["id"],
+        "90000000-0000-4000-8000-000000000005"
+    );
+    let requests = mock.requests();
+    let import_req = request_text(&requests, 1);
+    assert!(import_req.contains(r#""sourceKey":"prog-magazine-cygnus-x1""#));
+    assert!(import_req.contains(r#""curationKey":"100-greatest-prog-albums""#));
+    assert!(import_req.contains(r#""editionKey":"2014""#));
+    assert!(import_req.contains(r#""classification":"community""#));
+    assert!(import_req.contains(r#""ordering":"ranked""#));
+    assert!(
+        request_text(&requests, 2)
+            .starts_with(&format!("GET /api/v1/admin/curation-imports/{import_id} "))
+    );
+    assert!(request_text(&requests, 3).starts_with(&format!(
+        "POST /api/v1/admin/curation-imports/{import_id}/apply "
+    )));
+    assert!(request_text(&requests, 4).starts_with(&format!(
+        "POST /api/v1/admin/artworks/curation/{curation_id} "
+    )));
+
+    // 4. `admin curation import --apply --yes` stops before `/apply` when diagnostics exist.
+    let detail_dirty = serde_json::json!({
+        "id": import_id,
+        "revision": 1,
+        "status": "staged",
+        "metadata": {},
+        "rows": [{"lineNumber": 2, "diagnostic": "invalid_year (2002-2003)"}],
+        "diagnostics": [],
+    });
+    let mock = serve(vec![
+        Response::json(&format!(
+            r#"{{"id":"{import_id}","revision":1,"status":"staged"}}"#
+        )),
+        Response::json(&detail_dirty.to_string()),
+    ]);
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "curation",
+            "import",
+            "--file",
+            csv_file.to_str().unwrap(),
+            "--apply",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_ne!(out.status.code(), Some(0));
+    assert!(stderr(&out).contains(import_id));
+    assert_eq!(mock.requests().len(), 2);
+
+    // 5. `admin curation apply --cover-url` fetches the cover after applying, and JSON file import omits outer metadata.
+    let mock = serve(vec![
+        Response::json(&format!(
+            r#"{{"curationId":"{curation_id}","editionId":"22222222-2222-4222-8222-222222222222","unchanged":false}}"#
+        )),
+        Response::json(r#"{"id":"90000000-0000-4000-8000-000000000006","revision":1}"#),
+        Response::json(&format!(
+            r#"{{"id":"{import_id}","revision":1,"status":"staged"}}"#
+        )),
+    ]);
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "curation",
+            "apply",
+            import_id,
+            "--revision",
+            "1",
+            "--cover-url",
+            "https://example.com/prog.webp",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        json_stdout(&out)["cover"]["id"],
+        "90000000-0000-4000-8000-000000000006"
+    );
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "curation",
+            "import",
+            "--file",
+            portable_json.to_str().unwrap(),
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let json_import_req = request_text(&mock.requests(), 2);
+    assert!(json_import_req.contains(r#""inputKind":"json""#));
+    assert!(!json_import_req.contains(r#""metadata":"#));
 }

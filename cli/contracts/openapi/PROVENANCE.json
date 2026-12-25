@@ -5,13 +5,13 @@
   "sourcePath": "api/openapi/v1/openapi.json",
   "openapi": "3.1.0",
   "apiMajor": "1",
-  "artifactSha256": "1388d2a5ed0fe8297ec203e14fc5e8d19ebd9435eb524109f7cc84d9293f4d10",
-  "artifactBytes": 1042847,
-  "contractVersion": "1.19.0",
+  "artifactSha256": "160715ea94cf5cbebcd3fbad53fcf26c35ffd0c8147d74974b400303200aaf9f",
+  "artifactBytes": 1230001,
+  "contractVersion": "1.20.0",
   "surface": {
-    "paths": 276,
-    "operations": 338,
-    "administrativeOperations": 167,
-    "schemas": 464
+    "paths": 319,
+    "operations": 387,
+    "administrativeOperations": 216,
+    "schemas": 526
   }
 }

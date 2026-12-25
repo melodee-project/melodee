@@ -99,6 +99,27 @@ pub mod kind {
     /// One factual Artist-to-Artist relationship (ADR-0063).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct ArtistRelationship;
+    /// One Curation source and its publication policy.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct CurationSource;
+    /// One Curation definition and active-edition pointer.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct Curation;
+    /// One immutable published or staged Curation edition.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct CurationEdition;
+    /// One source-positioned Curation entry.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct CurationEntry;
+    /// One durable reference Release identity.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct CurationReference;
+    /// One staged Curation import run.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct CurationImport;
+    /// One per-account saved Curation report view.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct CurationSavedView;
 }
 
 /// A marker type naming the entity a [`PublicId`] belongs to.
@@ -217,6 +238,34 @@ impl EntityKind for kind::PasskeyCredential {
 
 impl EntityKind for kind::ArtistRelationship {
     const NAME: &'static str = "artist_relationship";
+}
+
+impl EntityKind for kind::CurationSource {
+    const NAME: &'static str = "curation_source";
+}
+
+impl EntityKind for kind::Curation {
+    const NAME: &'static str = "curation";
+}
+
+impl EntityKind for kind::CurationEdition {
+    const NAME: &'static str = "curation_edition";
+}
+
+impl EntityKind for kind::CurationEntry {
+    const NAME: &'static str = "curation_entry";
+}
+
+impl EntityKind for kind::CurationReference {
+    const NAME: &'static str = "curation_reference";
+}
+
+impl EntityKind for kind::CurationImport {
+    const NAME: &'static str = "curation_import";
+}
+
+impl EntityKind for kind::CurationSavedView {
+    const NAME: &'static str = "curation_saved_view";
 }
 
 /// Parse failure for an externally supplied public identifier.

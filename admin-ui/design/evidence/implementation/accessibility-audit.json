@@ -1,6 +1,6 @@
 {
   "schema": "melodee-admin-ui-axe-report/1",
-  "generatedAt": "2026-12-01T00:43:09.081Z",
+  "generatedAt": "2026-12-24T23:07:21.492Z",
   "standard": "wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa",
   "seriousOrCritical": 0,
   "routes": [
@@ -54,8 +54,64 @@
     },
     {
       "theme": "light",
+      "name": "artist-merges",
+      "route": "/library/artist-merges",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
       "name": "artist-detail",
       "route": "/library/artists/9b571248-0000-4000-8000-000000000200",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curations",
+      "route": "/library/curations",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curation-detail",
+      "route": "/library/curations/d65ee48c-0000-4000-8000-000000001100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curation-import",
+      "route": "/library/curations/import",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curation-sources",
+      "route": "/library/curations/sources",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curation-reviews",
+      "route": "/library/curations/reviews",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "curation-reference",
+      "route": "/library/curations/references/a40a6db0-0000-4000-8000-000000001200",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
@@ -294,6 +350,38 @@
     },
     {
       "theme": "light",
+      "name": "report-acclaim",
+      "route": "/reports/acclaim",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-curations",
+      "route": "/reports/curations",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-releases-missing-artwork",
+      "route": "/reports/releases/missing-artwork",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-artists-missing-artwork",
+      "route": "/reports/artists/missing-artwork",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
       "name": "report-ingestion",
       "route": "/reports/ingestion",
       "pageErrors": [],
@@ -478,16 +566,24 @@
     },
     {
       "theme": "light",
-      "name": "appearance",
-      "route": "/settings/appearance",
+      "name": "system-configuration",
+      "route": "/system/configuration",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
     },
     {
       "theme": "light",
-      "name": "auth-handoff",
-      "route": "/auth/required",
+      "name": "system-doctor",
+      "route": "/system/doctor",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "appearance",
+      "route": "/settings/appearance",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
@@ -542,8 +638,64 @@
     },
     {
       "theme": "dark",
+      "name": "artist-merges",
+      "route": "/library/artist-merges",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
       "name": "artist-detail",
       "route": "/library/artists/9b571248-0000-4000-8000-000000000200",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curations",
+      "route": "/library/curations",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curation-detail",
+      "route": "/library/curations/d65ee48c-0000-4000-8000-000000001100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curation-import",
+      "route": "/library/curations/import",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curation-sources",
+      "route": "/library/curations/sources",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curation-reviews",
+      "route": "/library/curations/reviews",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "curation-reference",
+      "route": "/library/curations/references/a40a6db0-0000-4000-8000-000000001200",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
@@ -782,6 +934,38 @@
     },
     {
       "theme": "dark",
+      "name": "report-acclaim",
+      "route": "/reports/acclaim",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-curations",
+      "route": "/reports/curations",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-releases-missing-artwork",
+      "route": "/reports/releases/missing-artwork",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-artists-missing-artwork",
+      "route": "/reports/artists/missing-artwork",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
       "name": "report-ingestion",
       "route": "/reports/ingestion",
       "pageErrors": [],
@@ -966,16 +1150,24 @@
     },
     {
       "theme": "dark",
-      "name": "appearance",
-      "route": "/settings/appearance",
+      "name": "system-configuration",
+      "route": "/system/configuration",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0
     },
     {
       "theme": "dark",
-      "name": "auth-handoff",
-      "route": "/auth/required",
+      "name": "system-doctor",
+      "route": "/system/doctor",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "appearance",
+      "route": "/settings/appearance",
       "pageErrors": [],
       "violations": [],
       "seriousOrCritical": 0

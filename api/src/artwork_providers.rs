@@ -2693,12 +2693,10 @@ pub async fn resolve_identities_with_status(
     allow_review: bool,
 ) -> (Option<IdentityOverrides>, Option<i64>) {
     let mode = settings.mode("musicbrainz");
-    let ready = if mode == ProviderMode::Automatic {
-        settings.automatic_ready("musicbrainz")
-    } else if mode == ProviderMode::ReviewRequired {
-        allow_review && settings.review_ready("musicbrainz")
-    } else {
-        false
+    let ready = match mode {
+        ProviderMode::Automatic => settings.automatic_ready("musicbrainz"),
+        ProviderMode::ReviewRequired => allow_review && settings.review_ready("musicbrainz"),
+        ProviderMode::Disabled => false,
     };
     match owner_kind {
         OwnerKind::Release => {
@@ -3618,7 +3616,7 @@ fn candidate_download_error(
         ),
         Provider::ContentType => (
             "provider.candidate_type",
-            Some("unsupported media type (expected JPEG or PNG)".to_owned()),
+            Some("unsupported media type (expected JPEG, PNG or WebP)".to_owned()),
             None,
         ),
         _ => ("provider.candidate_invalid", None, None),
@@ -3749,6 +3747,7 @@ async fn prepare_candidate_image(
     let media_type = match raw_media_type {
         "image/jpeg" => "image/jpeg",
         "image/png" => "image/png",
+        "image/webp" => "image/webp",
         other => {
             tracing::info!(
                 provider = %candidate.provider,
@@ -3759,32 +3758,34 @@ async fn prepare_candidate_image(
             return Err(CandidateDownloadError {
                 code: "provider.candidate_type",
                 detail: Some(format!(
-                    "unsupported media type {other} (expected JPEG or PNG)"
+                    "unsupported media type {other} (expected JPEG, PNG or WebP)"
                 )),
                 retry_after_ms: None,
             });
         }
     };
-    let prepared = tokio::task::spawn_blocking(move || crate::artwork::prepare(&bytes, media_type))
-        .await
-        .map_err(|_| CandidateDownloadError {
-            code: "provider.candidate_prepare",
-            detail: None,
+    let prepared = tokio::task::spawn_blocking(move || {
+        crate::artwork::prepare_catalog_upload(&bytes, media_type)
+    })
+    .await
+    .map_err(|_| CandidateDownloadError {
+        code: "provider.candidate_prepare",
+        detail: None,
+        retry_after_ms: None,
+    })?
+    .map_err(|_| {
+        tracing::info!(
+            provider = %candidate.provider,
+            url = %candidate.url,
+            media_type,
+            "artwork candidate rejected: image decode failed"
+        );
+        CandidateDownloadError {
+            code: "provider.candidate_decode",
+            detail: Some("image could not be decoded".to_owned()),
             retry_after_ms: None,
-        })?
-        .map_err(|_| {
-            tracing::info!(
-                provider = %candidate.provider,
-                url = %candidate.url,
-                media_type,
-                "artwork candidate rejected: image decode failed"
-            );
-            CandidateDownloadError {
-                code: "provider.candidate_decode",
-                detail: Some("image could not be decoded".to_owned()),
-                retry_after_ms: None,
-            }
-        })?;
+        }
+    })?;
     validate_candidate_dimensions(candidate, &prepared, min_width, min_height, max_aspect)?;
     Ok((media_type, prepared))
 }

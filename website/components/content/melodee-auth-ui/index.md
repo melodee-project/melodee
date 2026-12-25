@@ -6,16 +6,16 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-auth-ui" data-source-path="auth-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.4</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.5</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 <div class="component-summary">
 <dl>
-<dt>Source version</dt><dd><code>2026.12.4</code></dd>
+<dt>Source version</dt><dd><code>2026.12.5</code></dd>
 <dt>Source path</dt><dd><code>auth-ui/</code> (not commit-pinned)</dd>
 <dt>License</dt><dd>MIT</dd>
 <dt>Status</dt><dd>A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed</dd>
-<dt>Compatibility</dt><dd>Vendors native API 1.19.0 and is verified against a disposable stack. Live Google, physical/synchronized authenticators and independent security approval remain external.</dd>
+<dt>Compatibility</dt><dd>Vendors native API 1.20.0 and is verified against a disposable stack. Live Google, physical/synchronized authenticators and independent security approval remain external.</dd>
 </dl>
 </div>
 

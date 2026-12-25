@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## 2026.12.14 — Curations, Acclaim, PAT ergonomics, and contract 1.20.0 (2026-12-25)
+
+### Added
+
+- Added Personal Access Token (PAT) ergonomics (`melodee auth whoami`, authenticated `melodee auth status --verify` against `/api/v1/auth/principal`, `melodee auth revoke-self --yes`, and PAT docs/help updates) and full CLI coverage for all remaining CLI-applicable `/api/v1` endpoints (`melodee auth contacts`, `melodee account`, `melodee artwork owner`, `melodee chart`, `melodee server catalog-stats`, `melodee artist relationships`, `melodee track random`/`stream`, `melodee playback presence-set`/`presence-clear`, and `--kind artist|release|track` support on `favorite` and `listener state`/`rating`/`dislike`/`pin`) (`ADR-0024`, `ADR-0030`, `ADR-0031`).
+- Added `curation` owner-kind support to `melodee admin artwork upload`, `fetch`, and `owners`, added `melodee admin curation cover-upload` and `cover-fetch`, added `--cover-file`/`--cover-content-type`/`--cover-url` to `melodee admin curation apply`, and added `--apply`, `--yes`, `--cover-*`, stdin `--file -`, `--worksheet`, full metadata override flags (with auto-slugified `sourceKey` from `--source-name`), and diagnostic-gated publication to `melodee admin curation import` (`ADR-0100`, `ADR-0106`, `ADR-0107`, `ADR-0109`).
+- Added `melodee admin reports acclaim` and the Curation overview, completion, appearances, missing-Artist, by-Artist, decade-genre, overlap, source, progress, acquisition-plan and view commands, plus `melodee admin curation explain`, membership-card, `confirm-candidate`/`reject-candidate`, reconcile/recalculate and saved-view commands (`ADR-0106`–`ADR-0109`).
+- Curation source create/update bodies accept an optional `refreshScheduleId`, including an empty value to clear the binding (`ADR-0107`).
+- Added `melodee admin curation` commands for URL/paste/file imports, import preview/apply/cancel, Curation list/show/update/archive/restore/export, edition activation, source management, reference preference/merge/split, entry splitting, qualification-policy preview/set and edition listing. Added `melodee admin reports curation-missing` with exact four-column CSV or JSON output (including `occurrences`, `editionIds`, and optional `limit`/`offset` paging) and `curation-completion` ignored counts (`ADR-0106`–`ADR-0109`).
+
+### Fixed
+
+- Added `image/webp` support to `melodee admin accounts avatar-upload` and `avatar-show` (`ADR-0049`).
+- `melodee admin reports acclaim` honors `--limit` when boundary ties are not requested (`ADR-0106`, `ADR-0109`).
+
 ## 2026.12.12 — MusicBrainz mirror, server logs, and contract 1.18.0 (2026-12-22)
 
 ### Changed

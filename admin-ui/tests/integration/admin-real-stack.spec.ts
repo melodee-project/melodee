@@ -294,7 +294,7 @@ test("artist alias and scoped match decision are real editorial records", async 
   await expect(
     page.getByRole("heading", { level: 1, name: "Integration Artist" }),
   ).toBeVisible();
-  await page.getByRole("tab", { name: "Curation" }).click();
+  await page.getByRole("tab", { name: "Curation", exact: true }).click();
   await page.locator("#alias-name").fill("Integration Alias");
   await page.locator("#alias-scope").fill("integration");
   await page.getByRole("button", { name: "Create alias" }).click();
@@ -318,7 +318,7 @@ test("release classification is revisioned and review resolution is deliberate",
   await expect(
     page.getByRole("heading", { level: 1, name: "Integration Release" }),
   ).toBeVisible();
-  await page.getByRole("tab", { name: "Curation" }).click();
+  await page.getByRole("tab", { name: "Curation", exact: true }).click();
   await page.getByRole("button", { name: "Edit release" }).first().click();
   await page.locator("#release-curation-classification").click();
   await page.getByRole("option", { name: /compilation/i }).click();

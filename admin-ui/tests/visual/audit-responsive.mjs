@@ -2,6 +2,13 @@ import { chromium } from "@playwright/test";
 const base = "http://localhost:5173/admin";
 const routes = [
   ["overview", "/"],
+  ["curations", "/library/curations"],
+  ["curation-detail", "/library/curations/d65ee48c-0000-4000-8000-000000001100"],
+  ["curation-import", "/library/curations/import"],
+  ["curation-sources", "/library/curations/sources"],
+  ["curation-reviews", "/library/curations/reviews"],
+  ["report-acclaim", "/reports/acclaim"],
+  ["report-curations", "/reports/curations"],
   ["tracks", "/library/tracks"],
   ["track-detail", "/library/tracks/cdab8924-0000-4000-8000-000000000100"],
   ["jobs", "/operations/jobs"],
