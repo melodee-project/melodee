@@ -38,7 +38,7 @@ HTTP transports only. No production database, NAS or media was touched.
 | T22 | CUR-06/10 | `curation_examples...` asserts top-global and missing-filtered Acclaim preserve global rank and distinct cohorts | PASS (API) |
 | T23 | CUR-13 | `curations::url_import_job_fetches_and_extracts_ranked_html`; `curations::scheduled_refresh_creates_review_draft_without_replacing_the_edition`; trusted-refresh notification test | PASS (API/store) |
 | T24 | CUR-14 | `curation_examples...` asserts sales/readers overlap intersection 3 and union 10; `api_v1` Curation admin test covers planner and saved views | PASS (API); daily snapshot and fulfillment-cause replay remains |
-| T25 | CUR-15 | `curations::combined_entry_split_preserves_the_parent_rank`; `curations::portable_import...`; `curations::qualification_policy_preview...`; parser suite; `curation_examples...` round-trips all four portable fixtures | PASS (API/store); reference post-merge split not independently repeated in the fixture test |
+| T25 | CUR-15 | `curations::combined_entry_split_preserves_the_parent_rank`; `curations::portable_import...`; `curations::qualification_policy_preview...`; parser suite; `curation_examples...` round-trips all four portable fixtures; `reference_merge_moves_targets_preferences_and_redirects_once` performs the post-merge reference split and verifies redirect/retirement cleanup | PASS |
 
 ## Final gates executed at commit `052d9fa`
 

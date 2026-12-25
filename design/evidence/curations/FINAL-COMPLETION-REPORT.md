@@ -77,7 +77,7 @@ current evidence state:
 | T22 | PASS | top-global and missing-filtered Acclaim cohorts |
 | T23 | PASS | scheduled refresh draft and trusted refresh notification |
 | T24 | PASS | overlap intersection/union, planner and saved views; daily snapshot replay open |
-| T25 | PASS | portable, split and policy round-trip; post-merge reference split not independently repeated |
+| T25 | PASS | portable, combined split, policy round-trip and post-merge reference split with redirect cleanup |
 
 T20 measured p50/p95 (100 warm samples each, debug in-process API, disposable
 PostgreSQL 18.3): global Acclaim 5491.907/5717.363 ms (target ≤300 ms, missed),
