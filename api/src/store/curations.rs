@@ -975,7 +975,7 @@ pub(crate) async fn rebuild_scores_in_tx(
         .map(|(_, aggregate)| RankInput {
             reference_id: aggregate.public_id,
             score_micros: aggregate.score_micros,
-            curation_count: u32::try_from(aggregate.curation_count).unwrap_or(0),
+            curation_count: u32::try_from(aggregate.scoring_count).unwrap_or(0),
             best_rank: aggregate
                 .best_rank
                 .and_then(|rank| u32::try_from(rank).ok()),

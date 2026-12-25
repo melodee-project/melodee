@@ -166,6 +166,10 @@ impl CurationFetchSettings {
                 .map(str::to_ascii_lowercase)
                 .collect();
         }
+        if let Some(raw) = value(ENV_MAX_TOTAL_BYTES) {
+            settings.max_total_bytes =
+                parse_bounded(ENV_MAX_TOTAL_BYTES, &raw, 1024, u64::MAX / 4)?;
+        }
         if let Some(raw) = value(ENV_MAX_PAGE_BYTES) {
             settings.max_page_bytes = parse_bounded(
                 ENV_MAX_PAGE_BYTES,
@@ -173,10 +177,6 @@ impl CurationFetchSettings {
                 1024,
                 DEFAULT_MAX_TOTAL_BYTES.max(settings.max_total_bytes),
             )?;
-        }
-        if let Some(raw) = value(ENV_MAX_TOTAL_BYTES) {
-            settings.max_total_bytes =
-                parse_bounded(ENV_MAX_TOTAL_BYTES, &raw, 1024, u64::MAX / 4)?;
         }
         if let Some(raw) = value(ENV_MAX_PAGES) {
             settings.max_pages = u32::try_from(parse_bounded(ENV_MAX_PAGES, &raw, 1, 100)?)

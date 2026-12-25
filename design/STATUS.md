@@ -10,12 +10,12 @@
   `08c97358e07bb0fcc9454c84a3a18fe7d60d47b58cf1fd8e57e76ead51404ece`, 319 paths /
   387 operations / 216 administrative operations / 526 schemas.
 - Stages S1–S9 are verified.
-- `make check` passed all four component gates at commit `395b542` on the
-  disposable-DB harness. The working acceptance ledger is
-  [design/evidence/curations/acceptance-ledger.md](evidence/curations/acceptance-ledger.md).
+- `make check` passed all four component gates on the branch tip using the
+  disposable-DB harness after final code-review fixes. The working acceptance
+  ledger is [design/evidence/curations/acceptance-ledger.md](evidence/curations/acceptance-ledger.md).
 - The ledger records all T01–T25 acceptance rows as PASS. T20's documented
-  caveats (JSON unbounded default; forward-only migration rather than a
-  historical upgrade) are environment/scope limitations. This section is not a
+  caveats (forward-only migration rather than a historical upgrade, local/container
+  synthetic workload) are environment/scope limitations. This section is not a
   release or production qualification.
 
 ## 1.17.0 — Artwork manager and configurable artwork size (2026-12-22)

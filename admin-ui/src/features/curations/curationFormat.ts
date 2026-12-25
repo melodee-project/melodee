@@ -2,9 +2,48 @@ import type { CurationEntry, CurationEntryPage } from "../../api/types";
 
 export function formatAcclaim(score: string | null | undefined, decimals = 2): string {
   if (!score) return "—";
-  const [whole = "0", fraction = ""] = score.split(".");
-  const padded = `${fraction}${"0".repeat(decimals)}`.slice(0, decimals);
-  return decimals > 0 ? `${whole}.${padded}` : whole;
+  const trimmed = score.trim();
+  if (!trimmed) return "—";
+  const negative = trimmed.startsWith("-");
+  const unsigned = negative ? trimmed.slice(1) : trimmed;
+  const parts = unsigned.split(".");
+  if (parts.length > 2) return trimmed;
+  const [rawWhole = "0", rawFraction = ""] = parts;
+  if (!/^\d+$/.test(rawWhole) || (rawFraction !== "" && !/^\d+$/.test(rawFraction))) {
+    return trimmed;
+  }
+  const safeDecimals = Math.max(0, Math.floor(decimals));
+  const fracDigits =
+    safeDecimals > 0
+      ? `${rawFraction}${"0".repeat(safeDecimals)}`.slice(0, safeDecimals)
+      : "";
+  const combined = `${rawWhole}${fracDigits}`.split("").map((digit) => Number(digit));
+  const roundDigit =
+    rawFraction.length > safeDecimals ? Number(rawFraction[safeDecimals]) : 0;
+  let carry = roundDigit >= 5 ? 1 : 0;
+  for (let i = combined.length - 1; i >= 0 && carry > 0; i -= 1) {
+    const sum = (combined[i] ?? 0) + carry;
+    if (sum >= 10) {
+      combined[i] = 0;
+      carry = 1;
+    } else {
+      combined[i] = sum;
+      carry = 0;
+    }
+  }
+  if (carry > 0) {
+    combined.unshift(1);
+  }
+  const isZero = combined.every((digit) => digit === 0);
+  const sign = negative && !isZero ? "-" : "";
+  if (safeDecimals === 0) {
+    const whole = combined.join("") || "0";
+    return `${sign}${whole}`;
+  }
+  const splitAt = combined.length - safeDecimals;
+  const whole = combined.slice(0, splitAt).join("") || "0";
+  const fraction = combined.slice(splitAt).join("");
+  return `${sign}${whole}.${fraction}`;
 }
 
 export function formatAcclaimMicros(scoreMicros: string | null | undefined): string {

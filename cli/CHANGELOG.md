@@ -1,16 +1,16 @@
 # Changelog
 
 ## [Unreleased]
-- Added generated mappings for `reject-candidate` and `confirm-candidate` Curation reference operations.
-- `melodee admin reports curation-missing` JSON now includes `occurrences` and `editionIds`.
-- `melodee admin reports acclaim` now honors `limit` when boundary ties are not requested.
-- Curation detail and `melodee admin reports curation-completion` responses include ignored counts; adjusted completion excludes explicitly Ignored references (`ADR-0106`, `ADR-0109`).
 
 ### Added
 
-- Added `melodee admin reports acclaim` and the Curation overview, completion, appearances, missing-Artist, by-Artist, decade-genre, overlap, source, progress, acquisition-plan and view commands, plus `melodee admin curation explain`, membership-card, reconcile/recalculate and saved-view commands (`ADR-0106`–`ADR-0109`).
+- Added `melodee admin reports acclaim` and the Curation overview, completion, appearances, missing-Artist, by-Artist, decade-genre, overlap, source, progress, acquisition-plan and view commands, plus `melodee admin curation explain`, membership-card, `confirm-candidate`/`reject-candidate`, reconcile/recalculate and saved-view commands (`ADR-0106`–`ADR-0109`).
 - Curation source create/update bodies accept an optional `refreshScheduleId`, including an empty value to clear the binding (`ADR-0107`).
-- Added `melodee admin curation` commands for URL/paste/file imports, import preview/apply/cancel, Curation list/show/update/archive/restore/export, edition activation, source management, reference preference/merge/split, entry splitting, qualification-policy preview/set and edition listing. Added `melodee admin reports curation-missing` with exact four-column CSV or JSON output (`ADR-0106`–`ADR-0109`).
+- Added `melodee admin curation` commands for URL/paste/file imports, import preview/apply/cancel, Curation list/show/update/archive/restore/export, edition activation, source management, reference preference/merge/split, entry splitting, qualification-policy preview/set and edition listing. Added `melodee admin reports curation-missing` with exact four-column CSV or JSON output (including `occurrences`, `editionIds`, and optional `limit`/`offset` paging) and `curation-completion` ignored counts (`ADR-0106`–`ADR-0109`).
+
+### Fixed
+
+- `melodee admin reports acclaim` honors `--limit` when boundary ties are not requested (`ADR-0106`, `ADR-0109`).
 
 ## 2026.12.12 — MusicBrainz mirror, server logs, and contract 1.18.0 (2026-12-22)
 

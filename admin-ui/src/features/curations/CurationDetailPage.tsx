@@ -161,11 +161,17 @@ function CurationMedia({ curationId }: { curationId: string }) {
 function CompletionBars({ curation }: { curation: Curation }) {
   const total = curation.targetCount;
   const eligible = Math.max(0, total - curation.ignored);
-  const actual = total > 0 ? Math.round((curation.inLibrary / total) * 100) : 0;
+  const rawActual = total > 0 ? Math.round((curation.inLibrary / total) * 100) : 0;
+  const actual =
+    total === 0 ? 0 : curation.inLibrary < total ? Math.min(99, rawActual) : 100;
+  const rawAdjusted =
+    eligible > 0 ? Math.round((curation.inLibrary / eligible) * 100) : 0;
   const adjusted =
-    eligible > 0
-      ? Math.round(((curation.inLibrary + curation.partial) / eligible) * 100)
-      : 0;
+    eligible === 0
+      ? 0
+      : curation.inLibrary < eligible
+        ? Math.min(99, rawAdjusted)
+        : 100;
   return (
     <div className="curation-completion">
       <div>

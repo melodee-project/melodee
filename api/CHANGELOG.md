@@ -7,31 +7,20 @@ engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
-- Fixed Curation membership cards so active memberships are not marked historical and archived or older-edition memberships carry the historical label (`ADR-0106`).
-- The consolidated missing report CSV export now streams rows from the database instead of building the whole file in memory; `limit`/`offset` do not truncate the CSV (`ADR-0106`).
-- `GET /api/v1/admin/reports/curation-missing` now accepts optional `limit` and `offset` JSON paging parameters and returns the overall matching `total`; the CSV export remains complete and unchanged (`ADR-0106`).
-- T20 synthetic scale qualification now also runs against a disposable external PostgreSQL 17 container; all measured route targets pass (global p95 264.735 ms, missing 3.579 ms, selected 589.021 ms) (`ADR-0106`).
-- Replaced five per-row Acclaim status probes with one aggregate status lookup; all T20 measured performance targets (global, missing, selected, detail and cards) are now met at the 550k-row workload (`ADR-0106`).
-- Added an unfiltered count fast path for global Acclaim; the 100,000-row first-page p95 improved from about 0.56 s to 0.48 s (`ADR-0106`).
-- Added a maintained `curation_missing_summary` aggregate (migration 0126) rebuilt by reconciliation; the consolidated missing report reads it instead of recomputing observations (`ADR-0106`).
-- Added discovery-only reference candidate review: alias/relationship candidates are listed on the reference, require explicit confirm or reject, and rejected candidates survive reconciliation; Admin UI exposes the review table (`ADR-0106`, `ADR-0108`).
-- Consolidated missing report JSON now exposes total `occurrences` and the unmet `editionIds` for each reference; the exact four-column CSV export is unchanged (`ADR-0106`, `ADR-0108`).
-- Fetches now try all validated DNS addresses instead of pinning the first result, so allowlisted mixed-resolution hosts fetch correctly while every resolved address is still checked for public reachability (`ADR-0106`, `ADR-0108`).
-- Bounded the global Acclaim report to its requested page and computed the matching total separately, reducing the 100,000-row scale p95 from about 6.0 s to 0.56 s; selected-20 also moved below its 1 s target (`ADR-0106`).
-- Fetch timeouts surfaced by the HTTP client now return the documented timeout error; redirect-loop, cross-host, credential-URL and slow-origin guards have explicit tests (`ADR-0106`, `ADR-0108`).
-- Fixed `reports/acclaim` ignoring `limit` when `includeBoundaryTies` was false; boundary ties extend the page only when requested and rank labels remain stable (`ADR-0106`, `ADR-0109`).
-- Adjusted Curation completion now excludes explicitly Ignored references; Curation and completion responses expose ignored counts, and zero eligible targets emit no adjusted percentage (`ADR-0106`, `ADR-0109`).
 
 ### Added
 
 - Added optional `refreshScheduleId` to Curation source create/update so an operator can bind a `curation_refresh_check` schedule to a source and clear it with an empty value (`ADR-0107`).
 - Added administrative Acclaim reports (`global` and selected-cohort scoring, boundary ties), reference explanations, Release/Artist/reference membership cards, overview/completion/appearances/by-Artist/missing-Artist/decade-genre/overlap/source/progress reports, saved report views, deterministic acquisition-budget planning and previewed/enqueued reconciliation and recalculation (`ADR-0106`–`ADR-0109`).
-- Added additive Curation schema migrations (`0124`, `0125`), Curation source/import/reference/policy/edition administration, deterministic entry pages, consolidated missing-Releases reporting and the bounded public-document fetch policy (`MELODEE_CURATION_FETCH_*`). Acclaim arithmetic is exact 256-bit integer micro-point math (`ADR-0106`–`ADR-0109`).
-- Registered `curation_import`, `curation_reconcile` and `curation_refresh_check` durable jobs, synchronous `curation_catalog_link` repointing during Release merge, collection reconciliation watermarking and Curation capability/scope authorization for reads (`admin_reports` or `admin_catalog`), writes (`admin_catalog`) and automation scopes (`ADR-0106`–`ADR-0109`).
+- Added additive Curation schema migrations (`0124`, `0125`, `0126`), including the maintained `curation_missing_summary` aggregate, Curation source/import/reference/policy/edition administration, deterministic entry pages, consolidated missing-Releases JSON paging (`limit`/`offset`, `occurrences`, `editionIds`) with streaming four-column CSV export, and the bounded public-document fetch policy (`MELODEE_CURATION_FETCH_*`). Acclaim arithmetic uses exact 256-bit integer micro-point math (`ADR-0106`–`ADR-0109`).
+- Registered `curation_import`, `curation_reconcile` and `curation_refresh_check` durable jobs, synchronous `curation_catalog_link` repointing during Release merge, collection reconciliation watermarking, discovery-only reference candidate review (`confirm-candidate`/`reject-candidate`), ignored-excluded adjusted completion, and Curation capability/scope authorization (`ADR-0106`–`ADR-0109`).
 - Added reviewable Curation import support for CSV, TSV, JSON, Markdown, static HTML and in-memory XLSX parsing with bounded diagnostics, plus scheduled refresh and trusted-refresh thresholds (`ADR-0107`).
 
 ### Fixed
 
+- Fixed Curation membership cards so active memberships are not marked historical while archived or older-edition memberships carry the historical label (`ADR-0106`).
+- Fixed `GET /api/v1/admin/reports/acclaim` to honor `limit` when `includeBoundaryTies` is false and aligned global tie-breaking to use contributing scoring Curation count (`scoring_count`) descending (`ADR-0106`, `ADR-0108`, `ADR-0109`).
+- Improved public document fetches to try all validated DNS addresses while validating every hop and surfacing HTTP client timeouts with documented error semantics (`ADR-0106`, `ADR-0107`, `ADR-0108`).
 - Normalized defined Windows-1252 C1 bytes (`0x80`–`0x9F`, leaving undefined
   C1 positions unchanged) in `api/src/media/tags.rs` so mislabeled
   ISO-8859-1 ID3v2 tags decode curly punctuation cleanly instead of failing

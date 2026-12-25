@@ -10,29 +10,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
-- Fixed Curation membership cards so active memberships are not marked historical and archived or older-edition memberships carry the historical label (`ADR-0106`).
-- The consolidated missing-Releases CSV export now streams rows with bounded buffers, while JSON paging and the exact four-column CSV remain unchanged (`ADR-0106`).
-- The consolidated missing-Releases report now supports bounded JSON paging (`limit`/`offset`) with an overall total, keeping the first page within its scale target while the exact four-column CSV export remains complete (`ADR-0106`).
-- T20 synthetic scale qualification now also runs against a disposable external PostgreSQL 17 container; all measured route targets pass (global p95 264.735 ms, missing 3.579 ms, selected 589.021 ms) (`ADR-0106`).
-- Replaced five per-row Acclaim status probes with one aggregate status lookup; all T20 measured performance targets (global, missing, selected, detail and cards) are now met at the 550k-row workload (`ADR-0106`).
-- Added an unfiltered count fast path for global Acclaim; the 100,000-row first-page p95 improved from about 0.56 s to 0.48 s (`ADR-0106`).
-- Added a maintained `curation_missing_summary` aggregate (migration 0126) rebuilt by reconciliation; the consolidated missing report reads it instead of recomputing observations (`ADR-0106`).
-- Added discovery-only reference candidate review: alias/relationship candidates are listed on the reference, require explicit confirm or reject, and rejected candidates survive reconciliation; Admin UI exposes the review table (`ADR-0106`, `ADR-0108`).
-- Consolidated missing report JSON now exposes total `occurrences` and the unmet `editionIds` for each reference; the exact four-column CSV export is unchanged (`ADR-0106`, `ADR-0108`).
-- Fetches now try all validated DNS addresses instead of pinning the first result, so allowlisted mixed-resolution hosts fetch correctly while every resolved address is still checked for public reachability (`ADR-0106`, `ADR-0108`).
-- Bounded the global Acclaim report to its requested page and computed the matching total separately, reducing the 100,000-row scale p95 from about 6.0 s to 0.56 s; selected-20 also moved below its 1 s target (`ADR-0106`).
-- Fetch timeouts surfaced by the HTTP client now return the documented timeout error; redirect-loop, cross-host, credential-URL and slow-origin guards have explicit tests (`ADR-0106`, `ADR-0108`).
-- Fixed `reports/acclaim` ignoring `limit` when `includeBoundaryTies` was false; boundary ties extend the page only when requested and rank labels remain stable (`ADR-0106`, `ADR-0109`).
-- Curation completion now excludes explicitly Ignored references, exposes ignored counts and labels a zero eligible denominator; a 100-target 87-available/10-ignored scenario verifies actual 87% versus adjusted 96.7% (`ADR-0106`, `ADR-0109`).
 
 ### Added
 
-- Added administrative Curation sources, reviewable imports from URLs, pasted text and bounded CSV/TSV/JSON/Markdown/HTML/XLSX input, immutable editions, reference matching and reversible merge/split, shared Wanted/Ignored preferences, qualification policies and the deduplicated missing-Releases report with exact four-column CSV export. Collection and score generations reconcile through durable jobs, and document fetching is bounded and environment-controlled (`ADR-0106`–`ADR-0109`).
+- Added administrative Curation sources, reviewable imports from URLs, pasted text and bounded CSV/TSV/JSON/Markdown/HTML/XLSX input, immutable editions, reference matching and reversible merge/split, shared Wanted/Ignored preferences, qualification policies and the deduplicated missing-Releases report with exact four-column CSV export (`ADR-0106`–`ADR-0109`).
 - Added global and selected-cohort Acclaim reports with boundary ties and exact micro-point explanations, Release/Artist Curation membership cards, Curation overview/completion/appearances/by-Artist/missing-Artist/decade-genre/overlap/source/progress reports, per-account saved views, deterministic acquisition-budget planning, and authorized reconciliation/recalculation requests (`ADR-0106`–`ADR-0109`).
+- Added discovery-only reference candidate review (`confirm-candidate` / `reject-candidate` with persistent rejections across reconciliation), `curation_missing_summary` aggregate maintenance, `occurrences` and `editionIds` in consolidated missing JSON, bounded JSON paging (`limit`/`offset`) alongside streaming four-column CSV export, and ignored-reference exclusion in adjusted Curation completion (`ADR-0106`–`ADR-0109`).
 - Added the Admin UI Curation surfaces: navigation, Curations index, Curation detail with pre-tab counts, table/grid views, Wanted and Ignored controls, metadata/weight editing, edition history and archive/restore, import review, sources and refresh schedules, Missing & Wanted with reference merge/split, Release and Artist Curation cards, Acclaim report and explanation drawer, extended Curation reports, saved views, acquisition planner and qualification-policy preview (`ADR-0106`–`ADR-0109`).
 
 ### Fixed
 
+- Fixed Curation membership cards so active memberships carry current status rather than historical labels while archived or older-edition memberships are marked historical (`ADR-0106`).
+- Fixed `reports/acclaim` to honor `limit` when `includeBoundaryTies` is false and to rank peers by contributing Curation count (`ADR-0106`, `ADR-0108`, `ADR-0109`).
+- Fixed Admin UI two-decimal Acclaim formatting and adjusted completion percentages so incomplete collections never display `100%` and `partial` Releases do not inflate adjusted completion (`ADR-0106`, `ADR-0108`).
+- Improved Curation URL fetches to try every validated DNS address with bounded timeout errors and full SSRF revalidation (`ADR-0106`, `ADR-0107`, `ADR-0108`).
 - Normalized Windows-1252 C1 bytes (`0x80`–`0x9F`, such as `0x92` curly
   apostrophes) in embedded ID3v2 text tags and improved CP1252 legacy
   sidecar decoding for single accented Latin words (`ADR-0090`, `ADR-0097`).

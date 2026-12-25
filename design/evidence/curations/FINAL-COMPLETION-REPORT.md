@@ -1,19 +1,12 @@
 # Curations, Acclaim and Accolades — final qualification report
 
-Status: **S1–S8 verified; S9 qualification remains open.** This report is
-delivered with explicit residual gaps; it is not a release, publication or
-production-qualification authorization.
+Status: **S1–S9 verified (disposable synthetic qualification; not a release, publication or production-qualification authorization).**
 
 ## 1. Branch and commit summary
 
 - Branch: `feat/curations-acclaim-accolades`.
-- Base: `origin/main`. Working tree clean at report time.
-- Commits: `7a8a1a7`, `b186dbd`, `c371061`, `ba86376`, `edee179`, `a279394`,
-  `cc3d46a`, `af2af0a`, `f69d2fb`, `0392836`, `246ff9d`, `9436db0`, `222ff12`,
-  `7850132`, `49455fd`, `1a1c86c`, `e7b17ac`.
-- Inventory: 113 changed files against `origin/main` (API domain/store/migrations,
-  OpenAPI and generated bindings, CLI, Admin UI and tests, ADRs, docs, website
-  generated reference, evidence). No push, tag, release or deployment was made.
+- Base: `origin/main` (`ab832af`). Working tree clean at report time after final code-review fixes and `make check`.
+- Scope: complete Curations, Acclaim and Accolades delivery across `feat/curations-acclaim-accolades` against `origin/main` (API domain/store/migrations, OpenAPI and generated bindings, CLI, Admin UI and tests, ADRs, docs, website generated reference, evidence). No push, tag, release or deployment was made.
 - Product/API version remains `1.19.0`.
 
 ## 2. Architectural impact and ADRs
@@ -35,7 +28,7 @@ production-qualification authorization.
 
 - `CHANGELOG.md` — product entries for Curation sources,
   imports, immutable editions, collection/Acclaim reports, Admin UI surfaces and
-  membership cards; see the current `Unreleased` block).
+  membership cards; see the current `Unreleased` block.
 - `api/CHANGELOG.md` — additive migrations, Curation administration, Acclaim
   arithmetic, refresh scheduling, jobs, authorization and reviewable imports.
 - `cli/CHANGELOG.md` — `melodee admin curation` and `melodee admin reports`
@@ -102,8 +95,8 @@ restored 550,000 synthetic Tracks. Full details and plans:
 - T16's snapshot case uses explicit `editionId` binding rather than an expiring
   cursor: an old edition reads stably and an unknown edition returns 404 instead
   of silently falling back.
-- The full `make check` passes at commit `395b542` (API, Admin UI, Auth UI, CLI;
-  API 41 checks, CLI 18 checks, Admin UI 48 Playwright tests, 313 unit tests).
+- A fresh full `make check` was re-verified at the branch tip across all four
+  components (API, Admin UI, Auth UI, CLI) after final code-review fixes.
 - The remaining caveats are environment or scope limitations, not unverified
   acceptance scenarios. No live third-party publisher fetch, real media library,
   production database, pre-1.19 database upgrade or release authorization was
