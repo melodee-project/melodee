@@ -540,7 +540,7 @@ pub fn prepare(bytes: &[u8], declared_type: &str) -> Result<PreparedImage, Artwo
 /// # Errors
 /// Returns [`ArtworkError`] for unsupported, corrupt or unsafe image bytes.
 pub fn prepare_avatar(bytes: &[u8], declared_type: &str) -> Result<PreparedImage, ArtworkError> {
-    prepare_with(bytes, declared_type, false, true)
+    prepare_with(bytes, declared_type, true, false)
 }
 
 /// Validate a catalog artwork upload and generate every configured derivative.

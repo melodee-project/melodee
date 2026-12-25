@@ -108,32 +108,33 @@ describe("TrackMetadataEditor", () => {
   });
 
   it("saves Track, Release and membership values and writes tags", async () => {
+    const user = userEvent.setup({ delay: null });
     const onSaved = vi.fn();
     renderWithProviders(<TrackMetadataEditor track={track()} onSaved={onSaved} />);
 
     const title = screen.getByLabelText(/^Title/);
-    await userEvent.clear(title);
-    await userEvent.type(title, "Corrected Song");
+    await user.clear(title);
+    await user.type(title, "Corrected Song");
     const sortTitle = screen.getByLabelText("Sort title");
-    await userEvent.clear(sortTitle);
-    await userEvent.type(sortTitle, "Song, Corrected");
+    await user.clear(sortTitle);
+    await user.type(sortTitle, "Song, Corrected");
     const comment = screen.getByLabelText("Comment");
-    await userEvent.clear(comment);
-    await userEvent.type(comment, "Editorial note");
+    await user.clear(comment);
+    await user.type(comment, "Editorial note");
     const bpm = screen.getByLabelText("BPM");
-    await userEvent.clear(bpm);
-    await userEvent.type(bpm, "128");
+    await user.clear(bpm);
+    await user.type(bpm, "128");
     const year = screen.getByLabelText("Year");
-    await userEvent.clear(year);
-    await userEvent.type(year, "1999");
+    await user.clear(year);
+    await user.type(year, "1999");
     const album = screen.getByLabelText("Album");
-    await userEvent.clear(album);
-    await userEvent.type(album, "Corrected Album");
+    await user.clear(album);
+    await user.type(album, "Corrected Album");
     const position = screen.getByLabelText("Track number");
-    await userEvent.clear(position);
-    await userEvent.type(position, "3");
+    await user.clear(position);
+    await user.type(position, "3");
 
-    await userEvent.click(screen.getByRole("button", { name: /Save track metadata/ }));
+    await user.click(screen.getByRole("button", { name: /Save track metadata/ }));
 
     await waitFor(() => expect(updateTrack).toHaveBeenCalledTimes(1));
     expect(updateTrack).toHaveBeenCalledWith(

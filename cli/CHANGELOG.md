@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 2026.12.14 — Curations, Acclaim, PAT ergonomics, and contract 1.20.0 (2026-12-25)
+
 ### Added
 
 - Added Personal Access Token (PAT) ergonomics (`melodee auth whoami`, authenticated `melodee auth status --verify` against `/api/v1/auth/principal`, `melodee auth revoke-self --yes`, and PAT docs/help updates) and full CLI coverage for all remaining CLI-applicable `/api/v1` endpoints (`melodee auth contacts`, `melodee account`, `melodee artwork owner`, `melodee chart`, `melodee server catalog-stats`, `melodee artist relationships`, `melodee track random`/`stream`, `melodee playback presence-set`/`presence-clear`, and `--kind artist|release|track` support on `favorite` and `listener state`/`rating`/`dislike`/`pin`) (`ADR-0024`, `ADR-0030`, `ADR-0031`).

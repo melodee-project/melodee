@@ -2,7 +2,7 @@
 title: API & developer resources
 ---
 
-The Rust API owns its native contract. The major native path is `/api/v1`; the URL alone does not identify a precise contract revision. The current contract is **1.19.0**. Consult the exact selected distribution manifest and API release, not a development-era version string.
+The Rust API owns its native contract. The major native path is `/api/v1`; the URL alone does not identify a precise contract revision. The current contract is **1.20.0**. Consult the exact selected distribution manifest and API release, not a development-era version string.
 
 ## Contract sources
 
@@ -13,9 +13,9 @@ The Rust API owns its native contract. The major native path is `/api/v1`; the U
 - [Auth UI component](https://github.com/melodee-project/melodee/tree/main/auth-ui)
 - [Admin UI component](https://github.com/melodee-project/melodee/tree/main/admin-ui)
 
-The website publishes a [rendered native API reference](/api-reference/) generated from a verified, pinned OpenAPI artifact. The current import is contract **1.19.0** from the repository-local artifact `api/openapi/v1/openapi.json` (SHA-256 `08c97358e07bb0fcc9454c84a3a18fe7d60d47b58cf1fd8e57e76ead51404ece`; 1,226,397 bytes; 319 paths / 387 operations / 216 administrative operations / 526 schemas). The page is static: it makes no live API calls, needs no credentials and does not enable example mutations. The same page reports the import provenance; a missing or changed artifact fails the website build.
+The website publishes a [rendered native API reference](/api-reference/) generated from a verified, pinned OpenAPI artifact. The current import is contract **1.20.0** from the repository-local artifact `api/openapi/v1/openapi.json` (SHA-256 `160715ea94cf5cbebcd3fbad53fcf26c35ffd0c8147d74974b400303200aaf9f`; 1,230,001 bytes; 319 paths / 387 operations / 216 administrative operations / 526 schemas). The page is static: it makes no live API calls, needs no credentials and does not enable example mutations. The same page reports the import provenance; a missing or changed artifact fails the website build.
 
-The [component documentation](/docs/site/components/) records component versions, status and compatibility. The CLI, Admin UI and Auth UI all vendor the same **1.19.0** contract artifact as the API. Runtime cross-component compatibility is **not qualified**.
+The [component documentation](/docs/site/components/) records component versions, status and compatibility. The CLI, Admin UI and Auth UI all vendor the same **1.20.0** contract artifact as the API. Runtime cross-component compatibility is **not qualified**.
 
 ## Integration principles
 

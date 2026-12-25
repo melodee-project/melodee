@@ -49,6 +49,7 @@ const REVIEWED_DOMUTILS_CHAIN = new Set([
   '@docusaurus/plugin-svgr',
   '@docusaurus/preset-classic',
   '@docusaurus/theme-classic',
+  '@docusaurus/theme-common',
   '@docusaurus/theme-mermaid',
   '@docusaurus/theme-search-algolia',
   '@easyops-cn/docusaurus-search-local',

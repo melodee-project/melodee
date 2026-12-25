@@ -8169,7 +8169,8 @@ async fn passkey_step_up_refreshes_recent_authentication_and_credential_metadata
     assert!(keys[0].get("objectId").is_none());
     assert!(keys[0].get("credentialId").is_none());
 
-    // A stale session cannot perform a recent-auth operation.
+    // Per ADR-0110, an aged interactive session still starts passkey registration
+    // without a 5-minute step-up gate.
     sqlx::query(
         "UPDATE auth_session_family f SET created_at = now() - interval '10 minutes' \
          FROM auth_session s \
@@ -8189,7 +8190,7 @@ async fn passkey_step_up_refreshes_recent_authentication_and_credential_metadata
             None,
         )
         .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::OK);
 
     // Passkey step-up is a real assertion, not a self-asserted flag.
     let (status, challenge) = harness

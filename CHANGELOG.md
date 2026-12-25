@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-25
+
 ### Added
 
 - Added Personal Access Token (PAT) CLI ergonomics (`melodee auth whoami`, authenticated `melodee auth status --verify`, `melodee auth revoke-self --yes`, and PAT terminology across Auth UI, Admin UI, and CLI docs) plus complete CLI parity for all CLI-applicable `/api/v1` endpoints (`melodee auth contacts`, `melodee account`, `melodee artwork owner`, `melodee chart`, `melodee server catalog-stats`, `melodee artist relationships`, `melodee track random`/`stream`, `melodee playback presence-set`/`presence-clear`, and `--kind artist|release|track` listener state, favorites, ratings, dislikes, and pins) (`ADR-0024`, `ADR-0030`, `ADR-0031`).

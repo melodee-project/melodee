@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { renderWithProviders } from "../../test/render";
@@ -147,10 +147,12 @@ describe("CurationImportPage", () => {
     await selectInputKind(user, "Paste text");
 
     const pasteBox = await screen.findByLabelText(/Pasted list/i);
-    await user.type(
-      pasteBox,
-      "Rank|Artist|Release|Year\n1|Dream Theater|Scenes from a Memory|1999\n2|Opeth|Blackwater Park|2001",
-    );
+    fireEvent.change(pasteBox, {
+      target: {
+        value:
+          "Rank|Artist|Release|Year\n1|Dream Theater|Scenes from a Memory|1999\n2|Opeth|Blackwater Park|2001",
+      },
+    });
     await user.click(screen.getByRole("button", { name: "Create draft" }));
 
     expect(
@@ -239,7 +241,9 @@ describe("CurationImportPage", () => {
 
     renderImportPage();
     await selectInputKind(user, "Paste text");
-    await user.type(await screen.findByLabelText(/Pasted list/i), rawPaste);
+    fireEvent.change(await screen.findByLabelText(/Pasted list/i), {
+      target: { value: rawPaste },
+    });
     await user.click(screen.getByRole("button", { name: "Create draft" }));
 
     expect(await screen.findByText(/missing_artist/)).toBeInTheDocument();
@@ -316,7 +320,9 @@ describe("CurationImportPage", () => {
 
     renderImportPage();
     await selectInputKind(user, "Paste text");
-    await user.type(await screen.findByLabelText(/Pasted list/i), "Foo,Bar\n1,2");
+    fireEvent.change(await screen.findByLabelText(/Pasted list/i), {
+      target: { value: "Foo,Bar\n1,2" },
+    });
     await user.click(screen.getByRole("button", { name: "Create draft" }));
 
     expect(await screen.findByText("Import not created")).toBeInTheDocument();
@@ -357,10 +363,11 @@ describe("CurationImportPage", () => {
 
     renderImportPage();
     await selectInputKind(user, "Paste text");
-    await user.type(
-      await screen.findByLabelText(/Pasted list/i),
-      "Rank|Artist|Release|Year\n1|Dream Theater|Scenes from a Memory|1999",
-    );
+    fireEvent.change(await screen.findByLabelText(/Pasted list/i), {
+      target: {
+        value: "Rank|Artist|Release|Year\n1|Dream Theater|Scenes from a Memory|1999",
+      },
+    });
     await user.click(screen.getByRole("button", { name: "Create draft" }));
     expect(await screen.findByText("Scenes from a Memory")).toBeInTheDocument();
 

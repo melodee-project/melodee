@@ -1,6 +1,6 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.19.0** by `scripts/admin_inventory.py`.
+Generated from OpenAPI **1.20.0** by `scripts/admin_inventory.py`.
 Total: **216** administrative operations.
 
 | Scope | Count |
