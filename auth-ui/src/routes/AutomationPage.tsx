@@ -238,8 +238,9 @@ export function AutomationPage() {
       <div>
         <Title order={2}>Automation credentials</Title>
         <Text c="dimmed" mt={4}>
-          Scoped credentials for scripts and unattended tools. They are separate from
-          browser sessions and can be revoked at any time. The secret is shown once.
+          Scoped Personal Access Tokens (PATs) for scripts, CLI automation, and AI
+          agents. They are separate from browser sessions and can be revoked at any
+          time. The secret is shown once.
         </Text>
       </div>
 

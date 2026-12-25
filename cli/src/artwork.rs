@@ -16,12 +16,94 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Client-side ceiling for one immutable variant (the server publishes 500 px
-/// JPEG derivatives; this is a defensive bound, not a protocol size claim).
+/// Client-side ceiling for one immutable variant or owner cover (defensive
+/// bound, not a protocol size claim).
 const MAX_VARIANT_BYTES: u64 = 16 * 1024 * 1024;
+const OWNER_ARTWORK_KINDS: &[&str] = &["artist", "release", "track", "playlist", "curation"];
 
 fn part_path(destination: &Path) -> PathBuf {
     PathBuf::from(format!("{}.part", destination.display()))
+}
+
+fn validate_if_none_match(value: Option<&str>) -> Result<()> {
+    if let Some(value) = value
+        && (value.is_empty() || value.chars().any(char::is_control))
+    {
+        return Err(CliError::input("If-None-Match validator is invalid"));
+    }
+    Ok(())
+}
+
+fn stream_image_to_file(
+    response: reqwest::blocking::Response,
+    destination: &Path,
+    allowed_types: &[&str],
+    label: &str,
+) -> Result<Value> {
+    let etag = response
+        .headers()
+        .get(header::ETAG)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    if response.status() == StatusCode::NOT_MODIFIED {
+        return Ok(json!({
+            "not_modified": true,
+            "etag": etag,
+            "path": Value::Null,
+        }));
+    }
+    let content_type = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    if !allowed_types
+        .iter()
+        .any(|prefix| content_type.starts_with(prefix))
+    {
+        return Err(CliError::contract(format!(
+            "{label} response has unexpected content type"
+        )));
+    }
+    let cache_control = response
+        .headers()
+        .get(header::CACHE_CONTROL)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let part = part_path(destination);
+    let mut writer = io::BufWriter::new(create_output(&part)?);
+    let mut body = io::Read::take(response, MAX_VARIANT_BYTES + 1);
+    let written = match io::copy(&mut body, &mut writer) {
+        Ok(value) => value,
+        Err(_) => {
+            let _ = fs::remove_file(&part);
+            return Err(CliError::io(format!("cannot write {label}")));
+        }
+    };
+    if writer.flush().is_err() {
+        let _ = fs::remove_file(&part);
+        return Err(CliError::io(format!("cannot flush {label}")));
+    }
+    drop(writer);
+    if written > MAX_VARIANT_BYTES {
+        let _ = fs::remove_file(&part);
+        return Err(CliError::contract(format!(
+            "{label} exceeds the client transfer bound"
+        )));
+    }
+    if fs::rename(&part, destination).is_err() {
+        let _ = fs::remove_file(&part);
+        return Err(CliError::io(format!("cannot publish {label} file")));
+    }
+    Ok(json!({
+        "bytes": written,
+        "content_type": content_type,
+        "cache_control": cache_control,
+        "etag": etag,
+        "not_modified": false,
+        "path": crate::output::safe_text(&destination.display().to_string()),
+    }))
 }
 
 /// Retrieve one published artwork variant to `destination`.
@@ -49,78 +131,53 @@ pub fn show(
             "artwork size must be one of the published 100, 250 or 500 variants",
         ));
     }
-    if let Some(value) = if_none_match
-        && (value.is_empty() || value.chars().any(char::is_control))
-    {
-        return Err(CliError::input("If-None-Match validator is invalid"));
-    }
+    validate_if_none_match(if_none_match)?;
     let path = format!("api/v1/artworks/{artwork_id}/{revision}/{size}");
     let response = client.artwork_variant(&path, if_none_match)?;
-    let etag = response
-        .headers()
-        .get(header::ETAG)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    if response.status() == StatusCode::NOT_MODIFIED {
-        return Ok(json!({
-            "id": artwork_id,
-            "revision": revision,
-            "size": size,
-            "not_modified": true,
-            "etag": etag,
-            "path": Value::Null,
-        }));
+    let mut report =
+        stream_image_to_file(response, destination, &["image/jpeg"], "artwork variant")?;
+    if let Some(object) = report.as_object_mut() {
+        object.insert("id".to_owned(), json!(artwork_id));
+        object.insert("revision".to_owned(), json!(revision));
+        object.insert("size".to_owned(), json!(size));
     }
-    let content_type = response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("")
-        .to_owned();
-    if !content_type.starts_with("image/jpeg") {
-        return Err(CliError::contract(
-            "artwork variant response is not image/jpeg",
+    Ok(report)
+}
+
+/// Retrieve the current primary cover (or built-in placeholder) for an owner.
+///
+/// # Errors
+/// Returns input, transport, contract or I/O errors; a failed transfer removes
+/// the partial file.
+pub fn owner(
+    client: &ApiClient,
+    owner_kind: &str,
+    owner_id: &str,
+    destination: &Path,
+    if_none_match: Option<&str>,
+) -> Result<Value> {
+    if !OWNER_ARTWORK_KINDS.contains(&owner_kind) {
+        return Err(CliError::input(
+            "owner kind must be artist, release, track, playlist or curation",
         ));
     }
-    let cache_control = response
-        .headers()
-        .get(header::CACHE_CONTROL)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    let part = part_path(destination);
-    let mut writer = io::BufWriter::new(create_output(&part)?);
-    let mut body = io::Read::take(response, MAX_VARIANT_BYTES + 1);
-    let written = match io::copy(&mut body, &mut writer) {
-        Ok(value) => value,
-        Err(_) => {
-            let _ = fs::remove_file(&part);
-            return Err(CliError::io("cannot write artwork variant"));
-        }
-    };
-    if writer.flush().is_err() {
-        let _ = fs::remove_file(&part);
-        return Err(CliError::io("cannot flush artwork variant"));
+    client::validate_id(owner_id)?;
+    validate_if_none_match(if_none_match)?;
+    let path = format!("api/v1/artworks/{owner_kind}/{owner_id}");
+    let response = client.artwork_request(
+        &path,
+        "image/jpeg, image/png, image/webp, image/svg+xml",
+        if_none_match,
+    )?;
+    let mut report = stream_image_to_file(
+        response,
+        destination,
+        &["image/jpeg", "image/png", "image/webp", "image/svg+xml"],
+        "owner artwork",
+    )?;
+    if let Some(object) = report.as_object_mut() {
+        object.insert("owner_kind".to_owned(), json!(owner_kind));
+        object.insert("owner_id".to_owned(), json!(owner_id));
     }
-    drop(writer);
-    if written > MAX_VARIANT_BYTES {
-        let _ = fs::remove_file(&part);
-        return Err(CliError::contract(
-            "artwork variant exceeds the client transfer bound",
-        ));
-    }
-    if fs::rename(&part, destination).is_err() {
-        let _ = fs::remove_file(&part);
-        return Err(CliError::io("cannot publish artwork variant file"));
-    }
-    Ok(json!({
-        "id": artwork_id,
-        "revision": revision,
-        "size": size,
-        "bytes": written,
-        "content_type": content_type,
-        "cache_control": cache_control,
-        "etag": etag,
-        "not_modified": false,
-        "path": crate::output::safe_text(&destination.display().to_string()),
-    }))
+    Ok(report)
 }

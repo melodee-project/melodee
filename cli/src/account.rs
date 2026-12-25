@@ -71,10 +71,115 @@ pub enum PasskeysCommand {
 }
 
 #[derive(Subcommand, Debug)]
-pub enum AutomationCommand {
-    /// List automation credentials (digests and tokens are never listed).
+pub enum ContactsCommand {
+    /// List enrolled email contacts and verification status.
     List,
-    /// Issue a scoped automation credential; writes the one-time token to --out.
+    /// Request enrollment of an email contact (interactive session required).
+    Enroll {
+        #[arg(long)]
+        email: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Verify a pending email contact using a private verification-token file (mode 0600).
+    Verify {
+        #[arg(long)]
+        verification_token_file: PathBuf,
+    },
+    /// Retire an enrolled contact (interactive session required).
+    Retire {
+        id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(clap::Args, Debug)]
+pub struct ProfileSettingsUpdateArgs {
+    /// Enable or disable the public profile.
+    #[arg(long, value_parser = clap::value_parser!(bool))]
+    pub is_public: Option<bool>,
+    /// Public display name (1–200 characters).
+    #[arg(long)]
+    pub display_name: Option<String>,
+    /// Public tagline (max 200 characters).
+    #[arg(long, conflicts_with = "clear_tagline")]
+    pub tagline: Option<String>,
+    /// Clear the tagline (`tagline: null`).
+    #[arg(long)]
+    pub clear_tagline: bool,
+    /// Show verified email on the public profile.
+    #[arg(long, value_parser = clap::value_parser!(bool))]
+    pub show_email: Option<bool>,
+    /// Verified email address to show on the public profile.
+    #[arg(long, conflicts_with = "clear_email")]
+    pub email: Option<String>,
+    /// Clear the public profile email selection.
+    #[arg(long)]
+    pub clear_email: bool,
+    /// Public website URL (HTTP/HTTPS without credentials).
+    #[arg(long, conflicts_with = "clear_website_url")]
+    pub website_url: Option<String>,
+    /// Clear the public website URL.
+    #[arg(long)]
+    pub clear_website_url: bool,
+    /// Show website URL on the public profile.
+    #[arg(long, value_parser = clap::value_parser!(bool))]
+    pub show_website_url: Option<bool>,
+    /// Confirm update.
+    #[arg(long)]
+    pub yes: bool,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum AccountCommand {
+    /// Show the authenticated account profile.
+    Profile {
+        #[arg(long)]
+        timezone: Option<String>,
+    },
+    /// Show account profile visibility and sharing settings.
+    SettingsShow,
+    /// Update account profile settings.
+    SettingsUpdate(Box<ProfileSettingsUpdateArgs>),
+    /// Download the authenticated account avatar to a private file.
+    AvatarShow {
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Upload a custom JPEG, PNG or WebP avatar for the authenticated account.
+    AvatarUpload {
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        content_type: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Delete the authenticated account's custom avatar.
+    AvatarDelete {
+        #[arg(long)]
+        yes: bool,
+    },
+    /// View one public profile by account identifier or handle (unauthenticated).
+    PublicProfile {
+        identifier: String,
+        #[arg(long)]
+        timezone: Option<String>,
+    },
+    /// Download one public profile avatar to a private file (unauthenticated).
+    PublicAvatar {
+        identifier: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum AutomationCommand {
+    /// List Personal Access Tokens / automation credentials (digests and tokens are never listed).
+    List,
+    /// Issue a scoped Personal Access Token (PAT); writes the one-time token to --out.
     Issue {
         #[arg(long)]
         name: String,
@@ -460,6 +565,211 @@ pub fn bootstrap(
     );
     store.save(target.profile_name(), target.server_url(), &credential)?;
     Ok(crate::session::report(target, &credential, store.label()))
+}
+
+pub fn contacts(command: &ContactsCommand, client: &ApiClient) -> Result<Outcome> {
+    match command {
+        ContactsCommand::List => Ok(Outcome::Report(command::call(
+            client,
+            "GET",
+            "api/v1/auth/contacts",
+            &[],
+            None,
+        )?)),
+        ContactsCommand::Enroll { email, yes } => {
+            let trimmed = email.trim();
+            if trimmed.is_empty() || trimmed.len() > 320 || !trimmed.contains('@') {
+                return Err(CliError::input("email must be a valid email address"));
+            }
+            command::confirm("enroll account contact", trimmed, *yes)?;
+            Ok(Outcome::Report(command::call(
+                client,
+                "POST",
+                "api/v1/auth/contacts",
+                &[],
+                Some(&json!({"email": trimmed})),
+            )?))
+        }
+        ContactsCommand::Verify {
+            verification_token_file,
+        } => {
+            let raw = command::read_private_text(verification_token_file, 8 * 1024)?;
+            let token = raw.trim();
+            if token.is_empty() {
+                return Err(CliError::input("contact verification token file is empty"));
+            }
+            Ok(Outcome::Report(command::call(
+                client,
+                "POST",
+                "api/v1/auth/contacts/verify",
+                &[],
+                Some(&json!({"token": token})),
+            )?))
+        }
+        ContactsCommand::Retire { id, yes } => {
+            command::confirm("retire account contact", id, *yes)?;
+            let value = command::call(
+                client,
+                "DELETE",
+                &format!("api/v1/auth/contacts/{}", command::public_id(id)?),
+                &[],
+                None,
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"retired": true, "contact_id": id})
+            } else {
+                value
+            }))
+        }
+    }
+}
+
+pub fn account_command(
+    command: &AccountCommand,
+    authenticated_client: impl FnOnce() -> Result<ApiClient>,
+    public_client: impl FnOnce() -> Result<ApiClient>,
+) -> Result<Outcome> {
+    match command {
+        AccountCommand::Profile { timezone } => {
+            let client = authenticated_client()?;
+            let mut query = Vec::new();
+            if let Some(tz) = timezone {
+                query.push(("timezone".to_owned(), tz.clone()));
+            }
+            Ok(Outcome::Report(command::call(
+                &client,
+                "GET",
+                "api/v1/profile",
+                &query,
+                None,
+            )?))
+        }
+        AccountCommand::SettingsShow => {
+            let client = authenticated_client()?;
+            Ok(Outcome::Report(command::call(
+                &client,
+                "GET",
+                "api/v1/profile/settings",
+                &[],
+                None,
+            )?))
+        }
+        AccountCommand::SettingsUpdate(args) => {
+            let mut body = serde_json::Map::new();
+            if let Some(v) = args.is_public {
+                body.insert("isPublic".to_owned(), json!(v));
+            }
+            if let Some(v) = &args.display_name {
+                body.insert("displayName".to_owned(), json!(v));
+            }
+            if args.clear_tagline {
+                body.insert("tagline".to_owned(), Value::Null);
+            } else if let Some(v) = &args.tagline {
+                body.insert("tagline".to_owned(), json!(v));
+            }
+            if let Some(v) = args.show_email {
+                body.insert("showEmail".to_owned(), json!(v));
+            }
+            if args.clear_email {
+                body.insert("email".to_owned(), Value::Null);
+            } else if let Some(v) = &args.email {
+                body.insert("email".to_owned(), json!(v));
+            }
+            if args.clear_website_url {
+                body.insert("websiteUrl".to_owned(), Value::Null);
+            } else if let Some(v) = &args.website_url {
+                body.insert("websiteUrl".to_owned(), json!(v));
+            }
+            if let Some(v) = args.show_website_url {
+                body.insert("showWebsiteUrl".to_owned(), json!(v));
+            }
+            if body.is_empty() {
+                return Err(CliError::input(
+                    "specify at least one profile setting field to update",
+                ));
+            }
+            command::confirm("update profile settings", "current account", args.yes)?;
+            let client = authenticated_client()?;
+            Ok(Outcome::Report(command::call(
+                &client,
+                "PATCH",
+                "api/v1/profile/settings",
+                &[],
+                Some(&Value::Object(body)),
+            )?))
+        }
+        AccountCommand::AvatarShow { out } => {
+            let client = authenticated_client()?;
+            let response = client.admin_stream(
+                "api/v1/profile/avatar",
+                &[],
+                "image/jpeg, image/png, image/webp",
+            )?;
+            command::write_stream(response, Some(out))?;
+            Ok(Outcome::Report(json!({
+                "path": crate::output::safe_text(&out.display().to_string()),
+                "written": true
+            })))
+        }
+        AccountCommand::AvatarUpload {
+            file,
+            content_type,
+            yes,
+        } => {
+            command::confirm("upload profile avatar", "current account", *yes)?;
+            let client = authenticated_client()?;
+            let (ct, bytes) =
+                crate::admin::prepare_cover_upload(&client, file, content_type.as_deref())?;
+            let value = client
+                .admin_upload("api/v1/profile/avatar", &ct, bytes)
+                .map_err(command::forbidden_context)?;
+            Ok(Outcome::Report(value))
+        }
+        AccountCommand::AvatarDelete { yes } => {
+            command::confirm("delete profile avatar", "current account", *yes)?;
+            let client = authenticated_client()?;
+            let value = command::call(&client, "DELETE", "api/v1/profile/avatar", &[], None)?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"deleted": true})
+            } else {
+                value
+            }))
+        }
+        AccountCommand::PublicProfile {
+            identifier,
+            timezone,
+        } => {
+            let client = public_client()?;
+            let mut query = Vec::new();
+            if let Some(tz) = timezone {
+                query.push(("timezone".to_owned(), tz.clone()));
+            }
+            Ok(Outcome::Report(command::call(
+                &client,
+                "GET",
+                &format!("api/v1/public/profiles/{}", command::segment(identifier)?),
+                &query,
+                None,
+            )?))
+        }
+        AccountCommand::PublicAvatar { identifier, out } => {
+            let client = public_client()?;
+            let response = client.public_stream(
+                &format!(
+                    "api/v1/public/profiles/{}/avatar",
+                    command::segment(identifier)?
+                ),
+                &[],
+                "image/jpeg, image/png, image/webp",
+            )?;
+            command::write_stream(response, Some(out))?;
+            Ok(Outcome::Report(json!({
+                "identifier": identifier,
+                "path": crate::output::safe_text(&out.display().to_string()),
+                "written": true
+            })))
+        }
+    }
 }
 
 fn now_millis() -> u64 {

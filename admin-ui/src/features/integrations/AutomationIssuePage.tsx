@@ -61,7 +61,7 @@ export function AutomationIssuePage() {
     <>
       <PageHeader
         title="Issue Automation Credential"
-        description="Create a named, expiring credential with explicit least-privilege scopes. The token is returned once in the next view."
+        description="Create a named, expiring Personal Access Token (PAT) with explicit least-privilege scopes. The token is returned once in the next view."
         actions={
           <LinkButton to="/integrations/automation">Back to credentials</LinkButton>
         }

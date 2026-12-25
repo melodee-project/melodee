@@ -5160,7 +5160,7 @@ fn read_upload_image(file: &Path, what: &str, max_bytes: Option<u64>) -> Result<
     Ok(bytes)
 }
 
-fn prepare_cover_upload(
+pub(crate) fn prepare_cover_upload(
     client: &ApiClient,
     file: &Path,
     content_type: Option<&str>,

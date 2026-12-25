@@ -722,16 +722,14 @@ impl ApiClient {
         })
     }
 
-    /// Request one immutable public artwork variant. The operation is
-    /// unauthenticated, returns `image/jpeg`, and may answer `304` for a
-    /// matching `If-None-Match` validator.
-    pub(crate) fn artwork_variant(
+    pub(crate) fn artwork_request(
         &self,
         path: &str,
+        accept: &str,
         if_none_match: Option<&str>,
     ) -> Result<Response> {
         let url = self.endpoint(path)?;
-        let mut request = self.http.get(url).header(header::ACCEPT, "image/jpeg");
+        let mut request = self.http.get(url).header(header::ACCEPT, accept);
         if let Some(validator) = if_none_match {
             request = request.header(header::IF_NONE_MATCH, validator);
         }
@@ -747,6 +745,17 @@ impl ApiClient {
         let bytes = read_limit(response, ERROR_LIMIT)
             .map_err(|_| CliError::contract("artwork error exceeds the client limit"))?;
         Err(server_error(status, &bytes, request_id))
+    }
+
+    /// Request one immutable public artwork variant. The operation is
+    /// unauthenticated, returns `image/jpeg`, and may answer `304` for a
+    /// matching `If-None-Match` validator.
+    pub(crate) fn artwork_variant(
+        &self,
+        path: &str,
+        if_none_match: Option<&str>,
+    ) -> Result<Response> {
+        self.artwork_request(path, "image/jpeg", if_none_match)
     }
 
     fn success_body(&self, response: Response) -> Result<Vec<u8>> {
@@ -833,6 +842,13 @@ impl ApiClient {
             header_version: version_header,
             etag,
         })
+    }
+
+    /// Retrieve the effective principal, capabilities and delegated scopes
+    /// for the currently authenticated session or automation token.
+    pub fn principal(&self) -> Result<Value> {
+        let url = self.endpoint("api/v1/auth/principal")?;
+        self.json(url, true)
     }
 
     pub fn capabilities(&self) -> Result<Capabilities> {

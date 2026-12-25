@@ -67,7 +67,7 @@ struct Cli {
     /// Override the server URL without saving a profile.
     #[arg(long, global = true, conflicts_with = "profile")]
     server: Option<String>,
-    /// Read an automation token or native session from a private file.
+    /// Read a Personal Access Token (PAT), automation token or native session from a private file (mode 0600).
     #[arg(long, global = true)]
     token_file: Option<PathBuf>,
     /// Explicitly allow non-loopback HTTP for unauthenticated health only.
@@ -142,7 +142,17 @@ enum Command {
         #[command(subcommand)]
         command: AuthCommand,
     },
-    /// Retrieve an immutable public artwork variant.
+    /// Manage account contacts, profile settings, avatars and public profiles.
+    Account {
+        #[command(subcommand)]
+        command: account::AccountCommand,
+    },
+    /// Browse editorial and listener charts.
+    Chart {
+        #[command(subcommand)]
+        command: ChartCommand,
+    },
+    /// Retrieve an immutable public artwork variant or owner cover.
     Artwork {
         #[command(subcommand)]
         command: ArtworkCommand,
@@ -228,6 +238,28 @@ enum ArtworkCommand {
         #[arg(long)]
         if_none_match: Option<String>,
     },
+    /// Retrieve the current primary cover (or built-in placeholder) for an owner into a private file.
+    Owner {
+        #[arg(value_parser = ["artist", "release", "track", "playlist", "curation"])]
+        owner_kind: String,
+        owner_id: String,
+        #[arg(long)]
+        out: PathBuf,
+        /// Conditional validator from a previous response (`ETag`).
+        #[arg(long)]
+        if_none_match: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum ChartCommand {
+    /// List available charts.
+    List {
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// Show one chart by slug.
+    Show { slug: String },
 }
 
 #[derive(Subcommand, Debug)]
@@ -254,6 +286,8 @@ enum ServerCommand {
     Status,
     /// Authenticated server capability discovery.
     Capabilities,
+    /// Aggregate catalog counts for the server.
+    CatalogStats,
 }
 
 #[derive(Subcommand, Debug)]
@@ -273,6 +307,8 @@ enum ArtistCommand {
         #[arg(long)]
         cursor: Option<String>,
     },
+    /// Show normalized Artist relationships (related/similar Artists).
+    Relationships { id: String },
 }
 
 #[derive(Subcommand, Debug)]
@@ -288,6 +324,36 @@ enum ReleaseCommand {
     Show { id: String },
 }
 
+#[derive(clap::Args, Debug)]
+struct RandomTrackArgs {
+    #[arg(long)]
+    limit: Option<u32>,
+    #[arg(long)]
+    seed: Option<String>,
+    #[arg(long)]
+    cursor: Option<String>,
+    #[arg(long)]
+    genre: Option<String>,
+    #[arg(long)]
+    from_year: Option<i16>,
+    #[arg(long)]
+    to_year: Option<i16>,
+    #[arg(long)]
+    exclude_disliked: Option<bool>,
+    #[arg(long)]
+    favorite_only: Option<bool>,
+    #[arg(long)]
+    min_rating: Option<u8>,
+    #[arg(long)]
+    rating_source: Option<String>,
+    #[arg(long)]
+    min_community_rating_count: Option<i64>,
+    #[arg(long)]
+    exclude_disliked_releases: Option<bool>,
+    #[arg(long)]
+    exclude_disliked_artists: Option<bool>,
+}
+
 #[derive(Subcommand, Debug)]
 enum TrackCommand {
     /// List Tracks with bounded keyset pagination.
@@ -299,23 +365,45 @@ enum TrackCommand {
     },
     /// Show one Track and its preferred asset.
     Show { id: String },
+    /// Select bounded random Tracks matching listener/catalog filters.
+    Random(Box<RandomTrackArgs>),
+    /// Stream one playable Track asset to a private local file.
+    Stream {
+        id: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 #[derive(Subcommand, Debug)]
 enum FavoriteCommand {
-    /// List the authenticated account's favorite Tracks.
+    /// List the authenticated account's favorite Tracks, Artists or Releases.
     List {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: listener::ListenerEntityKind,
         #[arg(long)]
         limit: Option<u32>,
         #[arg(long)]
         cursor: Option<String>,
     },
-    /// Show favorite state for one Track.
-    Show { track_id: String },
-    /// Explicitly add a favorite.
-    Add { track_id: String },
-    /// Explicitly remove a favorite.
-    Remove { track_id: String },
+    /// Show favorite state for one Track, Artist or Release.
+    Show {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: listener::ListenerEntityKind,
+        id: String,
+    },
+    /// Explicitly add a favorite Track, Artist or Release.
+    Add {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: listener::ListenerEntityKind,
+        id: String,
+    },
+    /// Explicitly remove a favorite Track, Artist or Release.
+    Remove {
+        #[arg(long, value_enum, default_value = "track")]
+        kind: listener::ListenerEntityKind,
+        id: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -359,9 +447,17 @@ enum AuthCommand {
     },
     /// Report local authentication and optionally verify it with the server.
     Status {
-        /// Contact the server and verify the stored credential.
+        /// Contact the server (`GET /api/v1/auth/principal` and `capabilities`) to verify the credential.
         #[arg(long)]
         verify: bool,
+    },
+    /// Inspect effective principal, capabilities and PAT scopes from the server (`GET /api/v1/auth/principal`).
+    Whoami,
+    /// Revoke the active Personal Access Token (PAT) / automation credential through `DELETE /api/v1/auth/automation-tokens/self`.
+    RevokeSelf {
+        /// Confirm immediate revocation of the current credential.
+        #[arg(long)]
+        yes: bool,
     },
     /// Rotate the stored interactive session once (automation credentials are not refreshable).
     Refresh,
@@ -384,6 +480,11 @@ enum AuthCommand {
         #[command(subcommand)]
         command: account::SessionsCommand,
     },
+    /// Manage enrolled email contacts and verification.
+    Contacts {
+        #[command(subcommand)]
+        command: account::ContactsCommand,
+    },
     /// Manage linked external identities.
     Identities {
         #[command(subcommand)]
@@ -394,7 +495,7 @@ enum AuthCommand {
         #[command(subcommand)]
         command: account::PasskeysCommand,
     },
-    /// Manage scoped automation credentials (interactive session required).
+    /// Manage scoped automation credentials / Personal Access Tokens (PATs; interactive session required).
     Automation {
         #[command(subcommand)]
         command: account::AutomationCommand,
@@ -429,6 +530,26 @@ enum PlaybackCommand {
         /// Client occurrence instant in epoch milliseconds.
         #[arg(long)]
         occurred_at_millis: Option<u64>,
+    },
+    /// Update live playback presence state for an active listening occurrence.
+    PresenceSet {
+        #[arg(long)]
+        track_id: String,
+        #[arg(long)]
+        playback_id: String,
+        #[arg(long)]
+        position_ms: u64,
+        #[arg(long)]
+        played_ms: u64,
+        #[arg(long, value_parser = ["playing", "paused"])]
+        state: String,
+    },
+    /// Clear live playback presence state.
+    PresenceClear {
+        #[arg(long)]
+        track_id: Option<String>,
+        #[arg(long)]
+        playback_id: Option<String>,
     },
 }
 
@@ -634,6 +755,74 @@ fn auth_logout(cli: &Cli, local_only: bool) -> Result<Value> {
     })
 }
 
+pub(crate) fn verify_credential_report(
+    value: &mut Value,
+    client: &client::ApiClient,
+) -> Result<()> {
+    match client.principal() {
+        Ok(principal) => {
+            value["verified"] = json!(true);
+            value["account_id"] = principal["accountId"].clone();
+            value["display_name"] = principal["displayName"].clone();
+            value["capabilities"] = principal["capabilities"].clone();
+            value["automation_scopes"] = principal["automationScopes"].clone();
+            value["principal"] = principal;
+            if let Ok(capabilities) = client.capabilities() {
+                value["server_capabilities"] = serialized(capabilities)?;
+            }
+        }
+        Err(error) => {
+            value["verified"] = json!(false);
+            value["verification_error"] = json!({
+                "code": error.code,
+                "server_code": error.server_code,
+                "http_status": error.http_status
+            });
+        }
+    }
+    Ok(())
+}
+
+fn auth_whoami(cli: &Cli) -> Result<Value> {
+    connection(cli)?
+        .principal()
+        .map_err(command::forbidden_context)
+}
+
+fn auth_revoke_self(cli: &Cli, yes: bool) -> Result<Value> {
+    command::confirm(
+        "revoke current automation token (PAT)",
+        "current credential",
+        yes,
+    )?;
+    if let Some(source) = token::source(cli.token_file.as_deref()) {
+        connection(cli)?
+            .revoke_self()
+            .map_err(command::forbidden_context)?;
+        return Ok(json!({
+            "revoked": true,
+            "self": true,
+            "source": source
+        }));
+    }
+    let target = resolve_target(cli)?;
+    let store = credentials::Store::system()?;
+    let Some(credential) = store.load(target.profile_name(), target.server_url())? else {
+        return Err(CliError::input(
+            "no active token or stored credential exists for this server/profile",
+        ));
+    };
+    if credential.is_session() {
+        return Err(CliError::config(
+            "auth revoke-self applies to scoped automation tokens (PATs); use `melodee auth logout` for interactive sessions",
+        ));
+    }
+    device::logout(&target, &store, false, |token| {
+        client::ApiClient::new(target.base.clone(), Some(token.clone()), cli.timeout_secs)?
+            .revoke_self()
+    })
+}
+
 fn auth_status(cli: &Cli, verify: bool) -> Result<Value> {
     let target = resolve_target(cli)?;
     if let Some(source) = token::source(cli.token_file.as_deref()) {
@@ -646,25 +835,12 @@ fn auth_status(cli: &Cli, verify: bool) -> Result<Value> {
             "profile": target.profile_name(),
             "storage": "explicit",
             "account_id": Value::Null,
-            "account_id_source": "not exposed by an explicit token"
+            "account_id_source": "run with --verify or `melodee auth whoami` to query /api/v1/auth/principal"
         });
         if verify {
             let client =
                 client::ApiClient::new(target.base.clone(), Some(token), cli.timeout_secs)?;
-            match client.capabilities() {
-                Ok(capabilities) => {
-                    value["verified"] = json!(true);
-                    value["server_capabilities"] = serialized(capabilities)?;
-                }
-                Err(error) => {
-                    value["verified"] = json!(false);
-                    value["verification_error"] = json!({
-                        "code": error.code,
-                        "server_code": error.server_code,
-                        "http_status": error.http_status
-                    });
-                }
-            }
+            verify_credential_report(&mut value, &client)?;
         }
         return Ok(value);
     }
@@ -690,20 +866,7 @@ fn auth_status(cli: &Cli, verify: bool) -> Result<Value> {
                 Some(credential.token()?),
                 cli.timeout_secs,
             )?;
-            match client.capabilities() {
-                Ok(capabilities) => {
-                    value["verified"] = json!(true);
-                    value["server_capabilities"] = serialized(capabilities)?;
-                }
-                Err(error) => {
-                    value["verified"] = json!(false);
-                    value["verification_error"] = json!({
-                        "code": error.code,
-                        "server_code": error.server_code,
-                        "http_status": error.http_status
-                    });
-                }
-            }
+            verify_credential_report(&mut value, &client)?;
         }
         return Ok(value);
     }
@@ -851,6 +1014,152 @@ macro_rules! value_or_return {
     };
 }
 
+fn track_random(client: &client::ApiClient, args: &RandomTrackArgs) -> Result<Value> {
+    let mut query = Vec::new();
+    if let Some(limit) = args.limit {
+        query.push(("limit".to_owned(), limit.to_string()));
+    }
+    if let Some(seed) = &args.seed {
+        query.push(("seed".to_owned(), seed.clone()));
+    }
+    if let Some(cursor) = &args.cursor {
+        query.push(("cursor".to_owned(), cursor.clone()));
+    }
+    if let Some(genre) = &args.genre {
+        query.push(("genre".to_owned(), genre.clone()));
+    }
+    if let Some(from_year) = args.from_year {
+        query.push(("fromYear".to_owned(), from_year.to_string()));
+    }
+    if let Some(to_year) = args.to_year {
+        query.push(("toYear".to_owned(), to_year.to_string()));
+    }
+    if let Some(exclude_disliked) = args.exclude_disliked {
+        query.push(("excludeDisliked".to_owned(), exclude_disliked.to_string()));
+    }
+    if let Some(favorite_only) = args.favorite_only {
+        query.push(("favoriteOnly".to_owned(), favorite_only.to_string()));
+    }
+    if let Some(min_rating) = args.min_rating {
+        if !(1..=5).contains(&min_rating) {
+            return Err(CliError::input("min-rating must be between 1 and 5"));
+        }
+        query.push(("minRating".to_owned(), min_rating.to_string()));
+    }
+    if let Some(rating_source) = &args.rating_source {
+        query.push(("ratingSource".to_owned(), rating_source.clone()));
+    }
+    if let Some(min_count) = args.min_community_rating_count {
+        query.push(("minCommunityRatingCount".to_owned(), min_count.to_string()));
+    }
+    if let Some(v) = args.exclude_disliked_releases {
+        query.push(("excludeDislikedReleases".to_owned(), v.to_string()));
+    }
+    if let Some(v) = args.exclude_disliked_artists {
+        query.push(("excludeDislikedArtists".to_owned(), v.to_string()));
+    }
+    command::call(client, "GET", "api/v1/tracks/random", &query, None)
+}
+
+fn track_stream(client: &client::ApiClient, id: &str, out: &std::path::Path) -> Result<Value> {
+    let response = client.admin_stream(
+        &format!("api/v1/tracks/{}/stream", command::public_id(id)?),
+        &[],
+        "*/*",
+    )?;
+    command::write_stream(response, Some(out))?;
+    Ok(json!({
+        "track_id": id,
+        "path": output::safe_text(&out.display().to_string()),
+        "written": true
+    }))
+}
+
+fn playback_presence_set(
+    client: &client::ApiClient,
+    track_id: &str,
+    playback_id: &str,
+    position_ms: u64,
+    played_ms: u64,
+    state: &str,
+) -> Result<Value> {
+    if position_ms > 86_400_000 || played_ms > 86_400_000 {
+        return Err(CliError::input(
+            "position-ms and played-ms must be at most 86400000",
+        ));
+    }
+    let body = json!({
+        "trackId": command::public_id(track_id)?,
+        "playbackId": command::public_id(playback_id)?,
+        "positionMs": position_ms,
+        "playedMs": played_ms,
+        "state": state
+    });
+    let value = command::call(client, "PUT", "api/v1/playback/presence", &[], Some(&body))?;
+    Ok(if value.is_null() { body } else { value })
+}
+
+fn playback_presence_clear(
+    client: &client::ApiClient,
+    track_id: Option<&str>,
+    playback_id: Option<&str>,
+) -> Result<Value> {
+    let mut query = Vec::new();
+    if let Some(id) = track_id {
+        query.push(("trackId".to_owned(), command::public_id(id)?.to_owned()));
+    }
+    if let Some(id) = playback_id {
+        query.push(("playbackId".to_owned(), command::public_id(id)?.to_owned()));
+    }
+    let value = command::call(client, "DELETE", "api/v1/playback/presence", &query, None)?;
+    Ok(if value.is_null() {
+        json!({"cleared": true})
+    } else {
+        value
+    })
+}
+
+fn favorite_list_page(
+    client: &client::ApiClient,
+    kind: listener::ListenerEntityKind,
+    limit: Option<u32>,
+    cursor: Option<&str>,
+    max_page_size: u32,
+) -> Result<Value> {
+    let effective = limit.unwrap_or(25);
+    if effective == 0 || effective > max_page_size {
+        return Err(CliError::input(format!(
+            "limit must be between 1 and {max_page_size}"
+        )));
+    }
+    if kind == listener::ListenerEntityKind::Track {
+        let page = client.list_favorites(limit, cursor, max_page_size)?;
+        return Ok(json!({
+            "kind": "favorite",
+            "limit": effective,
+            "items": page.items,
+            "next_cursor": page.next_cursor
+        }));
+    }
+    let mut query = vec![("limit".to_owned(), effective.to_string())];
+    if let Some(cursor) = cursor {
+        query.push(("cursor".to_owned(), cursor.to_owned()));
+    }
+    let page = command::call(
+        client,
+        "GET",
+        &format!("api/v1/favorites/{}", kind.path_segment()),
+        &query,
+        None,
+    )?;
+    Ok(json!({
+        "kind": kind.label(),
+        "limit": effective,
+        "items": page["items"],
+        "next_cursor": page["nextCursor"]
+    }))
+}
+
 fn execute(cli: &Cli) -> Result<Outcome> {
     if cli.parse_sidecar.is_some() || matches!(cli.command, Some(Command::Metadata { .. })) {
         return local_metadata::execute(cli);
@@ -895,6 +1204,9 @@ fn execute(cli: &Cli) -> Result<Outcome> {
             ServerCommand::Health => liveness(cli, false)?,
             ServerCommand::Status => server_status(cli)?,
             ServerCommand::Capabilities => server_capabilities(cli)?,
+            ServerCommand::CatalogStats => {
+                command::call(&connection(cli)?, "GET", "api/v1/stats/catalog", &[], None)?
+            }
         },
         Command::Doctor => liveness(cli, true)?,
         Command::Version => version_report(),
@@ -917,6 +1229,8 @@ fn execute(cli: &Cli) -> Result<Outcome> {
             )?,
             AuthCommand::Logout { local_only } => auth_logout(cli, *local_only)?,
             AuthCommand::Status { verify } => auth_status(cli, *verify)?,
+            AuthCommand::Whoami => auth_whoami(cli)?,
+            AuthCommand::RevokeSelf { yes } => auth_revoke_self(cli, *yes)?,
             AuthCommand::Refresh => auth_refresh(cli)?,
             AuthCommand::Methods => account::methods(&public_connection(cli)?)?,
             AuthCommand::Bootstrap { code_file } => {
@@ -929,6 +1243,9 @@ fn execute(cli: &Cli) -> Result<Outcome> {
             } => auth_accept_invitation(cli, invitation_token_file)?,
             AuthCommand::Sessions { command } => {
                 value_or_return!(account::sessions(command, &connection(cli)?)?)
+            }
+            AuthCommand::Contacts { command } => {
+                value_or_return!(account::contacts(command, &connection(cli)?)?)
             }
             AuthCommand::Identities { command } => {
                 value_or_return!(account::identities(command, &connection(cli)?)?)
@@ -943,6 +1260,30 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                 value_or_return!(account::compatibility(command, &connection(cli)?)?)
             }
         },
+        Command::Account { command } => value_or_return!(account::account_command(
+            command,
+            || connection(cli),
+            || public_connection(cli)
+        )?),
+        Command::Chart { command } => {
+            let client = connection(cli)?;
+            match command {
+                ChartCommand::List { limit } => {
+                    let mut query = Vec::new();
+                    if let Some(limit) = limit {
+                        query.push(("limit".to_owned(), limit.to_string()));
+                    }
+                    command::call(&client, "GET", "api/v1/charts", &query, None)?
+                }
+                ChartCommand::Show { slug } => command::call(
+                    &client,
+                    "GET",
+                    &format!("api/v1/charts/{}", command::segment(slug)?),
+                    &[],
+                    None,
+                )?,
+            }
+        }
         Command::Artwork { command } => match command {
             ArtworkCommand::Show {
                 artwork_id,
@@ -960,6 +1301,15 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                     out,
                     if_none_match.as_deref(),
                 )?
+            }
+            ArtworkCommand::Owner {
+                owner_kind,
+                owner_id,
+                out,
+                if_none_match,
+            } => {
+                let client = public_connection(cli)?;
+                artwork::owner(&client, owner_kind, owner_id, out, if_none_match.as_deref())?
             }
         },
         Command::Admin { command } => {
@@ -987,11 +1337,13 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                     "reports_json_csv","report_snapshots","job_controls","job_schedules","job_inventory","job_events_sse",
                     "storage_volumes","storage_asset_inventory","inbound_inventory","inbound_review_diagnostics","storage_moves_quarantine",
                     "catalog_admin_locks_reviews_merge_split","corrections_legacy_quality","provider_circuits","artwork_admin",
-                    "public_artwork_variant","admin_account_lifecycle","admin_account_capabilities","admin_metrics",
+                    "public_artwork_variant","owner_artwork_delivery","admin_account_lifecycle","admin_account_capabilities","admin_metrics",
                     "mql_fields_validate_execute","static_dynamic_concert_playlists","playlist_import_export","playlist_occurrences",
-                    "listener_ratings_dislikes","listener_preferences","genre_registry_and_exclusions","autoplay_selection",
+                    "listener_ratings_dislikes","artist_release_listener_state_and_pins","listener_preferences","genre_registry_and_exclusions","autoplay_selection","playback_presence",
+                    "track_random_and_stream","artist_relationships","charts","catalog_stats",
                     "user_state_export_inspect_preview_apply","unresolved_reference_review","listening_history","listening_statistics",
-                    "public_sharing","personal_notifications","notification_subscriptions","automation_credentials",
+                    "public_sharing","personal_notifications","notification_subscriptions","automation_credentials","pat_whoami_verify_and_revoke_self",
+                    "account_contacts","account_profile_settings_and_avatar","public_profiles",
                     "compatibility_credentials","session_passkey_identity_management","local_playlist_draft_validation",
                     "local_concert_draft_validation","legacy_structural_inspection","legacy_schema1_verification","shell_completion"
                 ],
@@ -1078,6 +1430,13 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                 )?;
                 json!({"kind": "artist_detail", "artist": value})
             }
+            ArtistCommand::Relationships { id } => command::call(
+                &connection(cli)?,
+                "GET",
+                &format!("api/v1/artists/{}/relationships", command::public_id(id)?),
+                &[],
+                None,
+            )?,
         },
         Command::Release { command } => match command {
             ReleaseCommand::List { limit, cursor } => {
@@ -1120,37 +1479,84 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                     "preferred_asset": detail.preferred_asset
                 })
             }
+            TrackCommand::Random(args) => track_random(&connection(cli)?, args.as_ref())?,
+            TrackCommand::Stream { id, out } => track_stream(&connection(cli)?, id, out)?,
         },
         Command::Favorite { command } => match command {
-            FavoriteCommand::List { limit, cursor } => {
+            FavoriteCommand::List {
+                kind,
+                limit,
+                cursor,
+            } => {
                 let client = connection(cli)?;
                 let capabilities = client.connect()?;
-                let page =
-                    client.list_favorites(*limit, cursor.as_deref(), capabilities.max_page_size)?;
-                json!({
-                    "kind": "favorite",
-                    "limit": limit.unwrap_or(25),
-                    "items": page.items,
-                    "next_cursor": page.next_cursor
-                })
+                favorite_list_page(
+                    &client,
+                    *kind,
+                    *limit,
+                    cursor.as_deref(),
+                    capabilities.max_page_size,
+                )?
             }
-            FavoriteCommand::Show { track_id } => {
+            FavoriteCommand::Show { kind, id } => {
                 let client = connection(cli)?;
                 let _ = client.connect()?;
-                let state = client.favorite(track_id)?;
-                json!({"favorite": state})
+                let state = if *kind == listener::ListenerEntityKind::Track {
+                    json!(client.favorite(id)?)
+                } else {
+                    command::call(
+                        &client,
+                        "GET",
+                        &format!(
+                            "api/v1/{}/{}/favorite",
+                            kind.path_segment(),
+                            command::public_id(id)?
+                        ),
+                        &[],
+                        None,
+                    )?
+                };
+                json!({"kind": kind.label(), "favorite": state})
             }
-            FavoriteCommand::Add { track_id } => {
+            FavoriteCommand::Add { kind, id } => {
                 let client = connection(cli)?;
                 let _ = client.connect()?;
-                let state = client.set_favorite(track_id, true)?;
-                json!({"mutation":"added","favorite":state})
+                let state = if *kind == listener::ListenerEntityKind::Track {
+                    json!(client.set_favorite(id, true)?)
+                } else {
+                    command::call(
+                        &client,
+                        "PUT",
+                        &format!(
+                            "api/v1/{}/{}/favorite",
+                            kind.path_segment(),
+                            command::public_id(id)?
+                        ),
+                        &[],
+                        None,
+                    )?
+                };
+                json!({"mutation": "added", "kind": kind.label(), "favorite": state})
             }
-            FavoriteCommand::Remove { track_id } => {
+            FavoriteCommand::Remove { kind, id } => {
                 let client = connection(cli)?;
                 let _ = client.connect()?;
-                let state = client.set_favorite(track_id, false)?;
-                json!({"mutation":"removed","favorite":state})
+                let state = if *kind == listener::ListenerEntityKind::Track {
+                    json!(client.set_favorite(id, false)?)
+                } else {
+                    command::call(
+                        &client,
+                        "DELETE",
+                        &format!(
+                            "api/v1/{}/{}/favorite",
+                            kind.path_segment(),
+                            command::public_id(id)?
+                        ),
+                        &[],
+                        None,
+                    )?
+                };
+                json!({"mutation": "removed", "kind": kind.label(), "favorite": state})
             }
         },
         Command::Mql { command } => {
@@ -1193,6 +1599,28 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                 completion,
                 *occurred_at_millis,
             )?),
+            PlaybackCommand::PresenceSet {
+                track_id,
+                playback_id,
+                position_ms,
+                played_ms,
+                state,
+            } => playback_presence_set(
+                &connection(cli)?,
+                track_id,
+                playback_id,
+                *position_ms,
+                *played_ms,
+                state,
+            )?,
+            PlaybackCommand::PresenceClear {
+                track_id,
+                playback_id,
+            } => playback_presence_clear(
+                &connection(cli)?,
+                track_id.as_deref(),
+                playback_id.as_deref(),
+            )?,
         },
         Command::History { command } => {
             value_or_return!(history::run(command, &connection(cli)?, cli.output)?)
