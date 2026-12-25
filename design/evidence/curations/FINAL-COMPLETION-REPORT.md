@@ -70,7 +70,7 @@ current evidence state:
 | T15 | PASS | 48 Playwright tests, 200% reflow, keyboard tabs, artwork fallback, denial and conflict; 219 overflow checks; 146 axe combinations |
 | T16 | PARTIAL | edition-pinned paging across activation and active-edition export asserted; expired snapshot/credential-retry and unauthorized-facet cases open |
 | T17 | PASS | behavioral admin-operation authorization and Curation read/write test |
-| T18 | PARTIAL | blocked destination, redirect loop/cross-host revalidation, credential URL, slow-origin timeout, spreadsheet import formulas and CSV export formula neutralization now tested; mixed-DNS and live script smoke remain |
+| T18 | PARTIAL | blocked destination, redirect loop/cross-host revalidation, credential URL, slow-origin timeout, inert script bytes, spreadsheet import formulas and CSV export formula neutralization now tested; mixed-DNS resolver matrix remains |
 | T19 | PARTIAL | parallel edit/stale 409 and URL-import cancellation asserted; lost-reply replay and build-failure prior-version matrix open |
 | T20 | PARTIAL | scale workload and local dump/restore executed; global/missing/selected targets missed; external mode, rebuild and ingest burst open |
 | T21 | PASS | combined-entry split preserves parent rank |

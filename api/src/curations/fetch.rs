@@ -639,4 +639,23 @@ mod tests {
             .expect_err("a slow origin must time out");
         assert!(matches!(error, CurationFetchError::Timeout));
     }
+
+    #[tokio::test]
+    async fn fetched_script_markup_is_returned_as_inert_bytes() {
+        let body = "<html><body><script>window.__pwned = 1;</script><main><ol><li>Inert Source</li></ol></main></body></html>";
+        let url = serve_once(body, "text/html; charset=utf-8").await;
+        let settings = CurationFetchSettings {
+            allowed_hosts: vec!["127.0.0.1".to_owned()],
+            ..CurationFetchSettings::default()
+        };
+        match fetch_document(&settings, &url, None, None)
+            .await
+            .expect("fetch")
+        {
+            FetchOutcome::Modified(page) => {
+                assert_eq!(String::from_utf8_lossy(&page.body), body);
+            }
+            FetchOutcome::NotModified { .. } => panic!("initial fetch must be modified"),
+        }
+    }
 }
