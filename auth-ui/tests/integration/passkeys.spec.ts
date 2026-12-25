@@ -97,8 +97,8 @@ test("A4 passkey sign-in, enrollment, labels, step-up and last-path protection",
     "discoverable passkey sign-in completed with a server challenge and HttpOnly cookie session",
   );
 
-  // Genuine recent-auth step-up using a real assertion on the same session.
-  // Freshness is family reauthentication evidence, not token issue time.
+  // Under ADR-0110, an aged interactive session remains allowed to edit passkey
+  // labels without triggering a five-minute recent-authentication step-up gate.
   sql(
     `UPDATE auth_session_family SET created_at = now() - interval '10 minutes',
        reauthenticated_at = now() - interval '10 minutes'
@@ -109,26 +109,13 @@ test("A4 passkey sign-in, enrollment, labels, step-up and last-path protection",
   await page.getByRole("button", { name: "Edit label" }).click();
   await page.getByLabel(/^Label/).fill("Virtual laptop stepped up");
   await page.getByRole("button", { name: "Save label" }).click();
-  // Name the dialog explicitly: the label-edit modal may still be leaving the
-  // accessibility tree while the step-up dialog opens.
-  const stepUpDialog = page.getByRole("dialog", { name: "Confirm it's you" });
-  await expect(stepUpDialog).toBeVisible();
-  await expect(stepUpDialog.getByText("Confirm it's you")).toBeVisible();
-  await expect(
-    page.getByText("Virtual laptop stepped up", { exact: true }),
-  ).toHaveCount(0);
-  await stepUpDialog.getByRole("button", { name: "Use a passkey" }).click();
   await expect(page.getByText(/label updated/i)).toBeVisible({ timeout: 20_000 });
   await expect(
     page.getByText("Virtual laptop stepped up", { exact: true }),
   ).toBeVisible();
-  // The dialog closes after the retried change succeeds. Wait for it to leave
-  // the accessibility tree so the next step cannot race its closing transition
-  // and match a second control named "Cancel".
-  await expect(stepUpDialog).toBeHidden();
   record(
     "AC-32f",
-    "stale session was refused, a genuine passkey assertion refreshed freshness, and the retried change succeeded",
+    "aged active interactive session updated passkey label without 5-minute step-up gate",
   );
 
   // Prompt cancellation, with the passkey remaining intact.

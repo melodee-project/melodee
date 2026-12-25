@@ -131,6 +131,18 @@ test.describe("curation management and reports", () => {
   test("unmatched releases render placeholder instead of curation cover in table and grid", async ({
     page,
   }) => {
+    const oneByOnePng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=",
+      "base64",
+    );
+    await page.route("**/api/v1/artworks/curation/**", (route) =>
+      route.fulfill({ status: 200, contentType: "image/png", body: oneByOnePng }),
+    );
+    await page.route(
+      "**/api/v1/artworks/release/00000000-0000-4000-8000-000000000301",
+      (route) =>
+        route.fulfill({ status: 200, contentType: "image/png", body: oneByOnePng }),
+    );
     await page.route("**/api/v1/admin/artworks*", async (route) => {
       const url = new URL(route.request().url());
       if (url.searchParams.get("ownerKind") === "curation") {
