@@ -101,7 +101,7 @@ populated database and restored 550,000 synthetic Tracks. Full details and plans
   detail and cards now meet their targets.
 - T20 does not cover the bundled-container/external PostgreSQL deployment modes,
   a derived-data rebuild, or the background ingest burst required by the plan.
-- The full `make check` passes at commit `15ae885` (API, Admin UI, Auth UI, CLI;
+- The full `make check` passes at commit `5c6fff4` (API, Admin UI, Auth UI, CLI;
   API 41 checks, CLI 18 checks, Admin UI 48 Playwright tests, 313 unit tests).
   Passing gates do not close the explicit S9 items or the T20 performance and
   deployment gaps.

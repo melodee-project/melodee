@@ -10,7 +10,7 @@
   `f8f6dd4bf28c328137b1f10cd7cb479f31e65137ab02d95545df3d2b24110045`, 317 paths /
   385 operations / 214 administrative operations / 523 schemas.
 - Stages S1–S8 are verified; S9 is in progress.
-- `make check` passed all four component gates at commit `15ae885` on the
+- `make check` passed all four component gates at commit `5c6fff4` on the
   disposable-DB harness. The working acceptance ledger is
   [design/evidence/curations/acceptance-ledger.md](evidence/curations/acceptance-ledger.md).
 - The ledger still records remaining S9 gaps for the 200% zoom/keyboard visual
