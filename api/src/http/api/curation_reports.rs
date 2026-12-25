@@ -321,15 +321,26 @@ pub async fn acclaim(
                AND (NOT $4 OR ({MISSING_SQL})) \
                AND gs.curation_count >= $5"
         );
-        let total: i64 = sqlx::query_scalar(AssertSqlSafe(count_sql))
+        let total: i64 = if selected.is_empty() && genre.is_none() && !missing && min_support == 0 {
+            sqlx::query_scalar(
+                "SELECT count(*)::bigint FROM curation_global_summary \
+                 WHERE generation_id = $1 AND score_micros > 0",
+            )
             .bind(generation_id)
-            .bind(&selected)
-            .bind(genre)
-            .bind(missing)
-            .bind(min_support)
             .fetch_one(api.pool())
             .await
-            .map_err(sql_err)?;
+            .map_err(sql_err)?
+        } else {
+            sqlx::query_scalar(AssertSqlSafe(count_sql))
+                .bind(generation_id)
+                .bind(&selected)
+                .bind(genre)
+                .bind(missing)
+                .bind(min_support)
+                .fetch_one(api.pool())
+                .await
+                .map_err(sql_err)?
+        };
         let items = sqlx::query(AssertSqlSafe(sql))
             .bind(generation_id)
             .bind(&selected)

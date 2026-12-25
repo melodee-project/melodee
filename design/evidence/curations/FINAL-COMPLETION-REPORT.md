@@ -91,8 +91,8 @@ populated database and restored 550,000 synthetic Tracks. Full details and plans
 
 - S9 is not fully verified. The partial T04/T05/T06/T08/T10/T11/T14/T16/T18/T19/
   T24/T25 items above require the remaining fixture, UI and edge-case journeys.
-- T20 global Acclaim still misses (560.939 ms p95 vs 300 ms); its count/filter
-  query costs about 0.5 s at this scale. The missing report now uses a maintained
+- T20 global Acclaim still misses (475.124 ms p95 vs 300 ms); the unfiltered count
+  fast path helped, but the filtered count/status path still costs about 0.4 s. The missing report now uses a maintained
   aggregate and meets its target (2.205 ms p95). Selected-20, detail and cards
   meet their targets. Explicit disposition: global Acclaim is not
   production-qualified until the count path is optimized.

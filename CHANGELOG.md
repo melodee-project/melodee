@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+- Added an unfiltered count fast path for global Acclaim; the 100,000-row first-page p95 improved from about 0.56 s to 0.48 s (`ADR-0106`).
 - Added a maintained `curation_missing_summary` aggregate (migration 0126) rebuilt by reconciliation; the consolidated missing report now meets its scale target (~2 ms p95 vs ~2 s on demand) (`ADR-0106`).
 - Added discovery-only reference candidate review: alias/relationship candidates are listed on the reference, require explicit confirm or reject, and rejected candidates survive reconciliation; Admin UI exposes the review table (`ADR-0106`, `ADR-0108`).
 - Consolidated missing report JSON now exposes total `occurrences` and the unmet `editionIds` for each reference; the exact four-column CSV export is unchanged (`ADR-0106`, `ADR-0108`).
