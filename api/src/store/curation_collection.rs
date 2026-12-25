@@ -935,6 +935,30 @@ async fn recompute_collection_in_tx(
         .bind(edition_id)
         .execute(&mut **tx)
         .await?;
+        sqlx::query(
+            "DELETE FROM curation_missing_summary WHERE curation_id = $1 AND edition_id = $2",
+        )
+        .bind(curation_id)
+        .bind(edition_id)
+        .execute(&mut **tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO curation_missing_summary \
+             (reference_id, curation_id, edition_id, occurrences, best_rank) \
+             SELECT o.reference_id, o.curation_id, o.edition_id, COUNT(*)::bigint, \
+                    (SELECT MIN(e.published_rank) FROM curation_entry e \
+                     JOIN curation_entry_target t ON t.entry_id = e.id \
+                     WHERE e.edition_id = o.edition_id AND t.reference_id = o.reference_id \
+                       AND e.excluded_reason IS NULL \
+                       AND t.review_state IN ('confirmed', 'auto_linked')) \
+             FROM curation_collection_observation o \
+             WHERE o.curation_id = $1 AND o.edition_id = $2 AND o.state = 'missing' \
+             GROUP BY o.reference_id, o.curation_id, o.edition_id",
+        )
+        .bind(curation_id)
+        .bind(edition_id)
+        .execute(&mut **tx)
+        .await?;
     }
 
     // Wanted is fulfilled only when every active requirement for the reference

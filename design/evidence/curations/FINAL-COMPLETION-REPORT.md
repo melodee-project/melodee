@@ -72,7 +72,7 @@ current evidence state:
 | T17 | PASS | behavioral admin-operation authorization and Curation read/write test |
 | T18 | PASS | blocked destination, localhost mixed-address resolution, redirect loop/cross-host revalidation, credential URL, slow-origin timeout, inert script bytes, spreadsheet import formulas and CSV export formula neutralization |
 | T19 | PARTIAL | parallel edit/stale 409 and URL-import cancellation asserted; lost-reply replay and build-failure prior-version matrix open |
-| T20 | PARTIAL | scale workload and local dump/restore executed; details/cards/selected now meet targets; global and missing still miss; external mode, rebuild and ingest burst open |
+| T20 | PARTIAL | scale workload and local dump/restore executed; missing now 2.2 ms p95, details/cards/selected meet; global still misses 300 ms; external mode, rebuild and ingest burst open |
 | T21 | PASS | combined-entry split preserves parent rank |
 | T22 | PASS | top-global and missing-filtered Acclaim cohorts |
 | T23 | PASS | scheduled refresh draft and trusted refresh notification |
@@ -91,14 +91,11 @@ populated database and restored 550,000 synthetic Tracks. Full details and plans
 
 - S9 is not fully verified. The partial T04/T05/T06/T08/T10/T11/T14/T16/T18/T19/
   T24/T25 items above require the remaining fixture, UI and edge-case journeys.
-- T20 performance targets for global Acclaim (555.709 ms p95 vs 300 ms) and
-  consolidated missing (2088.094 ms p95 vs 500 ms) are still missed. The global
-  route now limits its page and counts separately, reducing p95 from about 6.0 s,
-  but the count/filter query still costs about 0.5 s; the missing report
-  aggregates 500,000 observations on demand. The explicit disposition is not
-  production-qualified for those routes until the missing aggregate is maintained
-  or materialized and the global count path is further optimized. Selected-20,
-  detail and cards now meet their targets.
+- T20 global Acclaim still misses (560.939 ms p95 vs 300 ms); its count/filter
+  query costs about 0.5 s at this scale. The missing report now uses a maintained
+  aggregate and meets its target (2.205 ms p95). Selected-20, detail and cards
+  meet their targets. Explicit disposition: global Acclaim is not
+  production-qualified until the count path is optimized.
 - T20 does not cover the bundled-container/external PostgreSQL deployment modes,
   a derived-data rebuild, or the background ingest burst required by the plan.
 - The full `make check` passes at commit `0068b35` (API, Admin UI, Auth UI, CLI;

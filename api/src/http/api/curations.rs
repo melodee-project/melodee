@@ -1745,24 +1745,15 @@ pub async fn missing_report(
     let include_ignored = query.include_ignored.unwrap_or(false);
     let rows = sqlx::query(
         "WITH gen AS (SELECT id FROM curation_score_generation WHERE status = 'active' LIMIT 1), \
-         pairs AS ( \
-             SELECT o.reference_id, o.curation_id, o.edition_id, \
-                    (SELECT MIN(e.published_rank) FROM curation_entry e \
-                     JOIN curation_entry_target t ON t.entry_id = e.id \
-                     WHERE e.edition_id = o.edition_id AND t.reference_id = o.reference_id \
-                       AND e.excluded_reason IS NULL \
-                       AND t.review_state IN ('confirmed', 'auto_linked')) AS best_rank \
-             FROM curation_collection_observation o \
-             JOIN curation c ON c.id = o.curation_id \
-              AND c.active_edition_id = o.edition_id AND c.state = 'active' \
-             WHERE o.state = 'missing' \
-         ), \
          missing AS ( \
-             SELECT p.reference_id, COUNT(*)::bigint AS occurrences, \
+             SELECT p.reference_id, SUM(p.occurrences)::bigint AS occurrences, \
                     COUNT(DISTINCT p.curation_id)::bigint AS curation_count, \
                     MIN(p.best_rank) AS best_rank, \
                     ARRAY_AGG(DISTINCT e.public_id::text ORDER BY e.public_id::text) AS edition_ids \
-             FROM pairs p JOIN curation_edition e ON e.id = p.edition_id \
+             FROM curation_missing_summary p \
+             JOIN curation c ON c.id = p.curation_id \
+              AND c.active_edition_id = p.edition_id AND c.state = 'active' \
+             JOIN curation_edition e ON e.id = p.edition_id \
              GROUP BY p.reference_id \
          ) \
          SELECT r.public_id::text AS reference_id, r.preferred_artist, r.title, r.original_year, \

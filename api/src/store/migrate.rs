@@ -618,6 +618,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "curation_source_page_digest",
         sql: include_str!("../../migrations/0125_curation_source_page_digest.sql"),
     },
+    Migration {
+        version: 126,
+        description: "curation_missing_summary",
+        sql: include_str!("../../migrations/0126_curation_missing_summary.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.
