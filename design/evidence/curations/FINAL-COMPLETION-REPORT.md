@@ -99,7 +99,7 @@ restored 550,000 synthetic Tracks. Full details and plans:
   materializes its page (the CSV export streams). The upgrade path was exercised
   as forward-only migrations on fresh disposable databases, not as a historical
   pre-1.19 production database upgrade.
-- The full `make check` passes at commit `bc6b963` (API, Admin UI, Auth UI, CLI;
+- The full `make check` passes at commit `bce81a4` (API, Admin UI, Auth UI, CLI;
   API 41 checks, CLI 18 checks, Admin UI 48 Playwright tests, 313 unit tests).
   Passing gates do not close the explicit S9 items or the T20 performance and
   deployment gaps.
