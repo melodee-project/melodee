@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use sqlx::types::Uuid;
@@ -1747,6 +1747,72 @@ pub async fn missing_report(
     }
     let minimum = query.min_curations.unwrap_or(1).clamp(1, 100_000);
     let include_ignored = query.include_ignored.unwrap_or(false);
+    if format == "csv" {
+        use futures_util::StreamExt;
+        let rows = sqlx::query(
+            "WITH gen AS (SELECT id FROM curation_score_generation WHERE status = 'active' LIMIT 1), \
+             missing AS ( \
+                 SELECT p.reference_id, COUNT(DISTINCT p.curation_id)::bigint AS curation_count \
+                 FROM curation_missing_summary p \
+                 JOIN curation c ON c.id = p.curation_id \
+                  AND c.active_edition_id = p.edition_id AND c.state = 'active' \
+                 GROUP BY p.reference_id \
+             ) \
+             SELECT r.preferred_artist, r.title, r.original_year, m.curation_count, g.score_micros \
+             FROM missing m \
+             JOIN curation_reference r ON r.id = m.reference_id \
+             LEFT JOIN curation_preference p ON p.reference_id = r.id \
+             LEFT JOIN gen ON TRUE \
+             LEFT JOIN curation_global_summary g ON g.generation_id = gen.id AND g.reference_id = r.id \
+             WHERE m.curation_count >= $1 \
+               AND ($2::boolean OR COALESCE(p.preference, 'neutral') <> 'ignored') \
+             ORDER BY m.curation_count DESC, g.score_micros DESC NULLS LAST, \
+                      r.preferred_artist, r.title, r.original_year NULLS LAST, r.public_id",
+        )
+        .bind(minimum)
+        .bind(include_ignored)
+        .fetch(api.pool());
+        let header = futures_util::stream::once(async {
+            Ok::<axum::body::Bytes, std::io::Error>(axum::body::Bytes::from_static(
+                b"Artist,Release,Year,CurationCount\n",
+            ))
+        });
+        let body = futures_util::stream::unfold(rows, |mut rows| async move {
+            rows.next().await.map(|row| {
+                let line = row
+                    .map(|row| {
+                        let artist: String = row.get("preferred_artist");
+                        let release: String = row.get("title");
+                        let year: Option<i16> = row.get("original_year");
+                        let count: i64 = row.get("curation_count");
+                        let mut line = String::new();
+                        line.push_str(&csv_text(&artist));
+                        line.push(',');
+                        line.push_str(&csv_text(&release));
+                        line.push(',');
+                        if let Some(year) = year {
+                            line.push_str(&year.to_string());
+                        }
+                        line.push(',');
+                        line.push_str(&count.to_string());
+                        line.push('\n');
+                        axum::body::Bytes::from(line)
+                    })
+                    .map_err(std::io::Error::other);
+                (line, rows)
+            })
+        });
+        let mut response = axum::body::Body::from_stream(header.chain(body)).into_response();
+        response.headers_mut().insert(
+            header::CONTENT_TYPE,
+            axum::http::HeaderValue::from_static("text/csv; charset=utf-8"),
+        );
+        response.headers_mut().insert(
+            header::CONTENT_DISPOSITION,
+            axum::http::HeaderValue::from_static("attachment; filename=curation-missing.csv"),
+        );
+        return Ok(response);
+    }
     let page_limit = if format == "csv" {
         10_000_000_i64
     } else {
@@ -1834,33 +1900,6 @@ pub async fn missing_report(
                 .map(|value| value.to_string()),
         })
         .collect::<Vec<_>>();
-    if format == "csv" {
-        let mut output = String::from("Artist,Release,Year,CurationCount\n");
-        for row in &rows {
-            output.push_str(&csv_text(&row.artist));
-            output.push(',');
-            output.push_str(&csv_text(&row.release));
-            output.push(',');
-            if let Some(year) = row.year {
-                output.push_str(&year.to_string());
-            }
-            output.push(',');
-            output.push_str(&row.curation_count.to_string());
-            output.push('\n');
-        }
-        return Ok((
-            StatusCode::OK,
-            [
-                (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-                (
-                    header::CONTENT_DISPOSITION,
-                    "attachment; filename=curation-missing.csv",
-                ),
-            ],
-            output,
-        )
-            .into_response());
-    }
     Ok(Json(MissingReportDto { total, rows }).into_response())
 }
 

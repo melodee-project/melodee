@@ -24490,7 +24490,7 @@ async fn curation_admin_source_import_curation_and_missing_report_work_end_to_en
     let (status, response, body) = harness
         .call(
             "GET",
-            "/api/v1/admin/reports/curation-missing?minCurations=1&format=csv",
+            "/api/v1/admin/reports/curation-missing?minCurations=1&format=csv&limit=1",
             Some(&harness.token_a),
             None,
             &[],

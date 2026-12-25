@@ -72,7 +72,7 @@ current evidence state:
 | T17 | PASS | behavioral admin-operation authorization and Curation read/write test |
 | T18 | PASS | blocked destination, localhost mixed-address resolution, redirect loop/cross-host revalidation, credential URL, slow-origin timeout, inert script bytes, spreadsheet import formulas and CSV export formula neutralization |
 | T19 | PARTIAL | parallel edit/stale 409 and URL-import cancellation asserted; lost-reply replay and build-failure prior-version matrix open |
-| T20 | PARTIAL | local/external PostgreSQL 17, dump/restore and derived rebuild executed; all measured route targets pass (missing is a 50-row first page); full export memory bound and ingest burst open |
+| T20 | PARTIAL | local/external PostgreSQL 17, dump/restore and derived rebuild executed; all measured route targets pass; CSV export streams; JSON default unbounded; ingest burst open |
 | T21 | PASS | combined-entry split preserves parent rank |
 | T22 | PASS | top-global and missing-filtered Acclaim cohorts |
 | T23 | PASS | scheduled refresh draft and trusted refresh notification |
@@ -92,9 +92,9 @@ populated database and restored 550,000 synthetic Tracks. Full details and plans
 - S9 is not fully verified. The partial T11, T14, T16, T19 and T20 items above
   require the remaining fixture, UI and edge-case journeys.
 - T20 local and external PostgreSQL 17 modes, dump/restore and the derived
-  rebuild are covered, and all measured route targets pass. The full consolidated
-  report/CSV export is still built in memory, and the background ingest burst
-  remains open.
+  rebuild are covered, and all measured route targets pass. The consolidated CSV
+  export now streams with bounded buffers; the JSON report without a `limit`
+  still materializes its page. The background ingest burst remains open.
 - The full `make check` passes at commit `4d11b25` (API, Admin UI, Auth UI, CLI;
   API 41 checks, CLI 18 checks, Admin UI 48 Playwright tests, 313 unit tests).
   Passing gates do not close the explicit S9 items or the T20 performance and

@@ -35,8 +35,10 @@ and 1066/1084 ms for selected. The global route now limits the page, computes th
 total separately and uses one aggregate status lookup; selected moved below the
 1 s target. The consolidated missing report reads the maintained per-Curation
 aggregate and exposes a bounded first page (`limit`/`offset`) with a separate
-total; its 50-row first page runs in 0.42 s p95. The full JSON/CSV export remains
-unbounded and is built in memory.
+total; its 50-row first page runs in 0.42 s p95. The CSV export streams rows with
+bounded buffers. The JSON report materializes the page it returns, so callers
+should bound it with `limit`/`offset`; the default remains unbounded for
+backward compatibility.
 
 ## Query plans
 
@@ -92,7 +94,7 @@ their targets. The consolidated missing report's earlier on-demand measurement
 was about 2.0 s p95; the maintained summary exposed the need for a bounded page,
 and the paginated JSON report now meets the first-page target.
 
-Two T20/S9 items remain open: the full consolidated JSON/CSV export is still
-built in memory (the target asks for streaming or bounded async export), and the
-background ingest burst is not yet exercised. The watched-ingest T12 scenario is
-separately verified. No performance claim beyond the numbers above is made.
+The full CSV export now streams with bounded buffers. The JSON route is paged, but
+requests without `limit` still materialize their full result set. The background
+ingest burst is not yet exercised; the watched-ingest T12 scenario is separately
+verified. No performance claim beyond the numbers above is made.

@@ -7,6 +7,7 @@ engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
+- The consolidated missing report CSV export now streams rows from the database instead of building the whole file in memory; `limit`/`offset` do not truncate the CSV (`ADR-0106`).
 - `GET /api/v1/admin/reports/curation-missing` now accepts optional `limit` and `offset` JSON paging parameters and returns the overall matching `total`; the CSV export remains complete and unchanged (`ADR-0106`).
 - T20 synthetic scale qualification now also runs against a disposable external PostgreSQL 17 container; all measured route targets pass (global p95 264.735 ms, missing 3.579 ms, selected 589.021 ms) (`ADR-0106`).
 - Replaced five per-row Acclaim status probes with one aggregate status lookup; all T20 measured performance targets (global, missing, selected, detail and cards) are now met at the 550k-row workload (`ADR-0106`).
