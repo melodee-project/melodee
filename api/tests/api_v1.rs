@@ -26904,3 +26904,117 @@ async fn curation_ambiguous_equal_title_releases_do_not_auto_link() {
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // studio and live equal-title releases through import and candidate review
+async fn curation_live_edition_ambiguity_does_not_auto_link() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-live-ambiguity", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "live-source",
+                "displayName": "Live Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+    let studio = insert_available_curation_release(
+        &harness.db.pool,
+        "Live Ambiguity Artist",
+        "Live Ambiguity Release",
+        1980,
+    )
+    .await;
+    let live = insert_available_curation_release(
+        &harness.db.pool,
+        "Live Ambiguity Artist",
+        "Live Ambiguity Release",
+        1980,
+    )
+    .await;
+    sqlx::query(
+        "UPDATE release SET classification = 'live', \
+         main_artist_id = (SELECT main_artist_id FROM release WHERE public_id = $1) \
+         WHERE public_id = $2",
+    )
+    .bind(studio)
+    .bind(live)
+    .execute(&harness.db.pool)
+    .await
+    .expect("mark live edition");
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | Live Ambiguity Artist | Live Ambiguity Release | 1980 |\n",
+                "metadata": {
+                    "sourceKey": "live-source",
+                    "sourceName": "Live Source",
+                    "curationKey": "live-list",
+                    "editionKey": "initial",
+                    "title": "Live List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+    let reference: sqlx::types::Uuid = sqlx::query_scalar(
+        "SELECT r.public_id FROM curation_reference r \
+         JOIN curation_entry_target t ON t.reference_id = r.id \
+         JOIN curation_entry e ON e.id = t.entry_id \
+         JOIN curation_edition ed ON ed.id = e.edition_id \
+         JOIN curation c ON c.id = ed.curation_id WHERE c.public_id = $1",
+    )
+    .bind(sqlx::types::Uuid::parse_str(curation_id).expect("curation uuid"))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("reference");
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curation-references/{reference}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert!(
+        detail["releaseId"].is_null(),
+        "studio and live releases of the same title/year must not auto-link"
+    );
+    assert_eq!(
+        detail["candidates"].as_array().expect("candidates").len(),
+        2
+    );
+
+    harness.cleanup().await;
+}
