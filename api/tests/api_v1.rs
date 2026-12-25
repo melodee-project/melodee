@@ -26079,3 +26079,89 @@ async fn acclaim_boundary_ties_include_the_tied_tenth_and_eleventh_scores() {
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+async fn curation_missing_csv_neutralizes_formula_cells() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-csv-formula", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "formula-source",
+                "displayName": "Formula Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | =1+1 | +SUM(A1:A2) | 1980 |\n",
+                "metadata": {
+                    "sourceKey": "formula-source",
+                    "sourceName": "Formula Source",
+                    "curationKey": "formula-list",
+                    "editionKey": "initial",
+                    "title": "Formula List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+
+    let (status, headers, body) = harness
+        .call(
+            "GET",
+            "/api/v1/admin/reports/curation-missing?minCurations=1&format=csv",
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers
+            .get("content-type")
+            .and_then(|value| value.to_str().ok()),
+        Some("text/csv; charset=utf-8")
+    );
+    let csv = String::from_utf8(body).expect("csv body");
+    assert!(
+        csv.contains("'=1+1"),
+        "formula Artist must be neutralized: {csv}"
+    );
+    assert!(
+        csv.contains("'+SUM(A1:A2)"),
+        "formula Release must be neutralized: {csv}"
+    );
+
+    harness.cleanup().await;
+}
