@@ -23,11 +23,11 @@ qualification. No production database, NAS or real media was touched.
 
 | Route | Samples | p50 ms | p95 ms | Target for review | Result |
 |---|---:|---:|---:|---:|---|
-| Global Acclaim, 50-row first page | 100 | 432.383 | 475.124 | ≤ 300 ms | **Missed** |
+| Global Acclaim, 50-row first page | 100 | 221.056 | 242.801 | ≤ 300 ms | Met |
 | Consolidated missing report | 100 | 1.220 | 2.205 | ≤ 500 ms | Met |
 | Curation detail | 100 | 2.681 | 3.335 | ≤ 300 ms | Met |
 | 37-card Release | 100 | 5.255 | 11.071 | ≤ 300 ms | Met |
-| Selected Acclaim over 20 Curations | 100 | 272.376 | 650.649 | ≤ 1,000 ms | Met |
+| Selected Acclaim over 20 Curations | 100 | 463.736 | 511.263 | ≤ 1,000 ms | Met |
 
 These figures are from the finalized run at `/tmp/curation-scale-t20opt.log` on
 the same host/workload. The pre-optimization run produced 5847/6015 ms for
@@ -63,10 +63,12 @@ modes, a derived-data rebuild, or production upgrade/rollback.
 
 The workload, plans, local backup/restore and the T20 route timings are recorded.
 The consolidated missing target is now met (2.2 ms p95) by maintaining a
-`curation_missing_summary` aggregate during reconciliation. The global Acclaim target (≤300 ms) is still not met at 0.48 s p95 after adding a
-fast unfiltered count path; filtered counts still take the general path. The explicit disposition remains **not
-production-qualified for global Acclaim** until that count path is optimized.
-Selected-20, detail and cards meet their targets.
+`curation_missing_summary` aggregate during reconciliation. All measured performance targets are now met: global Acclaim p95 is 0.24 s after
+replacing five per-row status probes with one aggregate status lookup, and the
+missing report uses the maintained summary. Filtered counts still take the
+general count path. No performance route remains above its review target at this scale. Production
+qualification still requires the bundled/external modes, rebuild and ingest-burst
+checks recorded as open.
 No such optimization was made in this implementation pass, and no performance
 claim beyond the numbers above is made.
 

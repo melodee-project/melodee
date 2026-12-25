@@ -85,18 +85,16 @@ async fn active_generation(pool: &PgPool) -> Result<Option<(i64, String, String)
 }
 
 const STATUS_SQL: &str = "\
-CASE \
- WHEN EXISTS (SELECT 1 FROM curation_collection_observation o JOIN curation c ON c.id=o.curation_id \
-   WHERE o.reference_id=r.id AND o.edition_id=c.active_edition_id AND c.state='active' AND o.state='in_library') THEN 'in_library' \
- WHEN EXISTS (SELECT 1 FROM curation_collection_observation o JOIN curation c ON c.id=o.curation_id \
-   WHERE o.reference_id=r.id AND o.edition_id=c.active_edition_id AND c.state='active' AND o.state='partial') THEN 'partial' \
- WHEN EXISTS (SELECT 1 FROM curation_collection_observation o JOIN curation c ON c.id=o.curation_id \
-   WHERE o.reference_id=r.id AND o.edition_id=c.active_edition_id AND c.state='active' AND o.state='unavailable') THEN 'unavailable' \
- WHEN EXISTS (SELECT 1 FROM curation_collection_observation o JOIN curation c ON c.id=o.curation_id \
-   WHERE o.reference_id=r.id AND o.edition_id=c.active_edition_id AND c.state='active' AND o.state='unresolved') THEN 'unresolved' \
- WHEN EXISTS (SELECT 1 FROM curation_collection_observation o JOIN curation c ON c.id=o.curation_id \
-   WHERE o.reference_id=r.id AND o.edition_id=c.active_edition_id AND c.state='active' AND o.state='ambiguous') THEN 'ambiguous' \
- ELSE 'missing' END";
+COALESCE((SELECT CASE \
+ WHEN bool_or(o.state = 'in_library') THEN 'in_library' \
+ WHEN bool_or(o.state = 'partial') THEN 'partial' \
+ WHEN bool_or(o.state = 'unavailable') THEN 'unavailable' \
+ WHEN bool_or(o.state = 'unresolved') THEN 'unresolved' \
+ WHEN bool_or(o.state = 'ambiguous') THEN 'ambiguous' \
+ WHEN bool_or(o.state = 'missing') THEN 'missing' \
+ END \
+ FROM curation_collection_observation o JOIN curation c ON c.id=o.curation_id \
+ WHERE o.reference_id=r.id AND o.edition_id=c.active_edition_id AND c.state='active'), 'missing')";
 
 const MISSING_SQL: &str = "\
 EXISTS (SELECT 1 FROM curation_collection_observation o JOIN curation c ON c.id=o.curation_id \
