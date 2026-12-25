@@ -72,7 +72,7 @@ current evidence state:
 | T17 | PASS | behavioral admin-operation authorization and Curation read/write test |
 | T18 | PASS | blocked destination, localhost mixed-address resolution, redirect loop/cross-host revalidation, credential URL, slow-origin timeout, inert script bytes, spreadsheet import formulas and CSV export formula neutralization |
 | T19 | PARTIAL | parallel edit/stale 409 and URL-import cancellation asserted; lost-reply replay and build-failure prior-version matrix open |
-| T20 | PARTIAL | scale workload and local dump/restore executed; all measured performance targets now met; external mode, rebuild and ingest burst open |
+| T20 | PARTIAL | scale workload, local dump/restore and external PostgreSQL 17 mode executed; all measured performance targets met; derived-data rebuild and ingest burst open |
 | T21 | PASS | combined-entry split preserves parent rank |
 | T22 | PASS | top-global and missing-filtered Acclaim cohorts |
 | T23 | PASS | scheduled refresh draft and trusted refresh notification |
@@ -96,8 +96,9 @@ populated database and restored 550,000 synthetic Tracks. Full details and plans
   11.447 ms. The global status aggregate and missing summary are retained.
   Production qualification is still blocked by the open external-mode, rebuild
   and background ingest-burst checks, not by these route timings.
-- T20 does not cover the bundled-container/external PostgreSQL deployment modes,
-  a derived-data rebuild, or the background ingest burst required by the plan.
+- T20 local and external PostgreSQL 17 modes are covered, with all measured
+  performance targets met. The derived-data rebuild and background ingest burst
+  remain open.
 - The full `make check` passes at commit `d955326` (API, Admin UI, Auth UI, CLI;
   API 41 checks, CLI 18 checks, Admin UI 48 Playwright tests, 313 unit tests).
   Passing gates do not close the explicit S9 items or the T20 performance and

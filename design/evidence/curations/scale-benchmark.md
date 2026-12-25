@@ -50,14 +50,33 @@ Recorded with `EXPLAIN (ANALYZE, BUFFERS)` inside the test:
   the route time is dominated by the surrounding report processing and rank
   calculation.
 
+## External PostgreSQL mode
+
+The same scale test was run against a disposable external `postgres:17`
+container (`127.0.0.1:55433`, TCP connection rather than the Unix socket used by
+the local run). Results:
+
+| Route | p50 ms | p95 ms | Target | Result |
+|---|---:|---:|---:|---|
+| Global Acclaim, 50-row first page | 241.061 | 264.735 | ≤ 300 ms | Met |
+| Consolidated missing report | 2.234 | 3.579 | ≤ 500 ms | Met |
+| Curation detail | 3.162 | 3.823 | ≤ 300 ms | Met |
+| 37-card Release | 6.715 | 13.185 | ≤ 300 ms | Met |
+| Selected Acclaim over 20 Curations | 544.163 | 589.021 | ≤ 1,000 ms | Met |
+
+The same query plans were recorded and the same 63 MiB custom dump/restore path
+ran against the external database. This is a local container, not a remote
+network deployment; measured network latency was not injected.
+
 ## Backup and restore
 
 The test took a custom-format `pg_dump` (about 63 MiB) of the populated database,
 created a separate disposable restore database, ran `pg_restore --no-owner`, and
 verified 550,000 rows whose title starts with `Scale Track`. The restore
 database was then dropped. This verifies local backup/restore at the synthetic
-scale. It does not verify the bundled-container or external PostgreSQL deployment
-modes, a derived-data rebuild, or production upgrade/rollback.
+scale. It verifies local and disposable external PostgreSQL container modes. It does not
+verify a remote network deployment, a derived-data rebuild, or production
+upgrade/rollback.
 
 ## Explicit disposition
 
@@ -66,8 +85,8 @@ The consolidated missing target is now met (2.2 ms p95) by maintaining a
 `curation_missing_summary` aggregate during reconciliation. All measured performance targets are now met: global Acclaim p95 is 0.24 s after
 replacing five per-row status probes with one aggregate status lookup, and the
 missing report uses the maintained summary. Filtered counts still take the
-general count path. No performance route remains above its review target at this scale. Production
-qualification still requires the bundled/external modes, rebuild and ingest-burst
+general count path. No performance route remains above its review target at this scale. External PostgreSQL 17 mode also met every target (global 264.735 ms p95).
+Production qualification still requires the derived-data rebuild and ingest-burst
 checks recorded as open.
 No such optimization was made in this implementation pass, and no performance
 claim beyond the numbers above is made.

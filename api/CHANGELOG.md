@@ -7,6 +7,7 @@ engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
+- T20 synthetic scale qualification now also runs against a disposable external PostgreSQL 17 container; all measured route targets pass (global p95 264.735 ms, missing 3.579 ms, selected 589.021 ms) (`ADR-0106`).
 - Replaced five per-row Acclaim status probes with one aggregate status lookup; all T20 measured performance targets (global, missing, selected, detail and cards) are now met at the 550k-row workload (`ADR-0106`).
 - Added an unfiltered count fast path for global Acclaim; the 100,000-row first-page p95 improved from about 0.56 s to 0.48 s (`ADR-0106`).
 - Added a maintained `curation_missing_summary` aggregate (migration 0126) rebuilt by reconciliation; the consolidated missing report now meets its scale target (~2 ms p95 vs ~2 s on demand) (`ADR-0106`).
