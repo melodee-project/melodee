@@ -26318,3 +26318,141 @@ async fn curation_entries_and_export_stay_on_the_requested_edition_after_activat
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+async fn curation_parallel_edits_cancel_and_retry_conflict_cleanly() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-t19", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "t19-source",
+                "displayName": "T19 Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | T19 Artist | T19 Release | 1980 |\n",
+                "metadata": {
+                    "sourceKey": "t19-source",
+                    "sourceName": "T19 Source",
+                    "curationKey": "t19-list",
+                    "editionKey": "initial",
+                    "title": "T19 List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+    let (status, current) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{current}");
+    let revision = current["revision"].as_i64().expect("curation revision");
+
+    let (status, first_edit) = harness
+        .json(
+            "PATCH",
+            &format!("/api/v1/admin/curations/{curation_id}"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": revision, "title": "T19 edited"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first_edit}");
+    let (status, stale_edit) = harness
+        .json(
+            "PATCH",
+            &format!("/api/v1/admin/curations/{curation_id}"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": revision, "title": "T19 stale edit"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale_edit}");
+    let title: String = sqlx::query_scalar("SELECT title FROM curation WHERE public_id = $1")
+        .bind(sqlx::types::Uuid::parse_str(curation_id).expect("curation uuid"))
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("title");
+    assert_eq!(title, "T19 edited");
+
+    let (status, url_import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "url",
+                "url": "https://example.com/t19-list",
+                "metadata": {
+                    "sourceKey": "t19-source",
+                    "sourceName": "T19 Source",
+                    "curationKey": "t19-url",
+                    "editionKey": "initial",
+                    "title": "T19 URL",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{url_import}");
+    let url_import_id = url_import["id"].as_str().expect("url import id");
+    let (status, cancelled) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{url_import_id}/cancel"),
+            Some(&harness.token_a),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cancelled}");
+    let import_status: String =
+        sqlx::query_scalar("SELECT status FROM curation_import_run WHERE public_id = $1")
+            .bind(sqlx::types::Uuid::parse_str(url_import_id).expect("import uuid"))
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("import status");
+    assert_eq!(import_status, "cancelled");
+
+    harness.cleanup().await;
+}
