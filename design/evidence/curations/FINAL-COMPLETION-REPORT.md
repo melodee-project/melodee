@@ -76,7 +76,7 @@ current evidence state:
 | T21 | PASS | combined-entry split preserves parent rank |
 | T22 | PASS | top-global and missing-filtered Acclaim cohorts |
 | T23 | PASS | scheduled refresh draft and trusted refresh notification |
-| T24 | PASS | overlap intersection/union, planner and saved views; daily snapshot replay open |
+| T24 | PASS | overlap intersection/union, planner, saved views, daily progress snapshot and retained fulfillment cause |
 | T25 | PASS | portable, combined split, policy round-trip and post-merge reference split with redirect cleanup |
 
 T20 measured p50/p95 (100 warm samples each, debug in-process API, disposable

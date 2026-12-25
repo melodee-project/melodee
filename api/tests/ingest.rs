@@ -7356,6 +7356,22 @@ async fn watched_ingest_fulfills_wanted_curation_and_availability_reverses() {
         readers_completed,
         "Readers must complete after the watched ingest"
     );
+    let daily: (i64, i64, i64) = sqlx::query_as(
+        "SELECT p.target_count::bigint, p.available_count::bigint, p.missing_count::bigint FROM curation_daily_progress p \
+         JOIN curation c ON c.id = p.curation_id AND p.edition_id = c.active_edition_id \
+         WHERE c.title = 'Reader favourites' ORDER BY p.day DESC LIMIT 1",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("daily progress snapshot");
+    assert_eq!(daily, (3, 3, 0));
+    let event_cause: Option<String> = sqlx::query_scalar(
+        "SELECT cause FROM curation_fulfillment_event WHERE event_kind = 'wanted_fulfilled' ORDER BY id LIMIT 1",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("fulfillment cause");
+    assert!(event_cause.is_some(), "fulfillment cause must be retained");
     let completed: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM curation c WHERE c.state = 'active' \
          AND c.active_edition_id IS NOT NULL \
