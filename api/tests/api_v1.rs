@@ -25500,7 +25500,10 @@ async fn measure_requests(
 #[ignore = "T20 synthetic scale qualification; run explicitly"]
 #[allow(clippy::too_many_lines)]
 async fn curation_scale_qualification() {
+    use melodee_api::job_handlers::{AutoIngestHandler, LibraryHandlers};
+    use melodee_api::store::auto_ingest;
     use melodee_api::store::operations;
+    use melodee_domain::jobs::JobKind;
 
     let harness = Harness::create("curation-scale", 1, 1).await;
     operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
@@ -25702,10 +25705,6 @@ async fn curation_scale_qualification() {
     // Background ingest burst alongside the scaled read workload. Drop tagged
     // synthetic audio into the watcher's inbound tree, run the auto-ingest job
     // and poll the global Acclaim page while it runs.
-    use melodee_api::job_handlers::{AutoIngestHandler, LibraryHandlers};
-    use melodee_api::store::auto_ingest;
-    use melodee_domain::jobs::JobKind;
-
     let burst_at = Timestamp::from_millis(1_700_000_120_000);
     auto_ingest::ensure_volume_watchers(&harness.db.pool, burst_at)
         .await
@@ -25728,10 +25727,10 @@ async fn curation_scale_qualification() {
             ],
         );
     }
-    let volume = harness.space.volume.public_id().to_hyphenated().to_string();
+    let volume = harness.space.volume.public_id().to_hyphenated();
     let scan_payload = serde_json::json!({
         "action": "autoIngest",
-        "volume": volume,
+        "volume": &volume,
     })
     .to_string();
     let run_scan = async {
