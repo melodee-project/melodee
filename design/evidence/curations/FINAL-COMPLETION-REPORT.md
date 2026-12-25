@@ -95,7 +95,7 @@ populated database and restored 550,000 synthetic Tracks. Full details and plans
   rebuild are covered, and all measured route targets pass. The consolidated CSV
   export now streams with bounded buffers; the JSON report without a `limit`
   still materializes its page. The background ingest burst remains open.
-- The full `make check` passes at commit `4d11b25` (API, Admin UI, Auth UI, CLI;
+- The full `make check` passes at commit `bc6b963` (API, Admin UI, Auth UI, CLI;
   API 41 checks, CLI 18 checks, Admin UI 48 Playwright tests, 313 unit tests).
   Passing gates do not close the explicit S9 items or the T20 performance and
   deployment gaps.
