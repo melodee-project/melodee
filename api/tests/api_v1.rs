@@ -26647,3 +26647,155 @@ async fn curation_candidates_require_confirmation_and_rejections_survive() {
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // release-alias and artist-relationship candidates in one fixture
+async fn curation_candidate_reasons_cover_release_alias_and_artist_relationship() {
+    use melodee_api::store::operations;
+    use melodee_domain::public_id::{PublicId, kind};
+    use melodee_domain::text::search_key;
+
+    let harness = Harness::create("curation-candidate-reasons", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+    let (status, source) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-sources",
+            Some(&harness.token_a),
+            Some(json!({
+                "sourceKey": "reason-source",
+                "displayName": "Reason Source",
+                "provenanceKind": "editorial",
+                "trustedMaxDeltaPct": 10
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{source}");
+
+    let alias_release = insert_available_curation_release(
+        &harness.db.pool,
+        "Canonical Artist",
+        "Canonical Release",
+        1980,
+    )
+    .await;
+    let alias_key = search_key("Alternate Release").expect("alias key");
+    sqlx::query(
+        "INSERT INTO release_alias (public_id, release_id, name, name_key, scope) \
+         SELECT $2, r.id, 'Alternate Release', $3, 'test' FROM release r WHERE r.public_id = $1",
+    )
+    .bind(alias_release)
+    .bind(PublicId::<kind::Release>::generate().as_uuid())
+    .bind(alias_key.as_str())
+    .execute(&harness.db.pool)
+    .await
+    .expect("release alias");
+
+    let family_release = insert_available_curation_release(
+        &harness.db.pool,
+        "Family Artist",
+        "Family Release",
+        1980,
+    )
+    .await;
+    let band_member = PublicId::<kind::Artist>::generate().as_uuid();
+    let band_member_key = search_key("Band Member").expect("member key");
+    let band_member_id: i64 = sqlx::query_scalar(
+        "INSERT INTO artist (public_id, kind, display_name, name_key) \
+         VALUES ($1, 'person', 'Band Member', $2) RETURNING id",
+    )
+    .bind(band_member)
+    .bind(band_member_key.as_str())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("band member artist");
+    let family_artist_id: i64 =
+        sqlx::query_scalar("SELECT main_artist_id FROM release WHERE public_id = $1")
+            .bind(family_release)
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("family artist id");
+    sqlx::query(
+        "INSERT INTO artist_relationship \
+         (public_id, source_artist_id, target_artist_id, relationship_type, verification_status) \
+         VALUES ($1, $2, $3, 'member_of', 'verified')",
+    )
+    .bind(PublicId::<kind::ArtistRelationship>::generate().as_uuid())
+    .bind(band_member_id)
+    .bind(family_artist_id)
+    .execute(&harness.db.pool)
+    .await
+    .expect("artist relationship");
+
+    let (status, import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "paste",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | Canonical Artist | Alternate Release | 1980 |\n| 2 | Band Member | Family Release | 1980 |\n",
+                "metadata": {
+                    "sourceKey": "reason-source",
+                    "sourceName": "Reason Source",
+                    "curationKey": "reason-list",
+                    "editionKey": "initial",
+                    "title": "Reason List",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import}");
+    let import_id = import["id"].as_str().expect("import id");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+    let references: Vec<(String, sqlx::types::Uuid)> = sqlx::query_as(
+        "SELECT r.title, r.public_id FROM curation_reference r \
+         JOIN curation_entry_target t ON t.reference_id = r.id \
+         JOIN curation_entry e ON e.id = t.entry_id \
+         JOIN curation_edition ed ON ed.id = e.edition_id \
+         JOIN curation c ON c.id = ed.curation_id WHERE c.public_id = $1 ORDER BY r.title",
+    )
+    .bind(sqlx::types::Uuid::parse_str(curation_id).expect("curation uuid"))
+    .fetch_all(&harness.db.pool)
+    .await
+    .expect("references");
+    let mut reasons = Vec::new();
+    for (_, reference) in references {
+        let (status, detail) = harness
+            .json(
+                "GET",
+                &format!("/api/v1/admin/curation-references/{reference}"),
+                Some(&harness.token_a),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert!(
+            detail["releaseId"].is_null(),
+            "discovery-only candidates must not auto-link"
+        );
+        for candidate in detail["candidates"].as_array().expect("candidates") {
+            reasons.push(candidate["reason"].as_str().expect("reason").to_owned());
+        }
+    }
+    reasons.sort();
+    assert_eq!(reasons, ["artist_relationship", "release_alias"]);
+
+    harness.cleanup().await;
+}
