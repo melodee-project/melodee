@@ -279,7 +279,12 @@ pub async fn acclaim(
         .max(0);
     let limit = usize::try_from(limit_param(&pairs, 10, 100)?).unwrap_or(10);
 
-    let mut items = if scope == "global" {
+    let (mut items, total) = if scope == "global" {
+        let limit_clause = if include_boundary {
+            String::new()
+        } else {
+            format!(" LIMIT {limit}")
+        };
         let sql = format!(
             "SELECT r.public_id::text AS reference_id, r.preferred_artist, r.title, r.original_year, \
                     gs.score_micros, gs.rank, gs.curation_count::bigint AS curation_count, \
@@ -299,9 +304,33 @@ pub async fn acclaim(
                AND (NOT $4 OR ({MISSING_SQL})) \
                AND gs.curation_count >= $5 \
              ORDER BY gs.rank ASC NULLS LAST, gs.score_micros DESC, gs.curation_count DESC, \
-                      gs.best_rank ASC NULLS LAST, r.public_id"
+                      gs.best_rank ASC NULLS LAST, r.public_id{limit_clause}"
         );
-        sqlx::query(AssertSqlSafe(sql))
+        let count_sql = format!(
+            "SELECT count(*)::bigint FROM curation_global_summary gs \
+             JOIN curation_reference r ON r.id = gs.reference_id \
+             WHERE gs.generation_id = $1 AND gs.score_micros > 0 \
+               AND (cardinality($2::uuid[]) = 0 OR EXISTS ( \
+                    SELECT 1 FROM curation_contribution cc JOIN curation c ON c.id = cc.curation_id \
+                    WHERE cc.generation_id = gs.generation_id AND cc.reference_id = gs.reference_id \
+                      AND c.public_id = ANY($2::uuid[]))) \
+               AND ($3::text IS NULL OR EXISTS ( \
+                    SELECT 1 FROM curation_contribution cc JOIN curation c ON c.id = cc.curation_id \
+                    WHERE cc.generation_id = gs.generation_id AND cc.reference_id = gs.reference_id \
+                      AND lower(c.genre) = lower($3))) \
+               AND (NOT $4 OR ({MISSING_SQL})) \
+               AND gs.curation_count >= $5"
+        );
+        let total: i64 = sqlx::query_scalar(AssertSqlSafe(count_sql))
+            .bind(generation_id)
+            .bind(&selected)
+            .bind(genre)
+            .bind(missing)
+            .bind(min_support)
+            .fetch_one(api.pool())
+            .await
+            .map_err(sql_err)?;
+        let items = sqlx::query(AssertSqlSafe(sql))
             .bind(generation_id)
             .bind(&selected)
             .bind(genre)
@@ -315,7 +344,8 @@ pub async fn acclaim(
                 let rank: Option<i32> = row.get("rank");
                 acclaim_item(row, rank, 0)
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        (items, total)
     } else {
         let sql = format!(
             "WITH agg AS ( \
@@ -365,7 +395,8 @@ pub async fn acclaim(
             .into_iter()
             .map(|row| (row.reference_id, row.rank))
             .collect();
-        rows.iter()
+        let items = rows
+            .iter()
             .filter_map(|row| {
                 let missing_flag: bool = row.get("missing");
                 let genre_match: bool = row.get("genre_match");
@@ -382,10 +413,12 @@ pub async fn acclaim(
                     .and_then(|value| i32::try_from(*value).ok());
                 Some(acclaim_item(row, rank, 0))
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        let total = i64::try_from(items.len()).unwrap_or(i64::MAX);
+        (items, total)
     };
     sort_items(&mut items);
-    let cohort_size = i64::try_from(items.len()).unwrap_or(i64::MAX);
+    let cohort_size = total;
     for item in &mut items {
         let rank = item.rank.unwrap_or(0);
         if rank > 0
@@ -399,7 +432,6 @@ pub async fn acclaim(
             item.accolades.push("Top 1%".to_owned());
         }
     }
-    let total = i64::try_from(items.len()).unwrap_or(i64::MAX);
     items = boundary_extend(items, limit, include_boundary);
     Ok(Json(AcclaimReport {
         generation_id: generation_public_id,

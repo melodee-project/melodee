@@ -23,15 +23,18 @@ qualification. No production database, NAS or real media was touched.
 
 | Route | Samples | p50 ms | p95 ms | Target for review | Result |
 |---|---:|---:|---:|---:|---|
-| Global Acclaim, 50-row first page | 100 | 5491.907 | 5717.363 | ≤ 300 ms | **Missed** |
-| Consolidated missing report | 100 | 1985.575 | 2046.588 | ≤ 500 ms | **Missed** |
-| Curation detail | 100 | 2.262 | 2.804 | ≤ 300 ms | Met |
-| 37-card Release | 100 | 4.786 | 12.505 | ≤ 300 ms | Met |
-| Selected Acclaim over 20 Curations | 100 | 976.202 | 1009.687 | ≤ 1,000 ms | p50 met; p95 marginally missed |
+| Global Acclaim, 50-row first page | 100 | 523.748 | 555.709 | ≤ 300 ms | **Missed** |
+| Consolidated missing report | 100 | 2031.407 | 2088.094 | ≤ 500 ms | **Missed** |
+| Curation detail | 100 | 2.681 | 3.335 | ≤ 300 ms | Met |
+| 37-card Release | 100 | 5.255 | 11.071 | ≤ 300 ms | Met |
+| Selected Acclaim over 20 Curations | 100 | 630.390 | 657.990 | ≤ 1,000 ms | Met |
 
-These figures are from the finalized run at `/tmp/curation-scale3.log` on the
-same host/workload. Earlier runs produced 5847/6015 ms, 2154/2179 ms and
-1066/1084 ms respectively; the relative conclusion is stable.
+These figures are from the finalized run at `/tmp/curation-scale-t20opt.log` on
+the same host/workload. The pre-optimization run produced 5847/6015 ms for
+global, 2154/2179 ms for missing and 1066/1084 ms for selected. The global route
+now limits the page and computes the total separately, which reduced its p95
+from about 6.0 s to 0.56 s; selected moved below the 1 s target. The consolidated
+missing aggregation remains over target.
 
 ## Query plans
 
@@ -60,12 +63,13 @@ modes, a derived-data rebuild, or production upgrade/rollback.
 ## Explicit disposition
 
 The workload, plans, local backup/restore and the T20 route timings are recorded.
-The global Acclaim and consolidated missing review targets are not met at this
-scale. The explicit disposition is **not production-qualified for those routes**:
-the next change must push pagination/counts and status enrichment into SQL and
-avoid computing per-row correlated status expressions for the full 100,000-row
-population; the missing report needs either a maintained aggregate state or a
-covering/materialized summary. The selected-20 p95 is borderline (about 1.0 s).
+The global Acclaim target (≤300 ms) and consolidated missing target (≤500 ms)
+are still not met, though the global route improved from about 6.0 s to 0.56 s
+p95 after page limiting. The explicit disposition remains **not
+production-qualified for those routes**: the global count/filter query still
+costs about 0.5 s at this scale, and the missing report needs either a maintained
+aggregate state or a covering/materialized summary. Selected-20 now meets the
+1 s target at 0.66 s p95. No further optimization was made in this pass.
 No such optimization was made in this implementation pass, and no performance
 claim beyond the numbers above is made.
 
