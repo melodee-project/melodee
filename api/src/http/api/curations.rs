@@ -1359,7 +1359,9 @@ pub async fn create_import(
     Json(body): Json<CreateImportBody>,
 ) -> Result<Json<ImportCreatedDto>, ApiError> {
     use crate::curations::html::{HtmlOptions, parse_html};
-    use crate::curations::import::{parse_delimited, parse_markdown, parse_portable_json};
+    use crate::curations::import::{
+        parse_delimited, parse_markdown, parse_paste, parse_portable_json,
+    };
 
     let api = write_api(&state, &authenticated).await?;
     let actor = authenticated.account_public();
@@ -1430,8 +1432,14 @@ pub async fn create_import(
                 rows = parsed.rows;
                 diagnostics = parsed.diagnostics;
             }
-            "markdown" | "paste" => {
+            "markdown" => {
                 let parsed = parse_markdown(text.as_bytes())
+                    .map_err(|error| ApiError::bad_request("invalid_import", error.to_string()))?;
+                rows = parsed.rows;
+                diagnostics = parsed.diagnostics;
+            }
+            "paste" => {
+                let parsed = parse_paste(text.as_bytes())
                     .map_err(|error| ApiError::bad_request("invalid_import", error.to_string()))?;
                 rows = parsed.rows;
                 diagnostics = parsed.diagnostics;

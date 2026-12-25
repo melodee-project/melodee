@@ -11,6 +11,7 @@ const REFRESH_URL = "/api/v1/auth/refresh";
 const CSRF_COOKIE = "melodee_csrf";
 const CSRF_HEADER = "X-CSRF-Token";
 const MAX_REQUEST_ID = 128;
+const MAX_ERROR_DETAIL = 500;
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -28,11 +29,22 @@ function readCookie(name: string): string | null {
 }
 
 function requestId(response: Response): string | null {
-  const value = response.headers.get("x-request-id");
-  return value && value.length <= MAX_REQUEST_ID ? value : null;
+  const raw = response.headers.get("x-request-id");
+  if (!raw) return null;
+  const unique = Array.from(
+    new Set(
+      raw
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean),
+    ),
+  ).join(", ");
+  return unique && unique.length <= MAX_REQUEST_ID ? unique : null;
 }
 
-async function readErrorCode(response: Response): Promise<string> {
+async function readErrorPayload(
+  response: Response,
+): Promise<{ code: string; detail: string | null }> {
   try {
     const body: unknown = await response.json();
     if (
@@ -42,13 +54,25 @@ async function readErrorCode(response: Response): Promise<string> {
       typeof body.error === "object" &&
       body.error !== null
     ) {
-      const code = (body.error as { code?: unknown }).code;
-      if (typeof code === "string" && code.length <= 200) return code;
+      const errObj = body.error as { code?: unknown; message?: unknown };
+      const code =
+        typeof errObj.code === "string" && errObj.code.length <= 200
+          ? errObj.code
+          : `http_${response.status}`;
+      const rawMessage =
+        typeof errObj.message === "string" ? errObj.message.trim() : "";
+      const detail =
+        rawMessage.length > 0
+          ? rawMessage.length > MAX_ERROR_DETAIL
+            ? `${rawMessage.slice(0, MAX_ERROR_DETAIL - 1)}…`
+            : rawMessage
+          : null;
+      return { code, detail };
     }
   } catch {
     // Non-JSON error bodies are intentionally not surfaced.
   }
-  return `http_${response.status}`;
+  return { code: `http_${response.status}`, detail: null };
 }
 
 function assertAllowedUrl(url: string): void {
@@ -146,11 +170,12 @@ async function execute(
 
 async function ensureOk(response: Response): Promise<Response> {
   if (response.ok) return response;
-  const code = await readErrorCode(response);
+  const { code, detail } = await readErrorPayload(response);
   throw new ApiError({
     kind: "http",
     status: response.status,
     code,
+    detail,
     requestId: requestId(response),
   });
 }

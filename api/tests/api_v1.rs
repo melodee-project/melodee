@@ -24843,6 +24843,134 @@ async fn curation_xlsx_upload_is_parsed_in_memory_and_published() {
     harness.cleanup().await;
 }
 
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn curation_example_review_csv_and_chronological_html_import_via_http() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("curation-examples", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("grant admin_catalog");
+
+    let (status, csv_import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "csv",
+                "fileName": "review.csv",
+                "text": include_str!("../../design/curations/examples/review.csv"),
+                "metadata": {
+                    "sourceKey": "examples",
+                    "sourceName": "Example Fixtures",
+                    "curationKey": "review-csv",
+                    "editionKey": "initial",
+                    "title": "Review CSV",
+                    "classification": "editorial",
+                    "ordering": "ranked",
+                    "scoringSuggested": true,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{csv_import}");
+    let csv_import_id = csv_import["id"].as_str().expect("csv import id");
+    let (status, csv_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curation-imports/{csv_import_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{csv_detail}");
+    let csv_rows = csv_detail["rows"].as_array().expect("csv rows");
+    assert_eq!(csv_rows.len(), 3, "{csv_detail}");
+    assert_eq!(csv_rows[0]["printedArtist"], "North Window");
+    assert_eq!(csv_rows[2]["printedRelease"], "Blue, Again");
+    let csv_codes: Vec<&str> = csv_detail["diagnostics"]
+        .as_array()
+        .expect("csv diagnostics")
+        .iter()
+        .filter_map(|item| item["code"].as_str())
+        .collect();
+    assert!(csv_codes.contains(&"missing_artist"), "{csv_codes:?}");
+    assert!(csv_codes.contains(&"duplicate_position"), "{csv_codes:?}");
+    assert!(csv_codes.contains(&"invalid_rank"), "{csv_codes:?}");
+
+    let (status, html_import) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/curation-imports",
+            Some(&harness.token_a),
+            Some(json!({
+                "inputKind": "html",
+                "fileName": "chronological.html",
+                "text": include_str!("../../design/curations/examples/chronological.html"),
+                "metadata": {
+                    "sourceKey": "examples",
+                    "sourceName": "Example Fixtures",
+                    "curationKey": "chronological-html",
+                    "editionKey": "initial",
+                    "title": "Albums through time",
+                    "classification": "editorial",
+                    "ordering": "chronological",
+                    "scoringSuggested": false,
+                    "tags": [],
+                    "exclusions": []
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{html_import}");
+    let html_import_id = html_import["id"].as_str().expect("html import id");
+    let (status, html_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curation-imports/{html_import_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{html_detail}");
+    let html_rows = html_detail["rows"].as_array().expect("html rows");
+    assert_eq!(html_rows.len(), 2, "{html_detail}");
+    assert_eq!(html_rows[0]["printedArtist"], "The Beatles");
+    assert_eq!(html_rows[0]["printedRelease"], "The White Album");
+    assert_eq!(html_rows[0]["printedYear"], 1968);
+    assert_eq!(html_rows[0]["tier"], "Top 1000");
+    assert_eq!(html_rows[1]["printedArtist"], "September Grid");
+    assert_eq!(html_rows[1]["printedRelease"], "Pale Sunset");
+    assert_eq!(html_rows[1]["printedYear"], 1979);
+
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/curation-imports/{html_import_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({"expectedRevision": 1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let curation_id = applied["curationId"].as_str().expect("curation id");
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{curation_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["entryCount"], 2);
+
+    harness.cleanup().await;
+}
+
 async fn insert_available_curation_release(
     pool: &PgPool,
     artist: &str,

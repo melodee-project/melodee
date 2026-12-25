@@ -110,6 +110,32 @@ def replace_exact_or_regex(rel: str, pattern: str, replacement: str, count: int 
         write_text(rel, new_text)
 
 
+def update_compose_dev_build_arg(service: str, arg_name: str, new_value: str) -> None:
+    """Update a quoted build arg inside a specific service block of compose.dev.yaml."""
+    text = read_text("compose.dev.yaml")
+    block_match = re.search(
+        rf"^  {re.escape(service)}:[ \t]*\n(.*?)(?=^  [a-zA-Z0-9_-]+:[ \t]*$|^[^\s#]|\Z)",
+        text,
+        re.MULTILINE | re.DOTALL,
+    )
+    if not block_match:
+        raise RuntimeError(f"compose.dev.yaml: service {service!r} block not found")
+    block = block_match.group(1)
+    replacement = f'\\g<1>"{new_value}"'
+    new_block, n = re.subn(
+        rf'^(\s+{re.escape(arg_name)}:\s*)"[^"]+"',
+        replacement,
+        block,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    if n == 0:
+        raise RuntimeError(f"compose.dev.yaml: {service} build arg {arg_name!r} not found")
+    if new_block != block:
+        updated = text[: block_match.start(1)] + new_block + text[block_match.end(1) :]
+        write_text("compose.dev.yaml", updated)
+
+
 def compute_plan(
     target_version: str,
     components_arg: str,
@@ -192,7 +218,7 @@ def apply_cut(args: argparse.Namespace) -> int:
     write_text("api/VERSION", f"{new_api}\n")
     replace_exact_or_regex("api/Cargo.toml", r'^version = "[^"]+"', f'version = "{new_api}"', count=1)
     replace_exact_or_regex("api/Dockerfile", r"^ARG VERSION=[^\s]+", f"ARG VERSION={new_api}")
-    replace_exact_or_regex("compose.dev.yaml", r'VERSION: "[^"]+"', f'VERSION: "{new_api}"', count=1)
+    update_compose_dev_build_arg("api", "VERSION", new_api)
     replace_exact_or_regex(
         "api/README.md",
         r"\*\*API release baseline:\*\* [0-9]+\.[0-9]+\.[0-9]+",
@@ -204,16 +230,19 @@ def apply_cut(args: argparse.Namespace) -> int:
         write_text("admin-ui/VERSION", f"{new_admin}\n")
         update_npm_package_versions("admin-ui", new_admin)
         replace_exact_or_regex("admin-ui/Dockerfile", r'^ARG APP_VERSION="[^"]+"', f'ARG APP_VERSION="{new_admin}"')
+        update_compose_dev_build_arg("admin-ui", "APP_VERSION", new_admin)
 
     if comps["auth-ui"]["changed"]:
         write_text("auth-ui/VERSION", f"{new_auth}\n")
         update_npm_package_versions("auth-ui", new_auth)
         replace_exact_or_regex("auth-ui/Dockerfile", r'^ARG APP_VERSION="[^"]+"', f'ARG APP_VERSION="{new_auth}"')
+        update_compose_dev_build_arg("auth-ui", "APP_VERSION", new_auth)
 
     if comps["cli"]["changed"]:
         write_text("cli/VERSION", f"{new_cli}\n")
         replace_exact_or_regex("cli/Cargo.toml", r'^version = "[^"]+"', f'version = "{new_cli}"', count=1)
         replace_exact_or_regex("cli/Dockerfile", r"^ARG VERSION=[^\s]+", f"ARG VERSION={new_cli}")
+        update_compose_dev_build_arg("cli", "VERSION", new_cli)
 
     # 2. Update versions.lock.json source versions (preserve existing digests)
     lock_path = ROOT / "versions.lock.json"

@@ -12,5 +12,5 @@ pub use html::{HtmlDocument, HtmlOptions, parse_html};
 pub use import::{
     CreditOrder, Diagnostic, DraftRow, ImportError, ImportMetadata, ParsedEnvelope,
     PortableCuration, PortableEntry, PortableTarget, parse_delimited, parse_markdown,
-    parse_portable_json, parse_workbook,
+    parse_paste, parse_portable_json, parse_workbook,
 };

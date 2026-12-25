@@ -128,7 +128,7 @@ services:
     build:
       context: ${MELODEE_AUTH_UI_SRC:-./auth-ui}
       args:
-        APP_VERSION: "2026.11.0-rc.0"
+        APP_VERSION: "2026.12.4"
         SOURCE_REVISION: ${MELODEE_SOURCE_REVISION:-unrecorded}
         SOURCE_DIRTY: ${MELODEE_SOURCE_DIRTY:-unrecorded}
         SOURCE_SHA256: ${MELODEE_SOURCE_SHA256:-unrecorded}
@@ -160,7 +160,7 @@ services:
     build:
       context: ${MELODEE_ADMIN_UI_SRC:-./admin-ui}
       args:
-        APP_VERSION: "2026.11.0-rc.0"
+        APP_VERSION: "2026.12.13"
         SOURCE_REVISION: ${MELODEE_SOURCE_REVISION:-unrecorded}
         SOURCE_DIRTY: ${MELODEE_SOURCE_DIRTY:-unrecorded}
         SOURCE_SHA256: ${MELODEE_SOURCE_SHA256:-unrecorded}
@@ -248,7 +248,7 @@ services:
       additional_contexts:
         melodee-metadata: ${MELODEE_METADATA_SRC:-./shared/melodee-metadata}
       args:
-        VERSION: "2026.11.0-rc.1"
+        VERSION: "2026.12.13"
         SOURCE_REVISION: ${MELODEE_SOURCE_REVISION:-unrecorded}
         SOURCE_DIRTY: ${MELODEE_SOURCE_DIRTY:-unrecorded}
         SOURCE_SHA256: ${MELODEE_SOURCE_SHA256:-unrecorded}

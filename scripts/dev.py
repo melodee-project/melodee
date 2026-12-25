@@ -147,6 +147,14 @@ def run(
 
 def compose(*args: str, capture: bool = False, check: bool = True,
             env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    # Ambient shell credentials (e.g., from another Melodee instance) must not
+    # override dev.env via Docker Compose's process-environment precedence.
+    child_env = dict(os.environ if env is None else env)
+    if ENV_FILE.exists():
+        dev_values = read_env()
+        for key in ("MELODEE_DB_PASSWORD", "MELODEE_APP_DB_PASSWORD"):
+            if key in dev_values:
+                child_env[key] = dev_values[key]
     return run(
         [
             "docker",
@@ -161,7 +169,7 @@ def compose(*args: str, capture: bool = False, check: bool = True,
         ],
         capture=capture,
         check=check,
-        env=env,
+        env=child_env,
     )
 
 
@@ -190,7 +198,12 @@ def port_free(port: int) -> bool:
 def running_services() -> set[str]:
     if not ENV_FILE.exists():
         return set()
-    result = compose("ps", "--status", "running", "--services", capture=True, check=False)
+    # Include restarting project containers because they still hold published
+    # host ports while failing to start and must not trip require_ports().
+    result = compose(
+        "ps", "--status", "running", "--status", "restarting", "--services",
+        capture=True, check=False,
+    )
     return {line.strip() for line in result.stdout.splitlines() if line.strip()}
 
 

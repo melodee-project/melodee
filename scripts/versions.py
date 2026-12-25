@@ -40,6 +40,23 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
+def compose_dev_build_arg(compose_dev: str, service: str, arg_name: str) -> str | None:
+    """Return the quoted build arg value for a service in compose.dev.yaml."""
+    block_match = re.search(
+        rf"^  {re.escape(service)}:[ \t]*\n(.*?)(?=^  [a-zA-Z0-9_-]+:[ \t]*$|^[^\s#]|\Z)",
+        compose_dev,
+        re.MULTILINE | re.DOTALL,
+    )
+    if not block_match:
+        return None
+    arg_match = re.search(
+        rf'^\s+{re.escape(arg_name)}:\s*"([^"]+)"',
+        block_match.group(1),
+        re.MULTILINE,
+    )
+    return arg_match.group(1) if arg_match else None
+
+
 def check() -> list[str]:
     problems: list[str] = []
     version = read(ROOT / "VERSION")
@@ -83,16 +100,21 @@ def check() -> list[str]:
     workspace = re.search(r'^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"', manifest, re.MULTILINE | re.DOTALL)
     if not workspace or workspace.group(1) != api_version:
         problems.append(f"api Cargo [workspace.package] version does not match api VERSION {api_version}")
-    # The disposable dev stack pins the API image build arg separately from the
-    # component VERSION; drift here fails the compose build at image time.
+    # The disposable dev stack pins each component image build arg separately
+    # from its component VERSION; drift here fails the compose build at image time.
     compose_dev = (ROOT / "compose.dev.yaml").read_text(encoding="utf-8")
-    compose_version = re.search(r'VERSION:\s*"([^"]+)"', compose_dev)
-    if not compose_version or compose_version.group(1) != api_version:
-        problems.append(
-            "compose.dev.yaml api build VERSION "
-            f"{compose_version.group(1) if compose_version else 'missing'!r} "
-            f"!= api VERSION {api_version}"
-        )
+    for service, arg_name, expected in (
+        ("api", "VERSION", api_version),
+        ("auth-ui", "APP_VERSION", read(ROOT / "auth-ui/VERSION")),
+        ("admin-ui", "APP_VERSION", read(ROOT / "admin-ui/VERSION")),
+        ("cli", "VERSION", read(ROOT / "cli/VERSION")),
+    ):
+        found = compose_dev_build_arg(compose_dev, service, arg_name)
+        if found != expected:
+            problems.append(
+                f"compose.dev.yaml {service} build {arg_name} "
+                f"{found or 'missing'!r} != {service} VERSION {expected}"
+            )
     contract = json.loads((ROOT / "api/openapi/v1/openapi.json").read_text(encoding="utf-8"))
     if contract.get("info", {}).get("version") != api_version:
         problems.append(f"OpenAPI info.version {contract.get('info', {}).get('version')} != api VERSION {api_version}")

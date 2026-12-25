@@ -845,6 +845,19 @@ pub fn parse_portable_json(bytes: &[u8]) -> Result<ParsedEnvelope, ImportError> 
     })
 }
 
+const ARTIST_HEADERS: &[&str] = &["artist", "artist credit", "band", "performer"];
+const RELEASE_HEADERS: &[&str] = &[
+    "release",
+    "title",
+    "release title",
+    "album",
+    "album title",
+    "record",
+];
+const YEAR_HEADERS: &[&str] = &["year", "original year", "released", "release year"];
+const RANK_HEADERS: &[&str] = &["rank", "published rank", "#"];
+const POSITION_HEADERS: &[&str] = &["position", "pos", "source position"];
+
 fn header_key(value: &str) -> String {
     value
         .trim()
@@ -861,6 +874,81 @@ fn column_index(headers: &[String], names: &[&str]) -> Option<usize> {
             .iter()
             .any(|name| header_key(header) == header_key(name))
     })
+}
+
+fn has_recognized_headers(headers: &[String]) -> bool {
+    column_index(headers, ARTIST_HEADERS).is_some()
+        || column_index(headers, RELEASE_HEADERS).is_some()
+}
+
+fn recognized_header_count(headers: &[String]) -> usize {
+    [
+        ARTIST_HEADERS,
+        RELEASE_HEADERS,
+        YEAR_HEADERS,
+        RANK_HEADERS,
+        POSITION_HEADERS,
+    ]
+    .into_iter()
+    .filter(|group| column_index(headers, group).is_some())
+    .count()
+}
+
+fn parse_header_line(line: &str, delimiter: u8) -> Option<Vec<String>> {
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(delimiter)
+        .has_headers(false)
+        .flexible(true)
+        .from_reader(line.as_bytes());
+    let record = reader.records().next()?.ok()?;
+    Some(record.iter().map(|cell| cell.trim().to_owned()).collect())
+}
+
+fn detect_delimiter(first_line: &str, preferred: u8) -> u8 {
+    if let Some(headers) = parse_header_line(first_line, preferred)
+        && headers.len() >= 2
+        && has_recognized_headers(&headers)
+    {
+        return preferred;
+    }
+    let mut best: Option<(usize, usize, u8)> = None;
+    for candidate in [b',', b'\t', b'|', b';'] {
+        if let Some(headers) = parse_header_line(first_line, candidate)
+            && headers.len() >= 2
+            && has_recognized_headers(&headers)
+        {
+            let score = recognized_header_count(&headers);
+            let cols = headers.len();
+            if best.is_none_or(|(best_score, best_cols, _)| {
+                (score, cols) > (best_score, best_cols)
+            }) {
+                best = Some((score, cols, candidate));
+            }
+        }
+    }
+    best.map_or(preferred, |(_, _, delimiter)| delimiter)
+}
+
+fn strip_leading_blank_lines(text: &str) -> &str {
+    let mut rest = text;
+    while let Some(newline) = rest.find('\n') {
+        if rest[..newline].trim().is_empty() {
+            rest = &rest[newline + 1..];
+        } else {
+            break;
+        }
+    }
+    rest
+}
+
+fn truncate_preview(value: &str, max_chars: usize) -> String {
+    let mut chars = value.chars();
+    let preview: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{preview}…")
+    } else {
+        preview
+    }
 }
 
 fn parse_optional_i32(value: &str) -> Result<Option<i32>, std::num::ParseIntError> {
@@ -895,43 +983,53 @@ fn values_to_row(
             .trim()
             .to_owned()
     };
-    let source_position =
-        if let Ok(position) = parse_optional_i32(&get(&["position", "pos", "source position"])) {
-            position
-        } else {
-            diagnostics.push(Diagnostic::new(
-                "invalid_position",
-                Some(line),
-                Some("position"),
-                "position is not an integer",
-            ));
-            None
-        };
-    let source_rank = if let Ok(rank) = parse_optional_i32(&get(&["rank", "published rank"])) {
+    let raw_position = get(POSITION_HEADERS);
+    let source_position = if let Ok(position) = parse_optional_i32(&raw_position) {
+        position
+    } else {
+        diagnostics.push(Diagnostic::new(
+            "invalid_position",
+            Some(line),
+            Some("position"),
+            format!(
+                "position '{}' is not an integer",
+                truncate_preview(&raw_position, 40)
+            ),
+        ));
+        None
+    };
+    let raw_rank = get(RANK_HEADERS);
+    let source_rank = if let Ok(rank) = parse_optional_i32(&raw_rank) {
         rank
     } else {
         diagnostics.push(Diagnostic::new(
             "invalid_rank",
             Some(line),
             Some("rank"),
-            "rank is not an integer",
+            format!(
+                "rank '{}' is not an integer",
+                truncate_preview(&raw_rank, 40)
+            ),
         ));
         None
     };
-    let printed_year =
-        if let Ok(year) = parse_optional_i16(&get(&["year", "original year", "released"])) {
-            year
-        } else {
-            diagnostics.push(Diagnostic::new(
-                "invalid_year",
-                Some(line),
-                Some("year"),
-                "year is not an integer",
-            ));
-            None
-        };
-    let printed_artist = get(&["artist", "artist credit"]);
-    let printed_release = get(&["release", "title", "release title"]);
+    let raw_year = get(YEAR_HEADERS);
+    let printed_year = if let Ok(year) = parse_optional_i16(&raw_year) {
+        year
+    } else {
+        diagnostics.push(Diagnostic::new(
+            "invalid_year",
+            Some(line),
+            Some("year"),
+            format!(
+                "year '{}' is not a valid integer",
+                truncate_preview(&raw_year, 40)
+            ),
+        ));
+        None
+    };
+    let printed_artist = get(ARTIST_HEADERS);
+    let printed_release = get(RELEASE_HEADERS);
     let raw = get(&["raw", "excerpt", "evidence"]);
     let raw_excerpt = if raw.is_empty() {
         values
@@ -996,8 +1094,7 @@ fn rows_from_table(
     data_rows: &[Vec<String>],
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Vec<DraftRow> {
-    let has_position_column =
-        column_index(header, &["position", "pos", "source position"]).is_some();
+    let has_position_column = column_index(header, POSITION_HEADERS).is_some();
     let mut rows = Vec::new();
     for (index, values) in data_rows.iter().enumerate() {
         if values.iter().all(|value| value.trim().is_empty()) {
@@ -1023,21 +1120,28 @@ fn rows_from_table(
     rows
 }
 
-/// Parse CSV or TSV text. The first record supplies column names; unknown
-/// columns are retained as evidence but ignored for typed fields.
+/// Parse delimited text (CSV, TSV, pipe- or semicolon-delimited). The first
+/// non-blank record supplies column names; unknown columns are retained as
+/// evidence but ignored for typed fields.
 ///
 /// # Errors
-/// Returns an error for invalid UTF-8, a missing header, an unusable record or
-/// an over-limit input.
+/// Returns an error for invalid UTF-8, empty input, missing or unrecognized
+/// headers, missing data rows, malformed records, or an over-limit input.
 pub fn parse_delimited(bytes: &[u8], delimiter: u8) -> Result<ParsedEnvelope, ImportError> {
     check_size(bytes)?;
     let bytes = strip_bom(bytes);
-    std::str::from_utf8(bytes).map_err(|_| ImportError::InvalidUtf8)?;
+    let text = std::str::from_utf8(bytes).map_err(|_| ImportError::InvalidUtf8)?;
+    if text.trim().is_empty() {
+        return Err(ImportError::Empty);
+    }
+    let trimmed = strip_leading_blank_lines(text);
+    let first_line = trimmed.lines().next().unwrap_or("");
+    let effective_delimiter = detect_delimiter(first_line, delimiter);
     let mut reader = csv::ReaderBuilder::new()
-        .delimiter(delimiter)
+        .delimiter(effective_delimiter)
         .has_headers(true)
         .flexible(true)
-        .from_reader(bytes);
+        .from_reader(trimmed.as_bytes());
     let headers = reader
         .headers()
         .map_err(|error| ImportError::InvalidDelimited(error.to_string()))?
@@ -1048,6 +1152,22 @@ pub fn parse_delimited(bytes: &[u8], delimiter: u8) -> Result<ParsedEnvelope, Im
         return Err(ImportError::InvalidDelimited(
             "the header row is empty".to_owned(),
         ));
+    }
+    if !has_recognized_headers(&headers) {
+        let found = headers
+            .iter()
+            .map(|header| header.trim())
+            .filter(|header| !header.is_empty())
+            .map(|header| truncate_preview(header, 40))
+            .collect::<Vec<_>>();
+        let found_list = if found.is_empty() {
+            "(empty)".to_owned()
+        } else {
+            found.join(", ")
+        };
+        return Err(ImportError::InvalidDelimited(format!(
+            "no recognized Curation columns in header ({found_list}); expected columns such as Artist and Release (or Album), optionally Rank, Position, Year, separated by ',', '\\t', '|', or ';'"
+        )));
     }
     let mut diagnostics = Vec::new();
     let mut data_rows = Vec::new();
@@ -1065,6 +1185,11 @@ pub fn parse_delimited(bytes: &[u8], delimiter: u8) -> Result<ParsedEnvelope, Im
         data_rows.push(record.iter().map(str::to_owned).collect::<Vec<_>>());
     }
     let mut rows = rows_from_table(&headers, &data_rows, &mut diagnostics);
+    if rows.is_empty() {
+        return Err(ImportError::InvalidDelimited(
+            "the delimited input has a header row but no data rows".to_owned(),
+        ));
+    }
     duplicate_position_diagnostics(&mut rows, &mut diagnostics);
     apply_row_diagnostics_to_rows(&mut rows, &diagnostics);
     Ok(ParsedEnvelope {
@@ -1072,6 +1197,47 @@ pub fn parse_delimited(bytes: &[u8], delimiter: u8) -> Result<ParsedEnvelope, Im
         rows,
         diagnostics,
     })
+}
+
+/// Parse pasted Curation text. Accepts Markdown tables, Markdown lists, or
+/// delimited tables (`|`, `\t`, `,`, `;`) with recognized header columns even
+/// when no Markdown separator line is present.
+///
+/// # Errors
+/// Returns an error for invalid UTF-8, empty input, over-limit input, or text
+/// that contains neither a recognized delimited table nor a Markdown table/list.
+pub fn parse_paste(bytes: &[u8]) -> Result<ParsedEnvelope, ImportError> {
+    check_size(bytes)?;
+    let text = std::str::from_utf8(strip_bom(bytes)).map_err(|_| ImportError::InvalidUtf8)?;
+    if text.trim().is_empty() {
+        return Err(ImportError::Empty);
+    }
+    let trimmed = strip_leading_blank_lines(text);
+    let mut lines = trimmed.lines();
+    let first_line = lines.next().unwrap_or("");
+    let second_line = lines.next();
+    if first_line.contains('|') && second_line.is_some_and(is_table_separator) {
+        return parse_markdown(bytes);
+    }
+    let mut best: Option<(usize, usize, u8)> = None;
+    for candidate in [b'|', b'\t', b',', b';'] {
+        if let Some(headers) = parse_header_line(first_line, candidate)
+            && headers.len() >= 2
+            && has_recognized_headers(&headers)
+        {
+            let score = recognized_header_count(&headers);
+            let cols = headers.len();
+            if best.is_none_or(|(best_score, best_cols, _)| {
+                (score, cols) > (best_score, best_cols)
+            }) {
+                best = Some((score, cols, candidate));
+            }
+        }
+    }
+    if let Some((_, _, delimiter)) = best {
+        return parse_delimited(trimmed.as_bytes(), delimiter);
+    }
+    parse_markdown(bytes)
 }
 
 fn split_table_row(line: &str) -> Vec<String> {
@@ -1250,7 +1416,7 @@ pub fn parse_markdown(bytes: &[u8]) -> Result<ParsedEnvelope, ImportError> {
     };
     if rows.is_empty() {
         return Err(ImportError::Unsupported(
-            "the Markdown input contains no Curation table or list rows".to_owned(),
+            "no Curation table or list rows were found; provide a delimited table with headers (such as 'Rank | Artist | Release | Year', CSV, or TSV), a Markdown table, or a bulleted list ('- Artist — Release (Year)')".to_owned(),
         ));
     }
     duplicate_position_diagnostics(&mut rows, &mut diagnostics);
@@ -1374,7 +1540,7 @@ mod tests {
 
     #[test]
     fn csv_preserves_quotes_unicode_and_reports_bad_rows() {
-        let csv = b"Position,Rank,Artist,Release,Year\n1,1,North Window,Paper Satellites,1980\n2,2,,Signal Fires,1980\n2,-1,Glass Harbour,\"Blue, Again\",\n";
+        let csv = include_str!("../../../design/curations/examples/review.csv").as_bytes();
         let parsed = parse_delimited(csv, b',').expect("parse");
         assert_eq!(parsed.rows.len(), 3);
         assert_eq!(parsed.rows[2].printed_release, "Blue, Again");
@@ -1545,5 +1711,80 @@ mod tests {
     fn oversized_and_empty_inputs_fail_closed() {
         assert!(matches!(parse_portable_json(b""), Err(ImportError::Empty)));
         assert!(matches!(parse_markdown(b"   "), Err(ImportError::Empty)));
+        assert!(matches!(parse_delimited(b" \n ", b','), Err(ImportError::Empty)));
+        assert!(matches!(parse_paste(b"  \r\n "), Err(ImportError::Empty)));
+    }
+
+    #[test]
+    fn paste_accepts_pipe_delimited_table_without_markdown_separator() {
+        let text = "\nRank|Artist|Release|Year\n1|Dream Theater|Scenes from a Memory|1999\n55|Opeth|Deliverance & Damnation|2002-2003\n100|Redemption|Fullness of Time|2005\n";
+        let parsed = parse_paste(text.as_bytes()).expect("parse pipe paste");
+        assert_eq!(parsed.rows.len(), 3);
+        assert_eq!(parsed.rows[0].source_rank, Some(1));
+        assert_eq!(parsed.rows[0].printed_artist, "Dream Theater");
+        assert_eq!(parsed.rows[0].printed_release, "Scenes from a Memory");
+        assert_eq!(parsed.rows[0].printed_year, Some(1999));
+        assert_eq!(parsed.rows[1].source_rank, Some(55));
+        assert_eq!(parsed.rows[1].printed_year, None);
+        assert!(parsed.diagnostics.iter().any(|item| {
+            item.code == "invalid_year" && item.message.contains("2002-2003")
+        }));
+    }
+
+    #[test]
+    fn delimited_auto_detects_semicolon_and_album_alias() {
+        let text = "\nRank;Band;Album;Release Year\n1;Symphony X;The Divine Wings Of Tragedy;1997\n";
+        let parsed = parse_delimited(text.as_bytes(), b',').expect("parse semicolon");
+        assert_eq!(parsed.rows.len(), 1);
+        assert_eq!(parsed.rows[0].source_rank, Some(1));
+        assert_eq!(parsed.rows[0].printed_artist, "Symphony X");
+        assert_eq!(parsed.rows[0].printed_release, "The Divine Wings Of Tragedy");
+        assert_eq!(parsed.rows[0].printed_year, Some(1997));
+    }
+
+    #[test]
+    fn delimited_rejects_unrecognized_headers_and_header_only_input_with_hints() {
+        let bad_headers = parse_delimited(b"Foo,Bar\n1,2\n", b',').unwrap_err();
+        assert!(matches!(bad_headers, ImportError::InvalidDelimited(_)));
+        let msg = bad_headers.to_string();
+        assert!(msg.contains("Foo, Bar"), "{msg}");
+        assert!(msg.contains("Artist"), "{msg}");
+
+        let header_only = parse_delimited(b"Rank,Artist,Release,Year\n", b',').unwrap_err();
+        assert!(matches!(header_only, ImportError::InvalidDelimited(_)));
+        assert!(header_only.to_string().contains("no data rows"));
+    }
+
+    #[test]
+    fn delimited_and_paste_resolve_reordered_rank_album_artist_year_headers() {
+        let csv = concat!(
+            "Rank,Album,Artist,Year\n",
+            "23,\"Light Of Day, Day Of Darkness\",Green Carnation,2001\n",
+            "55,Deliverance & Damnation,Opeth,2002-2003\n",
+            "59,\"10,000 Days\",Tool,2006\n",
+        );
+        for parsed in [
+            parse_delimited(csv.as_bytes(), b',').expect("parse csv"),
+            parse_paste(csv.as_bytes()).expect("parse paste csv"),
+        ] {
+            assert_eq!(parsed.rows.len(), 3);
+            assert_eq!(parsed.rows[0].source_rank, Some(23));
+            assert_eq!(parsed.rows[0].printed_release, "Light Of Day, Day Of Darkness");
+            assert_eq!(parsed.rows[0].printed_artist, "Green Carnation");
+            assert_eq!(parsed.rows[0].printed_year, Some(2001));
+
+            assert_eq!(parsed.rows[1].source_rank, Some(55));
+            assert_eq!(parsed.rows[1].printed_release, "Deliverance & Damnation");
+            assert_eq!(parsed.rows[1].printed_artist, "Opeth");
+            assert_eq!(parsed.rows[1].printed_year, None);
+            assert!(parsed.diagnostics.iter().any(|item| {
+                item.code == "invalid_year" && item.message.contains("2002-2003")
+            }));
+
+            assert_eq!(parsed.rows[2].source_rank, Some(59));
+            assert_eq!(parsed.rows[2].printed_release, "10,000 Days");
+            assert_eq!(parsed.rows[2].printed_artist, "Tool");
+            assert_eq!(parsed.rows[2].printed_year, Some(2006));
+        }
     }
 }

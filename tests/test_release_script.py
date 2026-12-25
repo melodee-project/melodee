@@ -21,6 +21,7 @@ def load_module(name: str, path: Path):
 
 release = load_module("melodee_release_script", SCRIPTS / "release.py")
 system_mod = load_module("melodee_system_update_test", SCRIPTS / "system.py")
+versions_mod = load_module("melodee_versions_script", SCRIPTS / "versions.py")
 
 
 class ReleaseScriptTests(unittest.TestCase):
@@ -72,6 +73,27 @@ class ReleaseScriptTests(unittest.TestCase):
             self.assertIn("MELODEE_API_IMAGE=ghcr.io/melodee-project/melodee-api:1.19.0@sha256:" + "a" * 64, text)
             self.assertIn("MELODEE_AUTH_UI_IMAGE=ghcr.io/melodee-project/melodee-auth-ui:2026.12.3@sha256:" + "c" * 64, text)
             self.assertEqual(env_path.stat().st_mode & 0o777, 0o600)
+
+    def test_compose_dev_build_arg_extracts_per_service_values(self) -> None:
+        compose_dev = (ROOT / "compose.dev.yaml").read_text(encoding="utf-8")
+        self.assertEqual(
+            versions_mod.compose_dev_build_arg(compose_dev, "api", "VERSION"),
+            (ROOT / "api" / "VERSION").read_text(encoding="utf-8").strip(),
+        )
+        self.assertEqual(
+            versions_mod.compose_dev_build_arg(compose_dev, "auth-ui", "APP_VERSION"),
+            (ROOT / "auth-ui" / "VERSION").read_text(encoding="utf-8").strip(),
+        )
+        self.assertEqual(
+            versions_mod.compose_dev_build_arg(compose_dev, "admin-ui", "APP_VERSION"),
+            (ROOT / "admin-ui" / "VERSION").read_text(encoding="utf-8").strip(),
+        )
+        self.assertEqual(
+            versions_mod.compose_dev_build_arg(compose_dev, "cli", "VERSION"),
+            (ROOT / "cli" / "VERSION").read_text(encoding="utf-8").strip(),
+        )
+        self.assertIsNone(versions_mod.compose_dev_build_arg(compose_dev, "missing-svc", "VERSION"))
+        self.assertIsNone(versions_mod.compose_dev_build_arg(compose_dev, "api", "MISSING_ARG"))
 
 
 if __name__ == "__main__":
