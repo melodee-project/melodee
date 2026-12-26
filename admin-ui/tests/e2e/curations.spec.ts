@@ -309,4 +309,40 @@ test.describe("curation management and reports", () => {
     await expect.poll(() => reconcilePayload).toEqual({ preview: false });
     await expect(page.getByText(/Recheck (started|complete)/)).toBeVisible();
   });
+
+  test("curations index recheck missing button triggers reconciliation for curations with missing releases", async ({
+    page,
+  }) => {
+    let reconcilePayload: Record<string, unknown> | null = null;
+    await page.route("**/api/v1/admin/curations", async (route) => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      if (Array.isArray(payload) && payload.length > 0) {
+        payload[0].missing = 4;
+      }
+      await route.fulfill({ response, json: payload });
+    });
+    await page.route("**/api/v1/admin/curations/reconcile", async (route) => {
+      reconcilePayload = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          mode: "reconcile",
+          preview: false,
+          activeCurations: 1,
+          jobId: "01930000-0000-7000-8000-000000009998",
+        }),
+      });
+    });
+
+    await go(page, "/library/curations");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Curations" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Recheck missing" }).click();
+
+    await expect.poll(() => reconcilePayload).toEqual({ preview: false });
+    await expect(page.getByText(/Recheck (started|complete)/)).toBeVisible();
+  });
 });

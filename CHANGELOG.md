@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Added a **Recheck missing** action on the Admin UI Curation detail page to enqueue catalog and alias reconciliation (`POST /api/v1/admin/curations/reconcile`) and refresh the view (`ADR-0106`, `ADR-0109`).
+- Added a **Recheck missing** action on both the Admin UI Curations index (`/library/curations`) and Curation detail pages to enqueue catalog and alias reconciliation (`POST /api/v1/admin/curations/reconcile`) and refresh the view (`ADR-0106`, `ADR-0109`).
 - Added a **Link to catalog Release** search/UUID picker dialog in the Admin UI (accessible from Curation detail rows/cards and the Curation Reference page) so operators can manually link a missing or mis-matched Curation entry to any catalog Release, automatically adding missing `curation`-scoped Artist and Release aliases when the Curation text differs from the catalog Artist name or Release title (`ADR-0098`, `ADR-0106`, `ADR-0109`).
 
 ### Changed
