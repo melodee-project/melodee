@@ -303,8 +303,10 @@ pub async fn unlink_reference(
 ///
 /// A strong Release Group identifier wins; otherwise one uniquely identified Artist
 /// (exact normalized name or `artist_alias`) and one uniquely identified live Release
-/// (exact normalized title or `release_alias`) with a known matching original year must
-/// identify one live Release. Ambiguity and unknown years remain for review.
+/// (exact normalized title or `release_alias`) must identify one live Release. When
+/// `original_year` is present, the Release's original year must match; when
+/// `original_year` is absent, a single unambiguous non-retired Release for that Artist
+/// still links, while multiple matching Releases remain for review.
 #[allow(clippy::too_many_lines)]
 async fn auto_match_references_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -348,7 +350,7 @@ async fn auto_match_references_in_tx(
             } else {
                 None
             }
-        } else if let Some(year) = year {
+        } else {
             let artist_ids: Vec<i64> = if let Some(mb_artist) = mb_artist {
                 sqlx::query_scalar(
                     "SELECT artist_id FROM artist_external_identifier \
@@ -375,20 +377,35 @@ async fn auto_match_references_in_tx(
                 continue;
             }
             let artist_id = artist_ids[0];
-            let rows = sqlx::query(
-                "SELECT r.id, r.public_id, r.main_artist_id FROM release r \
-                 WHERE r.main_artist_id = $2 AND r.original_year = $3 \
-                   AND r.retired_at IS NULL \
-                   AND (r.title_key = $1 OR EXISTS ( \
-                        SELECT 1 FROM release_alias ra \
-                        WHERE ra.release_id = r.id AND ra.name_key = $1)) \
-                 ORDER BY r.id LIMIT 2",
-            )
-            .bind(&title_key)
-            .bind(artist_id)
-            .bind(year)
-            .fetch_all(&mut **tx)
-            .await?;
+            let rows = if let Some(year) = year {
+                sqlx::query(
+                    "SELECT r.id, r.public_id, r.main_artist_id FROM release r \
+                     WHERE r.main_artist_id = $2 AND r.original_year = $3 \
+                       AND r.retired_at IS NULL \
+                       AND (r.title_key = $1 OR EXISTS ( \
+                            SELECT 1 FROM release_alias ra \
+                            WHERE ra.release_id = r.id AND ra.name_key = $1)) \
+                     ORDER BY r.id LIMIT 2",
+                )
+                .bind(&title_key)
+                .bind(artist_id)
+                .bind(year)
+                .fetch_all(&mut **tx)
+                .await?
+            } else {
+                sqlx::query(
+                    "SELECT r.id, r.public_id, r.main_artist_id FROM release r \
+                     WHERE r.main_artist_id = $2 AND r.retired_at IS NULL \
+                       AND (r.title_key = $1 OR EXISTS ( \
+                            SELECT 1 FROM release_alias ra \
+                            WHERE ra.release_id = r.id AND ra.name_key = $1)) \
+                     ORDER BY r.id LIMIT 2",
+                )
+                .bind(&title_key)
+                .bind(artist_id)
+                .fetch_all(&mut **tx)
+                .await?
+            };
             if rows.len() == 1 {
                 let row = &rows[0];
                 Some((
@@ -399,8 +416,6 @@ async fn auto_match_references_in_tx(
             } else {
                 None
             }
-        } else {
-            None
         };
         let Some((release_id, release_public_id, main_artist_id)) = candidate else {
             continue;

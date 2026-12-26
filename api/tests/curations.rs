@@ -1627,3 +1627,74 @@ async fn reconciliation_auto_matches_via_artist_and_release_aliases() {
 
     db.cleanup().await;
 }
+
+#[tokio::test]
+async fn reconciliation_auto_matches_yearless_reference_when_unambiguous() {
+    use melodee_api::store::curation_collection::reconcile;
+
+    let db = TestDb::create().await;
+
+    let unique_artist_id =
+        seed_alias_match_artist(&db.pool, "Unique Artist", "unique-artist").await;
+    let (_, unique_release_public) = seed_alias_match_release(
+        &db.pool,
+        unique_artist_id,
+        "Unique Album",
+        "unique-album",
+        1999,
+    )
+    .await;
+
+    let dup_artist_id = seed_alias_match_artist(&db.pool, "Dup Artist", "dup-artist").await;
+    seed_alias_match_release(
+        &db.pool,
+        dup_artist_id,
+        "Shared Title",
+        "shared-title",
+        1995,
+    )
+    .await;
+    seed_alias_match_release(
+        &db.pool,
+        dup_artist_id,
+        "Shared Title",
+        "shared-title",
+        2005,
+    )
+    .await;
+
+    let unique_ref = insert_test_curation_reference(
+        &db.pool,
+        "Unique Artist",
+        "unique-artist",
+        "Unique Album",
+        "unique-album",
+    )
+    .await;
+    let ambiguous_ref = insert_test_curation_reference(
+        &db.pool,
+        "Dup Artist",
+        "dup-artist",
+        "Shared Title",
+        "shared-title",
+    )
+    .await;
+    sqlx::query("UPDATE curation_reference SET original_year = NULL WHERE public_id = ANY($1)")
+        .bind([unique_ref, ambiguous_ref])
+        .execute(&db.pool)
+        .await
+        .expect("clear year");
+
+    reconcile(&db.pool, "test-admin").await.expect("reconcile");
+
+    assert_eq!(
+        linked_release_public_id(&db.pool, unique_ref).await,
+        Some(unique_release_public)
+    );
+    assert_eq!(
+        linked_release_public_id(&db.pool, ambiguous_ref).await,
+        None
+    );
+
+    db.cleanup().await;
+}

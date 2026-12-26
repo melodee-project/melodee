@@ -14,7 +14,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
-- Updated `auto_match_references_in_tx` so Curation import publication and reconciliation resolve unambiguous catalog matches using both `artist_alias` and `release_alias` in addition to canonical Artist names and Release titles (`ADR-0098`, `ADR-0106`, `ADR-0107`).
+- Updated `auto_match_references_in_tx` so Curation import publication and reconciliation resolve unambiguous catalog matches using both `artist_alias` and `release_alias` in addition to canonical Artist names and Release titles, including year-less references (`original_year IS NULL`) when a single non-retired Artist and single non-retired Release match (`ADR-0098`, `ADR-0106`, `ADR-0107`).
 - Fixed `GET /api/v1/admin/curations/{curation_id}/entries?tab=inLibrary` filtering against `status = "inLibrary"` instead of `"in_library"`, updated `PATCH /api/v1/admin/curations/{curation_id}` to treat empty `weight` strings as omitted rather than rejecting with `invalid_weight`, and preserved explicit import `title` values when creating JSON imports or republishing over placeholder `"Imported Curation"` titles (`ADR-0107`, `ADR-0109`).
 
 ## 1.20.0

@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Updated Curation import and reconciliation matching to use both `artist_alias` and `release_alias` (in addition to primary Artist names and Release titles) when resolving unambiguous catalog matches with matching original years (`ADR-0098`, `ADR-0106`, `ADR-0107`).
+- Updated Curation import and reconciliation matching to use both `artist_alias` and `release_alias` (in addition to primary Artist names and Release titles) when resolving unambiguous catalog matches, and allowed year-less Curation references (`original_year` omitted) to auto-link when a single unambiguous Artist and single unambiguous live Release match (`ADR-0098`, `ADR-0106`, `ADR-0107`).
 - Linked matched Curation detail entries directly to their catalog Release detail page and hid the `Wanted` toggle on neutral `In library` entries (renaming the neutral toggle action to `Mark wanted`) so owned releases do not appear marked as wanted (`ADR-0109`).
 
 ### Fixed
