@@ -2,7 +2,10 @@
 
 use std::collections::BTreeMap;
 
+use melodee_domain::artist::ArtistAlias;
+use melodee_domain::ids::{ArtistId, ReleaseId};
 use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::release::ReleaseAlias;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Uuid;
 use sqlx::{PgPool, Postgres, Row, Transaction};
@@ -560,7 +563,76 @@ pub async fn reject_reference_candidate(
     Ok(())
 }
 
-/// Confirm one discovery-only candidate by linking its Release.
+async fn ensure_curation_aliases_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    main_artist_id: i64,
+    artist_name: &str,
+    preferred_artist: &str,
+    release_id: i64,
+    release_title: &str,
+    reference_title: &str,
+) -> Result<(), StoreError> {
+    if preferred_artist.trim() != artist_name.trim()
+        && let Ok(artist_id) = ArtistId::new(main_artist_id)
+        && let Ok(alias) = ArtistAlias::new(artist_id, preferred_artist, "curation")
+    {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM artist_alias \
+             WHERE artist_id = $1 AND (name_key = $2 OR btrim(name) = btrim($3)))",
+        )
+        .bind(main_artist_id)
+        .bind(alias.name_key().as_str())
+        .bind(alias.name().as_str())
+        .fetch_one(&mut **tx)
+        .await?;
+        if !exists {
+            sqlx::query(
+                "INSERT INTO artist_alias (artist_id, name, name_key, scope) \
+                 VALUES ($1, $2, $3, $4) \
+                 ON CONFLICT (artist_id, name_key, scope) DO NOTHING",
+            )
+            .bind(main_artist_id)
+            .bind(alias.name().as_str())
+            .bind(alias.name_key().as_str())
+            .bind(alias.scope())
+            .execute(&mut **tx)
+            .await?;
+        }
+    }
+
+    if reference_title.trim() != release_title.trim()
+        && let Ok(domain_release_id) = ReleaseId::new(release_id)
+        && let Ok(alias) = ReleaseAlias::new(domain_release_id, reference_title, "curation")
+    {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM release_alias \
+             WHERE release_id = $1 AND (name_key = $2 OR btrim(name) = btrim($3)))",
+        )
+        .bind(release_id)
+        .bind(alias.name_key().as_str())
+        .bind(alias.name().as_str())
+        .fetch_one(&mut **tx)
+        .await?;
+        if !exists {
+            sqlx::query(
+                "INSERT INTO release_alias (public_id, release_id, name, name_key, scope) \
+                 VALUES ($1, $2, $3, $4, $5) \
+                 ON CONFLICT (release_id, name_key, scope) DO NOTHING",
+            )
+            .bind(Uuid::now_v7())
+            .bind(release_id)
+            .bind(alias.name().as_str())
+            .bind(alias.name_key().as_str())
+            .bind(alias.scope())
+            .execute(&mut **tx)
+            .await?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Confirm one discovery-only candidate or manually chosen catalog Release by linking it.
 pub async fn confirm_reference_candidate(
     pool: &PgPool,
     reference_public_id: Uuid,
@@ -568,15 +640,25 @@ pub async fn confirm_reference_candidate(
     actor: &str,
 ) -> Result<ReconcileResult, StoreError> {
     let mut tx = pool.begin().await?;
-    let reference_id: i64 = sqlx::query_scalar(
-        "SELECT id FROM curation_reference WHERE public_id = $1 AND retired_at IS NULL",
+    let (reference_id, preferred_artist, reference_title): (i64, String, String) = sqlx::query_as(
+        "SELECT id, preferred_artist, title FROM curation_reference \
+             WHERE public_id = $1 AND retired_at IS NULL",
     )
     .bind(reference_public_id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(StoreError::NotFound)?;
-    let release: (i64, Uuid, i64) = sqlx::query_as(
-        "SELECT id, public_id, main_artist_id FROM release WHERE public_id = $1 AND retired_at IS NULL",
+    let (release_id, release_public_id, main_artist_id, release_title, artist_name): (
+        i64,
+        Uuid,
+        i64,
+        String,
+        String,
+    ) = sqlx::query_as(
+        "SELECT r.id, r.public_id, r.main_artist_id, r.title, a.display_name \
+         FROM release r \
+         JOIN artist a ON a.id = r.main_artist_id \
+         WHERE r.public_id = $1 AND r.retired_at IS NULL",
     )
     .bind(candidate_release_public_id)
     .fetch_optional(&mut *tx)
@@ -592,8 +674,8 @@ pub async fn confirm_reference_candidate(
           link_origin = 'operator', compatibility_state = 'compatible', decided_by = $4, updated_at = now()",
     )
     .bind(reference_id)
-    .bind(release.0)
-    .bind(release.1)
+    .bind(release_id)
+    .bind(release_public_id)
     .bind(actor)
     .execute(&mut *tx)
     .await?;
@@ -601,8 +683,18 @@ pub async fn confirm_reference_candidate(
         "UPDATE curation_reference SET canonical_artist_id = $2, updated_at = now() WHERE id = $1",
     )
     .bind(reference_id)
-    .bind(release.2)
+    .bind(main_artist_id)
     .execute(&mut *tx)
+    .await?;
+    ensure_curation_aliases_tx(
+        &mut tx,
+        main_artist_id,
+        &artist_name,
+        &preferred_artist,
+        release_id,
+        &release_title,
+        &reference_title,
+    )
     .await?;
     let result = reconcile_in_tx(&mut tx, actor).await?;
     tx.commit().await?;

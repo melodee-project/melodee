@@ -9,6 +9,7 @@ import {
   IconDownload,
   IconEdit,
   IconLayoutGrid,
+  IconLink,
   IconPhoto,
   IconRestore,
   IconSearch,
@@ -39,6 +40,7 @@ import { Button, LinkButton } from "../../design-system/Button";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { ArtworkPlaceholder, ArtworkThumbnail } from "../catalog/ArtworkThumbnail";
+import { LinkCurationReleaseDialog } from "./LinkCurationReleaseDialog";
 import {
   collectionLabel,
   entryDisplayRank,
@@ -66,10 +68,12 @@ function toneForStatus(value: string): "success" | "warning" | "danger" | "neutr
 function PreferenceToggle({
   referenceId,
   preference,
+  status,
   onChanged,
 }: {
   referenceId: string | null | undefined;
   preference: string;
+  status: string;
   onChanged: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -86,10 +90,13 @@ function PreferenceToggle({
   if (!referenceId) {
     return <span className="muted-block">Unmatched</span>;
   }
+  if (status === "in_library" && preference === "neutral") {
+    return <span className="muted-block">—</span>;
+  }
   const ignored = preference === "ignored";
   const wanted = preference === "wanted";
   const target = ignored || wanted ? "neutral" : "wanted";
-  const label = ignored ? "Restore" : wanted ? "Remove Wanted" : "Wanted";
+  const label = ignored ? "Restore" : wanted ? "Remove Wanted" : "Mark wanted";
   const click = async () => {
     if (ignored) {
       setConfirming(true);
@@ -239,6 +246,7 @@ export function CurationDetailPage() {
   const [editing, setEditing] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const [linkTarget, setLinkTarget] = useState<CurationEntry | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [weight, setWeight] = useState("");
@@ -316,9 +324,9 @@ export function CurationDetailPage() {
     event.preventDefault();
     const result = await update.run(curation.id, {
       expectedRevision: curation.revision,
-      title,
-      description: description || null,
-      weight,
+      title: title.trim() || undefined,
+      description: description.trim() || null,
+      weight: weight.trim() || undefined,
       scoringEnabled,
     });
     if (result) {
@@ -348,7 +356,13 @@ export function CurationDetailPage() {
             <ArtworkPlaceholder />
           )}
           <div>
-            <strong>{entry.release}</strong>
+            <strong>
+              {entry.releaseId ? (
+                <Link to={`/library/releases/${entry.releaseId}`}>{entry.release}</Link>
+              ) : (
+                entry.release
+              )}
+            </strong>
             <div className="muted-block">
               {entry.artist}
               {entry.year ? ` · ${entry.year}` : ""}
@@ -376,10 +390,20 @@ export function CurationDetailPage() {
       key: "match",
       header: "Match",
       render: (entry) => (
-        <div>
+        <div className="stack-xs">
           <div>{matchStateLabel(entry.matchState)}</div>
           {entry.targetCount > 1 ? (
             <div className="muted-block">{entry.targetCount} targets</div>
+          ) : null}
+          {entry.referenceId ? (
+            <Button
+              compact
+              variant={entry.releaseId ? "secondary" : "primary"}
+              icon={<IconLink size={13} />}
+              onClick={() => setLinkTarget(entry)}
+            >
+              {entry.releaseId ? "Change link" : "Link Release"}
+            </Button>
           ) : null}
         </div>
       ),
@@ -404,6 +428,7 @@ export function CurationDetailPage() {
         <PreferenceToggle
           referenceId={entry.referenceId}
           preference={entry.preference}
+          status={entry.status}
           onChanged={reloadAll}
         />
       ),
@@ -518,7 +543,15 @@ export function CurationDetailPage() {
               <Button
                 compact
                 icon={<IconEdit size={14} />}
-                onClick={() => setEditing(!editing)}
+                onClick={() => {
+                  if (!editing) {
+                    setTitle(curation.title);
+                    setDescription(curation.description ?? "");
+                    setWeight(curation.weight);
+                    setScoringEnabled(curation.scoringEnabled);
+                  }
+                  setEditing(!editing);
+                }}
               >
                 {editing ? "Close metadata" : "Edit metadata & weight"}
               </Button>
@@ -715,7 +748,15 @@ export function CurationDetailPage() {
                             </span>
                             <strong>{formatAcclaim(entry.score)}</strong>
                           </div>
-                          <h3>{entry.release}</h3>
+                          <h3>
+                            {entry.releaseId ? (
+                              <Link to={`/library/releases/${entry.releaseId}`}>
+                                {entry.release}
+                              </Link>
+                            ) : (
+                              entry.release
+                            )}
+                          </h3>
                           <div className="muted-block">
                             {entry.artist}
                             {entry.year ? ` · ${entry.year}` : ""}
@@ -725,17 +766,31 @@ export function CurationDetailPage() {
                             label={collectionLabel(entry.status)}
                           />
                           <div className="curation-card-actions">
-                            <PreferenceToggle
-                              referenceId={entry.referenceId}
-                              preference={entry.preference}
-                              onChanged={reloadAll}
-                            />
+                            {entry.status !== "in_library" ||
+                            entry.preference !== "neutral" ? (
+                              <PreferenceToggle
+                                referenceId={entry.referenceId}
+                                preference={entry.preference}
+                                status={entry.status}
+                                onChanged={reloadAll}
+                              />
+                            ) : null}
                             {entry.referenceId ? (
-                              <Link
-                                to={`/library/curations/references/${entry.referenceId}`}
-                              >
-                                Evidence
-                              </Link>
+                              <>
+                                <Button
+                                  compact
+                                  variant={entry.releaseId ? "secondary" : "primary"}
+                                  icon={<IconLink size={13} />}
+                                  onClick={() => setLinkTarget(entry)}
+                                >
+                                  {entry.releaseId ? "Change link" : "Link Release"}
+                                </Button>
+                                <Link
+                                  to={`/library/curations/references/${entry.referenceId}`}
+                                >
+                                  Evidence
+                                </Link>
+                              </>
                             ) : null}
                           </div>
                         </div>
@@ -875,6 +930,16 @@ export function CurationDetailPage() {
             if (result) reloadAll();
           })();
         }}
+      />
+      <LinkCurationReleaseDialog
+        opened={Boolean(linkTarget)}
+        referenceId={linkTarget?.referenceId ?? null}
+        referenceArtist={linkTarget?.artist ?? ""}
+        referenceTitle={linkTarget?.release ?? ""}
+        referenceYear={linkTarget?.year}
+        currentReleaseId={linkTarget?.releaseId}
+        onClose={() => setLinkTarget(null)}
+        onLinked={reloadAll}
       />
     </>
   );

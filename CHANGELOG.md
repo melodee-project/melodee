@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added a **Link to catalog Release** search/UUID picker dialog in the Admin UI (accessible from Curation detail rows/cards and the Curation Reference page) so operators can manually link a missing or mis-matched Curation entry to any catalog Release, automatically adding missing `curation`-scoped Artist and Release aliases when the Curation text differs from the catalog Artist name or Release title (`ADR-0098`, `ADR-0106`, `ADR-0109`).
+
+### Changed
+
+- Linked matched Curation detail entries directly to their catalog Release detail page and hid the `Wanted` toggle on neutral `In library` entries (renaming the neutral toggle action to `Mark wanted`) so owned releases do not appear marked as wanted (`ADR-0109`).
+
+### Fixed
+
+- Fixed `In library` Curation detail tab filtering against `inLibrary` instead of `in_library` so owned releases list when clicking the tab, pre-filled `Edit metadata & weight` with the Curation's current values and accepted blank/omitted `weight` on `PATCH /api/v1/admin/curations/{id}`, preserved explicit import `title` values on JSON imports and placeholder updates, and displayed the staged `Title` on the import review screen (`ADR-0107`, `ADR-0109`).
+
 ## [1.20.0] - 2026-12-25
 
 ### Added

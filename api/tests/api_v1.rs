@@ -25955,6 +25955,30 @@ async fn curation_examples_match_expected_reports_and_wanted_cards() {
             .len(),
         4
     );
+    let (status, in_library_page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/curations/{sales}/entries?rankLte=10&tab=inLibrary"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{in_library_page}");
+    assert_eq!(
+        in_library_page["entries"]
+            .as_array()
+            .expect("in library entries")
+            .len(),
+        6
+    );
+    assert!(
+        in_library_page["entries"]
+            .as_array()
+            .expect("in library entries")
+            .iter()
+            .all(|entry| entry["status"] == "in_library"),
+        "{in_library_page}"
+    );
     let (status, search_page) = harness
         .json(
             "GET",
@@ -27426,7 +27450,7 @@ async fn curation_parallel_edits_cancel_and_retry_conflict_cleanly() {
             "PATCH",
             &format!("/api/v1/admin/curations/{curation_id}"),
             Some(&harness.token_a),
-            Some(json!({"expectedRevision": revision, "title": "T19 edited"})),
+            Some(json!({"expectedRevision": revision, "title": "T19 edited", "weight": ""})),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{first_edit}");

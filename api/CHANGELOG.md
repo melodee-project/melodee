@@ -8,6 +8,14 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## [Unreleased]
 
+### Added
+
+- Updated `POST /api/v1/admin/curation-references/{reference_id}/confirm-candidate` (`confirm_reference_candidate`) to automatically insert a `curation`-scoped `artist_alias` and/or `release_alias` when the Curation reference's Artist or Release title differs from the linked catalog Artist name or Release title and no matching alias already exists (`ADR-0098`, `ADR-0106`, `ADR-0109`).
+
+### Fixed
+
+- Fixed `GET /api/v1/admin/curations/{curation_id}/entries?tab=inLibrary` filtering against `status = "inLibrary"` instead of `"in_library"`, updated `PATCH /api/v1/admin/curations/{curation_id}` to treat empty `weight` strings as omitted rather than rejecting with `invalid_weight`, and preserved explicit import `title` values when creating JSON imports or republishing over placeholder `"Imported Curation"` titles (`ADR-0107`, `ADR-0109`).
+
 ## 1.20.0
 
 ### Added

@@ -553,7 +553,7 @@ async fn ensure_curation_tx(
     metadata: &ImportMetadata,
 ) -> Result<(i64, Uuid, Option<i64>, i32, bool), StoreError> {
     if let Some(row) = sqlx::query(
-        "SELECT id, public_id, active_edition_id, weight_scaled, scoring_enabled \
+        "SELECT id, public_id, title, active_edition_id, weight_scaled, scoring_enabled \
          FROM curation WHERE source_id = $1 AND curation_key = $2 FOR UPDATE",
     )
     .bind(source_id)
@@ -561,8 +561,20 @@ async fn ensure_curation_tx(
     .fetch_optional(&mut **tx)
     .await?
     {
+        let existing_id: i64 = row.get("id");
+        let existing_title: String = row.get("title");
+        if existing_title == "Imported Curation"
+            && !metadata.title.trim().is_empty()
+            && metadata.title.trim() != "Imported Curation"
+        {
+            sqlx::query("UPDATE curation SET title = $2, updated_at = now() WHERE id = $1")
+                .bind(existing_id)
+                .bind(metadata.title.trim())
+                .execute(&mut **tx)
+                .await?;
+        }
         return Ok((
-            row.get("id"),
+            existing_id,
             row.get("public_id"),
             row.get("active_edition_id"),
             row.get("weight_scaled"),
