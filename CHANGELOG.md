@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.1] - 2026-12-25
+
 ### Added
 
 - Added a **Recheck missing** action on both the Admin UI Curations index (`/library/curations`) and Curation detail pages to enqueue catalog and alias reconciliation (`POST /api/v1/admin/curations/reconcile`) and refresh the view (`ADR-0106`, `ADR-0109`).

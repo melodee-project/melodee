@@ -1,13 +1,13 @@
 # Melodee
 
-[![API contract](https://img.shields.io/badge/API-1.20.0-blue)](openapi/v1/openapi.json)
+[![API contract](https://img.shields.io/badge/API-1.20.1-blue)](openapi/v1/openapi.json)
 [![Design baseline](https://img.shields.io/badge/design-0.2.0-lightgrey)](design/DOCUMENT-VALIDATION.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**API release baseline:** 1.20.0
+**API release baseline:** 1.20.1
 
 **Design baseline:** 0.2.0 (November 29, 2026, America/Chicago)
-**Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API `1.20.0` release (Curations, Acclaim scoring, custom Curation cover artwork, WebP support across remaining artwork/avatar paths, removal of the 5-minute recent-authentication step-up gate, and indexed media-asset digest lookups) is prepared for tag `v1.20.0`. The OpenAPI artifact itself is recorded as **not published** and the API is **not production-qualified** in [`openapi/v1/PROVENANCE.json`](openapi/v1/PROVENANCE.json). The `1.0.0` baseline and the intervening candidates are preserved history. The design package identity remains 0.2.0.
+**Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API `1.20.1` release (Curation manual Release linking with automatic `curation`-scoped Artist/Release aliasing, alias and year-less unambiguous reference matching, `inLibrary` tab filter fix, blank `weight` tolerance on updates, and explicit JSON import title preservation) is prepared for tag `v1.20.1`. The OpenAPI artifact itself is recorded as **not published** and the API is **not production-qualified** in [`openapi/v1/PROVENANCE.json`](openapi/v1/PROVENANCE.json). The `1.0.0` baseline and the intervening candidates are preserved history. The design package identity remains 0.2.0.
 
 Melodee is being redesigned around **Canonical Music Architecture (CMA)**: one Artist identity, one identity for each distinct Track, and Releases that reference those Tracks. A later remaster can improve a Track's preferred media without changing the Track, its favorites, or its playlist references. A greatest-hits Release can reference existing Tracks and add exclusive Tracks without requiring duplicate audio files.
 
@@ -17,7 +17,7 @@ This package is the implementation reference for the greenfield redesign. It cap
 
 ## Implementation status
 
-Current authorized work, implementation coverage and remaining qualification are recorded in [the implementation status register](design/IMPLEMENTATION-STATUS.md), [the master completion audit](design/evidence/implementation/master-completion-audit.md), the [release-baseline report](design/evidence/implementation/release-baseline-1.0.0.md) and the [independent-review remediation report](design/evidence/implementation/remediation-1.0.1.md). The `1.20.0` release candidate is implemented and verified at packet scope, and S0–S5 implementation and automated verification are complete for the independently executable scope. The API is **not production-ready**: real-world qualification, production-like restore/upgrade, media-tool licence review and an independent security review remain open, and S6-04/S6-05 stay on HOLD.
+Current authorized work, implementation coverage and remaining qualification are recorded in [the implementation status register](design/IMPLEMENTATION-STATUS.md), [the master completion audit](design/evidence/implementation/master-completion-audit.md), the [release-baseline report](design/evidence/implementation/release-baseline-1.0.0.md) and the [independent-review remediation report](design/evidence/implementation/remediation-1.0.1.md). The `1.20.1` release candidate is implemented and verified at packet scope, and S0–S5 implementation and automated verification are complete for the independently executable scope. The API is **not production-ready**: real-world qualification, production-like restore/upgrade, media-tool licence review and an independent security review remain open, and S6-04/S6-05 stay on HOLD.
 
 ## Read first
 

@@ -8,8 +8,8 @@
   "published": false,
   "supportedApiContract": ">=1.0.0 <2.0.0",
   "apiUrlMajor": 1,
-  "pinnedApiContract": "1.20.0",
-  "pinnedApiContractSha256": "160715ea94cf5cbebcd3fbad53fcf26c35ffd0c8147d74974b400303200aaf9f",
+  "pinnedApiContract": "1.20.1",
+  "pinnedApiContractSha256": "e8a88d2e3fcffeb7d77cd88570d60dd852378c1bb0dd91eedf24712a80bb00e6",
   "requiredCapabilities": {
     "base": [
       "catalog.read",
