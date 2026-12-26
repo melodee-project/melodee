@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added agent-ergonomic catalog workflows in the CLI: `melodee admin catalog artist inspect` (resolves an Artist by UUID or name with Artist/Release aliases and optional Curation cards), idempotent `--if-missing` alias creation, batch `melodee admin catalog alias-apply --dry-run|--yes`, and `melodee admin curation confirm-candidate`/`reject-candidate` (`ADR-0024`, `ADR-0098`, `ADR-0106`).
+
 ## [1.20.1] - 2026-12-25
 
 ### Added

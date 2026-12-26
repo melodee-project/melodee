@@ -523,3 +523,232 @@ fn catalog_discovery_artwork_owner_charts_presence_and_entity_listener_parity_wo
         request_text(&requests, 27).starts_with(&format!("DELETE /api/v1/tracks/{TRACK_ID}/pin "))
     );
 }
+
+#[test]
+fn admin_agent_catalog_inspect_alias_apply_and_curation_candidate_work_end_to_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan_path = dir.path().join("alias-plan.json");
+    std::fs::write(
+        &plan_path,
+        json!({
+            "artistAliases": [
+                { "artistId": ARTIST_ID, "name": "Dream Theater", "scope": "curation" },
+                { "artistId": ARTIST_ID, "name": "Dream Theater US", "scope": "curation" }
+            ],
+            "releaseAliases": [
+                { "releaseId": RELEASE_ID, "name": "Existing Variant", "scope": "curation" },
+                { "releaseId": RELEASE_ID, "name": "Scenes from a Memory", "scope": "curation" }
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let search_resp = json!({
+        "artists": [{ "id": ARTIST_ID, "name": "Dream Theater", "kind": "group", "releaseCount": 1 }],
+        "releases": [],
+        "tracks": []
+    });
+    let artist_detail_resp = json!({
+        "id": ARTIST_ID,
+        "name": "Dream Theater",
+        "kind": "group",
+        "revision": 1,
+        "aliases": [{ "name": "DT", "scope": "curation" }],
+        "releaseCount": 1,
+        "trackCreditCount": 12,
+        "releases": {
+            "items": [{
+                "id": RELEASE_ID,
+                "title": "Metropolis Pt. 2: Scenes From A Memory",
+                "mainArtistId": ARTIST_ID,
+                "mainArtistName": "Dream Theater",
+                "releaseKind": "real",
+                "classification": "studio",
+                "originalYear": 1999,
+                "trackCount": 12
+            }],
+            "nextCursor": null
+        }
+    });
+    let release_aliases_resp = json!({
+        "items": [{ "id": "88888888-8888-4888-8888-888888888888", "name": "Existing Variant", "scope": "curation" }],
+        "nextCursor": null
+    });
+    let curation_cards_resp = json!({ "summary": { "curationCount": 1 }, "items": [] });
+    let release_detail_resp = json!({
+        "id": RELEASE_ID,
+        "title": "Metropolis Pt. 2: Scenes From A Memory",
+        "kind": "real",
+        "classification": "studio",
+        "originalYear": 1999,
+        "revision": 1,
+        "mainArtist": {
+            "id": ARTIST_ID,
+            "name": "Dream Theater"
+        },
+        "tracks": []
+    });
+
+    let mock = serve(vec![
+        // 1. admin catalog artist inspect "Dream Theater" --include-curation-cards
+        Response::json(&search_resp.to_string()),
+        Response::json(&artist_detail_resp.to_string()),
+        Response::json(&release_aliases_resp.to_string()),
+        Response::json(&curation_cards_resp.to_string()),
+        // 2. admin catalog alias-apply --file plan.json --dry-run
+        Response::json(&artist_detail_resp.to_string()),
+        Response::json(&release_detail_resp.to_string()),
+        Response::json(&release_aliases_resp.to_string()),
+        // 3. admin catalog alias-apply --file plan.json --yes (handles 409 already_exists + 200 created)
+        Response::json(&artist_detail_resp.to_string()),
+        Response::json(&release_detail_resp.to_string()),
+        Response::json(&release_aliases_resp.to_string()),
+        Response {
+            status: "409 Conflict",
+            headers: vec![("Content-Type", "application/json".to_owned())],
+            body: br#"{"code":"duplicate_alias","message":"alias already exists"}"#.to_vec(),
+            delay: None,
+        },
+        Response::json(
+            r#"{"id":"99999999-9999-4999-8999-999999999999","name":"Scenes from a Memory","scope":"curation"}"#,
+        ),
+        // 4. admin catalog artist alias --if-missing on 409
+        Response {
+            status: "409 Conflict",
+            headers: vec![("Content-Type", "application/json".to_owned())],
+            body: br#"{"code":"duplicate_alias","message":"alias already exists"}"#.to_vec(),
+            delay: None,
+        },
+        // 5. admin curation confirm-candidate --release-id ... --yes
+        Response::json(r#"{"status":"confirmed"}"#),
+    ]);
+
+    // 1. Inspect
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "inspect",
+            "Dream Theater",
+            "--include-curation-cards",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let inspect_json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(inspect_json["artist"]["name"], "Dream Theater");
+    assert_eq!(inspect_json["returnedReleases"], 1);
+    assert_eq!(
+        inspect_json["releases"][0]["aliases"][0]["name"],
+        "Existing Variant"
+    );
+    assert_eq!(inspect_json["curationCards"]["summary"]["curationCount"], 1);
+
+    // 2. alias-apply --dry-run
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "alias-apply",
+            "--file",
+            plan_path.to_str().unwrap(),
+            "--dry-run",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let dry_json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(dry_json["dryRun"], true);
+    assert_eq!(dry_json["summary"]["toCreate"], 2);
+    assert_eq!(dry_json["summary"]["toSkip"], 2);
+
+    // 3. alias-apply --yes
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "alias-apply",
+            "--file",
+            plan_path.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let apply_json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(apply_json["summary"]["alreadyExists"], 1);
+    assert_eq!(apply_json["summary"]["created"], 1);
+    assert_eq!(apply_json["summary"]["skipped"], 2);
+
+    // 4. artist alias --if-missing
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "alias",
+            ARTIST_ID,
+            "--name",
+            "DT",
+            "--scope",
+            "curation",
+            "--if-missing",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let alias_json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(alias_json["status"], "already_exists");
+
+    // 5. curation confirm-candidate --release-id --yes
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "curation",
+            "confirm-candidate",
+            CURATION_ID,
+            "--release-id",
+            RELEASE_ID,
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let confirm_json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(confirm_json["status"], "confirmed");
+
+    let requests = mock.requests();
+    let search_req = request_text(&requests, 0);
+    assert!(search_req.starts_with("GET /api/v1/search?"));
+    assert!(search_req.contains("type=artists"));
+    assert!(request_text(&requests, 3).starts_with(&format!(
+        "GET /api/v1/admin/artists/{ARTIST_ID}/curations?limit=100 "
+    )));
+}
