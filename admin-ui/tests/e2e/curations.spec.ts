@@ -185,7 +185,11 @@ test.describe("curation management and reports", () => {
       const payload = await response.json();
       if (Array.isArray(payload.entries) && payload.entries.length > 1) {
         payload.entries[0].releaseId = "00000000-0000-4000-8000-000000000301";
+        payload.entries[0].status = "in_library";
+        payload.entries[0].preference = "neutral";
         payload.entries[1].releaseId = null;
+        payload.entries[1].status = "missing";
+        payload.entries[1].preference = "neutral";
       }
       await route.fulfill({ response, json: payload });
     });
@@ -209,6 +213,17 @@ test.describe("curation management and reports", () => {
     await expect(table.locator('img[src*="/api/v1/artworks/curation/"]')).toHaveCount(
       0,
     );
+    const firstRow = table.locator("tr").nth(0);
+    await expect(
+      firstRow.locator(
+        'a[href$="/library/releases/00000000-0000-4000-8000-000000000301"]',
+      ),
+    ).toBeVisible();
+    await expect(firstRow.getByRole("button", { name: /wanted/i })).toHaveCount(0);
+
+    const secondRow = table.locator("tr").nth(1);
+    await expect(secondRow.locator('a[href*="/library/releases/"]')).toHaveCount(0);
+    await expect(secondRow.getByRole("button", { name: "Mark wanted" })).toBeVisible();
 
     await page.getByRole("button", { name: "Grid" }).click();
     const grid = page.locator(".curation-grid");
@@ -218,6 +233,116 @@ test.describe("curation management and reports", () => {
         'img[src="/api/v1/artworks/release/00000000-0000-4000-8000-000000000301"]',
       ),
     ).toBeVisible();
+    await expect(
+      grid.locator('a[href$="/library/releases/00000000-0000-4000-8000-000000000301"]'),
+    ).toBeVisible();
     await expect(grid.locator('img[src*="/api/v1/artworks/curation/"]')).toHaveCount(0);
+  });
+
+  test("editing curation metadata pre-fills current values and saves cleanly", async ({
+    page,
+  }) => {
+    let patchPayload: Record<string, unknown> | null = null;
+    await page.route("**/api/v1/admin/curations/*", async (route) => {
+      if (route.request().method() === "PATCH") {
+        patchPayload = route.request().postDataJSON() as Record<string, unknown>;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            curationId: "d65ee48c-0000-4000-8000-000000001100",
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await go(page, CURATION);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: "Edit metadata & weight" }).click();
+
+    const titleInput = page.getByRole("textbox", { name: "Title", exact: true });
+    const weightInput = page.getByRole("textbox", { name: "Weight", exact: true });
+    await expect(titleInput).toHaveValue(
+      "Test Curation with a Deliberately Long Editorial Title for Narrow Screens",
+    );
+    await expect(weightInput).toHaveValue("1.0000");
+
+    await titleInput.fill("500 Greatest Progressive Metal Albums");
+    await page
+      .getByRole("textbox", { name: "Description", exact: true })
+      .fill("Progressive Metal favorites.");
+    await page.getByRole("button", { name: "Save metadata" }).click();
+
+    await expect
+      .poll(() => patchPayload)
+      .toMatchObject({
+        title: "500 Greatest Progressive Metal Albums",
+        description: "Progressive Metal favorites.",
+        weight: "1.0000",
+      });
+  });
+
+  test("recheck missing button triggers curation reconciliation and shows status", async ({
+    page,
+  }) => {
+    let reconcilePayload: Record<string, unknown> | null = null;
+    await page.route("**/api/v1/admin/curations/reconcile", async (route) => {
+      reconcilePayload = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          mode: "reconcile",
+          preview: false,
+          activeCurations: 1,
+          jobId: "01930000-0000-7000-8000-000000009999",
+        }),
+      });
+    });
+
+    await go(page, CURATION);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: "Recheck missing" }).click();
+
+    await expect.poll(() => reconcilePayload).toEqual({ preview: false });
+    await expect(page.getByText(/Recheck (started|complete)/)).toBeVisible();
+  });
+
+  test("curations index recheck missing button triggers reconciliation for curations with missing releases", async ({
+    page,
+  }) => {
+    let reconcilePayload: Record<string, unknown> | null = null;
+    await page.route("**/api/v1/admin/curations", async (route) => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      if (Array.isArray(payload) && payload.length > 0) {
+        payload[0].missing = 4;
+      }
+      await route.fulfill({ response, json: payload });
+    });
+    await page.route("**/api/v1/admin/curations/reconcile", async (route) => {
+      reconcilePayload = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          mode: "reconcile",
+          preview: false,
+          activeCurations: 1,
+          jobId: "01930000-0000-7000-8000-000000009998",
+        }),
+      });
+    });
+
+    await go(page, "/library/curations");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Curations" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Recheck missing" }).click();
+
+    await expect.poll(() => reconcilePayload).toEqual({ preview: false });
+    await expect(page.getByText(/Recheck (started|complete)/)).toBeVisible();
   });
 });

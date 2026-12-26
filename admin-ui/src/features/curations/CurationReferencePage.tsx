@@ -1,7 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { TextInput } from "@mantine/core";
-import { IconArrowLeft, IconGitMerge, IconGitPullRequest } from "@tabler/icons-react";
+import {
+  IconArrowLeft,
+  IconGitMerge,
+  IconGitPullRequest,
+  IconLink,
+} from "@tabler/icons-react";
 import {
   confirmAdminCurationCandidate,
   getAdminCurationReference,
@@ -17,6 +22,7 @@ import { PageHeader, Panel, StatusPill } from "../../design-system/layout";
 import { AsyncBoundary, MutationError } from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
+import { LinkCurationReleaseDialog } from "./LinkCurationReleaseDialog";
 
 export function CurationReferencePage() {
   const { referenceId = "" } = useParams();
@@ -56,6 +62,7 @@ export function CurationReferencePage() {
   const [mergeId, setMergeId] = useState("");
   const [splitReason, setSplitReason] = useState("");
   const [ignoreConfirm, setIgnoreConfirm] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
 
   const reload = () => referenceResource.reload();
 
@@ -120,6 +127,13 @@ export function CurationReferencePage() {
         }
         actions={
           <>
+            <Button
+              variant="primary"
+              icon={<IconLink size={15} />}
+              onClick={() => setLinkOpen(true)}
+            >
+              Link to catalog Release
+            </Button>
             <LinkButton
               to="/library/curations/reviews"
               icon={<IconArrowLeft size={15} />}
@@ -232,9 +246,20 @@ export function CurationReferencePage() {
           <Panel title="Candidate Releases" icon={<IconGitPullRequest size={16} />}>
             <p className="muted-block">
               Discovery-only alias and relationship candidates never link automatically.
-              Confirm the matching Release or reject the candidate; rejected candidates
-              stay hidden across reconciliation.
+              Confirm the matching Release, reject the candidate, or use{" "}
+              <strong>Link to catalog Release</strong> to pick any Release in the
+              catalog.
             </p>
+            <div className="dialog-actions" style={{ marginBottom: 12 }}>
+              <Button
+                compact
+                variant="secondary"
+                icon={<IconLink size={14} />}
+                onClick={() => setLinkOpen(true)}
+              >
+                Link to catalog Release
+              </Button>
+            </div>
             {reference.candidates.length === 0 ? (
               <p className="muted-block">No discovery-only candidates.</p>
             ) : (
@@ -383,6 +408,16 @@ export function CurationReferencePage() {
             setIgnoreConfirm(false);
           })();
         }}
+      />
+      <LinkCurationReleaseDialog
+        opened={linkOpen}
+        referenceId={reference.id}
+        referenceArtist={reference.artist}
+        referenceTitle={reference.title}
+        referenceYear={reference.year}
+        currentReleaseId={reference.releaseId}
+        onClose={() => setLinkOpen(false)}
+        onLinked={reload}
       />
     </>
   );

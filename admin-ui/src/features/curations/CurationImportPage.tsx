@@ -273,6 +273,10 @@ export function CurationImportPage() {
         >
           <div className="curation-import-summary">
             <div>
+              <span className="muted-block">Title</span>
+              <strong>{detail?.metadata.title ?? "—"}</strong>
+            </div>
+            <div>
               <span className="muted-block">Status</span>
               <StatusPill
                 tone={

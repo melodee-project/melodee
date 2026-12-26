@@ -634,7 +634,12 @@ pub async fn entries(
     } else if let Some(tab) = query.tab.as_deref()
         && tab != "all"
     {
-        entries.retain(|entry| entry.status == tab);
+        let expected_status = if tab == "inLibrary" {
+            "in_library"
+        } else {
+            tab
+        };
+        entries.retain(|entry| entry.status == expected_status);
     }
     let sort = query.sort.as_deref().unwrap_or(if ordering == "ranked" {
         "rank"
@@ -1053,6 +1058,8 @@ pub async fn create_source(
     let weight = body
         .weight
         .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
         .map(melodee_domain::acclaim::Weight::parse)
         .transpose()
         .map_err(|_| {
@@ -1139,6 +1146,8 @@ pub async fn update_source(
     let weight = body
         .weight
         .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
         .map(melodee_domain::acclaim::Weight::parse)
         .transpose()
         .map_err(|_| {
@@ -1418,7 +1427,15 @@ pub async fn create_import(
             "json" => {
                 let parsed = parse_portable_json(text.as_bytes())
                     .map_err(|error| ApiError::bad_request("invalid_import", error.to_string()))?;
-                metadata = parsed.metadata;
+                if let Some(mut parsed_meta) = parsed.metadata {
+                    if let Some(req_meta) = metadata.as_ref()
+                        && !req_meta.title.trim().is_empty()
+                        && req_meta.title.trim() != "Imported Curation"
+                    {
+                        req_meta.title.trim().clone_into(&mut parsed_meta.title);
+                    }
+                    metadata = Some(parsed_meta);
+                }
                 rows = parsed.rows;
                 diagnostics = parsed.diagnostics;
             }
@@ -1973,6 +1990,8 @@ pub async fn update_curation(
     let weight = body
         .weight
         .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
         .map(melodee_domain::acclaim::Weight::parse)
         .transpose()
         .map_err(|_| {

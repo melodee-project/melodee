@@ -1,12 +1,23 @@
 # Changelog
 
 This file records release history. The published baseline is `1.8.0` (tag
-`v1.8.0`); `1.20.0` is the current release over `1.19.0`.
+`v1.8.0`); `1.20.1` is the current release over `1.20.0`.
 Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
+
+## 1.20.1
+
+### Added
+
+- Updated `POST /api/v1/admin/curation-references/{reference_id}/confirm-candidate` (`confirm_reference_candidate`) to automatically insert a `curation`-scoped `artist_alias` and/or `release_alias` when the Curation reference's Artist or Release title differs from the linked catalog Artist name or Release title and no matching alias already exists (`ADR-0098`, `ADR-0106`, `ADR-0109`).
+
+### Fixed
+
+- Updated `auto_match_references_in_tx` so Curation import publication and reconciliation resolve unambiguous catalog matches using both `artist_alias` and `release_alias` in addition to canonical Artist names and Release titles, including year-less references (`original_year IS NULL`) when a single non-retired Artist and single non-retired Release match (`ADR-0098`, `ADR-0106`, `ADR-0107`).
+- Fixed `GET /api/v1/admin/curations/{curation_id}/entries?tab=inLibrary` filtering against `status = "inLibrary"` instead of `"in_library"`, updated `PATCH /api/v1/admin/curations/{curation_id}` to treat empty `weight` strings as omitted rather than rejecting with `invalid_weight`, and preserved explicit import `title` values when creating JSON imports or republishing over placeholder `"Imported Curation"` titles (`ADR-0107`, `ADR-0109`).
 
 ## 1.20.0
 

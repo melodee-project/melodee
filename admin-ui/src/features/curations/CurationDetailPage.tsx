@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Checkbox, NumberInput, Select, Textarea, TextInput } from "@mantine/core";
 import {
@@ -9,7 +9,9 @@ import {
   IconDownload,
   IconEdit,
   IconLayoutGrid,
+  IconLink,
   IconPhoto,
+  IconRefresh,
   IconRestore,
   IconSearch,
   IconTable,
@@ -23,6 +25,7 @@ import {
   listAdminCurationEditions,
   listAdminCurationEntries,
   listOwnerArtworks,
+  reconcileAdminCurations,
   restoreAdminCuration,
   setAdminCurationPreference,
   updateAdminCuration,
@@ -39,6 +42,7 @@ import { Button, LinkButton } from "../../design-system/Button";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { ArtworkPlaceholder, ArtworkThumbnail } from "../catalog/ArtworkThumbnail";
+import { LinkCurationReleaseDialog } from "./LinkCurationReleaseDialog";
 import {
   collectionLabel,
   entryDisplayRank,
@@ -66,10 +70,12 @@ function toneForStatus(value: string): "success" | "warning" | "danger" | "neutr
 function PreferenceToggle({
   referenceId,
   preference,
+  status,
   onChanged,
 }: {
   referenceId: string | null | undefined;
   preference: string;
+  status: string;
   onChanged: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -86,10 +92,13 @@ function PreferenceToggle({
   if (!referenceId) {
     return <span className="muted-block">Unmatched</span>;
   }
+  if (status === "in_library" && preference === "neutral") {
+    return <span className="muted-block">—</span>;
+  }
   const ignored = preference === "ignored";
   const wanted = preference === "wanted";
   const target = ignored || wanted ? "neutral" : "wanted";
-  const label = ignored ? "Restore" : wanted ? "Remove Wanted" : "Wanted";
+  const label = ignored ? "Restore" : wanted ? "Remove Wanted" : "Mark wanted";
   const click = async () => {
     if (ignored) {
       setConfirming(true);
@@ -239,10 +248,22 @@ export function CurationDetailPage() {
   const [editing, setEditing] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const [linkTarget, setLinkTarget] = useState<CurationEntry | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [weight, setWeight] = useState("");
   const [scoringEnabled, setScoringEnabled] = useState(true);
+  const [recheckNotice, setRecheckNotice] = useState<string | null>(null);
+  const recheckTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (recheckTimerRef.current !== null) {
+        window.clearTimeout(recheckTimerRef.current);
+      }
+    },
+    [],
+  );
 
   const detail = useApiResource(
     (signal) => getAdminCuration(curationId, signal),
@@ -275,6 +296,9 @@ export function CurationDetailPage() {
   const restore = useMutation(restoreAdminCuration);
   const exportMutation = useMutation(exportAdminCuration);
   const activate = useMutation(activateAdminCurationEdition);
+  const reconcileMutation = useMutation(() =>
+    reconcileAdminCurations({ preview: false }),
+  );
 
   if (!curation) {
     return (
@@ -316,9 +340,9 @@ export function CurationDetailPage() {
     event.preventDefault();
     const result = await update.run(curation.id, {
       expectedRevision: curation.revision,
-      title,
-      description: description || null,
-      weight,
+      title: title.trim() || undefined,
+      description: description.trim() || null,
+      weight: weight.trim() || undefined,
       scoringEnabled,
     });
     if (result) {
@@ -348,7 +372,13 @@ export function CurationDetailPage() {
             <ArtworkPlaceholder />
           )}
           <div>
-            <strong>{entry.release}</strong>
+            <strong>
+              {entry.releaseId ? (
+                <Link to={`/library/releases/${entry.releaseId}`}>{entry.release}</Link>
+              ) : (
+                entry.release
+              )}
+            </strong>
             <div className="muted-block">
               {entry.artist}
               {entry.year ? ` · ${entry.year}` : ""}
@@ -376,10 +406,26 @@ export function CurationDetailPage() {
       key: "match",
       header: "Match",
       render: (entry) => (
-        <div>
-          <div>{matchStateLabel(entry.matchState)}</div>
+        <div className="stack-xs">
+          <div>
+            {entry.releaseId
+              ? "Linked"
+              : entry.matchState === "confirmed" || entry.matchState === "auto_linked"
+                ? "Not linked"
+                : matchStateLabel(entry.matchState)}
+          </div>
           {entry.targetCount > 1 ? (
             <div className="muted-block">{entry.targetCount} targets</div>
+          ) : null}
+          {entry.referenceId ? (
+            <Button
+              compact
+              variant={entry.releaseId ? "secondary" : "primary"}
+              icon={<IconLink size={13} />}
+              onClick={() => setLinkTarget(entry)}
+            >
+              {entry.releaseId ? "Change link" : "Link Release"}
+            </Button>
           ) : null}
         </div>
       ),
@@ -404,6 +450,7 @@ export function CurationDetailPage() {
         <PreferenceToggle
           referenceId={entry.referenceId}
           preference={entry.preference}
+          status={entry.status}
           onChanged={reloadAll}
         />
       ),
@@ -518,15 +565,60 @@ export function CurationDetailPage() {
               <Button
                 compact
                 icon={<IconEdit size={14} />}
-                onClick={() => setEditing(!editing)}
+                onClick={() => {
+                  if (!editing) {
+                    setTitle(curation.title);
+                    setDescription(curation.description ?? "");
+                    setWeight(curation.weight);
+                    setScoringEnabled(curation.scoringEnabled);
+                  }
+                  setEditing(!editing);
+                }}
               >
                 {editing ? "Close metadata" : "Edit metadata & weight"}
+              </Button>
+              <Button
+                compact
+                icon={<IconRefresh size={14} />}
+                pending={reconcileMutation.pending}
+                onClick={() => {
+                  setRecheckNotice(null);
+                  if (recheckTimerRef.current !== null) {
+                    window.clearTimeout(recheckTimerRef.current);
+                    recheckTimerRef.current = null;
+                  }
+                  void (async () => {
+                    const result = await reconcileMutation.run();
+                    if (result) {
+                      setRecheckNotice(
+                        "Recheck started — checking missing releases against the catalog and aliases…",
+                      );
+                      reloadAll();
+                      recheckTimerRef.current = window.setTimeout(() => {
+                        recheckTimerRef.current = null;
+                        reloadAll();
+                        setRecheckNotice("Recheck complete.");
+                      }, 1500);
+                    }
+                  })();
+                }}
+              >
+                Recheck missing
               </Button>
               <LinkButton to={`/reports/acclaim?curationId=${curation.id}`}>
                 Acclaim report
               </LinkButton>
               <LinkButton to={`/reports/curations`}>Extended reports</LinkButton>
             </div>
+            {recheckNotice ? (
+              <p role="status" className="muted-block">
+                {recheckNotice}
+              </p>
+            ) : null}
+            <MutationError
+              error={reconcileMutation.error}
+              title="Recheck did not start"
+            />
             {editing ? (
               <form
                 className="curation-metadata-form"
@@ -715,7 +807,15 @@ export function CurationDetailPage() {
                             </span>
                             <strong>{formatAcclaim(entry.score)}</strong>
                           </div>
-                          <h3>{entry.release}</h3>
+                          <h3>
+                            {entry.releaseId ? (
+                              <Link to={`/library/releases/${entry.releaseId}`}>
+                                {entry.release}
+                              </Link>
+                            ) : (
+                              entry.release
+                            )}
+                          </h3>
                           <div className="muted-block">
                             {entry.artist}
                             {entry.year ? ` · ${entry.year}` : ""}
@@ -725,17 +825,31 @@ export function CurationDetailPage() {
                             label={collectionLabel(entry.status)}
                           />
                           <div className="curation-card-actions">
-                            <PreferenceToggle
-                              referenceId={entry.referenceId}
-                              preference={entry.preference}
-                              onChanged={reloadAll}
-                            />
+                            {entry.status !== "in_library" ||
+                            entry.preference !== "neutral" ? (
+                              <PreferenceToggle
+                                referenceId={entry.referenceId}
+                                preference={entry.preference}
+                                status={entry.status}
+                                onChanged={reloadAll}
+                              />
+                            ) : null}
                             {entry.referenceId ? (
-                              <Link
-                                to={`/library/curations/references/${entry.referenceId}`}
-                              >
-                                Evidence
-                              </Link>
+                              <>
+                                <Button
+                                  compact
+                                  variant={entry.releaseId ? "secondary" : "primary"}
+                                  icon={<IconLink size={13} />}
+                                  onClick={() => setLinkTarget(entry)}
+                                >
+                                  {entry.releaseId ? "Change link" : "Link Release"}
+                                </Button>
+                                <Link
+                                  to={`/library/curations/references/${entry.referenceId}`}
+                                >
+                                  Evidence
+                                </Link>
+                              </>
                             ) : null}
                           </div>
                         </div>
@@ -875,6 +989,16 @@ export function CurationDetailPage() {
             if (result) reloadAll();
           })();
         }}
+      />
+      <LinkCurationReleaseDialog
+        opened={Boolean(linkTarget)}
+        referenceId={linkTarget?.referenceId ?? null}
+        referenceArtist={linkTarget?.artist ?? ""}
+        referenceTitle={linkTarget?.release ?? ""}
+        referenceYear={linkTarget?.year}
+        currentReleaseId={linkTarget?.releaseId}
+        onClose={() => setLinkTarget(null)}
+        onLinked={reloadAll}
       />
     </>
   );

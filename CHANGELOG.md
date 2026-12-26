@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.1] - 2026-12-25
+
+### Added
+
+- Added a **Recheck missing** action on both the Admin UI Curations index (`/library/curations`) and Curation detail pages to enqueue catalog and alias reconciliation (`POST /api/v1/admin/curations/reconcile`) and refresh the view (`ADR-0106`, `ADR-0109`).
+- Added a **Link to catalog Release** search/UUID picker dialog in the Admin UI (accessible from Curation detail rows/cards and the Curation Reference page) so operators can manually link a missing or mis-matched Curation entry to any catalog Release, automatically adding missing `curation`-scoped Artist and Release aliases when the Curation text differs from the catalog Artist name or Release title (`ADR-0098`, `ADR-0106`, `ADR-0109`).
+
+### Changed
+
+- Updated Curation import and reconciliation matching to use both `artist_alias` and `release_alias` (in addition to primary Artist names and Release titles) when resolving unambiguous catalog matches, and allowed year-less Curation references (`original_year` omitted) to auto-link when a single unambiguous Artist and single unambiguous live Release match (`ADR-0098`, `ADR-0106`, `ADR-0107`).
+- Linked matched Curation detail entries directly to their catalog Release detail page and hid the `Wanted` toggle on neutral `In library` entries (renaming the neutral toggle action to `Mark wanted`) so owned releases do not appear marked as wanted (`ADR-0109`).
+
+### Fixed
+
+- Fixed Curation cards on the Release and Artist detail **Curation Lists** panel (`CurationMembershipPanel`) to display each Curation's cover image instead of the Release's cover image, omitted redundant default `In library` / `Neutral` badges on those cards, and updated the Curation detail **Match** column to show catalog link state (`Linked` / `Not linked`) (`ADR-0109`).
+- Fixed `In library` Curation detail tab filtering against `inLibrary` instead of `in_library` so owned releases list when clicking the tab, pre-filled `Edit metadata & weight` with the Curation's current values and accepted blank/omitted `weight` on `PATCH /api/v1/admin/curations/{id}`, preserved explicit import `title` values on JSON imports and placeholder updates, and displayed the staged `Title` on the import review screen (`ADR-0107`, `ADR-0109`).
+
 ## [1.20.0] - 2026-12-25
 
 ### Added

@@ -1,19 +1,21 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Select, TextInput } from "@mantine/core";
 import {
   IconFileImport,
   IconFilter,
+  IconRefresh,
   IconSearch,
   IconUpload,
 } from "@tabler/icons-react";
-import { listAdminCurations } from "../../api/endpoints";
+import { listAdminCurations, reconcileAdminCurations } from "../../api/endpoints";
 import type { Curation } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
+import { useMutation } from "../../shared/useMutation";
 import { usePageTitle } from "../../shared/usePageTitle";
 import { formatDateTime, parseTimestamp } from "../../shared/format";
 import { PageHeader, Panel, StatusPill } from "../../design-system/layout";
-import { AsyncBoundary } from "../../design-system/AsyncBoundary";
+import { AsyncBoundary, MutationError } from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { ArtworkThumbnail } from "../catalog/ArtworkThumbnail";
@@ -36,6 +38,17 @@ export function CurationsPage() {
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState(params.get("q") ?? "");
   const stateFilter = params.get("state") ?? "all";
+  const [recheckNotice, setRecheckNotice] = useState<string | null>(null);
+  const recheckTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (recheckTimerRef.current !== null) {
+        window.clearTimeout(recheckTimerRef.current);
+      }
+    },
+    [],
+  );
 
   const curations = useApiResource(
     (signal) =>
@@ -48,6 +61,12 @@ export function CurationsPage() {
       ),
     `curations:${params.get("q") ?? ""}:${stateFilter}`,
   );
+  const reconcileMutation = useMutation(() =>
+    reconcileAdminCurations({ preview: false }),
+  );
+  const missingCurationsCount = (curations.data ?? []).filter(
+    (curation) => curation.state === "active" && curation.missing > 0,
+  ).length;
 
   const columns: ReadonlyArray<Column<Curation>> = [
     {
@@ -128,6 +147,35 @@ export function CurationsPage() {
             >
               Import
             </LinkButton>
+            <Button
+              icon={<IconRefresh size={15} />}
+              pending={reconcileMutation.pending}
+              disabled={missingCurationsCount === 0}
+              onClick={() => {
+                setRecheckNotice(null);
+                if (recheckTimerRef.current !== null) {
+                  window.clearTimeout(recheckTimerRef.current);
+                  recheckTimerRef.current = null;
+                }
+                const targetCount = missingCurationsCount;
+                void (async () => {
+                  const result = await reconcileMutation.run();
+                  if (result) {
+                    setRecheckNotice(
+                      `Recheck started for ${targetCount} curation${targetCount === 1 ? "" : "s"} with missing releases…`,
+                    );
+                    curations.reload();
+                    recheckTimerRef.current = window.setTimeout(() => {
+                      recheckTimerRef.current = null;
+                      curations.reload();
+                      setRecheckNotice("Recheck complete.");
+                    }, 1500);
+                  }
+                })();
+              }}
+            >
+              Recheck missing
+            </Button>
             <LinkButton to="/library/curations/sources">Sources</LinkButton>
             <LinkButton to="/library/curations/reviews">
               Missing &amp; Wanted
@@ -136,6 +184,12 @@ export function CurationsPage() {
           </>
         }
       />
+      {recheckNotice ? (
+        <p role="status" className="muted-block">
+          {recheckNotice}
+        </p>
+      ) : null}
+      <MutationError error={reconcileMutation.error} title="Recheck did not start" />
       <Panel title="Find Curations" icon={<IconFilter size={16} />}>
         <form className="curation-filter" onSubmit={submit} role="search">
           <TextInput

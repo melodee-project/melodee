@@ -1305,3 +1305,396 @@ async fn trusted_refresh_auto_publishes_within_threshold_and_notifies_once() {
     assert_eq!(notifications, 1);
     db.cleanup().await;
 }
+
+async fn insert_test_curation_reference(
+    pool: &sqlx::PgPool,
+    artist: &str,
+    artist_key: &str,
+    title: &str,
+    title_key: &str,
+) -> Uuid {
+    let public_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO curation_reference \
+         (public_id, preferred_artist, artist_key, title, title_key, canonical_title_key) \
+         VALUES ($1, $2, $3, $4, $5, $5)",
+    )
+    .bind(public_id)
+    .bind(artist)
+    .bind(artist_key)
+    .bind(title)
+    .bind(title_key)
+    .execute(pool)
+    .await
+    .expect("curation reference");
+    public_id
+}
+
+async fn seed_test_artist_and_release(pool: &sqlx::PgPool) -> (i64, i64, Uuid) {
+    let artist_public = Uuid::now_v7();
+    let artist_id: i64 = sqlx::query_scalar(
+        "INSERT INTO artist (public_id, kind, display_name, name_key) \
+         VALUES ($1, 'group', 'Queensryche', 'queensryche') RETURNING id",
+    )
+    .bind(artist_public)
+    .fetch_one(pool)
+    .await
+    .expect("artist");
+    let release_public = Uuid::now_v7();
+    let release_id: i64 = sqlx::query_scalar(
+        "INSERT INTO release \
+         (public_id, title, title_key, release_kind, classification, main_artist_id, original_year) \
+         VALUES ($1, 'Operation: Mindcrime', 'operation-mindcrime', 'real', 'studio', $2, 1988) \
+         RETURNING id",
+    )
+    .bind(release_public)
+    .bind(artist_id)
+    .fetch_one(pool)
+    .await
+    .expect("release");
+    (artist_id, release_id, release_public)
+}
+
+#[tokio::test]
+async fn confirm_reference_candidate_adds_missing_artist_and_release_aliases() {
+    use melodee_api::store::curation_collection::confirm_reference_candidate;
+
+    let db = TestDb::create().await;
+    let (artist_id, release_id, release_public) = seed_test_artist_and_release(&db.pool).await;
+
+    let ref1_public = insert_test_curation_reference(
+        &db.pool,
+        "Queensrÿche (US)",
+        "queensryche-us",
+        "Operation Mindcrime (Remaster)",
+        "operation-mindcrime-remaster",
+    )
+    .await;
+    confirm_reference_candidate(&db.pool, ref1_public, release_public, "admin")
+        .await
+        .expect("confirm ref1");
+    let artist_aliases: Vec<(String, String)> =
+        sqlx::query_as("SELECT name, scope FROM artist_alias WHERE artist_id = $1 ORDER BY name")
+            .bind(artist_id)
+            .fetch_all(&db.pool)
+            .await
+            .expect("artist aliases");
+    assert_eq!(
+        artist_aliases,
+        vec![("Queensrÿche (US)".to_owned(), "curation".to_owned())]
+    );
+    let release_aliases: Vec<(String, String)> =
+        sqlx::query_as("SELECT name, scope FROM release_alias WHERE release_id = $1 ORDER BY name")
+            .bind(release_id)
+            .fetch_all(&db.pool)
+            .await
+            .expect("release aliases");
+    assert_eq!(
+        release_aliases,
+        vec![(
+            "Operation Mindcrime (Remaster)".to_owned(),
+            "curation".to_owned()
+        )]
+    );
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn confirm_reference_candidate_skips_existing_or_exact_aliases() {
+    use melodee_api::store::curation_collection::confirm_reference_candidate;
+    use melodee_domain::artist::ArtistAlias;
+    use melodee_domain::ids::{ArtistId, ReleaseId};
+    use melodee_domain::release::ReleaseAlias;
+
+    let db = TestDb::create().await;
+    let (artist_id, release_id, release_public) = seed_test_artist_and_release(&db.pool).await;
+
+    let existing_artist_alias = ArtistAlias::new(
+        ArtistId::new(artist_id).expect("artist id"),
+        "Alt Band Name",
+        "editorial",
+    )
+    .expect("alias");
+    sqlx::query(
+        "INSERT INTO artist_alias (artist_id, name, name_key, scope) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(artist_id)
+    .bind(existing_artist_alias.name().as_str())
+    .bind(existing_artist_alias.name_key().as_str())
+    .bind(existing_artist_alias.scope())
+    .execute(&db.pool)
+    .await
+    .expect("insert editorial artist alias");
+    let existing_release_alias = ReleaseAlias::new(
+        ReleaseId::new(release_id).expect("release id"),
+        "Alt Album Name",
+        "editorial",
+    )
+    .expect("alias");
+    sqlx::query(
+        "INSERT INTO release_alias (public_id, release_id, name, name_key, scope) \
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(release_id)
+    .bind(existing_release_alias.name().as_str())
+    .bind(existing_release_alias.name_key().as_str())
+    .bind(existing_release_alias.scope())
+    .execute(&db.pool)
+    .await
+    .expect("insert editorial release alias");
+
+    for (artist, artist_key, title, title_key) in [
+        (
+            "Alt Band Name",
+            "alt-band-name",
+            "Alt Album Name",
+            "alt-album-name",
+        ),
+        (
+            "Queensryche",
+            "queensryche",
+            "Operation: Mindcrime",
+            "operation-mindcrime",
+        ),
+    ] {
+        let ref_public =
+            insert_test_curation_reference(&db.pool, artist, artist_key, title, title_key).await;
+        confirm_reference_candidate(&db.pool, ref_public, release_public, "admin")
+            .await
+            .expect("confirm ref");
+    }
+
+    let final_artist_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM artist_alias WHERE artist_id = $1")
+            .bind(artist_id)
+            .fetch_one(&db.pool)
+            .await
+            .expect("artist alias count");
+    let final_release_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM release_alias WHERE release_id = $1")
+            .bind(release_id)
+            .fetch_one(&db.pool)
+            .await
+            .expect("release alias count");
+    assert_eq!(final_artist_count, 1);
+    assert_eq!(final_release_count, 1);
+
+    db.cleanup().await;
+}
+
+async fn seed_alias_match_artist(pool: &sqlx::PgPool, name: &str, key: &str) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO artist (public_id, kind, display_name, name_key) \
+         VALUES ($1, 'group', $2, $3) RETURNING id",
+    )
+    .bind(Uuid::now_v7())
+    .bind(name)
+    .bind(key)
+    .fetch_one(pool)
+    .await
+    .expect("artist")
+}
+
+async fn seed_alias_match_release(
+    pool: &sqlx::PgPool,
+    artist_id: i64,
+    title: &str,
+    title_key: &str,
+    year: i16,
+) -> (i64, Uuid) {
+    let release_public = Uuid::now_v7();
+    let release_id: i64 = sqlx::query_scalar(
+        "INSERT INTO release \
+         (public_id, title, title_key, release_kind, classification, main_artist_id, original_year) \
+         VALUES ($1, $2, $3, 'real', 'studio', $4, $5) RETURNING id",
+    )
+    .bind(release_public)
+    .bind(title)
+    .bind(title_key)
+    .bind(artist_id)
+    .bind(year)
+    .fetch_one(pool)
+    .await
+    .expect("release");
+    (release_id, release_public)
+}
+
+async fn linked_release_public_id(pool: &sqlx::PgPool, reference_public_id: Uuid) -> Option<Uuid> {
+    sqlx::query_scalar(
+        "SELECT r.public_id FROM curation_catalog_link l \
+         JOIN curation_reference cr ON cr.id = l.reference_id \
+         JOIN release r ON r.id = l.release_id WHERE cr.public_id = $1",
+    )
+    .bind(reference_public_id)
+    .fetch_optional(pool)
+    .await
+    .expect("linked release")
+}
+
+#[tokio::test]
+async fn reconciliation_auto_matches_via_artist_and_release_aliases() {
+    use melodee_api::store::curation_collection::reconcile;
+
+    let db = TestDb::create().await;
+    let artist_id = seed_alias_match_artist(&db.pool, "Queensryche", "queensryche").await;
+    let (release_id, release_public) = seed_alias_match_release(
+        &db.pool,
+        artist_id,
+        "Operation: Mindcrime",
+        "operation-mindcrime",
+        1988,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO artist_alias (artist_id, name, name_key, scope) VALUES ($1, 'Queensrÿche', 'queensryche-alt', 'curation')",
+    )
+    .bind(artist_id)
+    .execute(&db.pool)
+    .await
+    .expect("artist alias");
+    sqlx::query(
+        "INSERT INTO release_alias (public_id, release_id, name, name_key, scope) \
+         VALUES ($1, $2, 'Operation Mindcrime (Deluxe)', 'operation-mindcrime-deluxe', 'curation')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(release_id)
+    .execute(&db.pool)
+    .await
+    .expect("release alias");
+
+    let mut should_link = Vec::new();
+    for (artist, artist_key, title, title_key) in [
+        (
+            "Queensrÿche",
+            "queensryche-alt",
+            "Operation Mindcrime (Deluxe)",
+            "operation-mindcrime-deluxe",
+        ),
+        (
+            "Queensrÿche",
+            "queensryche-alt",
+            "Operation: Mindcrime",
+            "operation-mindcrime",
+        ),
+        (
+            "Queensryche",
+            "queensryche",
+            "Operation Mindcrime (Deluxe)",
+            "operation-mindcrime-deluxe",
+        ),
+    ] {
+        should_link.push(
+            insert_test_curation_reference(&db.pool, artist, artist_key, title, title_key).await,
+        );
+    }
+
+    // Ambiguous artist alias shared across two artists must NOT auto-link.
+    let other_artist = seed_alias_match_artist(&db.pool, "Other Band", "other-band").await;
+    for aid in [artist_id, other_artist] {
+        sqlx::query(
+            "INSERT INTO artist_alias (artist_id, name, name_key, scope) VALUES ($1, 'Shared Alias', 'shared-alias', 'curation')",
+        )
+        .bind(aid)
+        .execute(&db.pool)
+        .await
+        .expect("shared artist alias");
+    }
+    let ambiguous_ref = insert_test_curation_reference(
+        &db.pool,
+        "Shared Alias",
+        "shared-alias",
+        "Operation: Mindcrime",
+        "operation-mindcrime",
+    )
+    .await;
+    sqlx::query("UPDATE curation_reference SET original_year = 1988")
+        .execute(&db.pool)
+        .await
+        .expect("set year");
+
+    reconcile(&db.pool, "test-admin").await.expect("reconcile");
+    for reference_public_id in should_link {
+        assert_eq!(
+            linked_release_public_id(&db.pool, reference_public_id).await,
+            Some(release_public)
+        );
+    }
+    assert_eq!(
+        linked_release_public_id(&db.pool, ambiguous_ref).await,
+        None
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn reconciliation_auto_matches_yearless_reference_when_unambiguous() {
+    use melodee_api::store::curation_collection::reconcile;
+
+    let db = TestDb::create().await;
+
+    let unique_artist_id =
+        seed_alias_match_artist(&db.pool, "Unique Artist", "unique-artist").await;
+    let (_, unique_release_public) = seed_alias_match_release(
+        &db.pool,
+        unique_artist_id,
+        "Unique Album",
+        "unique-album",
+        1999,
+    )
+    .await;
+
+    let dup_artist_id = seed_alias_match_artist(&db.pool, "Dup Artist", "dup-artist").await;
+    seed_alias_match_release(
+        &db.pool,
+        dup_artist_id,
+        "Shared Title",
+        "shared-title",
+        1995,
+    )
+    .await;
+    seed_alias_match_release(
+        &db.pool,
+        dup_artist_id,
+        "Shared Title",
+        "shared-title",
+        2005,
+    )
+    .await;
+
+    let unique_ref = insert_test_curation_reference(
+        &db.pool,
+        "Unique Artist",
+        "unique-artist",
+        "Unique Album",
+        "unique-album",
+    )
+    .await;
+    let ambiguous_ref = insert_test_curation_reference(
+        &db.pool,
+        "Dup Artist",
+        "dup-artist",
+        "Shared Title",
+        "shared-title",
+    )
+    .await;
+    sqlx::query("UPDATE curation_reference SET original_year = NULL WHERE public_id = ANY($1)")
+        .bind([unique_ref, ambiguous_ref])
+        .execute(&db.pool)
+        .await
+        .expect("clear year");
+
+    reconcile(&db.pool, "test-admin").await.expect("reconcile");
+
+    assert_eq!(
+        linked_release_public_id(&db.pool, unique_ref).await,
+        Some(unique_release_public)
+    );
+    assert_eq!(
+        linked_release_public_id(&db.pool, ambiguous_ref).await,
+        None
+    );
+
+    db.cleanup().await;
+}
