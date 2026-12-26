@@ -14,12 +14,14 @@ export type Metric = {
 export function MetricCard({ metric }: { metric: Metric }) {
   const body = (
     <div className="kpi">
-      <div
-        className={`kpi-icon ${metric.tone && metric.tone !== "neutral" ? metric.tone : ""}`}
-        aria-hidden="true"
-      >
-        {metric.icon}
-      </div>
+      {metric.icon ? (
+        <div
+          className={`kpi-icon ${metric.tone && metric.tone !== "neutral" ? metric.tone : ""}`}
+          aria-hidden="true"
+        >
+          {metric.icon}
+        </div>
+      ) : null}
       <div>
         <div className="kpi-label">{metric.label}</div>
         <div className={`kpi-value${metric.unknown ? " unknown" : ""}`}>
