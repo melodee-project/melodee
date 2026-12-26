@@ -407,7 +407,13 @@ export function CurationDetailPage() {
       header: "Match",
       render: (entry) => (
         <div className="stack-xs">
-          <div>{matchStateLabel(entry.matchState)}</div>
+          <div>
+            {entry.releaseId
+              ? "Linked"
+              : entry.matchState === "confirmed" || entry.matchState === "auto_linked"
+                ? "Not linked"
+                : matchStateLabel(entry.matchState)}
+          </div>
           {entry.targetCount > 1 ? (
             <div className="muted-block">{entry.targetCount} targets</div>
           ) : null}

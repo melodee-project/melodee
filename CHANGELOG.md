@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed Curation cards on the Release and Artist detail **Curation Lists** panel (`CurationMembershipPanel`) to display each Curation's cover image instead of the Release's cover image, omitted redundant default `In library` / `Neutral` badges on those cards, and updated the Curation detail **Match** column to show catalog link state (`Linked` / `Not linked`) (`ADR-0109`).
 - Fixed `In library` Curation detail tab filtering against `inLibrary` instead of `in_library` so owned releases list when clicking the tab, pre-filled `Edit metadata & weight` with the Curation's current values and accepted blank/omitted `weight` on `PATCH /api/v1/admin/curations/{id}`, preserved explicit import `title` values on JSON imports and placeholder updates, and displayed the staged `Title` on the import review screen (`ADR-0107`, `ADR-0109`).
 
 ## [1.20.0] - 2026-12-25

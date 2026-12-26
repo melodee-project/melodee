@@ -14,23 +14,12 @@ import { Button } from "../../design-system/Button";
 import { ArtworkThumbnail } from "../catalog/ArtworkThumbnail";
 import { collectionLabel, formatAcclaim, preferenceLabel } from "./curationFormat";
 
-function CurationCardTile({
-  card,
-  fallbackOwner,
-}: {
-  card: CurationCard;
-  fallbackOwner: { kind: "release" | "artist"; id: string };
-}) {
-  const cover = card.releaseId ? (
-    <ArtworkThumbnail ownerKind="release" ownerId={card.releaseId} />
-  ) : fallbackOwner.kind === "release" ? (
-    <ArtworkThumbnail ownerKind="release" ownerId={fallbackOwner.id} />
-  ) : (
-    <ArtworkThumbnail ownerKind="curation" ownerId={card.curationId} />
-  );
+function CurationCardTile({ card }: { card: CurationCard }) {
   return (
     <article className="curation-card">
-      <div className="curation-card-cover">{cover}</div>
+      <div className="curation-card-cover">
+        <ArtworkThumbnail ownerKind="curation" ownerId={card.curationId} />
+      </div>
       <div className="curation-card-body">
         <div className="curation-card-rank">
           <Link to={`/library/curations/${card.curationId}`}>
@@ -44,20 +33,22 @@ function CurationCardTile({
           {card.sourceName}
           {card.editionKey ? ` · ${card.editionKey}` : ""}
         </div>
-        <div className="chips">
-          <StatusPill
-            tone={
-              card.status === "in_library"
-                ? "success"
-                : card.status === "missing"
-                  ? "danger"
-                  : "warning"
-            }
-            label={collectionLabel(card.status)}
-          />
-          <span className="chip">{preferenceLabel(card.preference)}</span>
-          {card.historical ? <span className="chip">Historical</span> : null}
-        </div>
+        {card.status !== "in_library" ||
+        card.preference !== "neutral" ||
+        card.historical ? (
+          <div className="chips">
+            {card.status !== "in_library" ? (
+              <StatusPill
+                tone={card.status === "missing" ? "danger" : "warning"}
+                label={collectionLabel(card.status)}
+              />
+            ) : null}
+            {card.preference !== "neutral" ? (
+              <span className="chip">{preferenceLabel(card.preference)}</span>
+            ) : null}
+            {card.historical ? <span className="chip">Historical</span> : null}
+          </div>
+        ) : null}
         <div className="curation-card-rank">
           <span className="muted-block">Contribution</span>
           <strong>{formatAcclaim(card.score)}</strong>
@@ -187,7 +178,6 @@ export function CurationMembershipPanel({
                       <CurationCardTile
                         key={`${card.curationId}-${card.referenceId}`}
                         card={card}
-                        fallbackOwner={{ kind: owner, id }}
                       />
                     ))}
                   </div>
@@ -199,7 +189,6 @@ export function CurationMembershipPanel({
                   <CurationCardTile
                     key={`${card.curationId}-${card.entryId}`}
                     card={card}
-                    fallbackOwner={{ kind: owner, id }}
                   />
                 ))}
               </div>
