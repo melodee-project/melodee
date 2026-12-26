@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 2026.12.15 — Agent catalog ergonomics and contract 1.20.2 (2026-12-26)
+
 ### Added
 
 - Added `melodee admin catalog artist inspect <ARTIST_OR_UUID> [--include-curation-cards] [--max-releases N]` to resolve an Artist by UUID or search name and return Artist metadata, Artist aliases, Releases with per-Release aliases, and optional Curation cards in one call (`ADR-0024`, `ADR-0098`, `ADR-0106`).

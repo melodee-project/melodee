@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.2] - 2026-12-26
+
 ### Added
 
 - Added sortable columns (`Curation`, `Source`, `State`, `Completion`, `Wanted`, `Updated`) to the Admin UI Curations index table (`/library/curations`) (`ADR-0109`).

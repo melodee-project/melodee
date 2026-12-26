@@ -1,12 +1,18 @@
 # Changelog
 
 This file records release history. The published baseline is `1.8.0` (tag
-`v1.8.0`); `1.20.1` is the current release over `1.20.0`.
+`v1.8.0`); `1.20.2` is the current release over `1.20.1`.
 Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
+
+## 1.20.2
+
+### Changed
+
+- Product-aligned patch release (`ADR-0045`) advancing the API version from `1.20.1` to `1.20.2` to accompany Admin UI (`2026.12.16`) and CLI (`2026.12.15`) updates, with the OpenAPI release metadata updated for `1.20.2` and zero changes to `/api/v1` operations or schemas (`ADR-0016`).
 
 ## 1.20.1
 
