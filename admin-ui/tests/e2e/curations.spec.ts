@@ -283,4 +283,30 @@ test.describe("curation management and reports", () => {
         weight: "1.0000",
       });
   });
+
+  test("recheck missing button triggers curation reconciliation and shows status", async ({
+    page,
+  }) => {
+    let reconcilePayload: Record<string, unknown> | null = null;
+    await page.route("**/api/v1/admin/curations/reconcile", async (route) => {
+      reconcilePayload = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          mode: "reconcile",
+          preview: false,
+          activeCurations: 1,
+          jobId: "01930000-0000-7000-8000-000000009999",
+        }),
+      });
+    });
+
+    await go(page, CURATION);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: "Recheck missing" }).click();
+
+    await expect.poll(() => reconcilePayload).toEqual({ preview: false });
+    await expect(page.getByText(/Recheck (started|complete)/)).toBeVisible();
+  });
 });

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Checkbox, NumberInput, Select, Textarea, TextInput } from "@mantine/core";
 import {
@@ -11,6 +11,7 @@ import {
   IconLayoutGrid,
   IconLink,
   IconPhoto,
+  IconRefresh,
   IconRestore,
   IconSearch,
   IconTable,
@@ -24,6 +25,7 @@ import {
   listAdminCurationEditions,
   listAdminCurationEntries,
   listOwnerArtworks,
+  reconcileAdminCurations,
   restoreAdminCuration,
   setAdminCurationPreference,
   updateAdminCuration,
@@ -251,6 +253,17 @@ export function CurationDetailPage() {
   const [description, setDescription] = useState("");
   const [weight, setWeight] = useState("");
   const [scoringEnabled, setScoringEnabled] = useState(true);
+  const [recheckNotice, setRecheckNotice] = useState<string | null>(null);
+  const recheckTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (recheckTimerRef.current !== null) {
+        window.clearTimeout(recheckTimerRef.current);
+      }
+    },
+    [],
+  );
 
   const detail = useApiResource(
     (signal) => getAdminCuration(curationId, signal),
@@ -283,6 +296,9 @@ export function CurationDetailPage() {
   const restore = useMutation(restoreAdminCuration);
   const exportMutation = useMutation(exportAdminCuration);
   const activate = useMutation(activateAdminCurationEdition);
+  const reconcileMutation = useMutation(() =>
+    reconcileAdminCurations({ preview: false }),
+  );
 
   if (!curation) {
     return (
@@ -555,11 +571,48 @@ export function CurationDetailPage() {
               >
                 {editing ? "Close metadata" : "Edit metadata & weight"}
               </Button>
+              <Button
+                compact
+                icon={<IconRefresh size={14} />}
+                pending={reconcileMutation.pending}
+                onClick={() => {
+                  setRecheckNotice(null);
+                  if (recheckTimerRef.current !== null) {
+                    window.clearTimeout(recheckTimerRef.current);
+                    recheckTimerRef.current = null;
+                  }
+                  void (async () => {
+                    const result = await reconcileMutation.run();
+                    if (result) {
+                      setRecheckNotice(
+                        "Recheck started — checking missing releases against the catalog and aliases…",
+                      );
+                      reloadAll();
+                      recheckTimerRef.current = window.setTimeout(() => {
+                        recheckTimerRef.current = null;
+                        reloadAll();
+                        setRecheckNotice("Recheck complete.");
+                      }, 1500);
+                    }
+                  })();
+                }}
+              >
+                Recheck missing
+              </Button>
               <LinkButton to={`/reports/acclaim?curationId=${curation.id}`}>
                 Acclaim report
               </LinkButton>
               <LinkButton to={`/reports/curations`}>Extended reports</LinkButton>
             </div>
+            {recheckNotice ? (
+              <p role="status" className="muted-block">
+                {recheckNotice}
+              </p>
+            ) : null}
+            <MutationError
+              error={reconcileMutation.error}
+              title="Recheck did not start"
+            />
             {editing ? (
               <form
                 className="curation-metadata-form"

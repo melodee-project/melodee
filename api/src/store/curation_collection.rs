@@ -301,9 +301,10 @@ pub async fn unlink_reference(
 
 /// Automatically link only uniquely corroborated references.
 ///
-/// A strong Release Group identifier wins; otherwise one canonical Artist, one
-/// exact canonical title and a known matching original year must identify one
-/// live Release. Ambiguity and unknown years remain for review.
+/// A strong Release Group identifier wins; otherwise one uniquely identified Artist
+/// (exact normalized name or `artist_alias`) and one uniquely identified live Release
+/// (exact normalized title or `release_alias`) with a known matching original year must
+/// identify one live Release. Ambiguity and unknown years remain for review.
 #[allow(clippy::too_many_lines)]
 async fn auto_match_references_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -359,7 +360,12 @@ async fn auto_match_references_in_tx(
                 .await?
             } else {
                 sqlx::query_scalar(
-                    "SELECT id FROM artist WHERE name_key = $1 AND retired_at IS NULL ORDER BY id",
+                    "SELECT a.id FROM artist a \
+                     WHERE a.retired_at IS NULL \
+                       AND (a.name_key = $1 OR EXISTS ( \
+                            SELECT 1 FROM artist_alias aa \
+                            WHERE aa.artist_id = a.id AND aa.name_key = $1)) \
+                     ORDER BY a.id LIMIT 2",
                 )
                 .bind(&artist_key)
                 .fetch_all(&mut **tx)
@@ -370,9 +376,13 @@ async fn auto_match_references_in_tx(
             }
             let artist_id = artist_ids[0];
             let rows = sqlx::query(
-                "SELECT id, public_id, main_artist_id FROM release \
-                 WHERE title_key = $1 AND main_artist_id = $2 AND original_year = $3 \
-                   AND retired_at IS NULL ORDER BY id LIMIT 2",
+                "SELECT r.id, r.public_id, r.main_artist_id FROM release r \
+                 WHERE r.main_artist_id = $2 AND r.original_year = $3 \
+                   AND r.retired_at IS NULL \
+                   AND (r.title_key = $1 OR EXISTS ( \
+                        SELECT 1 FROM release_alias ra \
+                        WHERE ra.release_id = r.id AND ra.name_key = $1)) \
+                 ORDER BY r.id LIMIT 2",
             )
             .bind(&title_key)
             .bind(artist_id)

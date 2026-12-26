@@ -188,7 +188,7 @@ export function LinkCurationReleaseDialog({
       opened={opened && Boolean(referenceId)}
       onClose={onClose}
       title="Link to catalog Release"
-      size="lg"
+      size="70%"
     >
       {opened && referenceId ? (
         <LinkCurationReleaseDialogBody

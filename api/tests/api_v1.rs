@@ -27705,7 +27705,7 @@ async fn curation_candidates_require_confirmation_and_rejections_survive() {
             Some(&harness.token_a),
             Some(json!({
                 "inputKind": "paste",
-                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | Candidate Artist | Candidate Release | 1980 |\n| 2 | Candidate Artist | Candidate Release 2 | 1980 |\n",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | Candidate Artist | Candidate Release | 1981 |\n| 2 | Candidate Artist | Candidate Release 2 | 1981 |\n",
                 "metadata": {
                     "sourceKey": "candidate-source",
                     "sourceName": "Candidate Source",
@@ -27926,7 +27926,7 @@ async fn curation_candidate_reasons_cover_release_alias_and_artist_relationship(
             Some(&harness.token_a),
             Some(json!({
                 "inputKind": "paste",
-                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | Canonical Artist | Alternate Release | 1980 |\n| 2 | Band Member | Family Release | 1980 |\n",
+                "text": "| Rank | Artist | Release | Year |\n| --- | --- | --- | --- |\n| 1 | Canonical Artist | Alternate Release | 1981 |\n| 2 | Band Member | Family Release | 1980 |\n",
                 "metadata": {
                     "sourceKey": "reason-source",
                     "sourceName": "Reason Source",
@@ -28327,8 +28327,8 @@ async fn curation_conflicting_release_group_ids_do_not_auto_link() {
 }
 
 #[tokio::test]
-#[allow(clippy::too_many_lines)] // regional-alias candidate through import and review
-async fn curation_regional_release_alias_remains_a_candidate() {
+#[allow(clippy::too_many_lines)] // regional-alias auto-link through import and review
+async fn curation_regional_release_alias_auto_links_when_unambiguous() {
     use melodee_api::store::operations;
     use melodee_domain::public_id::{PublicId, kind};
     use melodee_domain::text::search_key;
@@ -28423,10 +28423,9 @@ async fn curation_regional_release_alias_remains_a_candidate() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{detail}");
-    assert!(detail["releaseId"].is_null());
+    assert_eq!(detail["releaseId"], release.to_string());
     let candidates = detail["candidates"].as_array().expect("candidates");
-    assert_eq!(candidates.len(), 1);
-    assert_eq!(candidates[0]["reason"], "release_alias");
+    assert_eq!(candidates.len(), 0);
 
     harness.cleanup().await;
 }
