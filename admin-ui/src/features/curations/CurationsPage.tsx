@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Select, TextInput } from "@mantine/core";
 import {
@@ -17,8 +17,15 @@ import { formatDateTime, parseTimestamp } from "../../shared/format";
 import { PageHeader, Panel, StatusPill } from "../../design-system/layout";
 import { AsyncBoundary, MutationError } from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
-import { DataTable, type Column } from "../../design-system/DataTable";
+import {
+  DataTable,
+  type Column,
+  type SortDirection,
+} from "../../design-system/DataTable";
 import { ArtworkThumbnail } from "../catalog/ArtworkThumbnail";
+
+type CurationSortKey =
+  "title" | "source" | "state" | "completion" | "wanted" | "updated";
 
 const STATE_OPTIONS = [
   { value: "all", label: "All states" },
@@ -38,6 +45,8 @@ export function CurationsPage() {
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState(params.get("q") ?? "");
   const stateFilter = params.get("state") ?? "all";
+  const [sortKey, setSortKey] = useState<CurationSortKey | null>(null);
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [recheckNotice, setRecheckNotice] = useState<string | null>(null);
   const recheckTimerRef = useRef<number | null>(null);
 
@@ -68,10 +77,68 @@ export function CurationsPage() {
     (curation) => curation.state === "active" && curation.missing > 0,
   ).length;
 
+  const handleSort = (key: string) => {
+    const nextKey = key as CurationSortKey;
+    if (sortKey === nextKey) {
+      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(nextKey);
+      setSortDirection(
+        nextKey === "completion" || nextKey === "wanted" || nextKey === "updated"
+          ? "desc"
+          : "asc",
+      );
+    }
+  };
+
+  const sortedCurations = useMemo(() => {
+    const rows = curations.data ?? [];
+    if (sortKey === null) return rows;
+    const copy = [...rows];
+    const dir = sortDirection === "asc" ? 1 : -1;
+    copy.sort((a, b) => {
+      if (sortKey === "title") {
+        return a.title.localeCompare(b.title) * dir;
+      }
+      if (sortKey === "source") {
+        const diff = a.sourceName.localeCompare(b.sourceName);
+        if (diff !== 0) return diff * dir;
+        return a.title.localeCompare(b.title);
+      }
+      if (sortKey === "state") {
+        const diff = a.state.localeCompare(b.state);
+        if (diff !== 0) return diff * dir;
+        return a.title.localeCompare(b.title);
+      }
+      if (sortKey === "completion") {
+        const ratioA = a.targetCount > 0 ? a.inLibrary / a.targetCount : 0;
+        const ratioB = b.targetCount > 0 ? b.inLibrary / b.targetCount : 0;
+        const ratioDiff = ratioA - ratioB;
+        if (ratioDiff !== 0) return ratioDiff * dir;
+        const inLibDiff = a.inLibrary - b.inLibrary;
+        if (inLibDiff !== 0) return inLibDiff * dir;
+        const targetDiff = a.targetCount - b.targetCount;
+        if (targetDiff !== 0) return targetDiff * dir;
+        return a.title.localeCompare(b.title);
+      }
+      if (sortKey === "wanted") {
+        const diff = a.wanted - b.wanted;
+        if (diff !== 0) return diff * dir;
+        return a.title.localeCompare(b.title);
+      }
+      const timeDiff =
+        (parseTimestamp(a.updatedAt) ?? 0) - (parseTimestamp(b.updatedAt) ?? 0);
+      if (timeDiff !== 0) return timeDiff * dir;
+      return a.title.localeCompare(b.title);
+    });
+    return copy;
+  }, [curations.data, sortKey, sortDirection]);
+
   const columns: ReadonlyArray<Column<Curation>> = [
     {
       key: "title",
       header: "Curation",
+      sortable: true,
       render: (curation) => (
         <div className="curation-list-title">
           <ArtworkThumbnail ownerKind="curation" ownerId={curation.id} />
@@ -89,11 +156,13 @@ export function CurationsPage() {
     {
       key: "source",
       header: "Source",
+      sortable: true,
       render: (curation) => curation.sourceName,
     },
     {
       key: "state",
       header: "State",
+      sortable: true,
       render: (curation) => (
         <StatusPill tone={toneFor(curation.state)} label={curation.state} />
       ),
@@ -102,6 +171,7 @@ export function CurationsPage() {
       key: "completion",
       header: "Completion",
       numeric: true,
+      sortable: true,
       render: (curation) => (
         <span>
           {curation.inLibrary} / {curation.targetCount}
@@ -115,11 +185,13 @@ export function CurationsPage() {
       key: "wanted",
       header: "Wanted",
       numeric: true,
+      sortable: true,
       render: (curation) => curation.wanted,
     },
     {
       key: "updated",
       header: "Updated",
+      sortable: true,
       render: (curation) =>
         curation.updatedAt ? formatDateTime(parseTimestamp(curation.updatedAt)) : "—",
     },
@@ -244,11 +316,14 @@ export function CurationsPage() {
         {curations.data ? (
           <Panel title="Curations" flush>
             <DataTable
-              rows={curations.data}
+              rows={sortedCurations}
               columns={columns}
               rowKey={(row) => row.id}
               caption="Curations"
               rowLabel={(row) => row.title}
+              sortKey={sortKey}
+              sortDirection={sortDirection}
+              onSort={handleSort}
             />
           </Panel>
         ) : null}

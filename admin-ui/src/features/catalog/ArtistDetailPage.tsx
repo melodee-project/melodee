@@ -666,6 +666,7 @@ export function ArtistDetailPage() {
                     artistRevision={artist.data.revision}
                     artistMusicbrainzId={artist.data.musicbrainzId ?? null}
                     canMerge={!catalogDenied}
+                    canDelete={!catalogDenied}
                     releases={artist.data.releases.items}
                     releaseCount={artist.data.releaseCount}
                     cursor={cursor}

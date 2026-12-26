@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## 2026.12.15 — Agent catalog ergonomics and contract 1.20.2 (2026-12-26)
+
+### Added
+
+- Added `melodee admin catalog artist inspect <ARTIST_OR_UUID> [--include-curation-cards] [--max-releases N]` to resolve an Artist by UUID or search name and return Artist metadata, Artist aliases, Releases with per-Release aliases, and optional Curation cards in one call (`ADR-0024`, `ADR-0098`, `ADR-0106`).
+- Added `--if-missing` to `melodee admin catalog artist alias` and `melodee admin catalog release alias-add` (returning `status: "already_exists"` on HTTP 409 instead of failing), and added `melodee admin catalog alias-apply --file <PATH_OR_-> [--dry-run] [--yes]` for previewed, deduplicated batch Artist and Release alias creation (`ADR-0098`).
+- Wired `melodee admin curation confirm-candidate` and `reject-candidate` with `--release-id` (plus optional `--reason` on reject) and `--data-file` support (`ADR-0106`).
+
 ## 2026.12.14 — Curations, Acclaim, PAT ergonomics, and contract 1.20.0 (2026-12-25)
 
 ### Added

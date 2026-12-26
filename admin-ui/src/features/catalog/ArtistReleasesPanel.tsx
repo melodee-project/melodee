@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Modal, TextInput } from "@mantine/core";
+import { Checkbox, Modal, TextInput } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconArrowsExchange,
@@ -12,15 +12,18 @@ import {
   IconPhotoOff,
   IconSearch,
   IconTable,
+  IconTrash,
 } from "@tabler/icons-react";
 import type {
   ArtistArtworkSummary,
   ArtworkSearchDetail,
   ArtworkSearchRequest,
+  CatalogDeletionReport,
   Release,
 } from "../../api/types";
 import {
   cancelArtworkSearch,
+  deleteAdminRelease,
   getArtistArtworkSummary,
   getArtworkSearch,
   listOwnerArtworks,
@@ -33,6 +36,7 @@ import { humanizeToken } from "../../shared/format";
 import { usePaginationConfig } from "../../shared/pagination";
 import { useApiResource } from "../../shared/useApiResource";
 import { Button } from "../../design-system/Button";
+import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { EmptyState, MutationError } from "../../design-system/AsyncBoundary";
 import {
   DataTable,
@@ -40,6 +44,7 @@ import {
   type SortDirection,
 } from "../../design-system/DataTable";
 import { Notice, Panel } from "../../design-system/layout";
+import { useToast } from "../../design-system/Toast";
 import { ArtworkThumbnail } from "./ArtworkThumbnail";
 import { musicbrainzSearchUrl, parseMusicBrainzId } from "./providerIds";
 import { ReleaseMergeDialog } from "./ReleaseMergeDialog";
@@ -143,7 +148,7 @@ function ReleaseCover({
         className="release-select"
         checked={selected}
         onChange={onToggle}
-        aria-label={`Select ${release.title} for artwork work`}
+        aria-label={`Select ${release.title}`}
       />
       <Link
         className={`release-card${isMissingArtwork(release) ? " missing" : ""}`}
@@ -237,6 +242,7 @@ export function ArtistReleasesPanel({
   filter,
   onFilterChange,
   canMerge = true,
+  canDelete = true,
   onReload = () => undefined,
 }: {
   artistId?: string;
@@ -253,6 +259,7 @@ export function ArtistReleasesPanel({
   filter?: ArtworkFilter;
   onFilterChange?: (filter: ArtworkFilter) => void;
   canMerge?: boolean;
+  canDelete?: boolean;
   onReload?: () => void;
 }) {
   const [view, setView] = useState<ReleaseView>("grid");
@@ -280,6 +287,15 @@ export function ArtistReleasesPanel({
   const [identitySaving, setIdentitySaving] = useState(false);
   const [identityError, setIdentityError] = useState<ApiError | null>(null);
   const promptedIdentityBatch = useRef<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteTracks, setDeleteTracks] = useState(true);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteProgress, setDeleteProgress] = useState({ completed: 0, total: 0 });
+  const [deleteError, setDeleteError] = useState<ApiError | null>(null);
+  const [deleteFailures, setDeleteFailures] = useState<
+    Array<{ release: Release; message: string }>
+  >([]);
+  const { notify } = useToast();
 
   const summary = useApiResource(
     (signal) => getArtistArtworkSummary(artistId, "front", signal),
@@ -600,6 +616,96 @@ export function ArtistReleasesPanel({
     }
   }
 
+  async function deleteSelectedReleases() {
+    const targets = Object.values(selected).map((item) => item.release);
+    if (targets.length === 0) return;
+    setDeleting(true);
+    setDeleteError(null);
+    setDeleteFailures([]);
+    setDeleteProgress({ completed: 0, total: targets.length });
+
+    const succeededIds: string[] = [];
+    const failures: Array<{ release: Release; error: ApiError; message: string }> = [];
+    const totals = {
+      releasesDeleted: 0,
+      tracksDeleted: 0,
+      tracksDetached: 0,
+      assetsDeleted: 0,
+      storageCleanupPending: 0,
+    };
+
+    try {
+      for (const release of targets) {
+        try {
+          const report: CatalogDeletionReport = await deleteAdminRelease(
+            release.id,
+            deleteTracks,
+          );
+          succeededIds.push(release.id);
+          totals.releasesDeleted += report.releasesDeleted;
+          totals.tracksDeleted += report.tracksDeleted;
+          totals.tracksDetached += report.tracksDetached;
+          totals.assetsDeleted += report.assetsDeleted;
+          totals.storageCleanupPending += report.storageCleanupPending;
+        } catch (caught) {
+          const apiError =
+            caught instanceof ApiError
+              ? caught
+              : new ApiError({
+                  kind: "contract",
+                  status: 0,
+                  code: "unexpected_error",
+                  cause: caught,
+                });
+          failures.push({
+            release,
+            error: apiError,
+            message: apiError.detail ?? apiError.code,
+          });
+        }
+        setDeleteProgress((prev) => ({ ...prev, completed: prev.completed + 1 }));
+      }
+    } finally {
+      setDeleting(false);
+    }
+
+    if (succeededIds.length > 0) {
+      selectedIdempotencyKey.current = null;
+      setSelected((current) => {
+        const next = { ...current };
+        for (const id of succeededIds) delete next[id];
+        return next;
+      });
+      if (artistId) summary.reload();
+      onReload();
+    }
+
+    if (failures.length === 0) {
+      setDeleteDialogOpen(false);
+      notify({
+        tone: "success",
+        title:
+          succeededIds.length === 1
+            ? "Release deleted"
+            : `${succeededIds.length} Releases deleted`,
+        message: `Releases ${totals.releasesDeleted} · Tracks ${totals.tracksDeleted} · Detached ${totals.tracksDetached} · Assets ${totals.assetsDeleted}${totals.storageCleanupPending > 0 ? ` · Pending storage cleanup ${totals.storageCleanupPending}` : ""}`,
+      });
+    } else {
+      const [firstFailure] = failures;
+      setDeleteError(firstFailure ? firstFailure.error : null);
+      setDeleteFailures(
+        failures.map((item) => ({ release: item.release, message: item.message })),
+      );
+      if (succeededIds.length > 0) {
+        notify({
+          tone: "warning",
+          title: `${succeededIds.length} of ${targets.length} Releases deleted`,
+          message: `${failures.length} Release${failures.length === 1 ? "" : "s"} could not be deleted and remain selected.`,
+        });
+      }
+    }
+  }
+
   const handleSort = (key: string) => {
     const nextKey = key as ReleaseSortKey;
     if (sortKey === nextKey) {
@@ -646,7 +752,7 @@ export function ArtistReleasesPanel({
             type="checkbox"
             checked={Boolean(selected[release.id])}
             onChange={() => void toggle(release)}
-            aria-label={`Select ${release.title} for artwork work`}
+            aria-label={`Select ${release.title}`}
           />
         ),
       },
@@ -773,7 +879,10 @@ export function ArtistReleasesPanel({
             compact
             icon={<IconSearch size={15} aria-hidden />}
             disabled={
-              selectedCount === 0 || busy || (Boolean(activeId) && !isTerminal(status))
+              selectedCount === 0 ||
+              busy ||
+              deleting ||
+              (Boolean(activeId) && !isTerminal(status))
             }
             onClick={() => void prepareConfirmation()}
           >
@@ -788,6 +897,7 @@ export function ArtistReleasesPanel({
               !missingKnown ||
               missingCount === 0 ||
               busy ||
+              deleting ||
               (Boolean(activeId) && !isTerminal(status))
             }
             onClick={() => void findAllMissing()}
@@ -796,12 +906,37 @@ export function ArtistReleasesPanel({
           </Button>
           {selectedCount > 0 ? (
             <>
-              <Button compact onClick={() => void selectThisPage()}>
+              <Button
+                compact
+                disabled={busy || deleting}
+                onClick={() => void selectThisPage()}
+              >
                 Select this page
               </Button>
-              <Button compact variant="ghost" onClick={clearSelection}>
+              <Button
+                compact
+                variant="ghost"
+                disabled={busy || deleting}
+                onClick={clearSelection}
+              >
                 Clear selection
               </Button>
+              {canDelete ? (
+                <Button
+                  compact
+                  variant="danger"
+                  icon={<IconTrash size={15} aria-hidden />}
+                  disabled={busy || deleting}
+                  onClick={() => {
+                    setDeleteError(null);
+                    setDeleteFailures([]);
+                    setDeleteTracks(true);
+                    setDeleteDialogOpen(true);
+                  }}
+                >
+                  Delete Selected ({selectedCount})
+                </Button>
+              ) : null}
             </>
           ) : null}
         </div>
@@ -1271,6 +1406,82 @@ export function ArtistReleasesPanel({
           }}
         />
       ) : null}
+      <ConfirmDialog
+        opened={deleteDialogOpen}
+        title={
+          selectedCount === 1
+            ? "Delete selected Release"
+            : `Delete ${selectedCount} selected Releases`
+        }
+        intro={`This permanently removes ${selectedCount} selected Release${selectedCount === 1 ? "" : "s"} and their dependent catalog rows. It cannot be undone.`}
+        consequence={
+          deleteTracks
+            ? "Memberships, credits, artwork, listener state and each Release's exclusive Tracks (plus unreferenced media assets) are permanently deleted. Tracks shared with another surviving Release are detached rather than deleted."
+            : "Memberships, credits, artwork and listener state for each selected Release are deleted. Member Tracks survive without a Release."
+        }
+        confirmLabel={
+          deleting
+            ? `Deleting (${deleteProgress.completed}/${deleteProgress.total})…`
+            : `Delete ${selectedCount} Release${selectedCount === 1 ? "" : "s"}`
+        }
+        destructive
+        requirePhrase="DELETE"
+        pending={deleting}
+        error={deleteError}
+        onCancel={() => {
+          if (!deleting) {
+            setDeleteDialogOpen(false);
+            setDeleteError(null);
+            setDeleteFailures([]);
+          }
+        }}
+        onConfirm={() => void deleteSelectedReleases()}
+        onResolveConflict={() => {
+          setDeleteDialogOpen(false);
+          setDeleteError(null);
+          setDeleteFailures([]);
+          onReload();
+        }}
+      >
+        <div
+          className="stack-sm"
+          style={{
+            maxHeight: 180,
+            overflowY: "auto",
+            padding: "8px 10px",
+            border: "1px solid var(--border-control)",
+            borderRadius: 6,
+          }}
+        >
+          {Object.values(selected).map(({ release }) => (
+            <div key={release.id} className="small row-between" style={{ gap: 8 }}>
+              <span className="row-strong">{release.title}</span>
+              <span className="muted-block">{release.originalYear}</span>
+            </div>
+          ))}
+        </div>
+        <div className="field">
+          <Checkbox
+            checked={deleteTracks}
+            onChange={(event) => setDeleteTracks(event.currentTarget.checked)}
+            label="Also delete each Release's exclusive Tracks (shared Tracks are detached)"
+            disabled={deleting}
+          />
+        </div>
+        {deleteFailures.length > 0 ? (
+          <ul
+            className="stack-sm"
+            style={{ listStyle: "none", padding: 0 }}
+            aria-label="Failed Release deletions"
+          >
+            {deleteFailures.map(({ release, message }) => (
+              <li key={release.id} className="small field-error">
+                <strong>{release.title}</strong>: {message}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </ConfirmDialog>
     </Panel>
   );
 }

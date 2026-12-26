@@ -7,6 +7,7 @@ use crate::{
     output::{self, Output},
 };
 use clap::{Args, Subcommand, ValueEnum};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -565,6 +566,37 @@ pub enum CurationCommand {
     Explain {
         /// Reference public id.
         reference: String,
+    },
+    /// Confirm one candidate catalog Release for a Curation reference.
+    ConfirmCandidate {
+        /// Reference public id.
+        id: String,
+        /// Candidate Release public id.
+        #[arg(long)]
+        release_id: Option<String>,
+        /// Optional JSON body file containing candidateId.
+        #[arg(long)]
+        data_file: Option<PathBuf>,
+        /// Confirm the link and automatic alias updates.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Reject one candidate catalog Release for a Curation reference.
+    RejectCandidate {
+        /// Reference public id.
+        id: String,
+        /// Candidate Release public id.
+        #[arg(long)]
+        release_id: Option<String>,
+        /// Optional rejection reason.
+        #[arg(long)]
+        reason: Option<String>,
+        /// Optional JSON body file containing candidateId and optional reason.
+        #[arg(long)]
+        data_file: Option<PathBuf>,
+        /// Confirm rejecting the candidate.
+        #[arg(long)]
+        yes: bool,
     },
     /// List Curation membership cards for a Release.
     ReleaseCards(CurationCardArgs),
@@ -1142,10 +1174,33 @@ pub enum CatalogCommand {
     },
     /// Show one Track merge journal entry.
     MergeShow { id: String },
+    /// Preview or apply a batch of Artist and Release aliases from a JSON file (or `-` for stdin).
+    AliasApply {
+        /// JSON plan file (or `-` for stdin).
+        #[arg(long)]
+        file: PathBuf,
+        /// Preview planned creations and skips without writing to the server.
+        #[arg(long)]
+        dry_run: bool,
+        /// Confirm applying non-dry-run alias additions.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
 pub enum ArtistCommand {
+    /// Inspect an Artist (by UUID or unambiguous name search), its aliases, Releases with aliases, and optional Curation cards.
+    Inspect {
+        /// Artist public UUID or search name.
+        artist: String,
+        /// Also include Curation membership cards for this Artist.
+        #[arg(long)]
+        include_curation_cards: bool,
+        /// Maximum number of Releases to include (1..=1000).
+        #[arg(long, default_value_t = 200)]
+        max_releases: usize,
+    },
     /// Add a curated alias.
     Alias {
         id: String,
@@ -1153,6 +1208,9 @@ pub enum ArtistCommand {
         name: String,
         #[arg(long)]
         scope: String,
+        /// Return already_exists instead of failing with HTTP 409 when the alias already exists.
+        #[arg(long)]
+        if_missing: bool,
     },
     /// List field locks.
     Locks { id: String },
@@ -1318,6 +1376,9 @@ pub enum ReleaseCommand {
         name: String,
         #[arg(long)]
         scope: String,
+        /// Return already_exists instead of failing with HTTP 409 when the alias already exists.
+        #[arg(long)]
+        if_missing: bool,
         #[arg(long)]
         yes: bool,
     },
@@ -2790,6 +2851,35 @@ fn run_curation(command: &CurationCommand, client: &ApiClient, output: Output) -
             &[],
             None,
         )?)),
+        CurationCommand::ConfirmCandidate {
+            id,
+            release_id,
+            data_file,
+            yes,
+        } => curation_candidate_decision(
+            client,
+            id,
+            "confirm-candidate",
+            release_id.as_deref(),
+            None,
+            data_file.as_deref(),
+            *yes,
+        ),
+        CurationCommand::RejectCandidate {
+            id,
+            release_id,
+            reason,
+            data_file,
+            yes,
+        } => curation_candidate_decision(
+            client,
+            id,
+            "reject-candidate",
+            release_id.as_deref(),
+            reason.as_deref(),
+            data_file.as_deref(),
+            *yes,
+        ),
         CurationCommand::ReleaseCards(args) => {
             curation_cards(client, "api/v1/admin/releases", args, output)
         }
@@ -4171,16 +4261,29 @@ fn watch_job(client: &ApiClient, job: &str, once: bool, output: Output) -> Resul
 fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> {
     match command {
         CatalogCommand::Artist { command } => match command {
+            ArtistCommand::Inspect {
+                artist,
+                include_curation_cards,
+                max_releases,
+            } => Ok(Outcome::Report(inspect_artist(
+                client,
+                artist,
+                *include_curation_cards,
+                *max_releases,
+            )?)),
             ArtistCommand::Alias {
                 id: artist,
                 name,
                 scope,
-            } => Ok(Outcome::Report(call(
+                if_missing,
+            } => Ok(Outcome::Report(create_alias_with_idempotency(
                 client,
-                "POST",
                 &format!("api/v1/admin/artists/{}/aliases", public_id(artist)?),
-                &[],
-                Some(&json!({"name": name, "scope": scope})),
+                "artist",
+                artist,
+                name,
+                scope,
+                *if_missing,
             )?)),
             ArtistCommand::Locks { id: artist } => Ok(Outcome::Report(call(
                 client,
@@ -4526,15 +4629,18 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                 id: release,
                 name,
                 scope,
+                if_missing,
                 yes,
             } => {
                 confirm("add Release alias", release, *yes)?;
-                Ok(Outcome::Report(call(
+                Ok(Outcome::Report(create_alias_with_idempotency(
                     client,
-                    "POST",
                     &format!("api/v1/admin/releases/{}/aliases", public_id(release)?),
-                    &[],
-                    Some(&json!({"name": name, "scope": scope})),
+                    "release",
+                    release,
+                    name,
+                    scope,
+                    *if_missing,
                 )?))
             }
             ReleaseCommand::AliasUpdate {
@@ -5064,6 +5170,570 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
             &[],
             None,
         )?)),
+        CatalogCommand::AliasApply { file, dry_run, yes } => {
+            apply_alias_plan(client, file, *dry_run, *yes)
+        }
+    }
+}
+
+fn curation_candidate_decision(
+    client: &ApiClient,
+    reference_id: &str,
+    action: &str,
+    release_id: Option<&str>,
+    reason: Option<&str>,
+    data_file: Option<&Path>,
+    yes: bool,
+) -> Result<Outcome> {
+    let body = match (release_id, data_file) {
+        (Some(release), None) => {
+            let mut payload = json!({ "candidateId": public_id(release)? });
+            if let Some(reason_text) = reason {
+                payload["reason"] = json!(reason_text);
+            }
+            payload
+        }
+        (None, Some(path)) => {
+            if reason.is_some() {
+                return Err(CliError::usage(
+                    "--reason cannot be combined with --data-file; put reason inside the JSON file",
+                ));
+            }
+            read_json_file(path, 1024 * 1024)?
+        }
+        _ => {
+            return Err(CliError::usage(
+                "provide exactly one of --release-id <RELEASE_ID> or --data-file <FILE>",
+            ));
+        }
+    };
+    confirm(&format!("curation {action}"), public_id(reference_id)?, yes)?;
+    Ok(Outcome::Report(call(
+        client,
+        "POST",
+        &format!(
+            "api/v1/admin/curation-references/{}/{}",
+            public_id(reference_id)?,
+            action
+        ),
+        &[],
+        Some(&body),
+    )?))
+}
+
+fn create_alias_with_idempotency(
+    client: &ApiClient,
+    path: &str,
+    target_kind: &str,
+    target_id: &str,
+    name: &str,
+    scope: &str,
+    if_missing: bool,
+) -> Result<Value> {
+    let body = json!({ "name": name, "scope": scope });
+    match call(client, "POST", path, &[], Some(&body)) {
+        Ok(value) => Ok(value),
+        Err(err) if if_missing && err.http_status == Some(409) => Ok(json!({
+            "status": "already_exists",
+            "targetKind": target_kind,
+            "targetId": target_id,
+            "name": name,
+            "scope": scope,
+        })),
+        Err(err) => Err(err),
+    }
+}
+
+fn resolve_artist_id(client: &ApiClient, artist_arg: &str) -> Result<String> {
+    let trimmed = artist_arg.trim();
+    if trimmed.is_empty() {
+        return Err(CliError::usage(
+            "artist identifier or name must not be empty",
+        ));
+    }
+    if client::validate_id(trimmed).is_ok() {
+        return Ok(trimmed.to_owned());
+    }
+    let results = client.search(trimmed, Some("artists"), None, Some(10), 250)?;
+    let exact: Vec<&client::Artist> = results
+        .artists
+        .iter()
+        .filter(|artist| artist.name.eq_ignore_ascii_case(trimmed))
+        .collect();
+    if exact.len() == 1 {
+        return Ok(exact[0].id.clone());
+    }
+    if results.artists.len() == 1 {
+        return Ok(results.artists[0].id.clone());
+    }
+    if results.artists.is_empty() {
+        return Err(CliError::new(
+            "NOT_FOUND",
+            6,
+            format!("no artist matched {trimmed:?}"),
+        ));
+    }
+    let matches: Vec<String> = results
+        .artists
+        .iter()
+        .map(|artist| format!("{} ({})", output::safe_text(&artist.name), artist.id))
+        .collect();
+    Err(CliError::input(format!(
+        "ambiguous artist name {trimmed:?}; pass a UUID instead. Matches: {}",
+        matches.join(", ")
+    )))
+}
+
+fn fetch_all_release_aliases(client: &ApiClient, release_id: &str) -> Result<Vec<Value>> {
+    let mut aliases = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..20 {
+        let query = page_query(Some(100), cursor.as_deref())?;
+        let page = call(
+            client,
+            "GET",
+            &format!("api/v1/admin/releases/{}/aliases", public_id(release_id)?),
+            &query,
+            None,
+        )?;
+        if let Some(items) = page.get("items").and_then(Value::as_array) {
+            aliases.extend(items.iter().cloned());
+        }
+        cursor = page
+            .get("nextCursor")
+            .and_then(Value::as_str)
+            .filter(|next| !next.is_empty())
+            .map(str::to_owned);
+        if cursor.is_none() {
+            break;
+        }
+    }
+    Ok(aliases)
+}
+
+fn inspect_artist(
+    client: &ApiClient,
+    artist_arg: &str,
+    include_curation_cards: bool,
+    max_releases: usize,
+) -> Result<Value> {
+    if !(1..=1000).contains(&max_releases) {
+        return Err(CliError::usage("--max-releases must be between 1 and 1000"));
+    }
+    let artist_id = resolve_artist_id(client, artist_arg)?;
+    let mut cursor: Option<String> = None;
+    let mut artist_summary: Option<Value> = None;
+    let mut artist_aliases = Vec::new();
+    let mut releases_out = Vec::new();
+    let mut truncated = false;
+    let mut reported_release_count = 0_u64;
+
+    loop {
+        let page_limit = u32::try_from((max_releases - releases_out.len()).min(100))
+            .unwrap_or(100)
+            .max(1);
+        let detail = client.artist_detail(&artist_id, Some(page_limit), cursor.as_deref(), 250)?;
+        if artist_summary.is_none() {
+            reported_release_count = detail
+                .get("releaseCount")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            artist_aliases = detail
+                .get("aliases")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            artist_summary = Some(json!({
+                "id": detail.get("id").cloned().unwrap_or(Value::Null),
+                "name": detail.get("name").cloned().unwrap_or(Value::Null),
+                "kind": detail.get("kind").cloned().unwrap_or(Value::Null),
+                "sortName": detail.get("sortName").cloned().unwrap_or(Value::Null),
+                "revision": detail.get("revision").cloned().unwrap_or(Value::Null),
+                "trackCreditCount": detail.get("trackCreditCount").cloned().unwrap_or(Value::Null),
+                "musicbrainzId": detail.get("musicbrainzId").cloned().unwrap_or(Value::Null),
+                "wikidataId": detail.get("wikidataId").cloned().unwrap_or(Value::Null),
+            }));
+        }
+
+        let releases_page = detail.get("releases");
+        let items = releases_page
+            .and_then(|page| page.get("items"))
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let next_cursor = releases_page
+            .and_then(|page| page.get("nextCursor"))
+            .and_then(Value::as_str)
+            .filter(|next| !next.is_empty())
+            .map(str::to_owned);
+
+        for mut release in items {
+            if releases_out.len() >= max_releases {
+                truncated = true;
+                break;
+            }
+            if let Some(release_id) = release.get("id").and_then(Value::as_str).map(str::to_owned) {
+                let release_aliases = fetch_all_release_aliases(client, &release_id)?;
+                if let Some(obj) = release.as_object_mut() {
+                    obj.insert("aliases".to_owned(), Value::Array(release_aliases));
+                }
+            }
+            releases_out.push(release);
+        }
+
+        if truncated {
+            break;
+        }
+        if let Some(next) = next_cursor {
+            if releases_out.len() >= max_releases {
+                truncated = true;
+                break;
+            }
+            cursor = Some(next);
+        } else {
+            break;
+        }
+    }
+
+    let mut report = json!({
+        "artist": artist_summary.unwrap_or(Value::Null),
+        "aliases": artist_aliases,
+        "releaseCount": reported_release_count,
+        "returnedReleases": releases_out.len(),
+        "truncated": truncated,
+        "releases": releases_out,
+    });
+    if include_curation_cards {
+        let cards = call(
+            client,
+            "GET",
+            &format!("api/v1/admin/artists/{}/curations", public_id(&artist_id)?),
+            &[("limit".to_owned(), "100".to_owned())],
+            None,
+        )?;
+        if let Some(obj) = report.as_object_mut() {
+            obj.insert("curationCards".to_owned(), cards);
+        }
+    }
+    Ok(report)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AliasPlanDocument {
+    #[serde(default)]
+    artist_aliases: Vec<ArtistAliasPlanItem>,
+    #[serde(default)]
+    release_aliases: Vec<ReleaseAliasPlanItem>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ArtistAliasPlanItem {
+    artist_id: String,
+    name: String,
+    scope: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReleaseAliasPlanItem {
+    release_id: String,
+    name: String,
+    scope: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct PlannedAlias {
+    target_kind: &'static str,
+    target_id: String,
+    name: String,
+    scope: String,
+    exists: bool,
+    canonical_match: bool,
+}
+
+fn normalize_alias_key(value: &str) -> String {
+    value
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+fn read_alias_plan_value(path: &Path) -> Result<Value> {
+    const MAX_PLAN_BYTES: u64 = 4 * 1024 * 1024;
+    if path.as_os_str() == "-" {
+        let bytes = crate::io::read_limit(io::stdin().lock(), MAX_PLAN_BYTES)?;
+        serde_json::from_slice(&bytes).map_err(|_| CliError::input("alias plan JSON is malformed"))
+    } else {
+        read_json_file(path, MAX_PLAN_BYTES)
+    }
+}
+
+fn parse_alias_plan(value: Value) -> Result<AliasPlanDocument> {
+    let plan: AliasPlanDocument =
+        serde_json::from_value(value).map_err(|_| CliError::input("alias plan JSON is invalid"))?;
+    if plan.artist_aliases.is_empty() && plan.release_aliases.is_empty() {
+        return Err(CliError::input(
+            "alias plan must include at least one artistAliases or releaseAliases entry",
+        ));
+    }
+    for item in &plan.artist_aliases {
+        public_id(item.artist_id.trim())?;
+        if item.name.trim().is_empty() {
+            return Err(CliError::input("artist alias name must not be empty"));
+        }
+    }
+    for item in &plan.release_aliases {
+        public_id(item.release_id.trim())?;
+        if item.name.trim().is_empty() {
+            return Err(CliError::input("release alias name must not be empty"));
+        }
+    }
+    Ok(plan)
+}
+
+fn classify_alias_entry(
+    target_kind: &'static str,
+    target_id: &str,
+    name: &str,
+    scope: &str,
+    canonical_name: Option<&str>,
+    existing_keys: &std::collections::HashSet<String>,
+) -> PlannedAlias {
+    let key = normalize_alias_key(name);
+    let canonical_match = canonical_name.is_some_and(|canon| normalize_alias_key(canon) == key);
+    let exists = existing_keys.contains(&key);
+    PlannedAlias {
+        target_kind,
+        target_id: target_id.to_owned(),
+        name: name.trim().to_owned(),
+        scope: scope.to_owned(),
+        exists,
+        canonical_match,
+    }
+}
+
+fn resolve_planned_aliases(
+    client: &ApiClient,
+    plan: &AliasPlanDocument,
+) -> Result<Vec<PlannedAlias>> {
+    use std::collections::{HashMap, HashSet};
+
+    let mut artist_cache: HashMap<String, (Option<String>, HashSet<String>)> = HashMap::new();
+    let mut release_cache: HashMap<String, (Option<String>, HashSet<String>)> = HashMap::new();
+    let mut planned = Vec::with_capacity(plan.artist_aliases.len() + plan.release_aliases.len());
+
+    for item in &plan.artist_aliases {
+        let artist_id = item.artist_id.trim();
+        let entry = match artist_cache.get(artist_id) {
+            Some(cached) => cached,
+            None => {
+                let detail = client.artist_detail(artist_id, Some(1), None, 250)?;
+                let canon = detail
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                let mut keys = HashSet::new();
+                if let Some(aliases) = detail.get("aliases").and_then(Value::as_array) {
+                    for alias in aliases {
+                        if let Some(n) = alias.get("name").and_then(Value::as_str) {
+                            keys.insert(normalize_alias_key(n));
+                        }
+                    }
+                }
+                artist_cache.insert(artist_id.to_owned(), (canon, keys));
+                artist_cache
+                    .get(artist_id)
+                    .expect("artist cache entry inserted")
+            }
+        };
+        let scope = item.scope.as_deref().unwrap_or("curation").trim();
+        planned.push(classify_alias_entry(
+            "artist",
+            artist_id,
+            &item.name,
+            if scope.is_empty() { "curation" } else { scope },
+            entry.0.as_deref(),
+            &entry.1,
+        ));
+    }
+
+    for item in &plan.release_aliases {
+        let release_id = item.release_id.trim();
+        let entry = match release_cache.get(release_id) {
+            Some(cached) => cached,
+            None => {
+                let release_detail = client.release(release_id)?;
+                let canon = Some(release_detail.release.title);
+                let aliases = fetch_all_release_aliases(client, release_id)?;
+                let mut keys = HashSet::new();
+                for alias in aliases {
+                    if let Some(n) = alias.get("name").and_then(Value::as_str) {
+                        keys.insert(normalize_alias_key(n));
+                    }
+                }
+                release_cache.insert(release_id.to_owned(), (canon, keys));
+                release_cache
+                    .get(release_id)
+                    .expect("release cache entry inserted")
+            }
+        };
+        let scope = item.scope.as_deref().unwrap_or("curation").trim();
+        planned.push(classify_alias_entry(
+            "release",
+            release_id,
+            &item.name,
+            if scope.is_empty() { "curation" } else { scope },
+            entry.0.as_deref(),
+            &entry.1,
+        ));
+    }
+
+    Ok(planned)
+}
+
+fn execute_planned_alias(client: &ApiClient, item: &PlannedAlias) -> (&'static str, Value) {
+    let endpoint = if item.target_kind == "artist" {
+        format!("api/v1/admin/artists/{}/aliases", item.target_id)
+    } else {
+        format!("api/v1/admin/releases/{}/aliases", item.target_id)
+    };
+    match create_alias_with_idempotency(
+        client,
+        &endpoint,
+        item.target_kind,
+        &item.target_id,
+        &item.name,
+        &item.scope,
+        true,
+    ) {
+        Ok(resp) if resp.get("status").and_then(Value::as_str) == Some("already_exists") => (
+            "already_exists",
+            json!({
+                "targetKind": item.target_kind,
+                "targetId": item.target_id,
+                "name": item.name,
+                "scope": item.scope,
+                "action": "already_exists",
+            }),
+        ),
+        Ok(_) => (
+            "created",
+            json!({
+                "targetKind": item.target_kind,
+                "targetId": item.target_id,
+                "name": item.name,
+                "scope": item.scope,
+                "action": "created",
+            }),
+        ),
+        Err(err) => (
+            "error",
+            json!({
+                "targetKind": item.target_kind,
+                "targetId": item.target_id,
+                "name": item.name,
+                "scope": item.scope,
+                "action": "error",
+                "error": err.message,
+            }),
+        ),
+    }
+}
+
+fn apply_alias_plan(client: &ApiClient, file: &Path, dry_run: bool, yes: bool) -> Result<Outcome> {
+    use std::collections::HashSet;
+
+    let plan = parse_alias_plan(read_alias_plan_value(file)?)?;
+    if !dry_run {
+        confirm("apply alias plan", &file.display().to_string(), yes)?;
+    }
+
+    let planned = resolve_planned_aliases(client, &plan)?;
+    let mut seen_batch = HashSet::new();
+    let mut results = Vec::with_capacity(planned.len());
+    let mut to_create = 0_usize;
+    let mut to_skip = 0_usize;
+    let mut created = 0_usize;
+    let mut already_exists = 0_usize;
+    let mut failed = 0_usize;
+
+    for item in &planned {
+        let batch_key = format!(
+            "{}:{}:{}",
+            item.target_kind,
+            item.target_id,
+            normalize_alias_key(&item.name)
+        );
+        let dup_in_batch = !seen_batch.insert(batch_key);
+        let skip_reason = if item.canonical_match {
+            Some("matches_canonical_name")
+        } else if item.exists {
+            Some("already_exists")
+        } else if dup_in_batch {
+            Some("duplicate_in_plan")
+        } else {
+            None
+        };
+
+        if let Some(reason) = skip_reason {
+            to_skip += 1;
+            results.push(json!({
+                "targetKind": item.target_kind,
+                "targetId": item.target_id,
+                "name": item.name,
+                "scope": item.scope,
+                "action": "skip",
+                "reason": reason,
+            }));
+            continue;
+        }
+
+        to_create += 1;
+        if dry_run {
+            results.push(json!({
+                "targetKind": item.target_kind,
+                "targetId": item.target_id,
+                "name": item.name,
+                "scope": item.scope,
+                "action": "create",
+            }));
+            continue;
+        }
+
+        let (outcome, entry_json) = execute_planned_alias(client, item);
+        match outcome {
+            "already_exists" => already_exists += 1,
+            "created" => created += 1,
+            _ => failed += 1,
+        }
+        results.push(entry_json);
+    }
+
+    if dry_run {
+        Ok(Outcome::Report(json!({
+            "dryRun": true,
+            "summary": {
+                "total": planned.len(),
+                "toCreate": to_create,
+                "toSkip": to_skip,
+            },
+            "items": results,
+        })))
+    } else {
+        Ok(Outcome::Report(json!({
+            "dryRun": false,
+            "summary": {
+                "total": planned.len(),
+                "created": created,
+                "alreadyExists": already_exists,
+                "skipped": to_skip,
+                "failed": failed,
+            },
+            "items": results,
+        })))
     }
 }
 
@@ -6429,10 +7099,10 @@ fn coverage_command(id: &str) -> &'static str {
         }
         "adminSplitCurationReference" => "admin curation split-reference ID --data-file FILE --yes",
         "adminRejectCurationCandidate" => {
-            "admin curation reject-candidate ID --data-file FILE --yes"
+            "admin curation reject-candidate ID (--release-id RELEASE | --data-file FILE) --yes"
         }
         "adminConfirmCurationCandidate" => {
-            "admin curation confirm-candidate ID --data-file FILE --yes"
+            "admin curation confirm-candidate ID (--release-id RELEASE | --data-file FILE) --yes"
         }
         "adminGetCurationPolicy" => "admin curation policy-get ...",
         "adminSetCurationPolicy" => "admin curation policy-set --data-file FILE --yes",
@@ -6821,4 +7491,57 @@ pub fn coverage() -> Value {
         "admin_operation_count": rows.len(),
         "rows": rows
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn parse_alias_plan_validates_uuids_and_non_empty_entries() {
+        let valid = json!({
+            "artistAliases": [
+                { "artistId": "22222222-2222-4222-8222-222222222222", "name": "Queensryche" }
+            ],
+            "releaseAliases": [
+                { "releaseId": "33333333-3333-4333-8333-333333333333", "name": "Scenes from a Memory", "scope": "curation" }
+            ]
+        });
+        let parsed = parse_alias_plan(valid).expect("valid plan");
+        assert_eq!(parsed.artist_aliases.len(), 1);
+        assert_eq!(parsed.release_aliases.len(), 1);
+
+        let empty = json!({ "artistAliases": [], "releaseAliases": [] });
+        assert!(parse_alias_plan(empty).is_err());
+
+        let bad_id = json!({ "artistAliases": [{ "artistId": "not-a-uuid", "name": "Band" }] });
+        assert!(parse_alias_plan(bad_id).is_err());
+    }
+
+    #[test]
+    fn classify_alias_entry_detects_canonical_and_existing_matches() {
+        let existing: HashSet<String> = ["scenes from a memory".to_owned()].into_iter().collect();
+
+        let dup_existing = classify_alias_entry(
+            "release",
+            "33333333-3333-4333-8333-333333333333",
+            "  Scenes   from a MEMORY ",
+            "curation",
+            Some("Metropolis Pt. 2: Scenes From A Memory"),
+            &existing,
+        );
+        assert!(dup_existing.exists);
+        assert!(!dup_existing.canonical_match);
+
+        let canon = classify_alias_entry(
+            "artist",
+            "22222222-2222-4222-8222-222222222222",
+            "dream  theater",
+            "curation",
+            Some("Dream Theater"),
+            &HashSet::new(),
+        );
+        assert!(canon.canonical_match);
+    }
 }

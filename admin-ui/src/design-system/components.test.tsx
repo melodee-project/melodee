@@ -69,17 +69,25 @@ describe("shared components", () => {
   });
 
   it("renders KPI values without inventing a metric", () => {
-    renderWithProviders(
+    const { container } = renderWithProviders(
       <MetricGrid
         metrics={[
           { label: "Tracks", value: "548,216", note: "Canonical Track identities" },
-          { label: "Unknown", value: "—", note: "Not reported", unknown: true },
+          {
+            label: "Unknown",
+            value: "—",
+            note: "Not reported",
+            unknown: true,
+            icon: <span data-testid="kpi-glyph">i</span>,
+          },
         ]}
       />,
     );
     expect(screen.getByText("Tracks")).toBeInTheDocument();
     expect(screen.getByText("548,216")).toBeInTheDocument();
     expect(screen.getByText("—")).toBeInTheDocument();
+    expect(container.querySelectorAll(".kpi-icon")).toHaveLength(1);
+    expect(screen.getByTestId("kpi-glyph")).toBeInTheDocument();
   });
 
   it("shows permission denial as a distinct state with the capability", () => {

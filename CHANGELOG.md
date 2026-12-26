@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.2] - 2026-12-26
+
+### Added
+
+- Added sortable columns (`Curation`, `Source`, `State`, `Completion`, `Wanted`, `Updated`) to the Admin UI Curations index table (`/library/curations`) (`ADR-0109`).
+- Added a **Delete Selected** bulk Release deletion action and typed confirmation dialog (`DELETE`) on the Admin UI Artist detail Releases panel so administrators can permanently delete multiple checked Releases (and optionally their exclusive Tracks) in one confirmation (`ADR-0048`).
+- Added agent-ergonomic catalog workflows in the CLI: `melodee admin catalog artist inspect` (resolves an Artist by UUID or name with Artist/Release aliases and optional Curation cards), idempotent `--if-missing` alias creation, batch `melodee admin catalog alias-apply --dry-run|--yes`, and `melodee admin curation confirm-candidate`/`reject-candidate` (`ADR-0024`, `ADR-0098`, `ADR-0106`).
+
+### Fixed
+
+- Added icons and semantic tones to the **Curation reports** Overview KPI cards (`Active Curations`, `Recognized Releases`, `Fully satisfied`, `Outstanding`, `Pending identities`, `Completed Curations`, `Wanted`), updated `MetricCard` to omit the `.kpi-icon` container when no icon is provided so empty icon squares no longer appear, and made the **Curation reports → Progress** tables (`Daily completion` and `Recent fulfillment`) sortable by every column (`ADR-0109`).
+
 ## [1.20.1] - 2026-12-25
 
 ### Added

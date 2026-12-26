@@ -1,7 +1,17 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { Checkbox, NumberInput, Select, TextInput } from "@mantine/core";
-import { IconChartBar, IconTrash } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconAward,
+  IconBookmark,
+  IconChartBar,
+  IconCircleCheck,
+  IconDisc,
+  IconHelpCircle,
+  IconTrash,
+  IconTrophy,
+} from "@tabler/icons-react";
 import {
   createAdminCurationView,
   deleteAdminCurationView,
@@ -36,7 +46,11 @@ import { PageHeader, Panel, StatusPill } from "../../design-system/layout";
 import { MetricGrid } from "../../design-system/MetricGrid";
 import { AsyncBoundary, MutationError } from "../../design-system/AsyncBoundary";
 import { Button } from "../../design-system/Button";
-import { DataTable, type Column } from "../../design-system/DataTable";
+import {
+  DataTable,
+  type Column,
+  type SortDirection,
+} from "../../design-system/DataTable";
 import { formatAcclaim, formatAcclaimMicros } from "../curations/curationFormat";
 
 type ReportKey =
@@ -96,36 +110,49 @@ function OverviewReport() {
               label: "Active Curations",
               value: String(data.activeCurations),
               note: "Current lifecycle",
+              tone: "info",
+              icon: <IconAward size={18} />,
             },
             {
               label: "Recognized Releases",
               value: String(data.distinctReleases),
               note: "Confirmed targets",
+              icon: <IconDisc size={18} />,
             },
             {
               label: "Fully satisfied",
               value: String(data.fullySatisfied),
               note: "All requirements available",
+              tone: "success",
+              icon: <IconCircleCheck size={18} />,
             },
             {
               label: "Outstanding",
               value: String(data.outstanding),
               note: "At least one gap",
+              tone: data.outstanding > 0 ? "warning" : "neutral",
+              icon: <IconAlertTriangle size={18} />,
             },
             {
               label: "Pending identities",
               value: String(data.pendingIdentities),
               note: "Needs match review",
+              tone: data.pendingIdentities > 0 ? "warning" : "neutral",
+              icon: <IconHelpCircle size={18} />,
             },
             {
               label: "Completed Curations",
               value: String(data.completedCurations),
               note: "No eligible gap",
+              tone: data.completedCurations > 0 ? "success" : "neutral",
+              icon: <IconTrophy size={18} />,
             },
             {
               label: "Wanted",
               value: String(data.wanted),
               note: "Unfulfilled preference",
+              tone: data.wanted > 0 ? "info" : "neutral",
+              icon: <IconBookmark size={18} />,
             },
           ]}
         />
@@ -493,12 +520,180 @@ function SourcesReport() {
   );
 }
 
+type DailyProgressRow = CurationProgressReport["items"][number];
+type FulfillmentEventRow = CurationProgressReport["events"][number];
+
+function toggleSortState<K extends string>(
+  currentKey: K,
+  currentDir: SortDirection,
+  nextKey: K,
+  defaultDirForKey: (key: K) => SortDirection,
+): [K, SortDirection] {
+  if (currentKey === nextKey) {
+    return [currentKey, currentDir === "asc" ? "desc" : "asc"];
+  }
+  return [nextKey, defaultDirForKey(nextKey)];
+}
+
 function ProgressReport() {
   const report = useApiResource(
     (signal) => getAdminCurationProgress(signal),
     "curation-progress",
   );
   const data: CurationProgressReport | null = report.data;
+  const [dailySortKey, setDailySortKey] = useState<string>("day");
+  const [dailySortDir, setDailySortDir] = useState<SortDirection>("desc");
+  const [eventSortKey, setEventSortKey] = useState<string>("createdAt");
+  const [eventSortDir, setEventSortDir] = useState<SortDirection>("desc");
+
+  const sortedItems = useMemo(() => {
+    if (!data) return [];
+    const dir = dailySortDir === "asc" ? 1 : -1;
+    return [...data.items].sort((a, b) => {
+      let cmp: number;
+      switch (dailySortKey) {
+        case "title":
+          cmp = a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+          break;
+        case "targetCount":
+          cmp = a.targetCount - b.targetCount;
+          break;
+        case "availableCount":
+          cmp = a.availableCount - b.availableCount;
+          break;
+        case "partialCount":
+          cmp = a.partialCount - b.partialCount;
+          break;
+        case "missingCount":
+          cmp = a.missingCount - b.missingCount;
+          break;
+        case "wantedCount":
+          cmp = a.wantedCount - b.wantedCount;
+          break;
+        case "day":
+        default:
+          cmp = a.day.localeCompare(b.day);
+          break;
+      }
+      if (cmp !== 0) return cmp * dir;
+      return (
+        b.day.localeCompare(a.day) ||
+        a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+      );
+    });
+  }, [data, dailySortKey, dailySortDir]);
+
+  const sortedEvents = useMemo(() => {
+    if (!data) return [];
+    const dir = eventSortDir === "asc" ? 1 : -1;
+    return [...data.events].sort((a, b) => {
+      let cmp: number;
+      switch (eventSortKey) {
+        case "eventKind":
+          cmp = a.eventKind.localeCompare(b.eventKind, undefined, {
+            sensitivity: "base",
+          });
+          break;
+        case "reference":
+          cmp = `${a.artist} — ${a.title}`.localeCompare(
+            `${b.artist} — ${b.title}`,
+            undefined,
+            {
+              sensitivity: "base",
+            },
+          );
+          break;
+        case "cause":
+          cmp = (a.cause ?? "").localeCompare(b.cause ?? "", undefined, {
+            sensitivity: "base",
+          });
+          break;
+        case "createdAt":
+        default:
+          cmp = a.createdAt.localeCompare(b.createdAt);
+          break;
+      }
+      if (cmp !== 0) return cmp * dir;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }, [data, eventSortKey, eventSortDir]);
+
+  const dailyColumns: ReadonlyArray<Column<DailyProgressRow>> = [
+    { key: "day", header: "Day", sortable: true, render: (row) => row.day },
+    {
+      key: "title",
+      header: "Curation",
+      sortable: true,
+      render: (row) => <strong>{row.title}</strong>,
+    },
+    {
+      key: "targetCount",
+      header: "Targets",
+      numeric: true,
+      sortable: true,
+      render: (row) => row.targetCount,
+    },
+    {
+      key: "availableCount",
+      header: "Available",
+      numeric: true,
+      sortable: true,
+      render: (row) => row.availableCount,
+    },
+    {
+      key: "partialCount",
+      header: "Partial",
+      numeric: true,
+      sortable: true,
+      render: (row) => row.partialCount,
+    },
+    {
+      key: "missingCount",
+      header: "Missing",
+      numeric: true,
+      sortable: true,
+      render: (row) => row.missingCount,
+    },
+    {
+      key: "wantedCount",
+      header: "Wanted",
+      numeric: true,
+      sortable: true,
+      render: (row) => row.wantedCount,
+    },
+  ];
+
+  const eventColumns: ReadonlyArray<Column<FulfillmentEventRow>> = [
+    {
+      key: "createdAt",
+      header: "When",
+      sortable: true,
+      render: (event) => event.createdAt,
+    },
+    {
+      key: "eventKind",
+      header: "Event",
+      sortable: true,
+      render: (event) => event.eventKind,
+    },
+    {
+      key: "reference",
+      header: "Reference",
+      sortable: true,
+      render: (event) => (
+        <>
+          {event.artist} — {event.title}
+        </>
+      ),
+    },
+    {
+      key: "cause",
+      header: "Cause",
+      sortable: true,
+      render: (event) => event.cause ?? "—",
+    },
+  ];
+
   return (
     <AsyncBoundary
       status={report.status}
@@ -510,63 +705,45 @@ function ProgressReport() {
       {data ? (
         <div className="stack">
           <h3>Daily completion</h3>
-          <div className="table-scroll">
-            <table>
-              <caption>Curation daily progress</caption>
-              <thead>
-                <tr>
-                  <th>Day</th>
-                  <th>Curation</th>
-                  <th>Targets</th>
-                  <th>Available</th>
-                  <th>Partial</th>
-                  <th>Missing</th>
-                  <th>Wanted</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((row) => (
-                  <tr key={`${row.curationId}-${row.editionId}-${row.day}`}>
-                    <td>{row.day}</td>
-                    <td>{row.title}</td>
-                    <td>{row.targetCount}</td>
-                    <td>{row.availableCount}</td>
-                    <td>{row.partialCount}</td>
-                    <td>{row.missingCount}</td>
-                    <td>{row.wantedCount}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={sortedItems}
+            columns={dailyColumns}
+            rowKey={(row) => `${row.curationId}-${row.editionId}-${row.day}`}
+            caption="Curation daily progress"
+            sortKey={dailySortKey}
+            sortDirection={dailySortDir}
+            onSort={(key) => {
+              const [nextKey, nextDir] = toggleSortState(
+                dailySortKey,
+                dailySortDir,
+                key,
+                (k) => (k === "title" ? "asc" : "desc"),
+              );
+              setDailySortKey(nextKey);
+              setDailySortDir(nextDir);
+            }}
+          />
           <h3>Recent fulfillment</h3>
-          <div className="table-scroll">
-            <table>
-              <caption>Recent fulfillment events</caption>
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Event</th>
-                  <th>Reference</th>
-                  <th>Cause</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.events.map((event) => (
-                  <tr
-                    key={`${event.referenceId}-${event.createdAt}-${event.eventKind}`}
-                  >
-                    <td>{event.createdAt}</td>
-                    <td>{event.eventKind}</td>
-                    <td>
-                      {event.artist} — {event.title}
-                    </td>
-                    <td>{event.cause ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={sortedEvents}
+            columns={eventColumns}
+            rowKey={(event) =>
+              `${event.referenceId}-${event.createdAt}-${event.eventKind}`
+            }
+            caption="Recent fulfillment events"
+            sortKey={eventSortKey}
+            sortDirection={eventSortDir}
+            onSort={(key) => {
+              const [nextKey, nextDir] = toggleSortState(
+                eventSortKey,
+                eventSortDir,
+                key,
+                (k) => (k === "createdAt" ? "desc" : "asc"),
+              );
+              setEventSortKey(nextKey);
+              setEventSortDir(nextDir);
+            }}
+          />
         </div>
       ) : null}
     </AsyncBoundary>

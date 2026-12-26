@@ -27,17 +27,23 @@ function release(
 function renderPanel(
   releases: Release[],
   options: {
+    artistId?: string;
     releaseCount?: number;
     cursor?: string | null;
     nextCursor?: string | null;
+    canDelete?: boolean;
+    onReload?: () => void;
   } = {},
 ) {
   return renderWithProviders(
     <ArtistReleasesPanel
+      artistId={options.artistId}
       releases={releases}
       releaseCount={options.releaseCount ?? releases.length}
       cursor={options.cursor ?? null}
       nextCursor={options.nextCursor ?? null}
+      canDelete={options.canDelete}
+      onReload={options.onReload}
       onCursorChange={() => undefined}
     />,
   );
@@ -233,5 +239,170 @@ describe("ArtistReleasesPanel", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert")).toBeInTheDocument();
     });
+  });
+
+  it("deletes all checked releases after typed confirmation", async () => {
+    const user = userEvent.setup();
+    const onReload = vi.fn();
+    vi.spyOn(endpoints, "getArtistArtworkSummary").mockResolvedValue({
+      releaseCount: 3,
+      missingCount: 2,
+      manualCount: 0,
+      lockedCount: 0,
+      artistPortraitMissing: false,
+      artistPortraitLocked: false,
+    });
+    const deleteSpy = vi.spyOn(endpoints, "deleteAdminRelease").mockResolvedValue({
+      releasesDeleted: 1,
+      tracksDeleted: 5,
+      tracksDetached: 0,
+      membershipsDeleted: 5,
+      creditsDeleted: 5,
+      listenerRowsDeleted: 0,
+      assetsDeleted: 5,
+      artworkRowsDeleted: 0,
+      redirectsDeleted: 0,
+      mergeRowsDeleted: 0,
+      sharesDeleted: 0,
+      storageCleanupPending: 0,
+    });
+
+    renderPanel(
+      [
+        release("release-1", "Bootleg One", false),
+        release("release-2", "Bootleg Two", false),
+        release("release-3", "Keep Studio", false),
+      ],
+      { artistId: "artist-1", onReload },
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: "Select Bootleg One" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Bootleg Two" }));
+
+    await user.click(screen.getByRole("button", { name: /Delete Selected \(2\)/ }));
+
+    const dialog = screen.getByRole("dialog", { name: "Delete 2 selected Releases" });
+    expect(within(dialog).getByText("Bootleg One")).toBeInTheDocument();
+    expect(within(dialog).getByText("Bootleg Two")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Keep Studio")).not.toBeInTheDocument();
+
+    await user.type(within(dialog).getByRole("textbox"), "DELETE");
+    await user.click(within(dialog).getByRole("button", { name: "Delete 2 Releases" }));
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(deleteSpy).toHaveBeenCalledWith("release-1", true);
+    expect(deleteSpy).toHaveBeenCalledWith("release-2", true);
+    expect(onReload).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole("checkbox", { name: "Select Bootleg One" }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Select Bootleg Two" }),
+    ).not.toBeChecked();
+  });
+
+  it("respects unchecking exclusive Track deletion in bulk delete dialog", async () => {
+    const user = userEvent.setup();
+    const deleteSpy = vi.spyOn(endpoints, "deleteAdminRelease").mockResolvedValue({
+      releasesDeleted: 1,
+      tracksDeleted: 0,
+      tracksDetached: 0,
+      membershipsDeleted: 2,
+      creditsDeleted: 2,
+      listenerRowsDeleted: 0,
+      assetsDeleted: 0,
+      artworkRowsDeleted: 0,
+      redirectsDeleted: 0,
+      mergeRowsDeleted: 0,
+      sharesDeleted: 0,
+      storageCleanupPending: 0,
+    });
+
+    renderPanel([release("release-1", "Bootleg One", false)]);
+
+    await user.click(screen.getByRole("checkbox", { name: "Select Bootleg One" }));
+    await user.click(screen.getByRole("button", { name: /Delete Selected \(1\)/ }));
+
+    const dialog = screen.getByRole("dialog", { name: "Delete selected Release" });
+    await user.click(
+      within(dialog).getByRole("checkbox", {
+        name: /Also delete each Release's exclusive Tracks/,
+      }),
+    );
+    await user.type(within(dialog).getByRole("textbox"), "DELETE");
+    await user.click(within(dialog).getByRole("button", { name: "Delete 1 Release" }));
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith("release-1", false);
+    });
+  });
+
+  it("keeps failed Releases selected and open on partial bulk delete failure", async () => {
+    const user = userEvent.setup();
+    const onReload = vi.fn();
+    vi.spyOn(endpoints, "deleteAdminRelease")
+      .mockResolvedValueOnce({
+        releasesDeleted: 1,
+        tracksDeleted: 1,
+        tracksDetached: 0,
+        membershipsDeleted: 1,
+        creditsDeleted: 1,
+        listenerRowsDeleted: 0,
+        assetsDeleted: 1,
+        artworkRowsDeleted: 0,
+        redirectsDeleted: 0,
+        mergeRowsDeleted: 0,
+        sharesDeleted: 0,
+        storageCleanupPending: 0,
+      })
+      .mockRejectedValueOnce(
+        new ApiError({
+          kind: "http",
+          status: 409,
+          code: "conflict",
+          detail: "Release changed during delete.",
+        }),
+      );
+
+    renderPanel(
+      [
+        release("release-1", "Bootleg One", false),
+        release("release-2", "Bootleg Two", false),
+      ],
+      { onReload },
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: "Select Bootleg One" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Bootleg Two" }));
+    await user.click(screen.getByRole("button", { name: /Delete Selected \(2\)/ }));
+
+    const dialog = screen.getByRole("dialog", { name: "Delete 2 selected Releases" });
+    await user.type(within(dialog).getByRole("textbox"), "DELETE");
+    await user.click(within(dialog).getByRole("button", { name: "Delete 2 Releases" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Release changed during delete\./)).toBeInTheDocument();
+    });
+    expect(onReload).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("checkbox", { name: "Select Bootleg One" }),
+    ).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Bootleg Two" })).toBeChecked();
+  });
+
+  it("hides Delete Selected when canDelete is false", async () => {
+    const user = userEvent.setup();
+    renderPanel([release("release-1", "Bootleg One", false)], { canDelete: false });
+
+    await user.click(screen.getByRole("checkbox", { name: "Select Bootleg One" }));
+
+    expect(
+      screen.queryByRole("button", { name: /Delete Selected/ }),
+    ).not.toBeInTheDocument();
   });
 });

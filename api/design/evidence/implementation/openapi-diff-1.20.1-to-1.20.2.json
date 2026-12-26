@@ -1,0 +1,64 @@
+{
+  "comparison": "release-baseline-reset",
+  "oldRef": "v1.20.1",
+  "oldVersion": "1.20.1",
+  "newVersion": "1.20.2",
+  "oldSha256": "e8a88d2e3fcffeb7d77cd88570d60dd852378c1bb0dd91eedf24712a80bb00e6",
+  "newSha256": "920caa9d4cabb3983df0f601c2219c18189cdc10d0d0adc4caa52c4629c49ead",
+  "oldBytes": 1229953,
+  "newBytes": 1229963,
+  "oldCounts": {
+    "paths": 319,
+    "operations": 387,
+    "administrativeOperations": 216
+  },
+  "newCounts": {
+    "paths": 319,
+    "operations": 387,
+    "administrativeOperations": 216
+  },
+  "functionalIdentical": true,
+  "oldFunctionalSha256": "4469df0ada4e9992111ba90e0c4d063ab88edb936c2a03be45d74e9701dd40bc",
+  "newFunctionalSha256": "4469df0ada4e9992111ba90e0c4d063ab88edb936c2a03be45d74e9701dd40bc",
+  "functionalChanges": [],
+  "metadataChanges": [
+    {
+      "field": "info.description",
+      "old": "Melodee native API. Release 1.20.1: a PATCH release over the published 1.20.0 contract under ADR-0016 (backward-compatible corrections); governing records: ADR-0098, ADR-0106, ADR-0107, ADR-0109. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+      "new": "Melodee native API. Release 1.20.2: a PATCH release over the published 1.20.1 contract under ADR-0016 (backward-compatible corrections); governing records: ADR-0024, ADR-0048, ADR-0098, ADR-0106, ADR-0109. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions."
+    },
+    {
+      "field": "info.version",
+      "old": "1.20.1",
+      "new": "1.20.2"
+    },
+    {
+      "field": "x-melodee-contract-provenance",
+      "old": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "057ed1fe0f466f6253cd7139cf8a87aeed6e8bc6",
+        "contractVersion": "1.20.1",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.20.0",
+        "previousArtifactSha256": "160715ea94cf5cbebcd3fbad53fcf26c35ffd0c8147d74974b400303200aaf9f",
+        "note": "Release metadata regeneration for a PATCH release over 1.20.0. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      },
+      "new": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "f5b865521b447809b18903bcefd7c279fe2d6f5f",
+        "contractVersion": "1.20.2",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.20.1",
+        "previousArtifactSha256": "e8a88d2e3fcffeb7d77cd88570d60dd852378c1bb0dd91eedf24712a80bb00e6",
+        "note": "Release metadata regeneration for a PATCH release over 1.20.1. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      }
+    }
+  ],
+  "addedOperations": [],
+  "removedOperations": [],
+  "changedOperations": []
+}
