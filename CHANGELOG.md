@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed automatic ingestion dropping inferred `Various Artists` main Artist during shared metadata resolution on multi-artist compilations lacking an `ALBUM_ARTIST` tag (`ADR-0090`, `ADR-0094`, `ADR-0097`).
 - Unified metadata equivalence across `melodee-metadata` and API ingestion so grouped edition/catalog markers, harmless title punctuation/apostrophes (`:` vs `,`, dropped `'`), and co-artist conjunctions/middle initials (`&` vs `and` vs `,`) no longer trigger false `source.incomplete` conflicts, matched multi-track CUE `FILE` references to audio tracks by stem (`.wav` → `.flac`/`.mp3`/`.wv`), and salvaged unescaped inner quotes in CUE `TITLE`/`PERFORMER` lines (`ADR-0090`, `ADR-0094`, `ADR-0097`).
 - Fixed legacy single-byte sidecar decoding for Latin-1/CP1252 CUE sheets containing standalone lowercase accented words such as Italian `è`, and bumped `INBOUND_SOURCE_REVISION` to `3` so previously held drops re-evaluate once (`ADR-0094`, `ADR-0097`).
+- Fixed Curation reference auto-matching and candidate discovery (`auto_match_references_in_tx` and `reference_candidates`) to match across `artist_alias` and `release_alias` with typographic punctuation normalization, edition-folded `canonical_title_key` (`melodee_canonical_release_key`), MBID-absent fallback to Artist/Release names and aliases, and single-candidate year-agnostic fallback when exact-year matching yields zero results (`ADR-0058`, `ADR-0062`, `ADR-0098`, `ADR-0106`).
 
 ### Added
 

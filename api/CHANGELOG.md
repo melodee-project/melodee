@@ -13,6 +13,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 - Preserved inferred `Various Artists` main Artist through `melodee_metadata::resolve` and `apply_shared_resolution()` in `api/src/ingest/source.rs` when multi-artist compilations omit `ALBUM_ARTIST` (`ADR-0090`, `ADR-0094`, `ADR-0097`).
 - Delegated `api/src/ingest/metadata/equivalence.rs` to `melodee_metadata::equivalence` with unified edition/catalog-number stripping, harmless punctuation/conjunction normalization, CUE `FILE` stem matching (`.wav` → `.flac`/`.mp3`/`.wv` and ASCII-stem matching for single-file accented CUEs), and unescaped inner quotes in CUE `TITLE`/`PERFORMER` (`ADR-0090`, `ADR-0094`, `ADR-0097`).
 - Improved legacy single-byte decoding in `melodee_metadata::decode` for CP1252/Latin-1 CUE sheets with standalone lowercase accented tokens (`è`), and bumped `INBOUND_SOURCE_REVISION` to `3` (`ADR-0094`, `ADR-0097`).
+- Updated `auto_match_references_in_tx` and `reference_candidates` in `api/src/store/curation_collection.rs` to fall back from absent MusicBrainz external IDs to Artist/`artist_alias` and Release/`release_alias` matching, match `release.canonical_title_key` and `release_alias.name_key` via `melodee_canonical_release_key` and typographic quote/dash normalization, and fall back to a single unambiguous year-agnostic Release when an exact `original_year` query returns no matches (`ADR-0058`, `ADR-0062`, `ADR-0098`, `ADR-0106`).
 
 ### Added
 

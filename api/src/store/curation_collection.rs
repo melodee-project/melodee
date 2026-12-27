@@ -299,21 +299,99 @@ pub async fn unlink_reference(
     Ok(result)
 }
 
+const TYPO_FROM: &str = "\u{2019}\u{2018}`\u{00B4}\u{2013}\u{2014}\u{2212}";
+const TYPO_TO: &str = "''''---";
+
+fn typographic_key(value: &str) -> String {
+    value
+        .chars()
+        .map(|ch| match ch {
+            '\u{2019}' | '\u{2018}' | '`' | '\u{00B4}' => '\'',
+            '\u{2013}' | '\u{2014}' | '\u{2212}' => '-',
+            other => other,
+        })
+        .collect()
+}
+
+fn dedup_keys(values: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut keys = Vec::new();
+    for value in values {
+        if !value.is_empty() && !keys.iter().any(|existing| existing == &value) {
+            keys.push(value);
+        }
+    }
+    keys
+}
+
+async fn find_matching_releases_for_artist_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    artist_id: i64,
+    title_keys: &[String],
+    canonical_title_key: &str,
+    canonical_typo_key: &str,
+    year: Option<i16>,
+) -> Result<Vec<(i64, Uuid, i64)>, StoreError> {
+    let rows = sqlx::query(
+        "SELECT r.id, r.public_id, r.main_artist_id FROM release r \
+         WHERE r.main_artist_id = $1 \
+           AND r.retired_at IS NULL \
+           AND ($2::smallint IS NULL OR r.original_year = $2) \
+           AND ( \
+                r.title_key = ANY($3) \
+             OR translate(r.title_key, $4, $5) = ANY($3) \
+             OR r.canonical_title_key = melodee_canonical_release_key($6) \
+             OR r.canonical_title_key = melodee_canonical_release_key($7) \
+             OR EXISTS ( \
+                 SELECT 1 FROM release_alias ra \
+                 WHERE ra.release_id = r.id \
+                   AND ( \
+                        ra.name_key = ANY($3) \
+                     OR translate(ra.name_key, $4, $5) = ANY($3) \
+                     OR melodee_canonical_release_key(ra.name_key) = melodee_canonical_release_key($6) \
+                     OR melodee_canonical_release_key(ra.name_key) = melodee_canonical_release_key($7) \
+                   ) \
+             ) \
+           ) \
+         ORDER BY r.id LIMIT 2",
+    )
+    .bind(artist_id)
+    .bind(year)
+    .bind(title_keys)
+    .bind(TYPO_FROM)
+    .bind(TYPO_TO)
+    .bind(canonical_title_key)
+    .bind(canonical_typo_key)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            (
+                row.get("id"),
+                row.get("public_id"),
+                row.get("main_artist_id"),
+            )
+        })
+        .collect())
+}
+
 /// Automatically link only uniquely corroborated references.
 ///
-/// A strong Release Group identifier wins; otherwise one uniquely identified Artist
-/// (exact normalized name or `artist_alias`) and one uniquely identified live Release
-/// (exact normalized title or `release_alias`) must identify one live Release. When
-/// `original_year` is present, the Release's original year must match; when
-/// `original_year` is absent, a single unambiguous non-retired Release for that Artist
-/// still links, while multiple matching Releases remain for review.
+/// A strong Release Group identifier wins when uniquely present in the catalog;
+/// otherwise (including when an MBID is absent from local catalog rows) one
+/// uniquely identified Artist (exact/typographic normalized name or `artist_alias`)
+/// and one uniquely identified live Release (exact/typographic normalized title,
+/// edition-folded `canonical_title_key`, or `release_alias`) must identify one live
+/// Release. When `original_year` is present, an exact-year match is tried first
+/// and falls back to a year-agnostic match only when that Artist has a single
+/// unambiguous matching Release.
 #[allow(clippy::too_many_lines)]
 async fn auto_match_references_in_tx(
     tx: &mut Transaction<'_, Postgres>,
 ) -> Result<usize, StoreError> {
     let references = sqlx::query(
-        "SELECT r.id, r.artist_key, r.canonical_title_key, r.original_year, r.mb_release_group_id, \
-                r.mb_artist_id \
+        "SELECT r.id, r.artist_key, r.title_key, r.canonical_title_key, r.original_year, \
+                r.mb_release_group_id, r.mb_artist_id \
          FROM curation_reference r \
          LEFT JOIN curation_catalog_link l ON l.reference_id = r.id \
          WHERE l.id IS NULL AND r.retired_at IS NULL \
@@ -326,10 +404,13 @@ async fn auto_match_references_in_tx(
         let reference_id: i64 = reference.get("id");
         let group_id: Option<Uuid> = reference.get("mb_release_group_id");
         let artist_key: String = reference.get("artist_key");
-        let title_key: String = reference.get("canonical_title_key");
+        let title_key: String = reference.get("title_key");
+        let canonical_title_key: String = reference.get("canonical_title_key");
         let year: Option<i16> = reference.get("original_year");
         let mb_artist: Option<Uuid> = reference.get("mb_artist_id");
-        let candidate: Option<(i64, Uuid, i64)> = if let Some(group_id) = group_id {
+        let mut candidate: Option<(i64, Uuid, i64)> = None;
+        let mut group_ambiguous = false;
+        if let Some(group_id) = group_id {
             let rows = sqlx::query(
                 "SELECT r.id, r.public_id, r.main_artist_id \
                  FROM release_external_identifier e JOIN release r ON r.id = e.release_id \
@@ -342,81 +423,100 @@ async fn auto_match_references_in_tx(
             .await?;
             if rows.len() == 1 {
                 let row = &rows[0];
-                Some((
+                candidate = Some((
                     row.get("id"),
                     row.get("public_id"),
                     row.get("main_artist_id"),
-                ))
-            } else {
-                None
+                ));
+            } else if rows.len() > 1 {
+                group_ambiguous = true;
             }
-        } else {
-            let artist_ids: Vec<i64> = if let Some(mb_artist) = mb_artist {
+        }
+        if candidate.is_none() && !group_ambiguous {
+            let mut artist_ids: Vec<i64> = if let Some(mb_artist) = mb_artist {
                 sqlx::query_scalar(
-                    "SELECT artist_id FROM artist_external_identifier \
-                     WHERE namespace = 'musicbrainz_artist' AND value = $1 AND status = 'accepted' \
-                     ORDER BY artist_id",
+                    "SELECT e.artist_id FROM artist_external_identifier e \
+                     JOIN artist a ON a.id = e.artist_id \
+                     WHERE e.namespace = 'musicbrainz_artist' AND e.value = $1 \
+                       AND e.status = 'accepted' AND a.retired_at IS NULL \
+                     ORDER BY e.artist_id LIMIT 2",
                 )
                 .bind(mb_artist.to_string())
                 .fetch_all(&mut **tx)
                 .await?
             } else {
-                sqlx::query_scalar(
+                Vec::new()
+            };
+            if artist_ids.is_empty() {
+                let artist_keys = dedup_keys([artist_key.clone(), typographic_key(&artist_key)]);
+                artist_ids = sqlx::query_scalar(
                     "SELECT a.id FROM artist a \
                      WHERE a.retired_at IS NULL \
-                       AND (a.name_key = $1 OR EXISTS ( \
-                            SELECT 1 FROM artist_alias aa \
-                            WHERE aa.artist_id = a.id AND aa.name_key = $1)) \
+                       AND (a.name_key = ANY($1) \
+                            OR translate(a.name_key, $2, $3) = ANY($1) \
+                            OR EXISTS ( \
+                                SELECT 1 FROM artist_alias aa \
+                                WHERE aa.artist_id = a.id \
+                                  AND (aa.name_key = ANY($1) \
+                                       OR translate(aa.name_key, $2, $3) = ANY($1)) \
+                            )) \
                      ORDER BY a.id LIMIT 2",
                 )
-                .bind(&artist_key)
+                .bind(&artist_keys)
+                .bind(TYPO_FROM)
+                .bind(TYPO_TO)
                 .fetch_all(&mut **tx)
-                .await?
-            };
+                .await?;
+            }
             if artist_ids.len() != 1 {
                 continue;
             }
             let artist_id = artist_ids[0];
+            let title_keys = dedup_keys([
+                canonical_title_key.clone(),
+                title_key.clone(),
+                typographic_key(&canonical_title_key),
+                typographic_key(&title_key),
+            ]);
+            let canonical_typo_key = typographic_key(&canonical_title_key);
             let rows = if let Some(year) = year {
-                sqlx::query(
-                    "SELECT r.id, r.public_id, r.main_artist_id FROM release r \
-                     WHERE r.main_artist_id = $2 AND r.original_year = $3 \
-                       AND r.retired_at IS NULL \
-                       AND (r.title_key = $1 OR EXISTS ( \
-                            SELECT 1 FROM release_alias ra \
-                            WHERE ra.release_id = r.id AND ra.name_key = $1)) \
-                     ORDER BY r.id LIMIT 2",
+                let exact_year = find_matching_releases_for_artist_in_tx(
+                    tx,
+                    artist_id,
+                    &title_keys,
+                    &canonical_title_key,
+                    &canonical_typo_key,
+                    Some(year),
                 )
-                .bind(&title_key)
-                .bind(artist_id)
-                .bind(year)
-                .fetch_all(&mut **tx)
-                .await?
+                .await?;
+                if exact_year.is_empty() {
+                    find_matching_releases_for_artist_in_tx(
+                        tx,
+                        artist_id,
+                        &title_keys,
+                        &canonical_title_key,
+                        &canonical_typo_key,
+                        None,
+                    )
+                    .await?
+                } else {
+                    exact_year
+                }
             } else {
-                sqlx::query(
-                    "SELECT r.id, r.public_id, r.main_artist_id FROM release r \
-                     WHERE r.main_artist_id = $2 AND r.retired_at IS NULL \
-                       AND (r.title_key = $1 OR EXISTS ( \
-                            SELECT 1 FROM release_alias ra \
-                            WHERE ra.release_id = r.id AND ra.name_key = $1)) \
-                     ORDER BY r.id LIMIT 2",
+                find_matching_releases_for_artist_in_tx(
+                    tx,
+                    artist_id,
+                    &title_keys,
+                    &canonical_title_key,
+                    &canonical_typo_key,
+                    None,
                 )
-                .bind(&title_key)
-                .bind(artist_id)
-                .fetch_all(&mut **tx)
                 .await?
             };
             if rows.len() == 1 {
-                let row = &rows[0];
-                Some((
-                    row.get("id"),
-                    row.get("public_id"),
-                    row.get("main_artist_id"),
-                ))
-            } else {
-                None
+                candidate = Some(rows[0]);
             }
-        };
+        }
         let Some((release_id, release_public_id, main_artist_id)) = candidate else {
             continue;
         };
@@ -472,9 +572,9 @@ pub struct ReferenceCandidate {
 
 /// List discovery-only candidate Releases for a reference.
 ///
-/// Candidates come from exact/alias title and artist matches, Artist aliases or
-/// relationships. They never link automatically; an operator must confirm or
-/// reject them. Rejected candidates stay hidden and durable.
+/// Candidates come from exact/typographic/folded title and alias matches,
+/// Artist aliases or relationships. They never link automatically; an operator
+/// must confirm or reject them. Rejected candidates stay hidden and durable.
 pub async fn reference_candidates(
     pool: &PgPool,
     reference_public_id: Uuid,
@@ -483,9 +583,21 @@ pub async fn reference_candidates(
         "SELECT rel.public_id::text AS release_id, rel.title, a.display_name AS artist, \
                 rel.original_year, \
                 CASE \
-                  WHEN EXISTS (SELECT 1 FROM artist_alias aa WHERE aa.artist_id = a.id AND aa.name_key = r.artist_key) \
+                  WHEN EXISTS ( \
+                      SELECT 1 FROM artist_alias aa \
+                      WHERE aa.artist_id = a.id \
+                        AND (aa.name_key = r.artist_key \
+                             OR translate(aa.name_key, $2, $3) = translate(r.artist_key, $2, $3))) \
                     THEN 'artist_alias' \
-                  WHEN EXISTS (SELECT 1 FROM release_alias ra WHERE ra.release_id = rel.id AND ra.name_key = r.canonical_title_key) \
+                  WHEN EXISTS ( \
+                      SELECT 1 FROM release_alias ra \
+                      WHERE ra.release_id = rel.id \
+                        AND (ra.name_key = r.canonical_title_key \
+                             OR ra.name_key = r.title_key \
+                             OR translate(ra.name_key, $2, $3) = translate(r.canonical_title_key, $2, $3) \
+                             OR translate(ra.name_key, $2, $3) = translate(r.title_key, $2, $3) \
+                             OR melodee_canonical_release_key(ra.name_key) = melodee_canonical_release_key(r.canonical_title_key) \
+                             OR melodee_canonical_release_key(ra.name_key) = melodee_canonical_release_key(translate(r.canonical_title_key, $2, $3)))) \
                     THEN 'release_alias' \
                   WHEN EXISTS (SELECT 1 FROM artist_relationship ar \
                                 WHERE (ar.source_artist_id = a.id OR ar.target_artist_id = a.id) \
@@ -497,12 +609,34 @@ pub async fn reference_candidates(
          JOIN release rel ON rel.retired_at IS NULL \
          JOIN artist a ON a.id = rel.main_artist_id \
          WHERE r.public_id = $1 AND r.retired_at IS NULL \
-           AND (rel.title_key = r.canonical_title_key OR EXISTS ( \
-                SELECT 1 FROM release_alias ra WHERE ra.release_id = rel.id AND ra.name_key = r.canonical_title_key)) \
-           AND (a.name_key = r.artist_key OR EXISTS ( \
-                SELECT 1 FROM artist_alias aa WHERE aa.artist_id = a.id AND aa.name_key = r.artist_key) OR EXISTS ( \
-                SELECT 1 FROM artist_relationship ar WHERE (ar.source_artist_id = a.id OR ar.target_artist_id = a.id) \
-                  AND ar.verification_status = 'verified')) \
+           AND ( \
+                rel.title_key = r.canonical_title_key \
+             OR rel.title_key = r.title_key \
+             OR translate(rel.title_key, $2, $3) = translate(r.canonical_title_key, $2, $3) \
+             OR translate(rel.title_key, $2, $3) = translate(r.title_key, $2, $3) \
+             OR rel.canonical_title_key = melodee_canonical_release_key(r.canonical_title_key) \
+             OR rel.canonical_title_key = melodee_canonical_release_key(translate(r.canonical_title_key, $2, $3)) \
+             OR EXISTS ( \
+                 SELECT 1 FROM release_alias ra \
+                 WHERE ra.release_id = rel.id \
+                   AND (ra.name_key = r.canonical_title_key \
+                        OR ra.name_key = r.title_key \
+                        OR translate(ra.name_key, $2, $3) = translate(r.canonical_title_key, $2, $3) \
+                        OR translate(ra.name_key, $2, $3) = translate(r.title_key, $2, $3) \
+                        OR melodee_canonical_release_key(ra.name_key) = melodee_canonical_release_key(r.canonical_title_key) \
+                        OR melodee_canonical_release_key(ra.name_key) = melodee_canonical_release_key(translate(r.canonical_title_key, $2, $3))))) \
+           AND ( \
+                a.name_key = r.artist_key \
+             OR translate(a.name_key, $2, $3) = translate(r.artist_key, $2, $3) \
+             OR EXISTS ( \
+                 SELECT 1 FROM artist_alias aa \
+                 WHERE aa.artist_id = a.id \
+                   AND (aa.name_key = r.artist_key \
+                        OR translate(aa.name_key, $2, $3) = translate(r.artist_key, $2, $3))) \
+             OR EXISTS ( \
+                 SELECT 1 FROM artist_relationship ar \
+                 WHERE (ar.source_artist_id = a.id OR ar.target_artist_id = a.id) \
+                   AND ar.verification_status = 'verified')) \
            AND NOT EXISTS (SELECT 1 FROM curation_rejected_candidate rc \
                            WHERE rc.reference_id = r.id AND rc.candidate_key = rel.public_id::text) \
            AND NOT EXISTS (SELECT 1 FROM curation_catalog_link cl \
@@ -510,6 +644,8 @@ pub async fn reference_candidates(
          ORDER BY rel.title, rel.id LIMIT 50",
     )
     .bind(reference_public_id)
+    .bind(TYPO_FROM)
+    .bind(TYPO_TO)
     .fetch_all(pool)
     .await?;
     Ok(rows
