@@ -330,6 +330,7 @@ async fn find_matching_releases_for_artist_in_tx(
     canonical_title_key: &str,
     canonical_typo_key: &str,
     year: Option<i16>,
+    include_release_aliases: bool,
 ) -> Result<Vec<(i64, Uuid, i64)>, StoreError> {
     let rows = sqlx::query(
         "SELECT r.id, r.public_id, r.main_artist_id FROM release r \
@@ -341,7 +342,7 @@ async fn find_matching_releases_for_artist_in_tx(
              OR translate(r.title_key, $4, $5) = ANY($3) \
              OR r.canonical_title_key = melodee_canonical_release_key($6) \
              OR r.canonical_title_key = melodee_canonical_release_key($7) \
-             OR EXISTS ( \
+             OR ($8::bool AND EXISTS ( \
                  SELECT 1 FROM release_alias ra \
                  WHERE ra.release_id = r.id \
                    AND ( \
@@ -350,7 +351,7 @@ async fn find_matching_releases_for_artist_in_tx(
                      OR melodee_canonical_release_key(ra.name_key) = melodee_canonical_release_key($6) \
                      OR melodee_canonical_release_key(ra.name_key) = melodee_canonical_release_key($7) \
                    ) \
-             ) \
+             )) \
            ) \
          ORDER BY r.id LIMIT 2",
     )
@@ -361,6 +362,7 @@ async fn find_matching_releases_for_artist_in_tx(
     .bind(TYPO_TO)
     .bind(canonical_title_key)
     .bind(canonical_typo_key)
+    .bind(include_release_aliases)
     .fetch_all(&mut **tx)
     .await?;
     Ok(rows
@@ -377,14 +379,16 @@ async fn find_matching_releases_for_artist_in_tx(
 
 /// Automatically link only uniquely corroborated references.
 ///
-/// A strong Release Group identifier wins when uniquely present in the catalog;
-/// otherwise (including when an MBID is absent from local catalog rows) one
-/// uniquely identified Artist (exact/typographic normalized name or `artist_alias`)
-/// and one uniquely identified live Release (exact/typographic normalized title,
-/// edition-folded `canonical_title_key`, or `release_alias`) must identify one live
-/// Release. When `original_year` is present, an exact-year match is tried first
-/// and falls back to a year-agnostic match only when that Artist has a single
-/// unambiguous matching Release.
+/// When `mb_release_group_id` is set on the reference, only an exact accepted
+/// catalog `musicbrainz_release_group` identifier may auto-link (conflicting or
+/// unmatched release-group identifiers remain unlinked). Otherwise (including
+/// when `mb_artist_id` is absent from local catalog rows), one uniquely
+/// identified Artist (accepted `mb_artist_id`, exact/typographic normalized
+/// name, or `artist_alias`) and one uniquely identified live Release must
+/// match. Exact-year matching includes `release_alias`; if an exact year is
+/// supplied and yields zero matches, a single unambiguous year-agnostic
+/// primary-title / edition-folded match still links (while year-mismatched
+/// release-alias matches remain discovery candidates).
 #[allow(clippy::too_many_lines)]
 async fn auto_match_references_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -409,7 +413,6 @@ async fn auto_match_references_in_tx(
         let year: Option<i16> = reference.get("original_year");
         let mb_artist: Option<Uuid> = reference.get("mb_artist_id");
         let mut candidate: Option<(i64, Uuid, i64)> = None;
-        let mut group_ambiguous = false;
         if let Some(group_id) = group_id {
             let rows = sqlx::query(
                 "SELECT r.id, r.public_id, r.main_artist_id \
@@ -428,11 +431,8 @@ async fn auto_match_references_in_tx(
                     row.get("public_id"),
                     row.get("main_artist_id"),
                 ));
-            } else if rows.len() > 1 {
-                group_ambiguous = true;
             }
-        }
-        if candidate.is_none() && !group_ambiguous {
+        } else {
             let mut artist_ids: Vec<i64> = if let Some(mb_artist) = mb_artist {
                 sqlx::query_scalar(
                     "SELECT e.artist_id FROM artist_external_identifier e \
@@ -487,6 +487,7 @@ async fn auto_match_references_in_tx(
                     &canonical_title_key,
                     &canonical_typo_key,
                     Some(year),
+                    true,
                 )
                 .await?;
                 if exact_year.is_empty() {
@@ -497,6 +498,7 @@ async fn auto_match_references_in_tx(
                         &canonical_title_key,
                         &canonical_typo_key,
                         None,
+                        false,
                     )
                     .await?
                 } else {
@@ -510,6 +512,7 @@ async fn auto_match_references_in_tx(
                     &canonical_title_key,
                     &canonical_typo_key,
                     None,
+                    true,
                 )
                 .await?
             };

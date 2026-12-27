@@ -1732,7 +1732,7 @@ async fn reconciliation_auto_matches_across_mbid_fallback_edition_folding_and_ty
     .await
     .expect("release alias");
 
-    // 1. MBID fallback + typographic apostrophe + edition folding + 1-year drift.
+    // 1. Artist MBID fallback + typographic apostrophe + edition folding + 1-year drift.
     let ref_mbid_fallback = insert_test_curation_reference(
         &db.pool,
         "Guns N' Roses",
@@ -1743,15 +1743,14 @@ async fn reconciliation_auto_matches_across_mbid_fallback_edition_folding_and_ty
     .await;
     sqlx::query(
         "UPDATE curation_reference \
-         SET mb_artist_id = $2, mb_release_group_id = $3, original_year = 1988 \
+         SET mb_artist_id = $2, original_year = 1988 \
          WHERE public_id = $1",
     )
     .bind(ref_mbid_fallback)
     .bind(Uuid::now_v7())
-    .bind(Uuid::now_v7())
     .execute(&db.pool)
     .await
-    .expect("set mbids and year");
+    .expect("set mb_artist_id and year");
 
     // 2. Release alias folded match ("appetite" matches alias "appetite (remastered)").
     let ref_alias_folded = insert_test_curation_reference(

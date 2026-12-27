@@ -11,12 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-27
+
 ### Fixed
 
 - Fixed automatic ingestion dropping inferred `Various Artists` main Artist during shared metadata resolution on multi-artist compilations lacking an `ALBUM_ARTIST` tag (`ADR-0090`, `ADR-0094`, `ADR-0097`).
 - Unified metadata equivalence across `melodee-metadata` and API ingestion so grouped edition/catalog markers, harmless title punctuation/apostrophes (`:` vs `,`, dropped `'`), and co-artist conjunctions/middle initials (`&` vs `and` vs `,`) no longer trigger false `source.incomplete` conflicts, matched multi-track CUE `FILE` references to audio tracks by stem (`.wav` → `.flac`/`.mp3`/`.wv`), and salvaged unescaped inner quotes in CUE `TITLE`/`PERFORMER` lines (`ADR-0090`, `ADR-0094`, `ADR-0097`).
 - Fixed legacy single-byte sidecar decoding for Latin-1/CP1252 CUE sheets containing standalone lowercase accented words such as Italian `è`, and bumped `INBOUND_SOURCE_REVISION` to `3` so previously held drops re-evaluate once (`ADR-0094`, `ADR-0097`).
-- Fixed Curation reference auto-matching and candidate discovery (`auto_match_references_in_tx` and `reference_candidates`) to match across `artist_alias` and `release_alias` with typographic punctuation normalization, edition-folded `canonical_title_key` (`melodee_canonical_release_key`), MBID-absent fallback to Artist/Release names and aliases, and single-candidate year-agnostic fallback when exact-year matching yields zero results (`ADR-0058`, `ADR-0062`, `ADR-0098`, `ADR-0106`).
+- Fixed Curation reference auto-matching and candidate discovery (`auto_match_references_in_tx` and `reference_candidates`) to match across `artist_alias` and `release_alias` with typographic punctuation normalization, edition-folded `canonical_title_key` (`melodee_canonical_release_key`), absent `mb_artist_id` fallback to Artist names and aliases (while keeping strict `mb_release_group_id` non-conflict checks), and single-candidate year-agnostic primary-title fallback when exact-year matching yields zero results (`ADR-0058`, `ADR-0062`, `ADR-0098`, `ADR-0106`).
 - Fixed Admin UI flashing on interaction by keeping the authorized shell mounted during background focus/visibility authorization revalidation (`AdminAccessProvider`) and retaining prior table/list results while refreshing via `keepPreviousData` in `useApiResource` across filter, tab, sort, search, and paginated views (`ADR-0032`, `ADR-0033`).
 - Fixed Admin UI Overview **Current alerts** to query recent failed jobs (`state=failed`) rather than filtering the active (`queued`/`running`) jobs query so job failures appear under alerts (`ADR-0033`).
 

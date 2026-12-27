@@ -1,16 +1,16 @@
 {
   "schema": "melodee-auth-ui-release-metadata/1",
   "application": "melodee-auth-ui",
-  "version": "2026.12.5",
+  "version": "2026.12.6",
   "versionScheme": "CalVer YYYY.M.PATCH",
   "releaseStatus": "initial-release",
   "releaseDate": "2026-12-06",
   "supportedApiContract": ">=1.0.0 <2.0.0",
   "contractBaseline": {
-    "version": "1.20.2",
+    "version": "1.21.0",
     "tag": null,
     "commit": null,
-    "artifactSha256": "0345237cf78ea9bca1306a6bd931623701a0820f3aed452d1edad378a2c0eacf"
+    "artifactSha256": "53e3c0f518a3a12d312bcfffd3219ced971483e68ebb2edc1d7a44056f5d93b4"
   },
   "requiredCapabilities": [
     "auth.capabilities",

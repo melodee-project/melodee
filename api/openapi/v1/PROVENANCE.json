@@ -1,27 +1,27 @@
 {
   "schema": "melodee-openapi-provenance/3",
   "source": "melodee-api",
-  "contractVersion": "1.20.2",
+  "contractVersion": "1.21.0",
   "contractStatus": "release-baseline",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "0345237cf78ea9bca1306a6bd931623701a0820f3aed452d1edad378a2c0eacf",
-  "artifactBytes": 1238536,
-  "sourceDevelopmentRevision": "f5b865521b447809b18903bcefd7c279fe2d6f5f",
-  "sourceDevelopmentRevisionShort": "f5b8655",
+  "artifactSha256": "53e3c0f518a3a12d312bcfffd3219ced971483e68ebb2edc1d7a44056f5d93b4",
+  "artifactBytes": 1238504,
+  "sourceDevelopmentRevision": "7f5b38d3e2ad606627a3dcf826d0b11afe72ddda",
+  "sourceDevelopmentRevisionShort": "7f5b38d",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
   "releaseBaseline": false,
   "releaseKind": "increment",
-  "increment": "PATCH",
+  "increment": "MINOR",
   "publicationStatus": "not-published",
   "productionQualification": "not-qualified",
   "supportedPublicVersions": [
-    "1.20.1"
+    "1.20.2"
   ],
   "previousArtifact": {
-    "contractVersion": "1.20.1",
-    "artifactSha256": "e8a88d2e3fcffeb7d77cd88570d60dd852378c1bb0dd91eedf24712a80bb00e6",
-    "sourceRevision": "f5b865521b447809b18903bcefd7c279fe2d6f5f",
+    "contractVersion": "1.20.2",
+    "artifactSha256": "0345237cf78ea9bca1306a6bd931623701a0820f3aed452d1edad378a2c0eacf",
+    "sourceRevision": "7f5b38d3e2ad606627a3dcf826d0b11afe72ddda",
     "status": "published release contract; a supported public API version"
   },
   "counts": {
@@ -30,9 +30,5 @@
     "administrativeOperations": 219,
     "schemas": 528
   },
-  "note": "1.20.2 is a PATCH release over the published 1.20.1 contract (ADR-0016: backward-compatible corrections). Governing records: ADR-0024, ADR-0048, ADR-0098, ADR-0106, ADR-0109. The previous artifact's digest and source revision are recorded here and in the checked-in contract comparison.",
-  "comparison": {
-    "machine": "design/evidence/implementation/openapi-diff-1.20.1-to-1.20.2.json",
-    "human": "design/evidence/implementation/openapi-diff-1.20.1-to-1.20.2.md"
-  }
+  "note": "1.21.0 is a MINOR release over the published 1.20.2 contract (ADR-0016: backward-compatible additions). Governing records: ADR-0016, ADR-0098. The previous artifact's digest and source revision are recorded here and in the checked-in contract comparison."
 }
