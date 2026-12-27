@@ -81,6 +81,7 @@ export function AccountsPage() {
   const accounts = useApiResource(
     (signal) => listAdminAccounts(navigation.limit, navigation.cursor, q, signal),
     `accounts:${navigation.limit}:${navigation.cursor ?? ""}:${q}`,
+    { keepPreviousData: true },
   );
   const pageAccounts = accounts.data?.items ?? [];
   const effectiveSelectedId = selectedId ?? pageAccounts[0]?.id ?? null;

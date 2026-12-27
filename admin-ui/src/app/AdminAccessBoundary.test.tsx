@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { AppProviders } from "./providers";
 import { AuthBoundary } from "./AuthBoundary";
@@ -130,6 +130,7 @@ function renderBoundary(path: string) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -361,6 +362,143 @@ describe("administration authority", () => {
       within(nav).queryByRole("link", { name: "Storage" }),
     ).not.toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Library" })).toBeInTheDocument();
+  });
+
+  it("keeps the authorized shell mounted during background focus revalidation", async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    let callCount = 0;
+    let resolveSecondPrincipal: ((response: Response) => void) | null = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/v1/auth/capabilities") return jsonResponse(AUTH_CAPABILITIES);
+        if (url === "/api/v1/capabilities") return jsonResponse(SERVER_CAPABILITIES);
+        if (url === "/api/v1/auth/principal") {
+          callCount += 1;
+          if (callCount === 1) {
+            return jsonResponse({
+              accountId: ACCOUNT_ID,
+              displayName: "Library administrator",
+              status: "active",
+              capabilities: ["admin_catalog", "admin_storage"],
+              automationScopes: null,
+              authenticatedAtMillis: Date.UTC(2026, 10, 30, 12),
+            });
+          }
+          return await new Promise<Response>((resolve) => {
+            resolveSecondPrincipal = resolve;
+          });
+        }
+        return jsonResponse({ error: { code: "not_found", message: "no" } }, 404);
+      }),
+    );
+
+    renderBoundary("/");
+    const nav = await screen.findByRole("navigation", { name: "Administration" });
+    expect(within(nav).getByRole("link", { name: "Storage" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Dashboard Overview" }),
+    ).toBeInTheDocument();
+
+    now += 31_000;
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    expect(callCount).toBe(2);
+    expect(
+      screen.queryByText("Checking administration access"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Dashboard Overview" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "Administration" }),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSecondPrincipal?.(
+        jsonResponse({
+          accountId: ACCOUNT_ID,
+          displayName: "Library administrator",
+          status: "active",
+          capabilities: ["admin_catalog"],
+          automationScopes: null,
+          authenticatedAtMillis: Date.UTC(2026, 10, 30, 12),
+        }),
+      );
+    });
+
+    const updatedNav = await screen.findByRole("navigation", {
+      name: "Administration",
+    });
+    expect(
+      within(updatedNav).queryByRole("link", { name: "Storage" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(updatedNav).getByRole("link", { name: "Library" }),
+    ).toBeInTheDocument();
+  });
+
+  it("still fails closed when background revalidation reports unauthorized", async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    let callCount = 0;
+    let resolveSecondPrincipal: ((response: Response) => void) | null = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/api/v1/auth/capabilities") return jsonResponse(AUTH_CAPABILITIES);
+        if (url === "/api/v1/capabilities") return jsonResponse(SERVER_CAPABILITIES);
+        if (url === "/api/v1/auth/principal") {
+          callCount += 1;
+          if (callCount === 1) {
+            return jsonResponse({
+              accountId: ACCOUNT_ID,
+              displayName: "Library administrator",
+              status: "active",
+              capabilities: ["admin_catalog"],
+              automationScopes: null,
+              authenticatedAtMillis: Date.UTC(2026, 10, 30, 12),
+            });
+          }
+          return await new Promise<Response>((resolve) => {
+            resolveSecondPrincipal = resolve;
+          });
+        }
+        return jsonResponse({ error: { code: "not_found", message: "no" } }, 404);
+      }),
+    );
+
+    renderBoundary("/");
+    await screen.findByRole("navigation", { name: "Administration" });
+
+    now += 31_000;
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(callCount).toBe(2);
+    expect(
+      screen.getByRole("heading", { name: "Dashboard Overview" }),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSecondPrincipal?.(
+        jsonResponse({ error: { code: "forbidden", message: "revoked" } }, 403),
+      );
+    });
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Administration access is not enabled",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Administration" }),
+    ).not.toBeInTheDocument();
   });
 });
 

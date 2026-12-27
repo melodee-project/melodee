@@ -69,6 +69,7 @@ export function CurationsPage() {
         signal,
       ),
     `curations:${params.get("q") ?? ""}:${stateFilter}`,
+    { keepPreviousData: true },
   );
   const reconcileMutation = useMutation(() =>
     reconcileAdminCurations({ preview: false }),

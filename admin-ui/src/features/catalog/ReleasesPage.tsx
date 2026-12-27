@@ -131,6 +131,7 @@ export function ReleasesPage() {
     (signal) =>
       listReleases(navigation.limit, navigation.cursor, signal, sort, direction),
     `releases:${navigation.limit}:${navigation.cursor ?? ""}:${sort}:${direction}`,
+    { keepPreviousData: true },
   );
   const rows = releases.data?.items ?? [];
   const filtered = debouncedFilter

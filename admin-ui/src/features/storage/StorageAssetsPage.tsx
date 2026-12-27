@@ -131,6 +131,7 @@ export function StorageAssetsPage() {
         signal,
       ),
     `assets:${navigation.limit}:${navigation.cursor ?? ""}:${volume ?? ""}:${availability ?? ""}:${format ?? ""}:${integrity ?? ""}:${preferred}:${quarantined}:${locked}:${track ?? ""}`,
+    { keepPreviousData: true },
   );
   const selected =
     (assets.data?.items ?? []).find((asset) => asset.id === selectedId) ?? null;

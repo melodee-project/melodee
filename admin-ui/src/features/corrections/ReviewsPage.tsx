@@ -105,6 +105,7 @@ export function ReviewsPage() {
   const reviews = useApiResource(
     (signal) => listReviews(navigation.limit, navigation.cursor, signal),
     `reviews:${navigation.limit}:${navigation.cursor ?? ""}`,
+    { keepPreviousData: true },
   );
   const rows = (reviews.data?.items ?? []).filter((review) =>
     debounced

@@ -220,6 +220,7 @@ export function DynamicPlaylistsPage() {
       );
     },
     `dynamic-playlists:${tab}:${JSON.stringify(queryFilters)}`,
+    { keepPreviousData: true },
   );
 
   const stateMutation = useMutation(

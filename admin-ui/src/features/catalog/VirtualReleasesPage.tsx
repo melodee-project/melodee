@@ -54,6 +54,7 @@ export function VirtualReleasesPage() {
   const releases = useApiResource(
     (signal) => listReleases(navigation.limit, navigation.cursor, signal),
     `virtual-releases:${navigation.limit}:${navigation.cursor ?? ""}`,
+    { keepPreviousData: true },
   );
   const rows = (releases.data?.items ?? []).filter(
     (release) =>

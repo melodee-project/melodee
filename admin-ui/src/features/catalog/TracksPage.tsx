@@ -228,6 +228,7 @@ export function TracksPage() {
         signal,
       ),
     `tracks:${navigation.limit}:${navigation.cursor ?? ""}:${filterKey}`,
+    { keepPreviousData: true },
   );
 
   const catalog = useApiResource(

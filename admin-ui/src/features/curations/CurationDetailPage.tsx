@@ -283,6 +283,7 @@ export function CurationDetailPage() {
         signal,
       ),
     `curation-entries:${curationId}:${tab}:${q}:${rankLte}:${sort}`,
+    { keepPreviousData: curationId },
   );
   const editions = useApiResource(
     (signal) => listAdminCurationEditions(curationId, signal),

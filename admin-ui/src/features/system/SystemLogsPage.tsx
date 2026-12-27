@@ -67,7 +67,7 @@ export function SystemLogsPage() {
         signal,
       ),
     `admin-logs:${qParam}:${levelParam}:${targetParam}:${navigation.cursor ?? ""}:${navigation.limit}`,
-    { enabled: !denied },
+    { enabled: !denied, keepPreviousData: true },
   );
   const reloadLogs = logs.reload;
 
