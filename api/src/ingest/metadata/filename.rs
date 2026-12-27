@@ -5,6 +5,11 @@
 pub struct ParsedFilename {
     /// Leading or embedded track number, when present and valid.
     pub position: Option<u16>,
+    /// Vinyl side+track hint (for example `A1`, `D3`, `F4`).
+    pub vinyl_position: Option<(char, u16)>,
+    /// Bare vinyl side prefix hint (for example `A Title`) only promoted when
+    /// the release carries other vinyl-numbered tracks.
+    pub bare_vinyl_side: Option<char>,
     /// Disc number from `CDn` / `D-n` style prefixes, when present.
     pub disc: Option<u16>,
     /// Remaining stem, preserved as display text.
@@ -36,6 +41,10 @@ impl FilenameParser {
         if let Some(parsed) = parse_leading_disc_track(stem) {
             return parsed;
         }
+        // Vinyl side+track prefix: `A1 - Title`, `D4. Title`, `A1 Title`.
+        if let Some(parsed) = parse_vinyl_prefix(stem) {
+            return parsed;
+        }
         // `Album-Part01`, `Chapter 01`, `Track 01` suffixes/prefixes.
         if let Some(parsed) = parse_part_naming(stem) {
             return parsed;
@@ -50,6 +59,8 @@ impl FilenameParser {
             }
             return ParsedFilename {
                 position: None,
+                vinyl_position: None,
+                bare_vinyl_side: parse_bare_vinyl_side(stem),
                 disc: None,
                 title: Some(stem.to_owned()),
             };
@@ -65,9 +76,67 @@ impl FilenameParser {
         };
         ParsedFilename {
             position,
+            vinyl_position: None,
+            bare_vinyl_side: None,
             disc: None,
             title: (!rest.is_empty()).then(|| rest.to_owned()),
         }
+    }
+}
+
+fn parse_vinyl_prefix(stem: &str) -> Option<ParsedFilename> {
+    let mut chars = stem.chars();
+    let side = chars.next()?;
+    if !side.is_ascii_alphabetic() {
+        return None;
+    }
+    let side_upper = side.to_ascii_uppercase();
+    if !('A'..='L').contains(&side_upper) {
+        return None;
+    }
+    let after_side = &stem[side.len_utf8()..];
+    let digits_len = after_side.bytes().take_while(u8::is_ascii_digit).count();
+    if digits_len == 0 || digits_len > 2 {
+        return None;
+    }
+    let num: u16 = after_side[..digits_len].parse().ok()?;
+    if !(1..=30).contains(&num) {
+        return None;
+    }
+    let after_num = &after_side[digits_len..];
+    if !after_num
+        .chars()
+        .next()
+        .is_some_and(|first| matches!(first, ' ' | '.' | '-' | '_'))
+    {
+        return None;
+    }
+    let title = after_num.trim_start_matches([' ', '-', '.', '_']).trim();
+    Some(ParsedFilename {
+        position: None,
+        vinyl_position: Some((side_upper, num)),
+        bare_vinyl_side: None,
+        disc: None,
+        title: (!title.is_empty()).then(|| title.to_owned()),
+    })
+}
+
+fn parse_bare_vinyl_side(stem: &str) -> Option<char> {
+    let mut chars = stem.chars();
+    let side = chars.next()?;
+    if !('A'..='H').contains(&side) {
+        return None;
+    }
+    let rest = &stem[side.len_utf8()..];
+    if rest
+        .chars()
+        .next()
+        .is_some_and(|first| matches!(first, ' ' | '.' | '-' | '_'))
+        && !rest.trim_start_matches([' ', '.', '-', '_']).is_empty()
+    {
+        Some(side)
+    } else {
+        None
     }
 }
 
@@ -117,6 +186,8 @@ fn parse_disc_track_prefix(stem: &str) -> Option<ParsedFilename> {
     let title = after.trim_start_matches([' ', '-', '.', '_', ':']).trim();
     Some(ParsedFilename {
         position: Some(position),
+        vinyl_position: None,
+        bare_vinyl_side: None,
         disc: Some(disc),
         title: (!title.is_empty()).then(|| title.to_owned()),
     })
@@ -152,6 +223,8 @@ fn parse_leading_disc_track(stem: &str) -> Option<ParsedFilename> {
     let title = rest.trim_start_matches([' ', '-', '.', '_']).trim();
     Some(ParsedFilename {
         position: Some(position),
+        vinyl_position: None,
+        bare_vinyl_side: None,
         disc: Some(disc),
         title: (!title.is_empty()).then(|| title.to_owned()),
     })
@@ -177,6 +250,8 @@ fn parse_part_naming(stem: &str) -> Option<ParsedFilename> {
                 };
                 return Some(ParsedFilename {
                     position: Some(position),
+                    vinyl_position: None,
+                    bare_vinyl_side: None,
                     disc: None,
                     title: (!display.is_empty()).then_some(display),
                 });
@@ -207,6 +282,8 @@ fn leading_numbered_guess(candidate: &str) -> Option<ParsedFilename> {
         .to_owned();
     (!title.is_empty()).then_some(ParsedFilename {
         position: Some(position),
+        vinyl_position: None,
+        bare_vinyl_side: None,
         disc: None,
         title: Some(title),
     })
@@ -235,5 +312,15 @@ mod tests {
         let leading = FilenameParser::parse("02. Waiting For The Band.mp3");
         assert_eq!(leading.position, Some(2));
         assert_eq!(leading.title.as_deref(), Some("Waiting For The Band"));
+
+        let vinyl = FilenameParser::parse("D4. Tattoo Indigo Part 3.dsf");
+        assert_eq!(vinyl.position, None);
+        assert_eq!(vinyl.vinyl_position, Some(('D', 4)));
+        assert_eq!(vinyl.title.as_deref(), Some("Tattoo Indigo Part 3"));
+
+        let bare_a = FilenameParser::parse("A Another Cha-Cha.dsf");
+        assert_eq!(bare_a.vinyl_position, None);
+        assert_eq!(bare_a.bare_vinyl_side, Some('A'));
+        assert_eq!(bare_a.title.as_deref(), Some("A Another Cha-Cha"));
     }
 }

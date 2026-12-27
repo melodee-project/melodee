@@ -49,7 +49,7 @@ use melodee_domain::release::{ReleaseClassification, ReleaseKind, ReleaseYear};
 use melodee_domain::reporting::{OperationId, SourceGeneration};
 use melodee_metadata::{FieldKey, FieldKind, Location, SourceClass, TrackRef};
 
-use crate::ingest::metadata::cue::{CueSheet, CueSheetParser};
+use crate::ingest::metadata::cue::{CueSheet, CueSheetParser, CueTrack};
 #[cfg(test)]
 pub(crate) use crate::ingest::metadata::directory::parse_year_from_name;
 use crate::ingest::metadata::directory::{
@@ -291,6 +291,10 @@ pub struct JsonTrack {
 pub struct FilenameGuess {
     /// Leading/embedded track number, when present and valid.
     pub position: Option<u16>,
+    /// Vinyl side+track hint (for example `A1`, `D3`, `F4`).
+    pub vinyl_position: Option<(char, u16)>,
+    /// Bare vinyl side hint (for example `A Title`), promoted only with siblings.
+    pub bare_vinyl_side: Option<char>,
     /// Disc number from `CDn`/`D-nn` filename prefixes, when present.
     pub disc: Option<u16>,
     /// Remaining stem, preserved as display text.
@@ -694,27 +698,29 @@ fn describe_with_probe(
     let ancestor_year = ancestor_directory_year(root);
     let path_disc = path_disc_number(root);
 
-    let single_file_split = cue.as_ref().filter(|sheet| {
-        sheet.single_file && audio.len() == 1 && cue_references_audio(sheet, &audio[0].0)
-    });
-    let cue_for_release = if single_file_split.is_some() {
+    let split_plan = match cue.as_ref() {
+        Some(sheet) => plan_cue_image_split(sheet, &audio)?,
+        None => None,
+    };
+    let cue_for_release = if split_plan.is_some() {
         cue.as_ref()
     } else {
         cue.as_ref().filter(|sheet| !sheet.single_file)
     };
-    let cue_applicable = if single_file_split.is_some() {
+    let cue_applicable = if split_plan.is_some() {
         None
     } else {
         cue_for_release
     };
     let mut release_conflicts: Vec<&'static str> = Vec::new();
     let mut tracks: Vec<SourceTrack> =
-        Vec::with_capacity(single_file_split.map_or(audio.len(), |sheet| sheet.tracks.len()));
+        Vec::with_capacity(split_plan.as_ref().map_or(audio.len(), Vec::len));
+    let mut vinyl_assigned: Vec<Option<(u16, bool, bool)>> = Vec::new();
 
-    if let Some(sheet) = single_file_split {
-        let (path, relative, identity) = &audio[0];
-        let segments = single_file_segments(sheet)?;
-        for (index, cue_track) in sheet.tracks.iter().enumerate() {
+    if let Some(planned) = split_plan.as_ref() {
+        let sheet = cue.as_ref().expect("split plan requires cue");
+        for &(audio_index, cue_track, segment) in planned {
+            let (path, relative, identity) = &audio[audio_index];
             let position = TrackNumber::new(cue_track.number).ok();
             let performers: Vec<String> = cue_track
                 .performer
@@ -736,10 +742,11 @@ fn describe_with_probe(
                 performers,
                 evidence: vec!["cue"],
                 conflicts: Vec::new(),
-                segment: Some(segments[index]),
+                segment: Some(segment),
             });
         }
     } else {
+        let mut vinyl_hints: Vec<VinylHint> = Vec::with_capacity(audio.len());
         for (index, (path, relative, identity)) in audio.iter().enumerate() {
             let file_name = path
                 .file_name()
@@ -753,7 +760,7 @@ fn describe_with_probe(
                     track
                         .file
                         .as_deref()
-                        .is_some_and(|file| file.eq_ignore_ascii_case(&file_name))
+                        .is_some_and(|file| cue_file_matches_audio(file, &file_name))
                 }) {
                     return Some(matched);
                 }
@@ -879,6 +886,11 @@ fn describe_with_probe(
                 .as_deref()
                 .and_then(|raw| strip_known_artist_affix(raw, &known_artists));
 
+            let has_stronger_title = cue_track.and_then(|t| t.title.as_ref()).is_some()
+                || json_track.and_then(|t| t.title.as_ref()).is_some()
+                || embedded.title.is_some()
+                || m3u_title.is_some()
+                || fallback_title.is_some();
             // CUE, JSON and embedded tags are comparable evidence; filename/M3U/
             // tracklist order are lower-confidence fallbacks, so a difference
             // there is not reported as a contradiction.
@@ -946,6 +958,13 @@ fn describe_with_probe(
             if embedded.invalid.contains(&"disc_number") {
                 conflicts.push("disc_number");
             }
+            let title_from_filename_only = !has_stronger_title && title.is_some();
+            vinyl_hints.push(VinylHint {
+                embedded: embedded.vinyl_position,
+                filename: guess.vinyl_position,
+                bare_side: guess.bare_vinyl_side,
+                title_from_filename_only,
+            });
             tracks.push(SourceTrack {
                 path: path.clone(),
                 identity: Some(*identity),
@@ -959,6 +978,7 @@ fn describe_with_probe(
                 segment: None,
             });
         }
+        vinyl_assigned = assign_vinyl_track_positions(&mut tracks, &vinyl_hints);
     }
 
     // Release-level fields are merged from CUE > JSON > NFO > tags, then
@@ -988,7 +1008,7 @@ fn describe_with_probe(
     // tags; only a unanimous Artist can be promoted. On a single-file CUE
     // image, the container's single embedded ARTIST tag cannot represent every
     // split track and must not override or conflict with the CUE sheet PERFORMER.
-    if single_file_split.is_none() && main_artist_claims.is_empty() && !track_artists.is_empty() {
+    if split_plan.is_none() && main_artist_claims.is_empty() && !track_artists.is_empty() {
         let first = track_artists[0].clone();
         if track_artists
             .iter()
@@ -1402,8 +1422,7 @@ fn describe_with_probe(
             segment,
         };
         if let Some(sheet) = cue.as_ref()
-            && let Some(cue_track) =
-                cue_track_for_track(sheet, track, index, single_file_split.is_some())
+            && let Some(cue_track) = cue_track_for_track(sheet, track, index, split_plan.is_some())
         {
             add_track_text_claim(
                 &mut shared_claims,
@@ -1608,21 +1627,41 @@ fn describe_with_probe(
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         let guess = infer_filename(file_name);
+        let vinyl_entry = vinyl_assigned.get(index).copied().flatten();
+        let filename_title = if vinyl_entry.is_some_and(|(_, _, was_bare)| was_bare) {
+            track.title.as_deref()
+        } else {
+            guess.title.as_deref()
+        };
         add_track_text_claim(
             &mut shared_claims,
             &reference,
             FieldKind::TrackTitle,
-            guess.title.as_deref(),
+            filename_title,
             SourceClass::Filename,
             "filename",
         );
-        add_track_number_claim(
-            &mut shared_claims,
-            &reference,
-            guess.position,
-            SourceClass::Filename,
-            "filename",
-        );
+        if let Some((seq, from_tag, _)) = vinyl_entry {
+            add_track_number_claim(
+                &mut shared_claims,
+                &reference,
+                Some(seq),
+                if from_tag {
+                    SourceClass::EmbeddedTag
+                } else {
+                    SourceClass::Filename
+                },
+                if from_tag { "tags" } else { "filename" },
+            );
+        } else {
+            add_track_number_claim(
+                &mut shared_claims,
+                &reference,
+                guess.position,
+                SourceClass::Filename,
+                "filename",
+            );
+        }
         add_track_disc_claim(
             &mut shared_claims,
             &reference,
@@ -1636,6 +1675,19 @@ fn describe_with_probe(
             path_disc,
             SourceClass::Directory,
             ".",
+        );
+    }
+    if various_artists
+        && !shared_claims
+            .iter()
+            .any(|claim| matches!(claim.key, FieldKey::Release(FieldKind::ReleaseArtist)))
+    {
+        add_release_text_claim(
+            &mut shared_claims,
+            FieldKind::ReleaseArtist,
+            Some("Various Artists"),
+            SourceClass::EmbeddedTag,
+            "tags",
         );
     }
     shared_claims.extend(override_claims.iter().cloned());
@@ -1858,7 +1910,7 @@ fn cue_track_for_track<'a>(
         candidate
             .file
             .as_deref()
-            .is_some_and(|file| file.eq_ignore_ascii_case(basename))
+            .is_some_and(|file| cue_file_matches_audio(file, basename))
     });
     let first = candidates.next()?;
     if candidates.next().is_some() {
@@ -1866,7 +1918,7 @@ fn cue_track_for_track<'a>(
             candidate
                 .file
                 .as_deref()
-                .is_some_and(|file| file.eq_ignore_ascii_case(basename))
+                .is_some_and(|file| cue_file_matches_audio(file, basename))
                 && Some(candidate.number) == position
         })
     } else {
@@ -1917,7 +1969,9 @@ fn apply_shared_resolution(
     resolution: &melodee_metadata::Resolution,
 ) {
     title.clone_from(&resolution.document.release.title);
-    artist.clone_from(&resolution.document.release.artist);
+    if resolution.document.release.artist.is_some() {
+        artist.clone_from(&resolution.document.release.artist);
+    }
     *year = resolution.document.release.year;
     conflicts.retain(|name| !matches!(*name, "release_title" | "main_artist" | "release_year"));
     for conflict in &resolution.document.conflicts {
@@ -2367,12 +2421,9 @@ pub fn expected_committed_tracks(root: &Path) -> Option<usize> {
     }
     if let Ok(Some(sheet)) =
         select_cue_sheet(sidecars.get("cue").map_or(&[], Vec::as_slice), &audio)
-        && sheet.single_file
-        && audio.len() == 1
-        && cue_references_audio(&sheet, &audio[0].0)
-        && single_file_segments(&sheet).is_ok()
+        && let Ok(Some(planned)) = plan_cue_image_split(&sheet, &audio)
     {
-        return Some(sheet.tracks.len());
+        return Some(planned.len());
     }
     Some(audio.len())
 }
@@ -2397,14 +2448,34 @@ fn select_cue_sheet(
     if parsed.is_empty() {
         return Err(first_error.expect("at least one cue path failed"));
     }
-    if audio.len() == 1
-        && let Some(matched) = parsed
+    if audio.len() == 1 {
+        let image_name = audio[0].0.file_name().and_then(|name| name.to_str());
+        if let Some(matched) = parsed.iter().find(|sheet| {
+            sheet.single_file
+                && image_name.is_some_and(|name| {
+                    sheet
+                        .tracks
+                        .first()
+                        .and_then(|track| track.file.as_deref())
+                        .is_some_and(|file| file.eq_ignore_ascii_case(name))
+                })
+        }) {
+            return Ok(Some(matched.clone()));
+        }
+        if let Some(matched) = parsed
             .iter()
             .find(|sheet| sheet.single_file && cue_references_audio(sheet, &audio[0].0))
-    {
-        return Ok(Some(matched.clone()));
+        {
+            return Ok(Some(matched.clone()));
+        }
     }
     if audio.len() > 1 {
+        if let Some(matched) = parsed
+            .iter()
+            .find(|sheet| matches!(plan_cue_image_split(sheet, audio), Ok(Some(_))))
+        {
+            return Ok(Some(matched.clone()));
+        }
         let audio_names: Vec<String> = audio
             .iter()
             .filter_map(|(path, _, _)| {
@@ -2419,7 +2490,7 @@ fn select_cue_sheet(
                     track.file.as_deref().is_some_and(|file| {
                         audio_names
                             .iter()
-                            .any(|name| name.eq_ignore_ascii_case(file))
+                            .any(|name| cue_file_matches_audio(file, name))
                     })
                 })
         }) {
@@ -2488,16 +2559,219 @@ pub fn parse_cue(input: &str) -> Result<CueSheet, SourceError> {
     CueSheetParser::parse(input)
 }
 
+/// Whether a CUE `FILE` entry matches an audio filename, allowing exact
+/// basename matches first and extension-independent stem matches second (so
+/// noncompliant `.wav` CUE references match `.flac`/`.mp3`/`.wv` tracks).
+fn cue_file_matches_audio(cue_file: &str, audio_name: &str) -> bool {
+    let cue_name = cue_file.rsplit(['/', '\\']).next().unwrap_or(cue_file);
+    if cue_name.eq_ignore_ascii_case(audio_name) {
+        return true;
+    }
+    let cue_stem = Path::new(cue_name).file_stem().and_then(|s| s.to_str());
+    let audio_stem = Path::new(audio_name).file_stem().and_then(|s| s.to_str());
+    matches!((cue_stem, audio_stem), (Some(left), Some(right)) if !left.is_empty() && left.eq_ignore_ascii_case(right))
+}
+
+fn ascii_alnum_stem(name: &str) -> String {
+    Path::new(name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(name)
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
 /// Whether the single CUE sheet references the one discovered audio image.
 fn cue_references_audio(sheet: &CueSheet, audio: &Path) -> bool {
     let Some(image_name) = audio.file_name().and_then(|name| name.to_str()) else {
         return false;
     };
-    sheet
-        .tracks
-        .first()
-        .and_then(|track| track.file.as_deref())
-        .is_some_and(|file| file.eq_ignore_ascii_case(image_name))
+    let Some(cue_file) = sheet.tracks.first().and_then(|track| track.file.as_deref()) else {
+        return false;
+    };
+    if cue_file_matches_audio(cue_file, image_name) {
+        return true;
+    }
+    let cue_ascii = ascii_alnum_stem(cue_file);
+    let audio_ascii = ascii_alnum_stem(image_name);
+    cue_ascii.len() >= 4 && cue_ascii == audio_ascii
+}
+
+type CueSplitPlan<'a> = Vec<(usize, &'a CueTrack, MediaSegment)>;
+
+/// Plan CUE segment splitting for either a single-file CUE over one image or
+/// a multi-image CUE where multiple LP-side images carry multiple `TRACK`s each.
+fn plan_cue_image_split<'a>(
+    sheet: &'a CueSheet,
+    audio: &[(PathBuf, String, FileIdentity)],
+) -> Result<Option<CueSplitPlan<'a>>, SourceError> {
+    if sheet.single_file && audio.len() == 1 && cue_references_audio(sheet, &audio[0].0) {
+        let segments = single_file_segments(sheet)?;
+        return Ok(Some(
+            sheet
+                .tracks
+                .iter()
+                .enumerate()
+                .map(|(index, track)| (0, track, segments[index]))
+                .collect(),
+        ));
+    }
+    if audio.len() <= 1 || sheet.tracks.len() <= audio.len() {
+        return Ok(None);
+    }
+    let audio_names: Vec<String> = audio
+        .iter()
+        .filter_map(|(path, _, _)| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .map(ToOwned::to_owned)
+        })
+        .collect();
+    if audio_names.len() != audio.len() {
+        return Ok(None);
+    }
+    let mut track_audio_indices: Vec<usize> = Vec::with_capacity(sheet.tracks.len());
+    for track in &sheet.tracks {
+        let Some(file) = track.file.as_deref() else {
+            return Ok(None);
+        };
+        let cue_name = file.rsplit(['/', '\\']).next().unwrap_or(file);
+        let matched = audio_names
+            .iter()
+            .position(|name| name.eq_ignore_ascii_case(cue_name))
+            .or_else(|| {
+                audio_names
+                    .iter()
+                    .position(|name| cue_file_matches_audio(cue_name, name))
+            });
+        let Some(audio_idx) = matched else {
+            return Ok(None);
+        };
+        track_audio_indices.push(audio_idx);
+    }
+    let mut runs: Vec<(usize, Vec<usize>)> = Vec::new();
+    let mut seen_audio: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
+    for (track_idx, &audio_idx) in track_audio_indices.iter().enumerate() {
+        if let Some((last_audio, indices)) = runs.last_mut()
+            && *last_audio == audio_idx
+        {
+            indices.push(track_idx);
+        } else {
+            if !seen_audio.insert(audio_idx) {
+                return Ok(None);
+            }
+            runs.push((audio_idx, vec![track_idx]));
+        }
+    }
+    if !runs.iter().any(|(_, indices)| indices.len() > 1) {
+        return Ok(None);
+    }
+    let mut planned = Vec::with_capacity(sheet.tracks.len());
+    for (audio_idx, indices) in runs {
+        let mut starts = Vec::with_capacity(indices.len());
+        for (pos, &track_idx) in indices.iter().enumerate() {
+            let frames = sheet.tracks[track_idx]
+                .index01_frames
+                .ok_or_else(|| malformed("cue", 0, "multi-image CUE TRACK has no INDEX 01"))?;
+            if pos > 0 && frames <= starts[pos - 1] {
+                return Err(malformed(
+                    "cue",
+                    0,
+                    "multi-image CUE INDEX 01 values are not strictly increasing",
+                ));
+            }
+            starts.push(frames);
+        }
+        for (pos, &track_idx) in indices.iter().enumerate() {
+            let frames = starts[pos];
+            let segment = MediaSegment {
+                start_ms: frames.saturating_mul(1000) / 75,
+                end_ms: starts
+                    .get(pos + 1)
+                    .map(|&next| next.saturating_mul(1000) / 75),
+            };
+            planned.push((audio_idx, &sheet.tracks[track_idx], segment));
+        }
+    }
+    Ok(Some(planned))
+}
+
+#[derive(Debug, Clone, Copy)]
+struct VinylHint {
+    embedded: Option<(char, u16)>,
+    filename: Option<(char, u16)>,
+    bare_side: Option<char>,
+    title_from_filename_only: bool,
+}
+
+fn assign_vinyl_track_positions(
+    tracks: &mut [SourceTrack],
+    hints: &[VinylHint],
+) -> Vec<Option<(u16, bool, bool)>> {
+    if tracks.len() != hints.len()
+        || tracks.iter().all(|track| track.position.is_some())
+        || !hints
+            .iter()
+            .any(|hint| hint.embedded.is_some() || hint.filename.is_some())
+    {
+        return Vec::new();
+    }
+    let mut candidates: Vec<((char, u16), usize, bool, bool)> = Vec::new();
+    for (index, (track, hint)) in tracks.iter().zip(hints.iter()).enumerate() {
+        if track.position.is_some() {
+            continue;
+        }
+        if let Some(pos) = hint.embedded {
+            candidates.push((pos, index, true, false));
+        } else if let Some(pos) = hint.filename {
+            candidates.push((pos, index, false, false));
+        } else if let Some(side) = hint.bare_side {
+            candidates.push(((side, 1), index, false, true));
+        } else {
+            return Vec::new();
+        }
+    }
+    let mut unique = std::collections::BTreeSet::new();
+    if !candidates.iter().all(|(pos, _, _, _)| unique.insert(*pos)) {
+        return Vec::new();
+    }
+    candidates.sort_by_key(|(pos, index, _, _)| (*pos, *index));
+    let base = tracks
+        .iter()
+        .filter_map(|track| track.position.map(TrackNumber::get))
+        .max()
+        .unwrap_or(0);
+    let mut assigned = vec![None; tracks.len()];
+    for (offset, (_, track_idx, from_tag, was_bare)) in candidates.into_iter().enumerate() {
+        let Some(seq) = u16::try_from(offset + 1)
+            .ok()
+            .and_then(|n| base.checked_add(n))
+        else {
+            return Vec::new();
+        };
+        let Ok(track_num) = TrackNumber::new(seq) else {
+            return Vec::new();
+        };
+        tracks[track_idx].position = Some(track_num);
+        if was_bare
+            && hints[track_idx].title_from_filename_only
+            && let Some(raw_title) = tracks[track_idx].title.clone()
+        {
+            let rest = raw_title
+                .chars()
+                .next()
+                .map_or(raw_title.as_str(), |first| &raw_title[first.len_utf8()..])
+                .trim_start_matches([' ', '.', '-', '_'])
+                .trim();
+            if !rest.is_empty() {
+                tracks[track_idx].title = Some(rest.to_owned());
+            }
+        }
+        assigned[track_idx] = Some((seq, from_tag, was_bare));
+    }
+    assigned
 }
 
 /// Validate a single-file CUE's INDEX 01 sequence and build one segment per Track.
@@ -2862,6 +3136,8 @@ pub fn infer_filename(file_name: &str) -> FilenameGuess {
     let parsed = FilenameParser::parse(file_name);
     FilenameGuess {
         position: parsed.position,
+        vinyl_position: parsed.vinyl_position,
+        bare_vinyl_side: parsed.bare_vinyl_side,
         disc: parsed.disc,
         title: parsed.title,
     }
@@ -4422,6 +4698,299 @@ FILE "album.flac" WAVE
         assert!(source.tracks[1].segment.is_some());
         assert_eq!(expected_committed_tracks(&root), Some(2));
         let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
+
+    #[test]
+    fn inferred_various_artists_survives_shared_resolution() {
+        let base = temporary_root("va-inferred");
+        let root = base.join("complete").join("Between The Tide And The Riffs");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(
+            root.join("001. Cocteau Twins - Five Ten Fiftyfold.mp3"),
+            b"t1",
+        )
+        .expect("t1");
+        std::fs::write(root.join("002. Wetmut - Soul Reaper's Vow.mp3"), b"t2").expect("t2");
+        std::fs::write(root.join("003. Third Artist - Final Song.mp3"), b"t3").expect("t3");
+        let probe = |path: &Path| {
+            let contents = std::fs::read(path).unwrap_or_default();
+            if contents == b"t1" {
+                Ok(tags::EmbeddedTags {
+                    title: Some("Five Ten Fiftyfold".to_owned()),
+                    artist: Some("Cocteau Twins".to_owned()),
+                    album: Some("Between The Tide And The Riffs".to_owned()),
+                    year: Some(2026),
+                    track_number: Some(1),
+                    ..tags::EmbeddedTags::default()
+                })
+            } else if contents == b"t2" {
+                Ok(tags::EmbeddedTags {
+                    title: Some("Soul Reaper's Vow".to_owned()),
+                    artist: Some("Wetmut".to_owned()),
+                    album: Some("Between The Tide And The Riffs".to_owned()),
+                    year: Some(2026),
+                    track_number: Some(2),
+                    ..tags::EmbeddedTags::default()
+                })
+            } else {
+                Ok(tags::EmbeddedTags {
+                    title: Some("Final Song".to_owned()),
+                    artist: Some("Third Artist".to_owned()),
+                    album: Some("Between The Tide And The Riffs".to_owned()),
+                    year: Some(2026),
+                    track_number: Some(3),
+                    ..tags::EmbeddedTags::default()
+                })
+            }
+        };
+        let source = describe_with_probe(&root, &probe).expect("describe inferred VA");
+        assert!(source.various_artists);
+        assert_eq!(source.main_artist.as_deref(), Some("Various Artists"));
+        assert_eq!(
+            source.metadata_document.release.artist.as_deref(),
+            Some("Various Artists")
+        );
+        let input = source
+            .to_release_input(
+                OperationId::generate(),
+                SourceGeneration::first(),
+                "unit",
+                2026,
+                ArtistKind::Group,
+                ArtistKind::Group,
+            )
+            .expect("VA release input");
+        assert!(matches!(input.main_artist, MainArtistInput::VariousArtists));
+        assert_eq!(input.tracks.len(), 3);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn vinyl_side_track_numbers_map_sequentially_and_bare_a_only_promotes_with_siblings() {
+        let base = temporary_root("vinyl-tags");
+        let root = base
+            .join("complete")
+            .join("Genesis - 1981 - Abacab (2025 AP75 Reissue)");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("A1 - Abacab.flac"), b"a1").expect("a1");
+        std::fs::write(root.join("B1 - Me And Sarah Jane.flac"), b"b1").expect("b1");
+        std::fs::write(root.join("D3 - Another Record.flac"), b"d3").expect("d3");
+        let probe = |path: &Path| {
+            let contents = std::fs::read(path).unwrap_or_default();
+            let (title, raw_track) = if contents == b"a1" {
+                ("Abacab", "A1")
+            } else if contents == b"b1" {
+                ("Me And Sarah Jane", "B1")
+            } else {
+                ("Another Record", "D3")
+            };
+            Ok(tags::EmbeddedTags {
+                title: Some(title.to_owned()),
+                artist: Some("Genesis".to_owned()),
+                album_artist: Some("Genesis".to_owned()),
+                album: Some("Abacab".to_owned()),
+                year: Some(1981),
+                vinyl_position: tags::parse_vinyl_position(raw_track),
+                ..tags::EmbeddedTags::default()
+            })
+        };
+        let source = describe_with_probe(&root, &probe).expect("vinyl describe");
+        assert_eq!(
+            source
+                .tracks
+                .iter()
+                .map(|t| t.position.map(TrackNumber::get))
+                .collect::<Vec<_>>(),
+            vec![Some(1), Some(2), Some(3)]
+        );
+        let input = source
+            .to_release_input(
+                OperationId::generate(),
+                SourceGeneration::first(),
+                "unit",
+                2026,
+                ArtistKind::Group,
+                ArtistKind::Group,
+            )
+            .expect("vinyl release input");
+        assert_eq!(input.tracks.len(), 3);
+        let _ = std::fs::remove_dir_all(&base);
+
+        // Bare `A ` promotes when B1/B2 exist, and is ignored on normal albums.
+        let base_bare = temporary_root("vinyl-bare");
+        let root_bare = base_bare
+            .join("complete")
+            .join("Santa Esmeralda - Another Cha-Cha (1979)");
+        std::fs::create_dir_all(&root_bare).expect("root");
+        std::fs::write(root_bare.join("A Another Cha-Cha.dsf"), b"a").expect("a");
+        std::fs::write(root_bare.join("B1 Track One.dsf"), b"b1").expect("b1");
+        std::fs::write(root_bare.join("B2 Answer.dsf"), b"b2").expect("b2");
+        let probe_bare = |_: &Path| Ok(tags::EmbeddedTags::default());
+        let source_bare = describe_with_probe(&root_bare, &probe_bare).expect("bare vinyl");
+        assert_eq!(
+            source_bare
+                .tracks
+                .iter()
+                .map(|t| t.position.map(TrackNumber::get))
+                .collect::<Vec<_>>(),
+            vec![Some(1), Some(2), Some(3)]
+        );
+        assert_eq!(
+            source_bare.tracks[0].title.as_deref(),
+            Some("Another Cha-Cha")
+        );
+        let _ = std::fs::remove_dir_all(&base_bare);
+
+        // Normal track starting with `A ` must NOT be misparsed without vinyl siblings.
+        let base_normal = temporary_root("normal-a");
+        let root_normal = base_normal
+            .join("complete")
+            .join("The Beatles - Help (1965)");
+        std::fs::create_dir_all(&root_normal).expect("root");
+        std::fs::write(root_normal.join("A Hard Day's Night.flac"), b"a").expect("a");
+        let probe_normal = |_: &Path| Ok(tags::EmbeddedTags::default());
+        let source_normal = describe_with_probe(&root_normal, &probe_normal).expect("normal");
+        assert_eq!(source_normal.tracks[0].position, None);
+        assert_eq!(
+            source_normal.tracks[0].title.as_deref(),
+            Some("A Hard Day's Night")
+        );
+        let _ = std::fs::remove_dir_all(&base_normal);
+    }
+
+    #[test]
+    fn multi_image_cue_splits_each_side_image_into_segments() {
+        let base = temporary_root("multi-image-cue");
+        let root = base.join("complete").join("Tiamat - 1992 - Clouds");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("Tiamat 1992 - Clouds - Side A.flac"), b"side-a").expect("a");
+        std::fs::write(root.join("Tiamat 1992 - Clouds - Side B.flac"), b"side-b").expect("b");
+        std::fs::write(
+            root.join("Tiamat 1992 - Clouds.cue"),
+            "REM DATE 1992\nPERFORMER \"Tiamat\"\nTITLE \"Clouds\"\n\
+             FILE \"Tiamat 1992 - Clouds - Side A.flac\" WAVE\n\
+               TRACK 01 AUDIO\n    TITLE \"In A Dream\"\n    INDEX 01 00:00:00\n\
+               TRACK 02 AUDIO\n    TITLE \"Clouds\"\n    INDEX 01 05:12:00\n\
+             FILE \"Tiamat 1992 - Clouds - Side B.flac\" WAVE\n\
+               TRACK 03 AUDIO\n    TITLE \"The Sleeping Beauty\"\n    INDEX 01 00:00:00\n\
+               TRACK 04 AUDIO\n    TITLE \"Forever Burning Flames\"\n    INDEX 01 04:10:00\n",
+        )
+        .expect("cue");
+        let probe = |_: &Path| Ok(tags::EmbeddedTags::default());
+        let source = describe_with_probe(&root, &probe).expect("multi-image split");
+        assert_eq!(source.tracks.len(), 4);
+        assert_eq!(
+            source.tracks[0].relative_path,
+            "Tiamat 1992 - Clouds - Side A.flac"
+        );
+        assert_eq!(
+            source.tracks[0].segment,
+            Some(MediaSegment {
+                start_ms: 0,
+                end_ms: Some(312_000)
+            })
+        );
+        assert_eq!(
+            source.tracks[1].segment,
+            Some(MediaSegment {
+                start_ms: 312_000,
+                end_ms: None
+            })
+        );
+        assert_eq!(
+            source.tracks[2].relative_path,
+            "Tiamat 1992 - Clouds - Side B.flac"
+        );
+        assert_eq!(
+            source.tracks[2].segment,
+            Some(MediaSegment {
+                start_ms: 0,
+                end_ms: Some(250_000)
+            })
+        );
+        assert_eq!(
+            source.tracks[3].segment,
+            Some(MediaSegment {
+                start_ms: 250_000,
+                end_ms: None
+            })
+        );
+        assert_eq!(expected_committed_tracks(&root), Some(4));
+        let input = source
+            .to_release_input(
+                OperationId::generate(),
+                SourceGeneration::first(),
+                "unit",
+                2026,
+                ArtistKind::Group,
+                ArtistKind::Group,
+            )
+            .expect("multi-image input");
+        assert_eq!(input.tracks.len(), 4);
+
+        // Non-increasing INDEX 01 inside Side B must fail as malformed CUE.
+        std::fs::write(
+            root.join("Tiamat 1992 - Clouds.cue"),
+            "REM DATE 1992\nPERFORMER \"Tiamat\"\nTITLE \"Clouds\"\n\
+             FILE \"Tiamat 1992 - Clouds - Side A.flac\" WAVE\n\
+               TRACK 01 AUDIO\n    TITLE \"In A Dream\"\n    INDEX 01 00:00:00\n\
+               TRACK 02 AUDIO\n    TITLE \"Clouds\"\n    INDEX 01 05:12:00\n\
+             FILE \"Tiamat 1992 - Clouds - Side B.flac\" WAVE\n\
+               TRACK 03 AUDIO\n    TITLE \"The Sleeping Beauty\"\n    INDEX 01 05:00:00\n\
+               TRACK 04 AUDIO\n    TITLE \"Forever Burning Flames\"\n    INDEX 01 04:10:00\n",
+        )
+        .expect("bad cue");
+        let err = describe_with_probe(&root, &probe).expect_err("non-increasing Side B");
+        assert!(matches!(err, SourceError::Malformed { kind: "cue", .. }));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn cue_wav_stem_and_harmless_punctuation_variants_do_not_conflict() {
+        let base = temporary_root("cue-equiv");
+        let root = base
+            .join("complete")
+            .join("Bruce Broughton - Collection (2025)");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("01. Track One.flac"), b"t1").expect("t1");
+        std::fs::write(
+            root.join("album.cue"),
+            "REM DATE 2025\nPERFORMER \"Tyler Bates and Joel J. Richard\"\n\
+             TITLE \"The Collection: Volume 1 (Expanded Edition)\"\n\
+             FILE \"01. Track One.wav\" WAVE\n  TRACK 01 AUDIO\n\
+               TITLE \"Santa Claus Is Comin To Town (Non-LP B-Side)\"\n    INDEX 01 00:00:00\n",
+        )
+        .expect("cue");
+        let probe = |_: &Path| {
+            Ok(tags::EmbeddedTags {
+                title: Some("Santa Claus Is Comin' To Town".to_owned()),
+                artist: Some("Tyler Bates, Joel Richard".to_owned()),
+                album_artist: Some("Tyler Bates, Joel Richard".to_owned()),
+                album: Some("The Collection, Volume 1 (88697 73818 2)".to_owned()),
+                year: Some(2025),
+                track_number: Some(1),
+                ..tags::EmbeddedTags::default()
+            })
+        };
+        let source = describe_with_probe(&root, &probe).expect("describe");
+        assert!(source.conflicts.is_empty(), "{:?}", source.conflicts);
+        assert!(
+            source.tracks[0].conflicts.is_empty(),
+            "{:?}",
+            source.tracks[0].conflicts
+        );
+        let input = source
+            .to_release_input(
+                OperationId::generate(),
+                SourceGeneration::first(),
+                "unit",
+                2026,
+                ArtistKind::Group,
+                ArtistKind::Group,
+            )
+            .expect("publishable input");
+        assert_eq!(input.tracks.len(), 1);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
 

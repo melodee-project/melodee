@@ -31,6 +31,8 @@ pub struct EmbeddedTags {
     pub album: Option<String>,
     /// Track position claim.
     pub track_number: Option<u16>,
+    /// Vinyl side+track position claim (for example `A1`, `B7`, `F4`).
+    pub vinyl_position: Option<(char, u16)>,
     /// Disc number claim.
     pub disc_number: Option<u16>,
     /// Release year claim.
@@ -64,6 +66,7 @@ impl EmbeddedTags {
             && self.album_artist.is_none()
             && self.album.is_none()
             && self.track_number.is_none()
+            && self.vinyl_position.is_none()
             && self.disc_number.is_none()
             && self.year.is_none()
             && self.composer.is_none()
@@ -206,10 +209,15 @@ fn apply_tags(tags: &mut EmbeddedTags, object: &serde_json::Map<String, Value>) 
             // time), plus the original-release variants `TDOR`/`TORY` that the
             // existing `originalyear` arm already models. A raw key whose value
             // does not parse still reports `invalid` and never fabricates a year.
-            "track" | "tracknumber" | "trck" => match parse_leading_u16(value, 5_000) {
-                Some(number) => set(&mut tags.track_number, number),
-                None => tags.invalid.push("track_number"),
-            },
+            "track" | "tracknumber" | "trck" => {
+                if let Some(number) = parse_leading_u16(value, 5_000) {
+                    set(&mut tags.track_number, number);
+                } else if let Some(vinyl) = parse_vinyl_position(value) {
+                    set(&mut tags.vinyl_position, vinyl);
+                } else {
+                    tags.invalid.push("track_number");
+                }
+            }
             "disc" | "discnumber" | "tpos" => match parse_leading_u16(value, 1_000) {
                 Some(number) => set(&mut tags.disc_number, number),
                 None => tags.invalid.push("disc_number"),
@@ -270,6 +278,28 @@ fn parse_leading_u16(value: &str, max: u16) -> Option<u16> {
     let head = value.split('/').next()?.trim();
     let number: u16 = head.parse().ok()?;
     (number > 0 && number <= max).then_some(number)
+}
+
+/// Parse vinyl side+track notation (`A1`, `B7`, `D3`, `F4`, `a2/10`) into
+/// `(side_uppercase, track_on_side)`.
+#[must_use]
+pub fn parse_vinyl_position(raw: &str) -> Option<(char, u16)> {
+    let head = raw.split('/').next()?.trim();
+    let mut chars = head.chars();
+    let side = chars.next()?;
+    if !side.is_ascii_alphabetic() {
+        return None;
+    }
+    let side_upper = side.to_ascii_uppercase();
+    if !('A'..='L').contains(&side_upper) {
+        return None;
+    }
+    let rest: String = chars.collect();
+    if rest.is_empty() || rest.len() > 2 || !rest.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let number: u16 = rest.parse().ok()?;
+    (1..=99).contains(&number).then_some((side_upper, number))
 }
 
 /// Parse a four-digit year from `YYYY`, `YYYY-MM-DD` or `YYYY/MM/DD`.
@@ -473,5 +503,22 @@ mod tests {
         );
         assert_eq!(tags.artist.as_deref(), Some("Test\u{2013}Artist"));
         assert_eq!(tags.comment.as_deref(), Some("Keep\u{0090}Control\nLine"));
+    }
+
+    #[test]
+    fn vinyl_side_track_tags_parse_without_marking_track_number_invalid() {
+        let document = serde_json::json!({
+            "format": {"tags": {"track": "B7"}}
+        });
+        let tags = from_document(&document);
+        assert_eq!(tags.track_number, None);
+        assert_eq!(tags.vinyl_position, Some(('B', 7)));
+        assert!(!tags.invalid.contains(&"track_number"));
+
+        assert_eq!(parse_vinyl_position("A1"), Some(('A', 1)));
+        assert_eq!(parse_vinyl_position("f4/12"), Some(('F', 4)));
+        assert_eq!(parse_vinyl_position("A0"), None);
+        assert_eq!(parse_vinyl_position("Z1"), None);
+        assert_eq!(parse_vinyl_position("abc"), None);
     }
 }

@@ -172,11 +172,11 @@ pub fn decode(bytes: &[u8]) -> Result<DecodedText, DecodeError> {
         let left = plausibility(&cp1251);
         let right = plausibility(&cp1252);
         if (left.score >= 5 && left.score > right.score + 5)
-            || (left.clean && left.score > 0 && right.score < 0 && left.score - right.score >= 5)
+            || (left.clean && left.score > 0 && right.score < 0 && left.score - right.score >= 3)
         {
             (cp1251, Encoding::Cp1251Assumed)
         } else if (right.score >= 5 && right.score > left.score + 5)
-            || (right.clean && right.score > 0 && left.score < 0 && right.score - left.score >= 5)
+            || (right.clean && right.score > 0 && left.score < 0 && right.score - left.score >= 3)
         {
             (cp1252, Encoding::Cp1252Assumed)
         } else {
@@ -252,6 +252,10 @@ struct Plausibility {
 fn plausibility(text: &str) -> Plausibility {
     let mut score = 0_i32;
     let mut clean = true;
+    let mut latin_words = 0_i32;
+    let mut cyrillic_words = 0_i32;
+    let mut standalone_latin_ext = 0_i32;
+    let mut standalone_cyrillic = 0_i32;
     for token in text.split(|character: char| {
         character.is_whitespace() || matches!(character, '"' | '/' | '\\' | ':' | '|' | ',')
     }) {
@@ -294,6 +298,29 @@ fn plausibility(text: &str) -> Plausibility {
             score -= 4;
             clean = false;
         }
+        if cyrillic >= 2 && !latin_any && other == 0 {
+            cyrillic_words += 1;
+        } else if cyrillic == 1
+            && !latin_any
+            && other == 0
+            && token
+                .chars()
+                .all(|c| !c.is_alphabetic() || ('\u{0430}'..='\u{045F}').contains(&c))
+        {
+            standalone_cyrillic += 1;
+        }
+        if latin >= 2 && cyrillic == 0 && other == 0 {
+            latin_words += 1;
+        } else if latin == 0
+            && (1..=2).contains(&latin_extended)
+            && cyrillic == 0
+            && other == 0
+            && token
+                .chars()
+                .all(|c| !c.is_alphabetic() || ('\u{00E0}'..='\u{00FF}').contains(&c))
+        {
+            standalone_latin_ext += 1;
+        }
         if cyrillic >= 2 {
             score += cyrillic;
         }
@@ -314,6 +341,13 @@ fn plausibility(text: &str) -> Plausibility {
         }
         if other > 0 {
             score -= other * 2;
+        }
+    }
+    if latin_words >= 2 && cyrillic_words == 0 {
+        score += standalone_latin_ext * 2;
+        if standalone_cyrillic > 0 {
+            score -= standalone_cyrillic * 4;
+            clean = false;
         }
     }
     Plausibility { score, clean }
@@ -489,5 +523,16 @@ mod tests {
         let decoded_teho = decode(teho).expect("cp1252 teho");
         assert_eq!(decoded_teho.encoding, Encoding::Cp1252Assumed);
         assert!(decoded_teho.text.contains("però"));
+
+        let standalone =
+            b"PERFORMER \"Teho Teardo\"\r\nTITLE \"Il Passato \xe8 una Terra Straniera\"\r\n";
+        let decoded_standalone = decode(standalone).expect("cp1252 standalone e-grave");
+        assert_eq!(decoded_standalone.encoding, Encoding::Cp1252Assumed);
+        assert!(decoded_standalone.text.contains("è una"));
+
+        let noel = b"TITLE \"Les chansons de No\xebl\"\r\n";
+        let decoded_noel = decode(noel).expect("cp1252 noel");
+        assert_eq!(decoded_noel.encoding, Encoding::Cp1252Assumed);
+        assert!(decoded_noel.text.contains("Noël"));
     }
 }

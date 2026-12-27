@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed automatic ingestion dropping inferred `Various Artists` main Artist during shared metadata resolution on multi-artist compilations lacking an `ALBUM_ARTIST` tag (`ADR-0090`, `ADR-0094`, `ADR-0097`).
+- Unified metadata equivalence across `melodee-metadata` and API ingestion so grouped edition/catalog markers, harmless title punctuation/apostrophes (`:` vs `,`, dropped `'`), and co-artist conjunctions/middle initials (`&` vs `and` vs `,`) no longer trigger false `source.incomplete` conflicts, matched multi-track CUE `FILE` references to audio tracks by stem (`.wav` → `.flac`/`.mp3`/`.wv`), and salvaged unescaped inner quotes in CUE `TITLE`/`PERFORMER` lines (`ADR-0090`, `ADR-0094`, `ADR-0097`).
+- Fixed legacy single-byte sidecar decoding for Latin-1/CP1252 CUE sheets containing standalone lowercase accented words such as Italian `è`, and bumped `INBOUND_SOURCE_REVISION` to `3` so previously held drops re-evaluate once (`ADR-0094`, `ADR-0097`).
+
+### Added
+
+- Added vinyl side+track numbering (`A1`–`L99` in embedded tags and `A1`/`B1`/`D4` or sibling-backed bare side `A` prefixes in filenames) mapped deterministically to sequential Track numbers during ingestion and local `melodee metadata inspect` (`ADR-0090`, `ADR-0094`, `ADR-0097`).
+- Extended ingestion CUE splitting to multi-image releases (2+ LP side images governed by one CUE sheet) with per-file `INDEX 01` segment validation and matching watcher completeness counts (`ADR-0090`).
+
 ## [1.20.2] - 2026-12-26
 
 ### Added
