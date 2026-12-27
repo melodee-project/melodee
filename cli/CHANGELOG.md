@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added `melodee admin catalog artist alias-list`, `alias-update`, and `alias-delete` subcommands to list, edit, and remove administrative Artist aliases (`ADR-0024`, `ADR-0098`).
+
 ### Changed
 
 - Updated `melodee metadata inspect` (`shared/melodee-metadata` and `cli/src/local_metadata/directory.rs`) to bind CUE `FILE` stem references (`.wav` → `.flac`/`.mp3`) onto discovered audio tracks, map vinyl side+track filename prefixes (`A1`–`L30`) to sequential track numbers, unify edition/punctuation equivalence, support unescaped inner CUE quotes, and decode Latin-1/CP1252 CUE sheets with standalone lowercase accented tokens (`ADR-0090`, `ADR-0094`, `ADR-0097`).

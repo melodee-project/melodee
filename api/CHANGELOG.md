@@ -17,6 +17,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Added additive administrative Artist alias list, update, and delete endpoints (`GET /api/v1/admin/artists/{artist_id}/aliases`, `PATCH /api/v1/admin/artists/{artist_id}/aliases/{alias_id}`, `DELETE /api/v1/admin/artists/{artist_id}/aliases/{alias_id}`) and `AdminArtistAlias` / `AdminArtistAliasPage` schemas backed by `0128_artist_alias_public_id.sql` (`ADR-0016`, `ADR-0098`).
 - Added vinyl side+track parsing (`A1`–`L99` in `api/src/media/tags.rs` and `api/src/ingest/metadata/filename.rs`, plus sibling-backed bare side `A` promotion) mapped deterministically to sequential Track positions in `api/src/ingest/source.rs` (`ADR-0090`, `ADR-0094`).
 - Added multi-image CUE segment splitting (`plan_cue_image_split`) for releases with 2+ LP side images governed by a single CUE sheet, enforcing strictly increasing `INDEX 01` frames per `FILE` and matching `expected_committed_tracks` (`ADR-0090`).
 

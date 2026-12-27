@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "920caa9d4cabb3983df0f601c2219c18189cdc10d0d0adc4caa52c4629c49ead"
+    "sha256": "0345237cf78ea9bca1306a6bd931623701a0820f3aed452d1edad378a2c0eacf"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 216
+      "count": 219
     },
     {
       "name": "favorites",
@@ -75,8 +75,8 @@
       "count": 2
     }
   ],
-  "pathCount": 319,
-  "operationCount": 387,
+  "pathCount": 320,
+  "operationCount": 390,
   "operations": [
     {
       "method": "GET",
@@ -1488,6 +1488,84 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/artists/{artist_id}/aliases",
+      "operationId": "adminListArtistAliases",
+      "anchor": "operation-adminlistartistaliases",
+      "tag": "admin",
+      "summary": "List Artist aliases",
+      "description": "Administrative page of alternate names for one canonical Artist.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Alias page",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid page request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Artist not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/admin/artists/{artist_id}/aliases",
       "operationId": "adminCreateArtistAlias",
@@ -1548,6 +1626,168 @@
           "status": "404",
           "description": "Not found",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/artists/{artist_id}/aliases/{alias_id}",
+      "operationId": "adminDeleteArtistAlias",
+      "anchor": "operation-admindeleteartistalias",
+      "tag": "admin",
+      "summary": "Delete an Artist alias",
+      "description": "Remove an alias owned by the path Artist.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "alias_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "204",
+          "description": "Deleted",
+          "contentTypes": []
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Artist or alias not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/artists/{artist_id}/aliases/{alias_id}",
+      "operationId": "adminUpdateArtistAlias",
+      "anchor": "operation-adminupdateartistalias",
+      "tag": "admin",
+      "summary": "Update an Artist alias",
+      "description": "Replace the name and scope of an alias owned by the path Artist.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "alias_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "AliasRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Updated alias",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Artist or alias not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Alias already exists in this scope",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Invalid alias",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },

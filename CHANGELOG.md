@@ -21,8 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added an **Export CSV** button next to **Simulate plan** in Admin UI Curation Reports (`Planner`), exporting `artist,release,acclaim,affected-curations` (`ADR-0109`).
+- Added administrative Artist alias list, edit, and delete endpoints (`GET /api/v1/admin/artists/{artist_id}/aliases`, `PATCH/DELETE /api/v1/admin/artists/{artist_id}/aliases/{alias_id}`), full edit/remove management in the Admin UI Artist and Release alias panels, and matching `melodee admin catalog artist alias-list`/`alias-update`/`alias-delete` CLI subcommands (`ADR-0016`, `ADR-0024`, `ADR-0098`).
 - Added vinyl side+track numbering (`A1`–`L99` in embedded tags and `A1`/`B1`/`D4` or sibling-backed bare side `A` prefixes in filenames) mapped deterministically to sequential Track numbers during ingestion and local `melodee metadata inspect` (`ADR-0090`, `ADR-0094`, `ADR-0097`).
 - Extended ingestion CUE splitting to multi-image releases (2+ LP side images governed by one CUE sheet) with per-file `INDEX 01` segment validation and matching watcher completeness counts (`ADR-0090`).
+
+### Changed
+
+- Sorted Admin UI navigation sidebar child items alphabetically across all menu groups (including `Curations` above `Tracks` under Library), and updated `ArtworkPlaceholder` on Curation detail views to render the built-in Melodee release placeholder image instead of a generic icon (`ADR-0033`, `ADR-0109`).
 
 ## [1.20.2] - 2026-12-26
 

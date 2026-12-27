@@ -6,7 +6,6 @@ import {
   IconCheck,
   IconEdit,
   IconPhoto,
-  IconPlus,
   IconSearch,
   IconShieldCheck,
   IconTrash,
@@ -14,7 +13,6 @@ import {
 } from "@tabler/icons-react";
 import {
   adminListArtistRelationships,
-  createArtistAlias,
   getArtist,
   getArtistLocks,
   recordMatchDecision,
@@ -43,6 +41,7 @@ import {
 import { formatDateTime } from "../../shared/format";
 import { Button, LinkButton } from "../../design-system/Button";
 import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
+import { ArtistAliasesPanel } from "./ArtistAliasesPanel";
 import { ArtistReleasesPanel } from "./ArtistReleasesPanel";
 import { SearchOnMenu } from "./SearchOnMenu";
 import { ArtistRelationshipsPanel } from "./ArtistRelationshipsPanel";
@@ -53,92 +52,6 @@ import { ArtistCurationDialog } from "./ArtistCurationDialog";
 import { CurationMembershipPanel } from "../curations/CurationMembershipPanel";
 import { FindMusicbrainzIdDialog } from "./FindMusicbrainzIdDialog";
 import { humanizeToken } from "../../shared/format";
-
-function AliasForm({ artistId, onSaved }: { artistId: string; onSaved: () => void }) {
-  const [name, setName] = useState("");
-  const [scope, setScope] = useState("");
-  const [attempted, setAttempted] = useState(false);
-  const mutation = useMutation((input: { name: string; scope: string }) =>
-    createArtistAlias(artistId, input.name, input.scope),
-  );
-  const { notify } = useToast();
-  const nameInvalid = name.trim().length === 0;
-  const scopeInvalid = scope.trim().length === 0;
-
-  return (
-    <div className="stack-sm">
-      <div className="form-grid">
-        <div className="field">
-          <label htmlFor="alias-name">
-            Alias name <span className="field-required">*</span>
-          </label>
-          <TextInput
-            id="alias-name"
-            value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
-            maxLength={1000}
-            aria-required="true"
-            aria-invalid={attempted && nameInvalid ? true : undefined}
-          />
-          <small>
-            Display text asserted for this canonical Artist; 1–1,000 characters.
-          </small>
-        </div>
-        <div className="field">
-          <label htmlFor="alias-scope">
-            Scope <span className="field-required">*</span>
-          </label>
-          <TextInput
-            id="alias-scope"
-            value={scope}
-            onChange={(event) => setScope(event.currentTarget.value)}
-            placeholder="e.g. musicbrainz"
-            maxLength={200}
-            aria-required="true"
-            aria-invalid={attempted && scopeInvalid ? true : undefined}
-          />
-          <small>
-            A non-empty scope namespace. The API validates the alias; the UI does not
-            invent an enum because the contract publishes none.
-          </small>
-        </div>
-      </div>
-      {mutation.error ? <MutationError error={mutation.error} /> : null}
-      <div className="button-row">
-        <Button
-          variant="primary"
-          icon={<IconPlus size={15} />}
-          pending={mutation.pending}
-          onClick={async () => {
-            setAttempted(true);
-            if (nameInvalid || scopeInvalid) return;
-            const result = await mutation.run({
-              name: name.trim(),
-              scope: scope.trim(),
-            });
-            if (result !== null) {
-              notify({
-                tone: "success",
-                title: "Artist alias created",
-                message: "The server accepted the alias.",
-              });
-              setName("");
-              setScope("");
-              setAttempted(false);
-              onSaved();
-            }
-          }}
-        >
-          Create alias
-        </Button>
-      </div>
-      <p className="form-note">
-        The pinned API supports alias creation but publishes no complete alias inventory
-        or delete operation, so no fabricated alias list is shown here.
-      </p>
-    </div>
-  );
-}
 
 function MatchDecisionForm({
   artistId,
@@ -800,36 +713,11 @@ export function ArtistDetailPage() {
                           />
                         )}
                       </Panel>
-                      <Panel title="Aliases" icon={<IconPlus size={17} />}>
-                        {artist.data.aliases.length === 0 ? (
-                          <p className="muted-block">
-                            No aliases were returned for this Artist.
-                          </p>
-                        ) : (
-                          <div className="stack-sm">
-                            {artist.data.aliases.map((alias) => (
-                              <div
-                                className="row-between"
-                                key={`${alias.scope}:${alias.name}`}
-                              >
-                                <strong>{alias.name}</strong>
-                                <span className="muted small">{alias.scope}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </Panel>
-
-                      <Panel title="Create alias" icon={<IconPlus size={17} />}>
-                        {catalogDenied ? (
-                          <ForbiddenState
-                            capability="admin_catalog"
-                            retry={artist.reload}
-                          />
-                        ) : (
-                          <AliasForm artistId={artistId} onSaved={artist.reload} />
-                        )}
-                      </Panel>
+                      <ArtistAliasesPanel
+                        artistId={artistId}
+                        denied={catalogDenied}
+                        onChanged={artist.reload}
+                      />
 
                       <Panel
                         title="Record match decision"

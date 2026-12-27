@@ -1402,7 +1402,11 @@ pub fn router(max_artwork_bytes: usize) -> Router<AppState> {
         )
         .route(
             "/api/v1/admin/artists/{artist_id}/aliases",
-            post(admin_catalog::create_alias),
+            get(admin_catalog::list_artist_aliases).post(admin_catalog::create_alias),
+        )
+        .route(
+            "/api/v1/admin/artists/{artist_id}/aliases/{alias_id}",
+            patch(admin_catalog::update_artist_alias).delete(admin_catalog::delete_artist_alias),
         )
         .route(
             "/api/v1/admin/artists/{artist_id}/merge/preview",

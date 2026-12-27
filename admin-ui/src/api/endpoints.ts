@@ -23,6 +23,8 @@ import type {
   MergeJournalPage,
   MergeJournalDetail,
   EditResult,
+  AdminArtistAlias,
+  AdminArtistAliasPage,
   ArtistDetail,
   ArtistMergePreview,
   ArtistMergeReport,
@@ -550,8 +552,35 @@ export const setArtistLock = (
 export const releaseArtistLock = (artistId: string, field: string) =>
   deleteNoContent(`/api/v1/admin/artists/${enc(artistId)}/locks/${enc(field)}`);
 
+export const listArtistAliases = (
+  artistId: string,
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<AdminArtistAliasPage> =>
+  getJson(
+    "adminListArtistAliases",
+    `/api/v1/admin/artists/${enc(artistId)}/aliases${query({ limit, cursor })}`,
+    signal,
+  );
+
 export const createArtistAlias = (artistId: string, name: string, scope: string) =>
   postNoContent(`/api/v1/admin/artists/${enc(artistId)}/aliases`, { name, scope });
+
+export const updateArtistAlias = (
+  artistId: string,
+  aliasId: string,
+  name: string,
+  scope: string,
+): Promise<AdminArtistAlias> =>
+  patchJson(
+    "adminUpdateArtistAlias",
+    `/api/v1/admin/artists/${enc(artistId)}/aliases/${enc(aliasId)}`,
+    { name, scope },
+  );
+
+export const deleteArtistAlias = (artistId: string, aliasId: string) =>
+  deleteNoContent(`/api/v1/admin/artists/${enc(artistId)}/aliases/${enc(aliasId)}`);
 
 export interface ArtistRelationshipEvidenceDto {
   sourceKind: string;

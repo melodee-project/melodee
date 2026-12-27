@@ -1,10 +1,10 @@
 {
   "contractVersion": "1.20.2",
-  "artifactSha256": "920caa9d4cabb3983df0f601c2219c18189cdc10d0d0adc4caa52c4629c49ead",
-  "totalAdminOperations": 216,
+  "artifactSha256": "0345237cf78ea9bca1306a6bd931623701a0820f3aed452d1edad378a2c0eacf",
+  "totalAdminOperations": 219,
   "byScope": {
-    "catalog.admin.read": 51,
-    "catalog.admin.write": 80,
+    "catalog.admin.read": 52,
+    "catalog.admin.write": 82,
     "interactive-only": 32,
     "operations.read": 11,
     "operations.write": 13,
@@ -224,9 +224,39 @@
       ]
     },
     {
+      "operationId": "adminListArtistAliases",
+      "method": "GET",
+      "path": "/api/v1/admin/artists/{artist_id}/aliases",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminCreateArtistAlias",
       "method": "POST",
       "path": "/api/v1/admin/artists/{artist_id}/aliases",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminDeleteArtistAlias",
+      "method": "DELETE",
+      "path": "/api/v1/admin/artists/{artist_id}/aliases/{alias_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUpdateArtistAlias",
+      "method": "PATCH",
+      "path": "/api/v1/admin/artists/{artist_id}/aliases/{alias_id}",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [

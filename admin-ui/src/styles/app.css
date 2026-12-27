@@ -1387,7 +1387,7 @@ p a,
 }
 
 /* Track detail hero, tabs and header preview. */
-.cover-placeholder {
+div.cover-placeholder {
   width: 52px;
   height: 52px;
   flex: none;
@@ -1398,7 +1398,7 @@ p a,
   background: var(--surface-alt);
   color: var(--subtle);
 }
-.cover-placeholder.large {
+div.cover-placeholder.large {
   width: 92px;
   height: 92px;
   border-radius: var(--radius-lg);

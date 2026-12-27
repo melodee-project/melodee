@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.20.2";
 pub const CONTRACT_SHA256: &str =
-    "920caa9d4cabb3983df0f601c2219c18189cdc10d0d0adc4caa52c4629c49ead";
-pub const OPERATION_COUNT: usize = 387;
+    "0345237cf78ea9bca1306a6bd931623701a0820f3aed452d1edad378a2c0eacf";
+pub const OPERATION_COUNT: usize = 390;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -336,6 +336,20 @@ pub const OPERATIONS: &[Operation] = &[
         success_status: Some(200),
     },
     Operation {
+        id: "adminListArtistAliases",
+        method: "GET",
+        path: "/api/v1/admin/artists/{artist_id}/aliases",
+        tag: "admin",
+        scope: Some("catalog.admin.read"),
+        path_params: &["artist_id"],
+        query_params: &["limit", "cursor"],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("AdminArtistAliasPage"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
         id: "adminCreateArtistAlias",
         method: "POST",
         path: "/api/v1/admin/artists/{artist_id}/aliases",
@@ -347,6 +361,34 @@ pub const OPERATIONS: &[Operation] = &[
         request_content: &["application/json"],
         response_schema: None,
         response_content: &[],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminDeleteArtistAlias",
+        method: "DELETE",
+        path: "/api/v1/admin/artists/{artist_id}/aliases/{alias_id}",
+        tag: "admin",
+        scope: Some("catalog.admin.write"),
+        path_params: &["artist_id", "alias_id"],
+        query_params: &[],
+        request_schema: None,
+        request_content: &[],
+        response_schema: None,
+        response_content: &[],
+        success_status: Some(204),
+    },
+    Operation {
+        id: "adminUpdateArtistAlias",
+        method: "PATCH",
+        path: "/api/v1/admin/artists/{artist_id}/aliases/{alias_id}",
+        tag: "admin",
+        scope: Some("catalog.admin.write"),
+        path_params: &["artist_id", "alias_id"],
+        query_params: &[],
+        request_schema: Some("AliasRequest"),
+        request_content: &["application/json"],
+        response_schema: Some("AdminArtistAlias"),
+        response_content: &["application/json"],
         success_status: Some(200),
     },
     Operation {

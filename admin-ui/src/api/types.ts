@@ -156,6 +156,8 @@ export type Genre = Schemas["Genre"];
 export type GenreRegistry = Schemas["GenreRegistry"];
 
 // PROD-01..07 administration capabilities.
+export type AdminArtistAlias = Schemas["AdminArtistAlias"];
+export type AdminArtistAliasPage = Schemas["AdminArtistAliasPage"];
 export type ArtistDetail = Schemas["ArtistDetail"];
 export type ArtistAlias = Schemas["ArtistAlias"];
 export type ArtistMergePreview = Schemas["ArtistMergePreview"];

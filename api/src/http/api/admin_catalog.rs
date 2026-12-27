@@ -16,6 +16,7 @@ use super::catalog::ReleaseAliasDto;
 use super::{ApiError, Authenticated, ListResponse, PageQuery, path_id, require_capability};
 use crate::http::AppState;
 use crate::store::StoreError;
+use crate::store::artist_alias;
 use crate::store::catalog;
 use crate::store::correction;
 use crate::store::deletion;
@@ -616,6 +617,56 @@ pub struct AliasBody {
     pub scope: String,
 }
 
+/// One administrative Artist alias.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AdminArtistAliasDto {
+    /// Stable public alias id.
+    pub id: String,
+    /// Alias display text.
+    pub name: String,
+    /// Alias scope.
+    pub scope: String,
+}
+
+async fn artist_alias_target(
+    api: &super::NativeApi,
+    artist: PublicId<kind::Artist>,
+) -> Result<melodee_domain::ids::ArtistId, ApiError> {
+    catalog::artist_key(api.pool(), artist)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("artist"))
+}
+
+fn admin_artist_alias_dto(row: artist_alias::ArtistAliasRow) -> AdminArtistAliasDto {
+    AdminArtistAliasDto {
+        id: row.public_id.hyphenated().to_string(),
+        name: row.name,
+        scope: row.scope,
+    }
+}
+
+/// `GET /api/v1/admin/artists/{artist_id}/aliases`
+pub async fn list_artist_aliases(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(artist_id): Path<String>,
+    Query(page): Query<PageQuery>,
+) -> Result<Json<ListResponse<AdminArtistAliasDto>>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let artist = path_id::<kind::Artist>(&artist_id, "artist")?;
+    let key = artist_alias_target(&api, artist).await?;
+    let page = page.parse()?;
+    let rows = artist_alias::list(api.pool(), key, page.limit, page.after)
+        .await
+        .map_err(ApiError::from_store)?;
+    let items: Vec<AdminArtistAliasDto> = rows.into_iter().map(admin_artist_alias_dto).collect();
+    Ok(Json(ListResponse::paginate(items, page.limit, |alias| {
+        alias.id.clone()
+    })))
+}
+
 /// `POST /api/v1/admin/artists/{artist_id}/aliases`
 pub async fn create_alias(
     State(state): State<AppState>,
@@ -625,10 +676,7 @@ pub async fn create_alias(
 ) -> Result<StatusCode, ApiError> {
     let api = require_capability(&state, &authenticated, CAPABILITY).await?;
     let artist = path_id::<kind::Artist>(&artist_id, "artist")?;
-    let key = catalog::artist_key(api.pool(), artist)
-        .await
-        .map_err(ApiError::from_store)?
-        .ok_or_else(|| ApiError::not_found("artist"))?;
+    let key = artist_alias_target(&api, artist).await?;
     let alias = ArtistAlias::new(key, &body.name, &body.scope)
         .map_err(|error| ApiError::unprocessable("invalid_alias", error.to_string()))?;
     catalog::add_artist_alias(api.pool(), &alias)
@@ -644,6 +692,68 @@ pub async fn create_alias(
     .await
     .map_err(ApiError::from_store)?;
     Ok(StatusCode::CREATED)
+}
+
+/// `PATCH /api/v1/admin/artists/{artist_id}/aliases/{alias_id}`
+pub async fn update_artist_alias(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((artist_id, alias_id)): Path<(String, String)>,
+    Json(body): Json<AliasBody>,
+) -> Result<Json<AdminArtistAliasDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let artist = path_id::<kind::Artist>(&artist_id, "artist")?;
+    let key = artist_alias_target(&api, artist).await?;
+    let alias_id = Uuid::parse_str(&alias_id).map_err(|_| ApiError::invalid_id("alias"))?;
+    let alias = ArtistAlias::new(key, &body.name, &body.scope)
+        .map_err(|error| ApiError::unprocessable("invalid_alias", error.to_string()))?;
+    let row = artist_alias::update(api.pool(), key, alias_id, &alias)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("alias"))?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "artist.alias.update",
+        &artist.to_hyphenated(),
+        &format!(
+            "alias={} name={} scope={}",
+            row.public_id.hyphenated(),
+            row.name,
+            row.scope
+        ),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(Json(admin_artist_alias_dto(row)))
+}
+
+/// `DELETE /api/v1/admin/artists/{artist_id}/aliases/{alias_id}`
+pub async fn delete_artist_alias(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((artist_id, alias_id)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let artist = path_id::<kind::Artist>(&artist_id, "artist")?;
+    let key = artist_alias_target(&api, artist).await?;
+    let alias_id = Uuid::parse_str(&alias_id).map_err(|_| ApiError::invalid_id("alias"))?;
+    let deleted = artist_alias::delete(api.pool(), key, alias_id)
+        .await
+        .map_err(ApiError::from_store)?;
+    if !deleted {
+        return Err(ApiError::not_found("alias"));
+    }
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "artist.alias.delete",
+        &artist.to_hyphenated(),
+        &format!("alias={}", alias_id.hyphenated()),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn release_alias_target(

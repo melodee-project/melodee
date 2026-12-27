@@ -1,12 +1,12 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.20.2** by `scripts/admin_inventory.py`.
-Total: **216** administrative operations.
+Total: **219** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 51 |
-| `catalog.admin.write` | 80 |
+| `catalog.admin.read` | 52 |
+| `catalog.admin.write` | 82 |
 | `interactive-only` | 32 |
 | `operations.read` | 11 |
 | `operations.write` | 13 |
@@ -37,7 +37,10 @@ Total: **216** administrative operations.
 | `adminUpdateArtistRelationship` | PATCH | `/api/v1/admin/artist-relationships/{relationship_id}` | `catalog.admin.write` | `admin_catalog` |
 | `deleteAdminArtist` | DELETE | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateArtist` | PUT | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
+| `adminListArtistAliases` | GET | `/api/v1/admin/artists/{artist_id}/aliases` | `catalog.admin.read` | `admin_catalog` |
 | `adminCreateArtistAlias` | POST | `/api/v1/admin/artists/{artist_id}/aliases` | `catalog.admin.write` | `admin_catalog` |
+| `adminDeleteArtistAlias` | DELETE | `/api/v1/admin/artists/{artist_id}/aliases/{alias_id}` | `catalog.admin.write` | `admin_catalog` |
+| `adminUpdateArtistAlias` | PATCH | `/api/v1/admin/artists/{artist_id}/aliases/{alias_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminArtistArtworkSummary` | GET | `/api/v1/admin/artists/{artist_id}/artwork-summary` | `catalog.admin.read` | `admin_catalog` |
 | `adminListArtistCurations` | GET | `/api/v1/admin/artists/{artist_id}/curations` | `catalog.admin.read` | `admin_catalog` |
 | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | `catalog.admin.read` | `admin_catalog` |

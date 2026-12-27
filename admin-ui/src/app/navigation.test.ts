@@ -78,6 +78,21 @@ describe("navigation", () => {
     ]);
   });
 
+  it("keeps child navigation items in alphabetical order for every group", () => {
+    for (const group of NAV_GROUPS) {
+      const labels = group.leaves.map((leaf) => leaf.label);
+      const sorted = [...labels].sort((a, b) =>
+        a.localeCompare(b, "en", { sensitivity: "base" }),
+      );
+      expect(labels).toEqual(sorted);
+    }
+    const library = NAV_GROUPS.find((group) => group.key === "library");
+    const libraryLabels = library?.leaves.map((leaf) => leaf.label) ?? [];
+    expect(libraryLabels.indexOf("Curations")).toBeLessThan(
+      libraryLabels.indexOf("Tracks"),
+    );
+  });
+
   it("maps secondary sidebar groups to one owning header tab", () => {
     expect(NAV_GROUPS.find((group) => group.key === "access")?.top).toBe("devices");
     expect(NAV_GROUPS.find((group) => group.key === "integrations")?.top).toBe(
