@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Redesigned the Admin UI **System Status** page (`/system/status`) to retain the semantic top health cards, consolidate deployment versions and authentication method pills into a balanced two-column layout, surface readiness/contract warnings only when unhealthy, and move contract hashes, API capabilities, and raw metrics into collapsible diagnostics (`ADR-0033`).
 - Sorted Admin UI navigation sidebar child items alphabetically across all menu groups (including `Curations` above `Tracks` under Library), and updated `ArtworkPlaceholder` on Curation detail views to render the built-in Melodee release placeholder image instead of a generic icon (`ADR-0033`, `ADR-0109`).
 
 ## [1.20.2] - 2026-12-26

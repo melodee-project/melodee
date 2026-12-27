@@ -18,6 +18,18 @@ vi.mock("../../api/endpoints", () => ({
 
 vi.mock("../../features/session/SessionProvider", () => ({
   useSession: () => ({
+    capabilities: {
+      apiVersion: "1.0",
+      serverVersion: "1.20.2",
+      authentication: ["cookie", "bearer"],
+      maxPageSize: 100,
+      maxArtworkBytes: 5_242_880,
+      rangeStreaming: true,
+      streamValidator: "hmac-sha256",
+      playPolicyRevision: 2,
+      playMinimumPlayedMs: 30_000,
+      playMinimumFractionBasisPoints: 5000,
+    },
     authCapabilities: {
       magicLink: { enabled: true },
       recovery: { enabled: true },
@@ -49,11 +61,15 @@ beforeEach(async () => {
   // The vendored identity is the real digest of the served text, so the
   // consistency panel's own comparison is what proves the hash.
   vi.stubGlobal("__CONTRACT_SHA256__", await sha256(served));
-  getHealth.mockResolvedValue({ status: "ok" });
+  getHealth.mockResolvedValue({
+    status: "ok",
+    service: "melodee-api",
+    version: "1.20.2",
+  });
   getMetrics.mockResolvedValue("melodee_up 1\n");
   getReadiness.mockResolvedValue({
     status: "ready",
-    checks: { storage: "ready", database: "ready" },
+    checks: { storage: "ok", database: "ok" },
   });
   getServedOpenApi.mockResolvedValue(served);
 });
@@ -63,44 +79,82 @@ afterEach(() => {
 });
 
 describe("System Status page", () => {
-  it("reports readiness, liveness, capabilities and the contract comparison", async () => {
+  it("shows semantic cards, deployment versions, auth pills, and collapsed diagnostics when healthy", async () => {
+    const user = userEvent.setup();
     renderWithProviders(<SystemStatusPage />, { route: "/status" });
-    expect(await screen.findByText("melodee_up 1")).toBeInTheDocument();
-    expect(screen.getAllByText("ready").length).toBeGreaterThan(0);
-    expect(screen.getByText("Healthy")).toBeInTheDocument();
-    expect(screen.getAllByText("Enabled").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Disabled").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("complete")).toBeInTheDocument();
-    // The served document is hashed and compared with the vendored contract.
+
+    expect(await screen.findByText("Ready")).toBeInTheDocument();
+    expect(screen.getAllByText("Ok").length).toBeGreaterThanOrEqual(3);
     expect(
       await screen.findByText("Admin UI and API contract match", undefined, {
         timeout: 4000,
       }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("1.11.0").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Matched").length).toBeGreaterThanOrEqual(2);
+
+    // Deployment & versions + Authentication methods
+    expect(screen.getByText("Deployment & versions")).toBeInTheDocument();
+    expect(screen.getAllByText("melodee-api").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("1.20.2")).toBeInTheDocument();
+    expect(screen.getAllByText("Enabled").length).toBe(3);
+    expect(screen.getAllByText("Disabled").length).toBe(2);
+    expect(screen.getByText("Complete")).toBeInTheDocument();
+
+    // Unhealthy notices and retired boilerplate are absent when healthy
+    expect(screen.queryByText("Storage is not ready")).not.toBeInTheDocument();
+    expect(screen.queryByText("Database is not ready")).not.toBeInTheDocument();
+    expect(screen.queryByText("Contract mismatch")).not.toBeInTheDocument();
+    expect(screen.queryByText("No restart or update controls")).not.toBeInTheDocument();
+
+    // Diagnostics disclosures start collapsed when healthy
+    const contractSummary = screen.getByText("Contract details");
+    const capabilitiesSummary = screen.getByText("API capabilities");
+    const metricsSummary = screen.getByText("Raw metrics");
+    const contractDisclosure = contractSummary.closest("details");
+    const capabilitiesDisclosure = capabilitiesSummary.closest("details");
+    const metricsDisclosure = metricsSummary.closest("details");
+    expect(contractDisclosure).not.toHaveAttribute("open");
+    expect(capabilitiesDisclosure).not.toHaveAttribute("open");
+    expect(metricsDisclosure).not.toHaveAttribute("open");
+
+    // Expanding disclosures reveals detailed diagnostics
+    await user.click(contractSummary);
+    expect(contractDisclosure).toHaveAttribute("open");
     expect(screen.getByText("Melodee Native API")).toBeInTheDocument();
-    expect(screen.getAllByText("3").length).toBeGreaterThan(0);
+    expect(screen.getByText("3")).toBeInTheDocument();
+
+    await user.click(capabilitiesSummary);
+    expect(capabilitiesDisclosure).toHaveAttribute("open");
+    expect(screen.getByText("hmac-sha256")).toBeInTheDocument();
+
+    await user.click(metricsSummary);
+    expect(metricsDisclosure).toHaveAttribute("open");
+    expect(await screen.findByText("melodee_up 1")).toBeInTheDocument();
   });
 
-  it("flags a served contract whose hash differs from the vendored copy", async () => {
+  it("alerts and auto-expands Contract details when the served contract hash mismatches", async () => {
     vi.stubGlobal("__CONTRACT_SHA256__", "b".repeat(64));
     renderWithProviders(<SystemStatusPage />, { route: "/status" });
+
     expect(
-      await screen.findByText("Contract mismatch", undefined, { timeout: 4000 }),
-    ).toBeInTheDocument();
+      await screen.findAllByText("Contract mismatch", undefined, { timeout: 4000 }),
+    ).not.toHaveLength(0);
+    const contractDisclosure = screen.getByText("Contract details").closest("details");
+    expect(contractDisclosure).toHaveAttribute("open");
   });
 
-  it("warns when storage is not ready and offers a refresh that re-reads", async () => {
+  it("alerts when storage is missing and reloads on Refresh", async () => {
     const user = userEvent.setup();
     getReadiness.mockResolvedValue({
       status: "degraded",
-      checks: { storage: "missing", database: "ready" },
+      checks: { storage: "missing", database: "ok" },
     });
     renderWithProviders(<SystemStatusPage />, { route: "/status" });
+
     expect(await screen.findByText("Storage is not ready")).toBeInTheDocument();
     getReadiness.mockResolvedValue({
       status: "ready",
-      checks: { storage: "ready", database: "ready" },
+      checks: { storage: "ok", database: "ok" },
     });
     await user.click(screen.getAllByRole("button", { name: "Refresh" })[0]!);
     await screen
