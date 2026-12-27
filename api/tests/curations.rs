@@ -1698,3 +1698,161 @@ async fn reconciliation_auto_matches_yearless_reference_when_unambiguous() {
 
     db.cleanup().await;
 }
+
+#[tokio::test]
+async fn reconciliation_auto_matches_across_mbid_fallback_edition_folding_and_typography() {
+    use melodee_api::store::curation_collection::{reconcile, reference_candidates};
+
+    let db = TestDb::create().await;
+
+    let artist_id = seed_alias_match_artist(&db.pool, "Gun's & Roses", "gun's & roses").await;
+    let (release_id, release_public) = seed_alias_match_release(
+        &db.pool,
+        artist_id,
+        "Appetite for Destruction (Deluxe Edition)",
+        "appetite for destruction (deluxe edition)",
+        1987,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO artist_alias (artist_id, name, name_key, scope) \
+         VALUES ($1, 'Guns N’ Roses', 'guns n’ roses', 'curation')",
+    )
+    .bind(artist_id)
+    .execute(&db.pool)
+    .await
+    .expect("artist alias");
+    sqlx::query(
+        "INSERT INTO release_alias (public_id, release_id, name, name_key, scope) \
+         VALUES ($1, $2, 'Appetite (Remastered)', 'appetite (remastered)', 'curation')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(release_id)
+    .execute(&db.pool)
+    .await
+    .expect("release alias");
+
+    // 1. Artist MBID fallback + typographic apostrophe + edition folding + 1-year drift.
+    let ref_mbid_fallback = insert_test_curation_reference(
+        &db.pool,
+        "Guns N' Roses",
+        "guns n' roses",
+        "Appetite for Destruction",
+        "appetite for destruction",
+    )
+    .await;
+    sqlx::query(
+        "UPDATE curation_reference \
+         SET mb_artist_id = $2, original_year = 1988 \
+         WHERE public_id = $1",
+    )
+    .bind(ref_mbid_fallback)
+    .bind(Uuid::now_v7())
+    .execute(&db.pool)
+    .await
+    .expect("set mb_artist_id and year");
+
+    // 2. Release alias folded match ("appetite" matches alias "appetite (remastered)").
+    let ref_alias_folded = insert_test_curation_reference(
+        &db.pool,
+        "Gun’s & Roses",
+        "gun’s & roses",
+        "Appetite",
+        "appetite",
+    )
+    .await;
+    sqlx::query("UPDATE curation_reference SET original_year = 1987 WHERE public_id = $1")
+        .bind(ref_alias_folded)
+        .execute(&db.pool)
+        .await
+        .expect("set year");
+
+    // Candidate discovery should surface the release via alias/edition-folding before linking.
+    let candidates = reference_candidates(&db.pool, ref_alias_folded)
+        .await
+        .expect("candidates");
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0].release_id, release_public.to_string());
+    assert_eq!(candidates[0].reason, "release_alias");
+
+    reconcile(&db.pool, "test-admin").await.expect("reconcile");
+
+    assert_eq!(
+        linked_release_public_id(&db.pool, ref_mbid_fallback).await,
+        Some(release_public)
+    );
+    assert_eq!(
+        linked_release_public_id(&db.pool, ref_alias_folded).await,
+        Some(release_public)
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn reconciliation_year_drift_links_single_release_and_skips_ambiguous() {
+    use melodee_api::store::curation_collection::reconcile;
+
+    let db = TestDb::create().await;
+
+    let artist_id = seed_alias_match_artist(&db.pool, "Solo Year", "solo year").await;
+    let (_, release_public) =
+        seed_alias_match_release(&db.pool, artist_id, "Debut Album", "debut album", 1971).await;
+    let ref_single = insert_test_curation_reference(
+        &db.pool,
+        "Solo Year",
+        "solo year",
+        "Debut Album",
+        "debut album",
+    )
+    .await;
+
+    let dup_artist_id = seed_alias_match_artist(&db.pool, "Multi Year", "multi year").await;
+    seed_alias_match_release(
+        &db.pool,
+        dup_artist_id,
+        "Greatest Hits",
+        "greatest hits",
+        1990,
+    )
+    .await;
+    seed_alias_match_release(
+        &db.pool,
+        dup_artist_id,
+        "Greatest Hits",
+        "greatest hits",
+        2000,
+    )
+    .await;
+    let ref_ambig_year = insert_test_curation_reference(
+        &db.pool,
+        "Multi Year",
+        "multi year",
+        "Greatest Hits",
+        "greatest hits",
+    )
+    .await;
+    sqlx::query("UPDATE curation_reference SET original_year = 1972 WHERE public_id = $1")
+        .bind(ref_single)
+        .execute(&db.pool)
+        .await
+        .expect("set single drift year");
+    sqlx::query("UPDATE curation_reference SET original_year = 1995 WHERE public_id = $1")
+        .bind(ref_ambig_year)
+        .execute(&db.pool)
+        .await
+        .expect("set ambiguous year");
+
+    reconcile(&db.pool, "test-admin").await.expect("reconcile");
+
+    assert_eq!(
+        linked_release_public_id(&db.pool, ref_single).await,
+        Some(release_public)
+    );
+    assert_eq!(
+        linked_release_public_id(&db.pool, ref_ambig_year).await,
+        None
+    );
+
+    db.cleanup().await;
+}

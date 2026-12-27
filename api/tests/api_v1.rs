@@ -23491,6 +23491,120 @@ async fn release_aliases_are_admin_managed_and_contribute_to_native_search() {
 }
 
 #[tokio::test]
+async fn artist_aliases_can_be_listed_updated_and_deleted() {
+    let harness = Harness::create("artist-aliases-crud", 1, 1).await;
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test",
+    )
+    .await
+    .expect("grant capability");
+    let token = harness.token_a.as_str();
+    let artist_uuid: sqlx::types::Uuid = sqlx::query_scalar(
+        "SELECT a.public_id FROM artist a JOIN release r ON r.main_artist_id = a.id \
+         WHERE r.public_id = $1",
+    )
+    .bind(harness.release_id.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("artist public_id");
+    let artist = artist_uuid.hyphenated().to_string();
+    let aliases = format!("/api/v1/admin/artists/{artist}/aliases");
+
+    let (status, _) = harness
+        .json(
+            "POST",
+            &aliases,
+            Some(token),
+            Some(json!({ "name": "Old Artist Alias", "scope": "editorial" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, page) = harness
+        .json("GET", &format!("{aliases}?limit=10"), Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let items = page["items"].as_array().expect("items");
+    assert_eq!(items.len(), 1);
+    let alias_id = items[0]["id"].as_str().expect("alias id").to_owned();
+    assert_eq!(items[0]["name"], "Old Artist Alias");
+    assert_eq!(items[0]["scope"], "editorial");
+
+    let (status, _) = harness
+        .json(
+            "POST",
+            &aliases,
+            Some(token),
+            Some(json!({ "name": "Another Alias", "scope": "curation" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, conflict) = harness
+        .json(
+            "PATCH",
+            &format!("{aliases}/{alias_id}"),
+            Some(token),
+            Some(json!({ "name": "another alias", "scope": "curation" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(conflict["error"]["code"], "alias_already_exists");
+
+    let (status, updated) = harness
+        .json(
+            "PATCH",
+            &format!("{aliases}/{alias_id}"),
+            Some(token),
+            Some(json!({ "name": "Renamed Artist Alias", "scope": "curation" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["id"], alias_id);
+    assert_eq!(updated["name"], "Renamed Artist Alias");
+    assert_eq!(updated["scope"], "curation");
+
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("{aliases}/{alias_id}"),
+            Some(token),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("{aliases}/{alias_id}"),
+            Some(token),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, after_delete) = harness.json("GET", &aliases, Some(token), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let remaining = after_delete["items"].as_array().expect("items");
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0]["name"], "Another Alias");
+
+    let (status, denied) = harness
+        .json("GET", &aliases, Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(denied["error"]["code"], "forbidden");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
 async fn search_reports_totals_beyond_the_page_size() {
     let harness = Harness::create("search-totals", 1, 1).await;
     sqlx::query(

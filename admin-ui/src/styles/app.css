@@ -1387,7 +1387,7 @@ p a,
 }
 
 /* Track detail hero, tabs and header preview. */
-.cover-placeholder {
+div.cover-placeholder {
   width: 52px;
   height: 52px;
   flex: none;
@@ -1398,7 +1398,7 @@ p a,
   background: var(--surface-alt);
   color: var(--subtle);
 }
-.cover-placeholder.large {
+div.cover-placeholder.large {
   width: 92px;
   height: 92px;
   border-radius: var(--radius-lg);
@@ -2403,4 +2403,65 @@ p a,
 /* Table rows use a slightly darker subtle tone so dense metadata remains legible. */
 .selectable .subtle {
   color: var(--muted);
+}
+
+.status-disclosure {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.status-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 13px;
+  list-style: none;
+  user-select: none;
+}
+
+.status-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.status-disclosure > summary:hover {
+  background: var(--hover);
+}
+
+.status-disclosure-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-disclosure-chevron {
+  color: var(--muted);
+  transition: transform 0.15s ease;
+  flex-shrink: 0;
+}
+
+.status-disclosure[open] > summary .status-disclosure-chevron {
+  transform: rotate(90deg);
+}
+
+.status-disclosure-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.status-disclosure[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.status-disclosure-body {
+  padding: 14px 16px;
 }

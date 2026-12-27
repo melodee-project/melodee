@@ -197,6 +197,10 @@ export function OverviewPage() {
     (signal) => listJobs(6, null, { active: true }, signal),
     "overview-active-jobs",
   );
+  const failedJobs = useApiResource(
+    (signal) => listJobs(6, null, { state: "failed" }, signal),
+    "overview-failed-jobs",
+  );
   const deliveries = useApiResource(
     (signal) => listNotificationDeliveries(6, signal),
     "overview-deliveries",
@@ -217,6 +221,7 @@ export function OverviewPage() {
         quality,
         ingestion,
         jobs,
+        failedJobs,
         deliveries,
         circuits,
       ].map((resource) => resource.updatedAt ?? 0),
@@ -231,6 +236,7 @@ export function OverviewPage() {
     quality.reload();
     ingestion.reload();
     jobs.reload();
+    failedJobs.reload();
     deliveries.reload();
     circuits.reload();
     setRefreshedAt(Date.now());
@@ -242,6 +248,7 @@ export function OverviewPage() {
     quality,
     ingestion,
     jobs,
+    failedJobs,
     deliveries,
     circuits,
   ]);
@@ -254,6 +261,7 @@ export function OverviewPage() {
     quality,
     ingestion,
     jobs,
+    failedJobs,
     deliveries,
     circuits,
   ].some((resource) => resource.refreshing);
@@ -355,7 +363,7 @@ export function OverviewPage() {
     to: string;
     at: number | null;
   }> = [
-    ...(jobs.data?.items ?? [])
+    ...(failedJobs.data?.items ?? [])
       .filter((job) => job.state === "failed")
       .map((job) => ({
         key: `job-${job.id}`,
@@ -565,16 +573,16 @@ export function OverviewPage() {
           >
             <PanelState
               status={
-                jobs.status === "forbidden" &&
+                failedJobs.status === "forbidden" &&
                 deliveries.status === "forbidden" &&
                 circuits.status === "forbidden"
                   ? "forbidden"
                   : "ready"
               }
-              error={jobs.error ?? deliveries.error ?? circuits.error}
+              error={failedJobs.error ?? deliveries.error ?? circuits.error}
               data={true}
               onRetry={() => {
-                jobs.reload();
+                failedJobs.reload();
                 deliveries.reload();
                 circuits.reload();
               }}

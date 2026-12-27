@@ -71,14 +71,14 @@ export function InboundPage() {
   const entries = useApiResource(
     (signal) => browseInbound(selectedVolume, path, 200, signal),
     `inbound:${selectedVolume}:${path}`,
-    { enabled: Boolean(selectedVolume) && !storageDenied },
+    { enabled: Boolean(selectedVolume) && !storageDenied, keepPreviousData: true },
   );
   const reviewDiagnosticsEnabled =
     Boolean(selectedVolume) && !storageDenied && !catalogDenied;
   const reviewSummary = useApiResource(
     (signal) => browseInboundReviews(selectedVolume, path, 200, 100, signal),
     `inbound-reviews:${selectedVolume}:${path}`,
-    { enabled: reviewDiagnosticsEnabled },
+    { enabled: reviewDiagnosticsEnabled, keepPreviousData: true },
   );
   useAutoRefresh({
     enabled: Boolean(selectedVolume) && !storageDenied,

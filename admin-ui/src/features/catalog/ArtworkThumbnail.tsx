@@ -1,17 +1,16 @@
 import { useState } from "react";
-import { IconMusic } from "@tabler/icons-react";
 import { ownerArtworkUrl } from "../../api/endpoints";
 
 type ArtworkOwnerKind = "artist" | "release" | "track" | "playlist" | "curation";
 
 export function ArtworkPlaceholder({ large = false }: { large?: boolean }) {
   return (
-    <div
-      className={large ? "cover-placeholder large" : "cover-placeholder"}
+    <img
+      className={large ? "cover cover-placeholder large" : "cover cover-placeholder"}
+      src={`${import.meta.env.BASE_URL}artwork/release-placeholder.jpg`}
+      alt=""
       aria-hidden="true"
-    >
-      <IconMusic size={large ? 34 : 22} />
-    </div>
+    />
   );
 }
 

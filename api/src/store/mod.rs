@@ -12,6 +12,7 @@
 //! S1-05 work, once there is an authorized contract to serve.
 
 pub mod accounts;
+pub mod artist_alias;
 pub mod artist_merge;
 pub mod artist_relationships;
 pub mod artwork_identity;

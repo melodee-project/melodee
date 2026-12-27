@@ -1201,6 +1201,14 @@ pub enum ArtistCommand {
         #[arg(long, default_value_t = 200)]
         max_releases: usize,
     },
+    /// List scoped Artist aliases.
+    AliasList {
+        id: String,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
     /// Add a curated alias.
     Alias {
         id: String,
@@ -1211,6 +1219,24 @@ pub enum ArtistCommand {
         /// Return already_exists instead of failing with HTTP 409 when the alias already exists.
         #[arg(long)]
         if_missing: bool,
+    },
+    /// Update a scoped Artist alias.
+    AliasUpdate {
+        id: String,
+        alias: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        scope: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Delete a scoped Artist alias.
+    AliasDelete {
+        id: String,
+        alias: String,
+        #[arg(long)]
+        yes: bool,
     },
     /// List field locks.
     Locks { id: String },
@@ -4271,6 +4297,20 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                 *include_curation_cards,
                 *max_releases,
             )?)),
+            ArtistCommand::AliasList {
+                id: artist,
+                limit,
+                cursor,
+            } => {
+                let query = page_query(*limit, cursor.as_deref())?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "GET",
+                    &format!("api/v1/admin/artists/{}/aliases", public_id(artist)?),
+                    &query,
+                    None,
+                )?))
+            }
             ArtistCommand::Alias {
                 id: artist,
                 name,
@@ -4285,6 +4325,49 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                 scope,
                 *if_missing,
             )?)),
+            ArtistCommand::AliasUpdate {
+                id: artist,
+                alias,
+                name,
+                scope,
+                yes,
+            } => {
+                confirm("update Artist alias", alias, *yes)?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "PATCH",
+                    &format!(
+                        "api/v1/admin/artists/{}/aliases/{}",
+                        public_id(artist)?,
+                        public_id(alias)?
+                    ),
+                    &[],
+                    Some(&json!({"name": name, "scope": scope})),
+                )?))
+            }
+            ArtistCommand::AliasDelete {
+                id: artist,
+                alias,
+                yes,
+            } => {
+                confirm("delete Artist alias", alias, *yes)?;
+                let value = call(
+                    client,
+                    "DELETE",
+                    &format!(
+                        "api/v1/admin/artists/{}/aliases/{}",
+                        public_id(artist)?,
+                        public_id(alias)?
+                    ),
+                    &[],
+                    None,
+                )?;
+                Ok(Outcome::Report(if value.is_null() {
+                    json!({"deleted": true, "alias": alias})
+                } else {
+                    value
+                }))
+            }
             ArtistCommand::Locks { id: artist } => Ok(Outcome::Report(call(
                 client,
                 "GET",
@@ -7196,7 +7279,10 @@ fn coverage_command(id: &str) -> &'static str {
         "adminArtistLocks" => "admin catalog artist locks ID",
         "adminSetArtistLock" => "admin catalog artist lock ID FIELD ...",
         "adminReleaseArtistLock" => "admin catalog artist unlock ID FIELD",
+        "adminListArtistAliases" => "admin catalog artist alias-list ID ...",
         "adminCreateArtistAlias" => "admin catalog artist alias ID ...",
+        "adminUpdateArtistAlias" => "admin catalog artist alias-update ID ALIAS ... --yes",
+        "adminDeleteArtistAlias" => "admin catalog artist alias-delete ID ALIAS --yes",
         "adminReleaseLocks" => "admin catalog release locks ID",
         "adminSetReleaseLock" => "admin catalog release lock ID FIELD ...",
         "adminReleaseReleaseLock" => "admin catalog release unlock ID FIELD",

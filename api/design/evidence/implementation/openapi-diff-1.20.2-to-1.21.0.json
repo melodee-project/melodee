@@ -1,0 +1,74 @@
+{
+  "comparison": "contract-change",
+  "oldRef": "v1.20.2",
+  "oldVersion": "1.20.2",
+  "newVersion": "1.21.0",
+  "oldSha256": "920caa9d4cabb3983df0f601c2219c18189cdc10d0d0adc4caa52c4629c49ead",
+  "newSha256": "53e3c0f518a3a12d312bcfffd3219ced971483e68ebb2edc1d7a44056f5d93b4",
+  "oldBytes": 1229963,
+  "newBytes": 1238504,
+  "oldCounts": {
+    "paths": 319,
+    "operations": 387,
+    "administrativeOperations": 216
+  },
+  "newCounts": {
+    "paths": 320,
+    "operations": 390,
+    "administrativeOperations": 219
+  },
+  "functionalIdentical": false,
+  "oldFunctionalSha256": "4469df0ada4e9992111ba90e0c4d063ab88edb936c2a03be45d74e9701dd40bc",
+  "newFunctionalSha256": "eb997e948ed48505f23647b73793cc08efdbf6c92b273b3754c3f607d398a1da",
+  "functionalChanges": [
+    "added operation DELETE /api/v1/admin/artists/{artist_id}/aliases/{alias_id}",
+    "added operation GET /api/v1/admin/artists/{artist_id}/aliases",
+    "added operation PATCH /api/v1/admin/artists/{artist_id}/aliases/{alias_id}",
+    "added schema AdminArtistAlias",
+    "added schema AdminArtistAliasPage"
+  ],
+  "metadataChanges": [
+    {
+      "field": "info.description",
+      "old": "Melodee native API. Release 1.20.2: a PATCH release over the published 1.20.1 contract under ADR-0016 (backward-compatible corrections); governing records: ADR-0024, ADR-0048, ADR-0098, ADR-0106, ADR-0109. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+      "new": "Melodee native API. Release 1.21.0: a MINOR release over the published 1.20.2 contract under ADR-0016 (backward-compatible additions); governing records: ADR-0016, ADR-0098. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions."
+    },
+    {
+      "field": "info.version",
+      "old": "1.20.2",
+      "new": "1.21.0"
+    },
+    {
+      "field": "x-melodee-contract-provenance",
+      "old": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "f5b865521b447809b18903bcefd7c279fe2d6f5f",
+        "contractVersion": "1.20.2",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.20.1",
+        "previousArtifactSha256": "e8a88d2e3fcffeb7d77cd88570d60dd852378c1bb0dd91eedf24712a80bb00e6",
+        "note": "Release metadata regeneration for a PATCH release over 1.20.1. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      },
+      "new": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "7f5b38d3e2ad606627a3dcf826d0b11afe72ddda",
+        "contractVersion": "1.21.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": false,
+        "releaseKind": "increment",
+        "previousArtifactVersion": "1.20.2",
+        "previousArtifactSha256": "0345237cf78ea9bca1306a6bd931623701a0820f3aed452d1edad378a2c0eacf",
+        "note": "Release metadata regeneration for a MINOR release over 1.20.2. This tool changes only release metadata; the functional contract delta for the release is recorded in the checked-in contract comparison referenced by PROVENANCE.json."
+      }
+    }
+  ],
+  "addedOperations": [
+    "DELETE /api/v1/admin/artists/{artist_id}/aliases/{alias_id}",
+    "GET /api/v1/admin/artists/{artist_id}/aliases",
+    "PATCH /api/v1/admin/artists/{artist_id}/aliases/{alias_id}"
+  ],
+  "removedOperations": [],
+  "changedOperations": []
+}

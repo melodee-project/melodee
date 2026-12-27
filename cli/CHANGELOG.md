@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## 2026.12.16 — Artist alias management, ingestion diagnostics, and contract 1.21.0 (2026-12-27)
+
+### Added
+
+- Added `melodee admin catalog artist alias-list`, `alias-update`, and `alias-delete` subcommands to list, edit, and remove administrative Artist aliases (`ADR-0024`, `ADR-0098`).
+
+### Changed
+
+- Updated `melodee metadata inspect` (`shared/melodee-metadata` and `cli/src/local_metadata/directory.rs`) to bind CUE `FILE` stem references (`.wav` → `.flac`/`.mp3`) onto discovered audio tracks, map vinyl side+track filename prefixes (`A1`–`L30`) to sequential track numbers, unify edition/punctuation equivalence, support unescaped inner CUE quotes, and decode Latin-1/CP1252 CUE sheets with standalone lowercase accented tokens (`ADR-0090`, `ADR-0094`, `ADR-0097`).
+- Pinned the vendored OpenAPI contract to `1.21.0` (`320` paths, `390` operations, `219` administrative operations, `528` schemas) and added Artist alias subcommands for `admin catalog` (`ADR-0016`, `ADR-0024`, `ADR-0098`).
+
 ## 2026.12.15 — Agent catalog ergonomics and contract 1.20.2 (2026-12-26)
 
 ### Added

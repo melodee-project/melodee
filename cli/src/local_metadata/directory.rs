@@ -1,7 +1,7 @@
 //! Directory inspection, generation, validation and bounded coverage scans.
 //! These commands read local files only and never initiate ingestion.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -228,8 +228,32 @@ fn analyze_directory(root: &Path) -> std::result::Result<Analysis, String> {
     let mut claims = Vec::new();
     let mut source_infos = Vec::new();
     let mut diagnostics = inventory.diagnostics.clone();
+    let mut vinyl_positions: BTreeMap<String, u16> = BTreeMap::new();
+    let mut parsed_vinyl: Vec<(&str, char, u16)> = Vec::new();
     for path in &inventory.audio {
-        let (filename_claims, info) = filename_evidence(path);
+        let name = path.rsplit('/').next().unwrap_or(path.as_str());
+        let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+        if let Some((side, num, _)) = parse_vinyl_stem(stem) {
+            parsed_vinyl.push((path.as_str(), side, num));
+        }
+    }
+    if !parsed_vinyl.is_empty() {
+        let mut unique_keys: BTreeSet<(char, u16)> = BTreeSet::new();
+        let all_unique = parsed_vinyl
+            .iter()
+            .all(|(_, side, num)| unique_keys.insert((*side, *num)));
+        if all_unique {
+            let mut ordered = parsed_vinyl;
+            ordered.sort_by_key(|(_, side, num)| (*side, *num));
+            for (idx, (path, _, _)) in ordered.into_iter().enumerate() {
+                if let Ok(seq) = u16::try_from(idx + 1) {
+                    vinyl_positions.insert(path.to_owned(), seq);
+                }
+            }
+        }
+    }
+    for path in &inventory.audio {
+        let (filename_claims, info) = filename_evidence(path, vinyl_positions.get(path).copied());
         claims.extend(filename_claims);
         source_infos.push(info);
     }
@@ -390,23 +414,61 @@ fn analyze_directory(root: &Path) -> std::result::Result<Analysis, String> {
     })
 }
 
-fn filename_evidence(relative: &str) -> (Vec<Claim>, SourceInfo) {
+fn parse_vinyl_stem(stem: &str) -> Option<(char, u16, &str)> {
+    let mut chars = stem.chars();
+    let side = chars.next()?;
+    if !side.is_ascii_alphabetic() {
+        return None;
+    }
+    let side_upper = side.to_ascii_uppercase();
+    if !('A'..='L').contains(&side_upper) {
+        return None;
+    }
+    let after_side = &stem[side.len_utf8()..];
+    let digits_len = after_side.bytes().take_while(u8::is_ascii_digit).count();
+    if digits_len == 0 || digits_len > 2 {
+        return None;
+    }
+    let num: u16 = after_side[..digits_len].parse().ok()?;
+    if !(1..=30).contains(&num) {
+        return None;
+    }
+    let after_num = &after_side[digits_len..];
+    if !after_num
+        .chars()
+        .next()
+        .is_some_and(|first| matches!(first, ' ' | '.' | '-' | '_'))
+    {
+        return None;
+    }
+    let title = after_num.trim_start_matches([' ', '-', '.', '_']).trim();
+    Some((side_upper, num, title))
+}
+
+fn filename_evidence(relative: &str, vinyl_number: Option<u16>) -> (Vec<Claim>, SourceInfo) {
     let mut claims = Vec::new();
     let name = relative.rsplit('/').next().unwrap_or(relative);
-    let digits = name.chars().take_while(char::is_ascii_digit).count();
-    let number = if digits > 0 {
-        name[..digits]
-            .parse::<u16>()
-            .ok()
-            .filter(|value| (1..=5_000).contains(value))
-    } else {
-        None
-    };
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
-    let title = stem[digits..]
-        .trim_start()
-        .trim_start_matches(['.', '-', ' '])
-        .trim();
+    let (number, title) = if let Some(vinyl_num) = vinyl_number
+        && let Some((_, _, vinyl_title)) = parse_vinyl_stem(stem)
+    {
+        (Some(vinyl_num), vinyl_title)
+    } else {
+        let digits = name.chars().take_while(char::is_ascii_digit).count();
+        let number = if digits > 0 {
+            name[..digits]
+                .parse::<u16>()
+                .ok()
+                .filter(|value| (1..=5_000).contains(value))
+        } else {
+            None
+        };
+        let title = stem[digits..]
+            .trim_start()
+            .trim_start_matches(['.', '-', ' '])
+            .trim();
+        (number, title)
+    };
     if let Some(number) = number {
         let reference = TrackRef {
             disc: None,

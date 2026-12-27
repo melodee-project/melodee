@@ -31,9 +31,15 @@ export type ApiResource<T> = {
 export function useApiResource<T>(
   fetcher: (signal: AbortSignal) => Promise<T>,
   key: string,
-  options: { enabled?: boolean } = {},
+  options: { enabled?: boolean; keepPreviousData?: boolean | string } = {},
 ): ApiResource<T> {
   const enabled = options.enabled ?? true;
+  const keepIdentity =
+    typeof options.keepPreviousData === "string"
+      ? options.keepPreviousData
+      : options.keepPreviousData
+        ? "__keep__"
+        : null;
   const fetcherRef = useRef(fetcher);
   const [status, setStatus] = useState<ResourceStatus>("loading");
   const [data, setData] = useState<T | null>(null);
@@ -42,6 +48,7 @@ export function useApiResource<T>(
   const [refreshing, setRefreshing] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [activeKey, setActiveKey] = useState(key);
+  const [activeIdentity, setActiveIdentity] = useState<string | null>(keepIdentity);
   const [previousEnabled, setPreviousEnabled] = useState(enabled);
   const dataRef = useRef(data);
 
@@ -59,18 +66,30 @@ export function useApiResource<T>(
       setError(null);
       if (data !== null) setRefreshing(true);
       else setStatus("loading");
+    } else {
+      setRefreshing(false);
     }
   }
 
   // Reset synchronously when the identity key changes so a stale record cannot
-  // be displayed under a new route parameter.
-  if (activeKey !== key) {
+  // be displayed under a new route parameter. When `keepPreviousData` opts
+  // into retaining the prior view under the same identity, keep `data` visible
+  // and mark `refreshing` so filter/tab/page clicks do not flash skeletons.
+  if (activeKey !== key || activeIdentity !== keepIdentity) {
+    const canKeep =
+      keepIdentity !== null && activeIdentity === keepIdentity && data !== null;
     setActiveKey(key);
-    setStatus("loading");
-    setData(null);
+    setActiveIdentity(keepIdentity);
     setError(null);
-    setUpdatedAt(null);
-    setRefreshing(false);
+    if (canKeep) {
+      setRefreshing(enabled);
+      if (status !== "ready") setStatus("loading");
+    } else {
+      setStatus("loading");
+      setData(null);
+      setUpdatedAt(null);
+      setRefreshing(false);
+    }
   }
 
   useEffect(() => {

@@ -22,6 +22,7 @@ const SEARCHABLE_SCOPES = [
   "canonical",
   "ingestion",
   "musicbrainz",
+  "curation",
 ];
 
 const PAGE_SIZE = 100;

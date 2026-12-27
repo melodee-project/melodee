@@ -85,13 +85,14 @@ pub fn resolve(input: ResolutionInput) -> Resolution {
         .filter(|claim| matches!(claim.key, FieldKey::Release(_) | FieldKey::Disc { .. }))
         .cloned()
         .collect();
+    let known_audio: BTreeSet<String> = input.audio_files.into_iter().collect();
     let mut slots = bind_tracks(
         ordinary
             .into_iter()
             .filter(|claim| matches!(claim.key, FieldKey::Track { .. })),
+        &known_audio,
         &mut diagnostics,
     );
-    let known_audio: BTreeSet<String> = input.audio_files.into_iter().collect();
 
     let mut release_corrections = Vec::new();
     let mut applied_corrections = Vec::new();
@@ -334,6 +335,7 @@ pub fn resolve(input: ResolutionInput) -> Resolution {
 
 fn bind_tracks(
     claims: impl Iterator<Item = Claim>,
+    known_audio: &BTreeSet<String>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Vec<Slot> {
     let claims: Vec<Claim> = claims.collect();
@@ -343,7 +345,13 @@ fn bind_tracks(
         let FieldKey::Track { track, .. } = &claim.key else {
             continue;
         };
-        if let Some(file) = &track.file {
+        let resolved_file = track.file.as_ref().map(|file| {
+            if known_audio.is_empty() || known_audio.contains(file) {
+                return file.clone();
+            }
+            resolve_known_audio_by_stem(file, known_audio).unwrap_or_else(|| file.clone())
+        });
+        if let Some(file) = resolved_file {
             if let Some(slot) = file_slots.iter_mut().find(|slot| {
                 slot.file.as_deref() == Some(file.as_str())
                     && slot.segment == track.segment
@@ -411,6 +419,32 @@ fn bind_tracks(
         }
     }
     file_slots
+}
+
+fn resolve_known_audio_by_stem(reference: &str, known_audio: &BTreeSet<String>) -> Option<String> {
+    let ref_name = reference.rsplit('/').next().unwrap_or(reference);
+    if let Some(exact) = known_audio
+        .iter()
+        .find(|candidate| candidate.eq_ignore_ascii_case(reference))
+    {
+        return Some(exact.clone());
+    }
+    let ref_stem = std::path::Path::new(ref_name)
+        .file_stem()
+        .and_then(|s| s.to_str())?;
+    let mut matches = known_audio.iter().filter(|candidate| {
+        let cand_name = candidate.rsplit('/').next().unwrap_or(candidate);
+        std::path::Path::new(cand_name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|stem| stem.eq_ignore_ascii_case(ref_stem))
+    });
+    let first = matches.next()?;
+    if matches.next().is_none() {
+        Some(first.clone())
+    } else {
+        None
+    }
 }
 
 fn compatible_disc(left: Option<u16>, right: Option<u16>) -> bool {

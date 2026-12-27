@@ -6,7 +6,7 @@ use crate::model::{
     ParserDescriptor, ParserInput, Severity, SourceClass, Structure, TrackRef,
 };
 type Track = CueTrackStructure;
-use crate::util::{clean_text, parse_year, quoted, safe_relative_path};
+use crate::util::{clean_text, parse_year, quoted, quoted_span, safe_relative_path};
 
 static CAPABILITIES: [Capability; 1] = [Capability::Metadata];
 static EXTENSIONS: [&str; 1] = ["cue"];
@@ -286,7 +286,7 @@ impl MetadataParser for CueParser {
                 continue;
             }
             if upper.starts_with("TITLE ") {
-                if let Some(value) = quoted(&line[6..]) {
+                if let Some(value) = quoted_span(&line[6..]) {
                     if let Some(track) = current.as_mut() {
                         if track.title.is_none() {
                             track.title = Some(value);
@@ -307,7 +307,7 @@ impl MetadataParser for CueParser {
                 continue;
             }
             if upper.starts_with("PERFORMER ")
-                && let Some(value) = quoted(&line[10..])
+                && let Some(value) = quoted_span(&line[10..])
             {
                 if let Some(track) = current.as_mut() {
                     track.performer.get_or_insert(value);
@@ -321,6 +321,11 @@ impl MetadataParser for CueParser {
             tracks.push(track);
         }
 
+        let mut per_file_counts: std::collections::BTreeMap<String, u16> =
+            std::collections::BTreeMap::new();
+        for file in file_segments.iter().flatten() {
+            *per_file_counts.entry(file.clone()).or_insert(0) += 1;
+        }
         let first_file = file_segments.first().cloned().flatten();
         let single_file = first_file.is_some()
             && file_segments
@@ -328,6 +333,8 @@ impl MetadataParser for CueParser {
                 .filter(|file| **file == first_file)
                 .count()
                 > 1;
+        let mut per_file_ordinals: std::collections::BTreeMap<String, u16> =
+            std::collections::BTreeMap::new();
         let source = "cue";
         if let Some((value, line)) = &title {
             out.claims.push(Claim::text(
@@ -365,12 +372,21 @@ impl MetadataParser for CueParser {
                 Location::Line { line: *line },
             ));
         }
-        for (segment_index, track) in tracks.iter().enumerate() {
+        for track in &tracks {
+            let segment = track.file.as_ref().and_then(|file| {
+                if per_file_counts.get(file).copied().unwrap_or(0) > 1 {
+                    let ord = per_file_ordinals.entry(file.clone()).or_insert(0);
+                    *ord = ord.saturating_add(1);
+                    Some(*ord)
+                } else {
+                    None
+                }
+            });
             let reference = TrackRef {
                 disc,
                 number: Some(track.number),
                 file: track.file.clone(),
-                segment: single_file.then(|| u16::try_from(segment_index + 1).unwrap_or(u16::MAX)),
+                segment,
             };
             if let Some(title) = &track.title {
                 out.claims.push(Claim::text(

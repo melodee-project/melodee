@@ -77,7 +77,7 @@ export function MergeHistoryPage() {
   const merges = useApiResource(
     (signal) => listMerges(navigation.limit, navigation.cursor, signal),
     `merges:${navigation.limit}:${navigation.cursor ?? ""}`,
-    { enabled: !catalogDenied },
+    { enabled: !catalogDenied, keepPreviousData: true },
   );
   const detail = useApiResource(
     (signal) => getMerge(selectedId ?? "", signal),

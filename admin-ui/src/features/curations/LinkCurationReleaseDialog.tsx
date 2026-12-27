@@ -46,7 +46,7 @@ function LinkCurationReleaseDialogBody({
   const search = useApiResource(
     (signal) => searchCatalogPage(debounced, "releases", 15, null, signal),
     `curation-release-link:${referenceId}:${debounced}`,
-    { enabled: debounced.length >= 2 },
+    { enabled: debounced.length >= 2, keepPreviousData: referenceId },
   );
   const mutation = useMutation((releaseId: string) =>
     confirmAdminCurationCandidate(referenceId, { candidateId: releaseId }),

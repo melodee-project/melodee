@@ -103,6 +103,7 @@ export function ArtistsPage() {
     (signal) =>
       listArtists(navigation.limit, navigation.cursor, signal, sort, direction),
     `artists:${navigation.limit}:${navigation.cursor ?? ""}:${sort}:${direction}`,
+    { keepPreviousData: true },
   );
   const rows = artists.data?.items ?? [];
   const filtered = debouncedFilter

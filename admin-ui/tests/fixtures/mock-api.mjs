@@ -1243,8 +1243,30 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (
+      method === "GET" &&
+      /^\/api\/v1\/admin\/artists\/[^/]+\/aliases$/.test(pathname)
+    ) {
+      respond(200, { items: [] });
+      return;
+    }
+    if (
       method === "POST" &&
       /^\/api\/v1\/admin\/artists\/[^/]+\/aliases$/.test(pathname)
+    ) {
+      respond(201, null);
+      return;
+    }
+    if (
+      method === "PATCH" &&
+      /^\/api\/v1\/admin\/artists\/[^/]+\/aliases\/[^/]+$/.test(pathname)
+    ) {
+      const aliasId = pathname.split("/")[7];
+      respond(200, { id: aliasId, name: body.name, scope: body.scope });
+      return;
+    }
+    if (
+      method === "DELETE" &&
+      /^\/api\/v1\/admin\/artists\/[^/]+\/aliases\/[^/]+$/.test(pathname)
     ) {
       respond(204, null);
       return;

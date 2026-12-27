@@ -227,6 +227,7 @@ export function JobsPage() {
   const jobs = useApiResource(
     (signal) => listJobs(navigation.limit, navigation.cursor, filters, signal),
     `jobs:${navigation.limit}:${navigation.cursor ?? ""}:${state}:${kind}:${active}:${schedule ?? ""}:${volume ?? ""}`,
+    { keepPreviousData: true },
   );
   const selected =
     (jobs.data?.items ?? []).find((job) => job.id === selectedId) ?? null;

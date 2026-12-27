@@ -109,6 +109,36 @@ pub fn quoted(value: &str) -> Option<String> {
     clean_text(out.trim_end_matches('"'))
 }
 
+/// Parse a quoted CUE metadata value that may contain unescaped inner quotes
+/// (for example `TITLE "Poem "Title""`), taking the span from the opening quote
+/// to the final quote on the line when present.
+#[must_use]
+pub fn quoted_span(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if let Some(rest) = trimmed.strip_prefix('"')
+        && let Some(end) = rest.rfind('"')
+    {
+        let inner = &rest[..end];
+        let mut out = String::with_capacity(inner.len());
+        let mut escaped = false;
+        for character in inner.chars() {
+            if escaped {
+                out.push(character);
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else {
+                out.push(character);
+            }
+            if out.chars().count() > MAX_LINE_CHARS {
+                return None;
+            }
+        }
+        return clean_text(&out);
+    }
+    quoted(value)
+}
+
 /// Decode the small entity set found in NFO text. No DTD or external entity is
 /// resolved.
 #[must_use]

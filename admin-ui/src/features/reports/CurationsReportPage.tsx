@@ -8,6 +8,7 @@ import {
   IconChartBar,
   IconCircleCheck,
   IconDisc,
+  IconDownload,
   IconHelpCircle,
   IconTrash,
   IconTrophy,
@@ -42,6 +43,7 @@ import type {
 import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
 import { usePageTitle } from "../../shared/usePageTitle";
+import { downloadCsv } from "../../shared/download";
 import { PageHeader, Panel, StatusPill } from "../../design-system/layout";
 import { MetricGrid } from "../../design-system/MetricGrid";
 import { AsyncBoundary, MutationError } from "../../design-system/AsyncBoundary";
@@ -750,6 +752,26 @@ function ProgressReport() {
   );
 }
 
+function escapeCsvCell(value: string): string {
+  if (/[",\n\r]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+function formatPlannerCsv(plan: CurationAcquisitionPlan): string {
+  const header = ["artist", "release", "acclaim", "affected-curations"];
+  const rows = plan.items.map((item) => [
+    item.artist,
+    item.title,
+    formatAcclaim(item.score),
+    item.curationTitles.join(", "),
+  ]);
+  return `${[header, ...rows]
+    .map((cells) => cells.map((cell) => escapeCsvCell(cell)).join(","))
+    .join("\n")}\n`;
+}
+
 function PlannerReport() {
   const [budget, setBudget] = useState(10);
   const [strategy, setStrategy] = useState("highest-acclaim");
@@ -816,6 +838,21 @@ function PlannerReport() {
         <div className="dialog-actions">
           <Button type="submit" variant="primary" pending={plan.pending}>
             Simulate plan
+          </Button>
+          <Button
+            type="button"
+            icon={<IconDownload size={15} />}
+            disabled={!result || result.items.length === 0}
+            onClick={() => {
+              if (result) {
+                downloadCsv(
+                  `curation-planner-${result.strategy}.csv`,
+                  formatPlannerCsv(result),
+                );
+              }
+            }}
+          >
+            Export CSV
           </Button>
         </div>
         <MutationError error={plan.error} title="Plan not generated" />

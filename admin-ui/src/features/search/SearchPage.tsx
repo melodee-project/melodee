@@ -105,7 +105,7 @@ export function SearchPage() {
   const result = useApiResource(
     (signal) => searchCatalog(query, defaultPageSize, signal),
     `search:${query}:${defaultPageSize}`,
-    { enabled: query.length > 0 },
+    { enabled: query.length > 0, keepPreviousData: true },
   );
 
   const [extraArtists, setExtraArtists] = useState<Artist[]>([]);

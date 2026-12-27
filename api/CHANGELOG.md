@@ -1,12 +1,27 @@
 # Changelog
 
 This file records release history. The published baseline is `1.8.0` (tag
-`v1.8.0`); `1.20.2` is the current release over `1.20.1`.
+`v1.8.0`); `1.21.0` is the current release over `1.20.2`.
 Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## [Unreleased]
+
+## 1.21.0
+
+### Fixed
+
+- Preserved inferred `Various Artists` main Artist through `melodee_metadata::resolve` and `apply_shared_resolution()` in `api/src/ingest/source.rs` when multi-artist compilations omit `ALBUM_ARTIST` (`ADR-0090`, `ADR-0094`, `ADR-0097`).
+- Delegated `api/src/ingest/metadata/equivalence.rs` to `melodee_metadata::equivalence` with unified edition/catalog-number stripping, harmless punctuation/conjunction normalization, CUE `FILE` stem matching (`.wav` → `.flac`/`.mp3`/`.wv` and ASCII-stem matching for single-file accented CUEs), and unescaped inner quotes in CUE `TITLE`/`PERFORMER` (`ADR-0090`, `ADR-0094`, `ADR-0097`).
+- Improved legacy single-byte decoding in `melodee_metadata::decode` for CP1252/Latin-1 CUE sheets with standalone lowercase accented tokens (`è`), and bumped `INBOUND_SOURCE_REVISION` to `3` (`ADR-0094`, `ADR-0097`).
+- Updated `auto_match_references_in_tx` and `reference_candidates` in `api/src/store/curation_collection.rs` to fall back from absent `mb_artist_id` external IDs to Artist/`artist_alias` matching (while preserving strict `mb_release_group_id` non-conflict checks), match `release.canonical_title_key` and `release_alias.name_key` via `melodee_canonical_release_key` and typographic quote/dash normalization, and fall back to a single unambiguous year-agnostic primary-title Release when an exact `original_year` query returns no matches (`ADR-0058`, `ADR-0062`, `ADR-0098`, `ADR-0106`).
+
+### Added
+
+- Added additive administrative Artist alias list, update, and delete endpoints (`GET /api/v1/admin/artists/{artist_id}/aliases`, `PATCH /api/v1/admin/artists/{artist_id}/aliases/{alias_id}`, `DELETE /api/v1/admin/artists/{artist_id}/aliases/{alias_id}`) and `AdminArtistAlias` / `AdminArtistAliasPage` schemas backed by `0128_artist_alias_public_id.sql` (`ADR-0016`, `ADR-0098`).
+- Added vinyl side+track parsing (`A1`–`L99` in `api/src/media/tags.rs` and `api/src/ingest/metadata/filename.rs`, plus sibling-backed bare side `A` promotion) mapped deterministically to sequential Track positions in `api/src/ingest/source.rs` (`ADR-0090`, `ADR-0094`).
+- Added multi-image CUE segment splitting (`plan_cue_image_split`) for releases with 2+ LP side images governed by a single CUE sheet, enforcing strictly increasing `INDEX 01` frames per `FILE` and matching `expected_committed_tracks` (`ADR-0090`).
 
 ## 1.20.2
 

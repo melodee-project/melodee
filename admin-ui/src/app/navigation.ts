@@ -103,25 +103,22 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     match: ["/library", "/corrections"],
     requires: ["admin_catalog"],
     leaves: [
-      { label: "Tracks", to: "/library/tracks", match: ["/library/tracks"] },
-      { label: "Artists", to: "/library/artists", match: ["/library/artists"] },
       {
         label: "Artist merges",
         to: "/library/artist-merges",
         match: ["/library/artist-merges"],
       },
-      { label: "Releases", to: "/library/releases", match: ["/library/releases"] },
+      { label: "Artists", to: "/library/artists", match: ["/library/artists"] },
+      {
+        label: "Correction Transfer",
+        to: "/corrections/transfer",
+        match: ["/corrections/transfer"],
+      },
       {
         label: "Curations",
         to: "/library/curations",
         match: ["/library/curations"],
       },
-      {
-        label: "Release merges",
-        to: "/library/release-merges",
-        match: ["/library/release-merges"],
-      },
-      { label: "Shares", to: "/library/shares", match: ["/library/shares"] },
       {
         label: "Dynamic Playlists",
         to: "/library/playlists",
@@ -129,20 +126,23 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         requires: ["admin_catalog"],
       },
       {
-        label: "Virtual Releases",
-        to: "/library/releases/virtual",
-        match: ["/library/releases/virtual"],
-      },
-      { label: "Reviews", to: "/corrections/reviews", match: ["/corrections/reviews"] },
-      {
         label: "Merge Tracks",
         to: "/corrections/merge",
         match: ["/corrections/merge"],
       },
       {
-        label: "Correction Transfer",
-        to: "/corrections/transfer",
-        match: ["/corrections/transfer"],
+        label: "Release merges",
+        to: "/library/release-merges",
+        match: ["/library/release-merges"],
+      },
+      { label: "Releases", to: "/library/releases", match: ["/library/releases"] },
+      { label: "Reviews", to: "/corrections/reviews", match: ["/corrections/reviews"] },
+      { label: "Shares", to: "/library/shares", match: ["/library/shares"] },
+      { label: "Tracks", to: "/library/tracks", match: ["/library/tracks"] },
+      {
+        label: "Virtual Releases",
+        to: "/library/releases/virtual",
+        match: ["/library/releases/virtual"],
       },
     ],
   },
@@ -156,17 +156,23 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     requires: ["admin_jobs"],
     leaves: [
       {
+        label: "File Inspector",
+        to: "/ingest/file-inspector",
+        match: ["/ingest/file-inspector"],
+        requires: ["admin_storage"],
+      },
+      {
         label: "Inbound",
         to: "/ingest/inbound",
         match: ["/ingest/inbound"],
         requires: ["admin_storage"],
       },
       {
-        label: "Queue Ingest",
-        to: "/ingest/new",
-        match: ["/ingest/new"],
-        requires: ["admin_storage"],
+        label: "Job Controls",
+        to: "/operations/job-controls",
+        match: ["/operations/job-controls"],
       },
+      { label: "Jobs", to: "/operations/jobs", match: ["/operations/jobs"] },
       {
         label: "Normalize",
         to: "/ingest/normalize",
@@ -174,16 +180,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         requires: ["admin_storage"],
       },
       {
-        label: "File Inspector",
-        to: "/ingest/file-inspector",
-        match: ["/ingest/file-inspector"],
+        label: "Queue Ingest",
+        to: "/ingest/new",
+        match: ["/ingest/new"],
         requires: ["admin_storage"],
-      },
-      { label: "Jobs", to: "/operations/jobs", match: ["/operations/jobs"] },
-      {
-        label: "Job Controls",
-        to: "/operations/job-controls",
-        match: ["/operations/job-controls"],
       },
       {
         label: "Schedules",
@@ -200,12 +200,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     top: "devices",
     match: ["/access/devices"],
     leaves: [
+      { label: "Approve a device", to: "/auth/device", external: true },
       {
         label: "Devices & Sessions",
         to: "/access/devices",
         match: ["/access/devices"],
       },
-      { label: "Approve a device", to: "/auth/device", external: true },
     ],
   },
   {
@@ -219,14 +219,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     leaves: [
       { label: "Accounts", to: "/access/accounts", match: ["/access/accounts"] },
       {
-        label: "Compatibility Credentials",
-        to: "/access/compatibility",
-        match: ["/access/compatibility"],
-      },
-      {
         label: "Authentication Mail",
         to: "/access/mail-diagnostics",
         match: ["/access/mail-diagnostics"],
+      },
+      {
+        label: "Compatibility Credentials",
+        to: "/access/compatibility",
+        match: ["/access/compatibility"],
       },
     ],
   },
@@ -244,16 +244,16 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         match: ["/integrations/automation", "/integrations/credentials"],
       },
       {
-        label: "Provider Circuits",
-        to: "/integrations/providers",
-        match: ["/integrations/providers"],
-        requires: ["admin_providers"],
-      },
-      {
         label: "MusicBrainz Database",
         to: "/integrations/musicbrainz",
         match: ["/integrations/musicbrainz"],
         requires: ["admin_catalog"],
+      },
+      {
+        label: "Provider Circuits",
+        to: "/integrations/providers",
+        match: ["/integrations/providers"],
+        requires: ["admin_providers"],
       },
     ],
   },
@@ -266,8 +266,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     match: ["/storage"],
     requires: ["admin_storage"],
     leaves: [
-      { label: "Volumes", to: "/storage/volumes", match: ["/storage/volumes"] },
       { label: "Assets", to: "/storage/assets", match: ["/storage/assets"] },
+      { label: "Volumes", to: "/storage/volumes", match: ["/storage/volumes"] },
     ],
   },
   {
@@ -279,15 +279,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     match: ["/reports"],
     requires: ["admin_reports"],
     leaves: [
+      { label: "Acclaim", to: "/reports/acclaim", match: ["/reports/acclaim"] },
       {
-        label: "Statistics",
-        to: "/reports/statistics",
-        match: ["/reports/statistics"],
-      },
-      {
-        label: "Now Playing",
-        to: "/reports/now-playing",
-        match: ["/reports/now-playing"],
+        label: "Artists without artwork",
+        to: "/reports/artists/missing-artwork",
+        match: ["/reports/artists/missing-artwork"],
       },
       { label: "Catalog", to: "/reports/catalog", match: ["/reports/catalog"] },
       {
@@ -296,27 +292,31 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         match: ["/reports/completeness"],
       },
       {
-        label: "Releases without artwork",
-        to: "/reports/releases/missing-artwork",
-        match: ["/reports/releases/missing-artwork"],
-      },
-      {
-        label: "Artists without artwork",
-        to: "/reports/artists/missing-artwork",
-        match: ["/reports/artists/missing-artwork"],
-      },
-      { label: "Ingestion", to: "/reports/ingestion", match: ["/reports/ingestion"] },
-      { label: "Storage", to: "/reports/storage", match: ["/reports/storage"] },
-      { label: "Quality", to: "/reports/quality", match: ["/reports/quality"] },
-      { label: "Providers", to: "/reports/providers", match: ["/reports/providers"] },
-      { label: "Jobs", to: "/reports/jobs", match: ["/reports/jobs"] },
-      { label: "Snapshots", to: "/reports/snapshots", match: ["/reports/snapshots"] },
-      { label: "Acclaim", to: "/reports/acclaim", match: ["/reports/acclaim"] },
-      {
         label: "Curation analysis",
         to: "/reports/curations",
         match: ["/reports/curations"],
       },
+      { label: "Ingestion", to: "/reports/ingestion", match: ["/reports/ingestion"] },
+      { label: "Jobs", to: "/reports/jobs", match: ["/reports/jobs"] },
+      {
+        label: "Now Playing",
+        to: "/reports/now-playing",
+        match: ["/reports/now-playing"],
+      },
+      { label: "Providers", to: "/reports/providers", match: ["/reports/providers"] },
+      { label: "Quality", to: "/reports/quality", match: ["/reports/quality"] },
+      {
+        label: "Releases without artwork",
+        to: "/reports/releases/missing-artwork",
+        match: ["/reports/releases/missing-artwork"],
+      },
+      { label: "Snapshots", to: "/reports/snapshots", match: ["/reports/snapshots"] },
+      {
+        label: "Statistics",
+        to: "/reports/statistics",
+        match: ["/reports/statistics"],
+      },
+      { label: "Storage", to: "/reports/storage", match: ["/reports/storage"] },
     ],
   },
   {
@@ -327,12 +327,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     top: "system",
     match: ["/system", "/settings"],
     leaves: [
-      { label: "Status", to: "/system/status", match: ["/system/status"] },
       {
-        label: "Doctor",
-        to: "/system/doctor",
-        match: ["/system/doctor"],
-        requires: ["admin_jobs"],
+        label: "Appearance",
+        to: "/settings/appearance",
+        match: ["/settings/appearance"],
       },
       {
         label: "Configuration",
@@ -341,15 +339,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         requires: ["admin_jobs"],
       },
       {
-        label: "View Logs",
-        to: "/system/logs",
-        match: ["/system/logs"],
-        requires: ["admin_jobs"],
-      },
-      {
-        label: "Notifications",
-        to: "/system/notifications",
-        match: ["/system/notifications"],
+        label: "Doctor",
+        to: "/system/doctor",
+        match: ["/system/doctor"],
         requires: ["admin_jobs"],
       },
       {
@@ -359,20 +351,28 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         requires: ["admin_catalog"],
       },
       {
+        label: "Notification Preferences",
+        to: "/settings/notifications",
+        match: ["/settings/notifications"],
+      },
+      {
+        label: "Notifications",
+        to: "/system/notifications",
+        match: ["/system/notifications"],
+        requires: ["admin_jobs"],
+      },
+      { label: "Status", to: "/system/status", match: ["/system/status"] },
+      {
         label: "User State Import",
         to: "/system/legacy/user-state",
         match: ["/system/legacy/user-state"],
         requires: ["admin_accounts"],
       },
       {
-        label: "Appearance",
-        to: "/settings/appearance",
-        match: ["/settings/appearance"],
-      },
-      {
-        label: "Notification Preferences",
-        to: "/settings/notifications",
-        match: ["/settings/notifications"],
+        label: "View Logs",
+        to: "/system/logs",
+        match: ["/system/logs"],
+        requires: ["admin_jobs"],
       },
     ],
   },

@@ -7,6 +7,8 @@ import { CurationsReportPage } from "./CurationsReportPage";
 const getAdminCurationOverview = vi.fn();
 const getAdminCurationProgress = vi.fn();
 const listAdminCurationViews = vi.fn();
+const planAdminCurationAcquisitions = vi.fn();
+const downloadCsvMock = vi.fn();
 
 vi.mock("../../api/endpoints", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../../api/endpoints");
@@ -15,6 +17,18 @@ vi.mock("../../api/endpoints", async () => {
     getAdminCurationOverview: (...args: unknown[]) => getAdminCurationOverview(...args),
     getAdminCurationProgress: (...args: unknown[]) => getAdminCurationProgress(...args),
     listAdminCurationViews: (...args: unknown[]) => listAdminCurationViews(...args),
+    planAdminCurationAcquisitions: (...args: unknown[]) =>
+      planAdminCurationAcquisitions(...args),
+  };
+});
+
+vi.mock("../../shared/download", async () => {
+  const actual = await vi.importActual<Record<string, unknown>>(
+    "../../shared/download",
+  );
+  return {
+    ...actual,
+    downloadCsv: (...args: unknown[]) => downloadCsvMock(...args),
   };
 });
 
@@ -139,5 +153,58 @@ describe("CurationsReportPage", () => {
     expect(
       eventRows.map((r) => within(r).getAllByRole("cell")[2]?.textContent),
     ).toEqual(["Autechre — Amber", "The Smiths — The Queen Is Dead"]);
+  });
+
+  it("exports simulated planner recommendations to CSV", async () => {
+    planAdminCurationAcquisitions.mockResolvedValue({
+      strategy: "highest-acclaim",
+      budget: 10,
+      listsAdvanced: 2,
+      listsCompleted: 0,
+      requirementsSatisfied: 2,
+      newArtists: 1,
+      items: [
+        {
+          referenceId: "ref-1",
+          artist: "Boards of Canada",
+          title: "Music Has the Right to Children",
+          score: "95.25",
+          curationTitles: ["Top 100 Albums", "Best Electronic, Vol. 1"],
+          completes: [],
+        },
+        {
+          referenceId: "ref-2",
+          artist: 'Artist "Quoted"',
+          title: "Album, Deluxe",
+          score: null,
+          curationTitles: ["Staff Picks"],
+          completes: [],
+        },
+      ],
+    });
+
+    renderWithProviders(<CurationsReportPage />, {
+      route: "/reports/curations?report=planner",
+    });
+
+    const simulateButton = await screen.findByRole("button", {
+      name: "Simulate plan",
+    });
+    const exportButton = screen.getByRole("button", { name: "Export CSV" });
+    expect(exportButton).toBeDisabled();
+
+    await userEvent.click(simulateButton);
+    expect(await screen.findByText("Boards of Canada")).toBeInTheDocument();
+    expect(exportButton).toBeEnabled();
+
+    await userEvent.click(exportButton);
+    expect(downloadCsvMock).toHaveBeenCalledWith(
+      "curation-planner-highest-acclaim.csv",
+      [
+        "artist,release,acclaim,affected-curations",
+        'Boards of Canada,Music Has the Right to Children,95.25,"Top 100 Albums, Best Electronic, Vol. 1"',
+        '"Artist ""Quoted""","Album, Deluxe",—,Staff Picks',
+      ].join("\n") + "\n",
+    );
   });
 });

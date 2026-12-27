@@ -25,7 +25,10 @@ Generated from `melodee admin coverage` against the pinned 1.16.0 artifact: **15
 | `adminUpdateArtistRelationship` | PATCH | `/api/v1/admin/artist-relationships/{relationship_id}` | `catalog.admin.write` | `admin catalog artist relationship-update ID ...` | not exercised |  |
 | `deleteAdminArtist` | DELETE | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin catalog artist delete ID [--delete-releases] --yes` | not exercised | permanent deletion; the optional cascade is explicit and shared Tracks are detached, not deleted |
 | `adminUpdateArtist` | PUT | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin catalog artist update ID --revision N ... --yes` | not exercised |  |
+| `adminListArtistAliases` | GET | `/api/v1/admin/artists/{artist_id}/aliases` | `catalog.admin.read` | `admin catalog artist alias-list ID ...` | not exercised |  |
 | `adminCreateArtistAlias` | POST | `/api/v1/admin/artists/{artist_id}/aliases` | `catalog.admin.write` | `admin catalog artist alias ID ...` | verified (C6 live) |  |
+| `adminDeleteArtistAlias` | DELETE | `/api/v1/admin/artists/{artist_id}/aliases/{alias_id}` | `catalog.admin.write` | `admin catalog artist alias-delete ID ALIAS --yes` | not exercised |  |
+| `adminUpdateArtistAlias` | PATCH | `/api/v1/admin/artists/{artist_id}/aliases/{alias_id}` | `catalog.admin.write` | `admin catalog artist alias-update ID ALIAS ... --yes` | not exercised |  |
 | `adminArtistArtworkSummary` | GET | `/api/v1/admin/artists/{artist_id}/artwork-summary` | `catalog.admin.read` | `admin artwork artist-summary ID ...` | not exercised |  |
 | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | `catalog.admin.read` | `admin catalog artist locks ID` | verified (C6 live) |  |
 | `adminReleaseArtistLock` | DELETE | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin catalog artist unlock ID FIELD` | verified (C6 live) |  |

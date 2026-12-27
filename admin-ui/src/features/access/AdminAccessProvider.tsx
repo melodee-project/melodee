@@ -101,6 +101,12 @@ export function AdminAccessProvider({ children }: { children: ReactNode }) {
   const pending =
     session.state === "authenticated" &&
     (settled.session !== session || settled.attempt !== attempt);
+  // Keep the authorized shell mounted while focus/visibility revalidation runs
+  // in the background; initial sign-in, session changes and recovery from
+  // non-authorized states still block until GET /api/v1/auth/principal settles.
+  const revalidatingAuthorized =
+    pending && settled.session === session && settled.phase === "authorized";
+  const blockingCheck = pending && !revalidatingAuthorized;
 
   useEffect(() => {
     if (session.state !== "authenticated") return;
@@ -198,15 +204,19 @@ export function AdminAccessProvider({ children }: { children: ReactNode }) {
       ? "unavailable"
       : session.state === "anonymous"
         ? "anonymous"
-        : session.state === "checking" || pending
+        : session.state === "checking" || blockingCheck
           ? "checking"
           : settled.phase;
 
-  const capabilities = pending ? INITIAL : settled.capabilities;
-  const principal = pending ? null : settled.principal;
-  const checkedAt = pending ? null : settled.checkedAt;
+  const capabilities = blockingCheck ? INITIAL : settled.capabilities;
+  const principal = blockingCheck ? null : settled.principal;
+  const checkedAt = blockingCheck ? null : settled.checkedAt;
   const error =
-    session.state === "unavailable" ? session.error : pending ? null : settled.error;
+    session.state === "unavailable"
+      ? session.error
+      : blockingCheck
+        ? null
+        : settled.error;
 
   // A grant removed while the tab stayed open must update presentation without
   // a reload. Revalidation is bounded and never treats an outage as authority.
