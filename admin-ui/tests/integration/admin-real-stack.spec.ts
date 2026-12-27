@@ -40,6 +40,7 @@ test("authenticated shell reads the real API and matches the served contract", a
   await expect(
     page.getByRole("heading", { level: 1, name: "System Status" }),
   ).toBeVisible();
+  await page.getByText("Contract details").click();
   await expect(page.getByText("Admin UI and API contract match")).toBeVisible({
     timeout: 15_000,
   });
@@ -295,9 +296,8 @@ test("artist alias and scoped match decision are real editorial records", async 
     page.getByRole("heading", { level: 1, name: "Integration Artist" }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "Curation", exact: true }).click();
-  await page.locator("#alias-name").fill("Integration Alias");
-  await page.locator("#alias-scope").fill("integration");
-  await page.getByRole("button", { name: "Create alias" }).click();
+  await page.locator("#artist-alias-name").fill("Integration Alias");
+  await page.getByRole("button", { name: "Add alias" }).click();
   await expect(page.getByText("Artist alias created", { exact: true })).toBeVisible();
 
   await page.locator("#match-namespace").fill("musicbrainz");
